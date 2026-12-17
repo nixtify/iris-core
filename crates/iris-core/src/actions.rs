@@ -101,6 +101,8 @@ pub struct Action {
     pub need: Vec<Capability>,
     #[serde(default)]
     pub confirm: bool,
+    /// What carrying it out can do (see [`crate::tool::Risk`]). Required, so no action is added without deciding it.
+    pub risk: crate::tool::Risk,
     /// `[date argument, time argument, date optional]`.
     #[serde(default)]
     pub moment: Option<(String, String, bool)>,

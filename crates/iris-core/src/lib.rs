@@ -18,6 +18,7 @@ pub mod skill;
 pub mod store;
 pub mod text;
 pub mod time;
+pub mod tool;
 
 pub use engine::{Classifier, ConversationContext, Engine, NoClassifier, Prediction};
 pub use entry::{Entry, EntryKind};

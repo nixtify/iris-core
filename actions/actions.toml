@@ -9,6 +9,9 @@
 #   moment   [date argument, time argument, date_optional]: the pair is one point in time on the turn's clock, which
 #            must lie more than a minute ahead; the core hands the executor its `at_ms`.
 #   confirm  the existing confirmation of the skill still applies (a question comes back instead of a result).
+#   risk     read (only looks), act (changes something on the phone that the user can see and undo), send (reaches
+#            another person), delete (removes the user's data), pay (costs money). send, delete and pay are only
+#            carried out after the user confirmed them, whoever proposed them.
 
 # Labels of the local network for which it is authoritative at every level of AI use: one plain command with nothing
 # for an assistant to interpret. Inside a larger order the assistant may still propose the same action as a step.
@@ -16,41 +19,48 @@ direct = ["flashlight_on", "flashlight_off", "music_pause", "music_next", "music
 
 [[action]]
 id = "timer.set"
+risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
 args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }]
 
 [[action]]
 id = "timer.cancel"
+risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
 args = [{ name = "label", kind = "text", max = 80 }, { name = "all", kind = "bool" }]
 
 [[action]]
 id = "timer.pause"
+risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
 args = [{ name = "label", kind = "text", max = 80 }]
 
 [[action]]
 id = "timer.resume"
+risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
 args = [{ name = "label", kind = "text", max = 80 }]
 
 [[action]]
 id = "timer.extend"
+risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
 args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }]
 
 [[action]]
 id = "timer.show"
+risk = "read"
 exec = "skill:timer"
 args = [{ name = "label", kind = "text", max = 80 }]
 
 [[action]]
 id = "alarm.set"
+risk = "act"
 exec = "skill:alarm"
 need = ["alarm"]
 moment = ["date", "time", true]
@@ -58,18 +68,21 @@ args = [{ name = "time", kind = "time", required = true }, { name = "date", kind
 
 [[action]]
 id = "alarm.next"
+risk = "read"
 exec = "skill:alarm"
 need = ["alarm"]
 args = []
 
 [[action]]
 id = "alarm.show"
+risk = "read"
 exec = "skill:alarm"
 need = ["alarm"]
 args = []
 
 [[action]]
 id = "alarm.dismiss"
+risk = "delete"
 exec = "skill:alarm"
 need = ["alarm"]
 confirm = true
@@ -77,6 +90,7 @@ args = [{ name = "time", kind = "time" }]
 
 [[action]]
 id = "reminder.create"
+risk = "act"
 exec = "skill:reminder"
 need = ["schedule"]
 moment = ["date", "time", false]
@@ -84,17 +98,20 @@ args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "
 
 [[action]]
 id = "reminder.show"
+risk = "read"
 exec = "skill:reminder"
 args = []
 
 [[action]]
 id = "reminder.delete"
+risk = "delete"
 exec = "skill:reminder"
 need = ["schedule"]
 args = [{ name = "title", kind = "text", required = true, max = 80 }]
 
 [[action]]
 id = "reminder.move"
+risk = "act"
 exec = "skill:reminder"
 need = ["schedule"]
 moment = ["date", "time", false]
@@ -102,81 +119,96 @@ args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "
 
 [[action]]
 id = "list.add"
+risk = "act"
 exec = "skill:lists"
 args = [{ name = "list", kind = "text", required = true, max = 80 }, { name = "items", kind = "texts", required = true, max = 80, count = 20 }]
 
 [[action]]
 id = "list.show"
+risk = "read"
 exec = "skill:lists"
 args = [{ name = "list", kind = "text", max = 80 }]
 
 [[action]]
 id = "list.check"
+risk = "act"
 exec = "skill:lists"
 args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }]
 
 [[action]]
 id = "list.remove"
+risk = "delete"
 exec = "skill:lists"
 args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }]
 
 [[action]]
 id = "list.check_all"
+risk = "act"
 exec = "skill:lists"
 args = [{ name = "list", kind = "text", required = true, max = 80 }]
 
 [[action]]
 id = "list.check_common"
+risk = "act"
 exec = "skill:lists"
 args = [{ name = "list", kind = "text", required = true, max = 80 }, { name = "other", kind = "text", required = true, max = 80 }]
 
 [[action]]
 id = "note.add"
+risk = "act"
 exec = "skill:notes"
 args = [{ name = "text", kind = "text", required = true, max = 200 }]
 
 [[action]]
 id = "note.show"
+risk = "read"
 exec = "skill:notes"
 args = []
 
 [[action]]
 id = "note.remove"
+risk = "delete"
 exec = "skill:notes"
 args = [{ name = "text", kind = "text", required = true, max = 200 }]
 
 [[action]]
 id = "device.volume"
+risk = "act"
 exec = "skill:device"
 need = ["device"]
 args = [{ name = "change", kind = "enum", required = true, values = ["up", "down", "set"] }, { name = "percent", kind = "int", min = 0, max = 100 }, { name = "ring", kind = "bool" }]
 
 [[action]]
 id = "device.brightness"
+risk = "act"
 exec = "skill:device"
 need = ["device"]
 args = [{ name = "change", kind = "enum", required = true, values = ["up", "down", "set", "auto"] }, { name = "percent", kind = "int", min = 1, max = 100 }]
 
 [[action]]
 id = "device.sound_mode"
+risk = "act"
 exec = "skill:device"
 need = ["device"]
 args = [{ name = "mode", kind = "enum", required = true, values = ["ring", "vibrate", "silent"] }]
 
 [[action]]
 id = "device.dnd"
+risk = "act"
 exec = "skill:device"
 need = ["device"]
 args = [{ name = "on", kind = "bool", required = true }]
 
 [[action]]
 id = "task.create"
+risk = "act"
 exec = "skill:reminder"
 need = ["tasks"]
 args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "date", kind = "date" }]
 
 [[action]]
 id = "calendar.event"
+risk = "act"
 exec = "skill:reminder"
 need = ["calendar"]
 confirm = true
@@ -185,71 +217,84 @@ args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "
 
 [[action]]
 id = "flashlight.set"
+risk = "act"
 exec = "host"
 need = ["flashlight"]
 args = [{ name = "on", kind = "bool", required = true }]
 
 [[action]]
 id = "reminder.snooze"
+risk = "act"
 exec = "skill:reminder"
 need = ["schedule"]
 args = [{ name = "seconds", kind = "seconds", min = 60, max = 86400 }]
 
 [[action]]
 id = "clock.time"
+risk = "read"
 exec = "skill:clock"
 args = []
 
 [[action]]
 id = "clock.date"
+risk = "read"
 exec = "skill:clock"
 args = []
 
 [[action]]
 id = "stopwatch.start"
+risk = "act"
 exec = "skill:stopwatch"
 args = []
 
 [[action]]
 id = "stopwatch.stop"
+risk = "act"
 exec = "skill:stopwatch"
 args = []
 
 [[action]]
 id = "stopwatch.reset"
+risk = "act"
 exec = "skill:stopwatch"
 args = []
 
 [[action]]
 id = "stopwatch.show"
+risk = "read"
 exec = "skill:stopwatch"
 args = []
 
 [[action]]
 id = "convert.units"
+risk = "read"
 exec = "skill:convert"
 args = [{ name = "value", kind = "number", required = true }, { name = "from", kind = "text", required = true, max = 40 }, { name = "to", kind = "text", required = true, max = 40 }]
 
 [[action]]
 id = "search.web"
+risk = "act"
 exec = "skill:device"
 need = ["device"]
 args = [{ name = "query", kind = "text", required = true, max = 120 }]
 
 [[action]]
 id = "music.playing"
+risk = "read"
 exec = "skill:device"
 need = ["media"]
 args = []
 
 [[action]]
 id = "notification.read"
+risk = "read"
 exec = "skill:device"
 need = ["notifications"]
 args = [{ name = "from", kind = "text", max = 60 }]
 
 [[action]]
 id = "notification.reply"
+risk = "send"
 exec = "skill:device"
 need = ["notifications"]
 confirm = true
@@ -259,57 +304,67 @@ args = [{ name = "message", kind = "text", required = true, max = 200 }, { name 
 
 [[action]]
 id = "music.control"
+risk = "act"
 exec = "host"
 need = ["media"]
 args = [{ name = "action", kind = "enum", required = true, values = ["play", "pause", "next", "previous"] }, { name = "query", kind = "text", max = 80 }]
 
 [[action]]
 id = "app.open"
+risk = "act"
 exec = "host"
 need = ["apps"]
 args = [{ name = "app", kind = "text", required = true, max = 60 }]
 
 [[action]]
 id = "navigation.start"
+risk = "act"
 exec = "host"
 need = ["maps"]
 args = [{ name = "place", kind = "text", required = true, max = 120 }]
 
 [[action]]
 id = "call.start"
+risk = "send"
 exec = "host"
 need = ["contacts"]
 args = [{ name = "contact", kind = "text", required = true, max = 60 }]
 
 [[action]]
 id = "weather.show"
+risk = "read"
 exec = "host"
 need = ["weather"]
 args = [{ name = "date", kind = "date" }, { name = "place", kind = "text", max = 60 }]
 
 [[action]]
 id = "calendar.show"
+risk = "read"
 exec = "host"
 need = ["calendar_read"]
 args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 14 }]
 
 [[action]]
 id = "day.overview"
+risk = "read"
 exec = "host"
 need = ["weather"]
 args = [{ name = "tomorrow", kind = "bool" }]
 
 [[action]]
 id = "battery.show"
+risk = "read"
 exec = "host"
 args = []
 
 [[action]]
 id = "calculator.compute"
+risk = "read"
 exec = "host"
 args = [{ name = "expression", kind = "expression", required = true, max = 80 }]
 
 [[action]]
 id = "joke.tell"
+risk = "read"
 exec = "host"
 args = []
