@@ -7,6 +7,7 @@
 # Conventions
 - No user-facing words in Rust code. Words live in `lang/*.toml` and the skills' `data/` TOML files, so a language is added by adding files.
 - A sentence that goes wrong becomes a spec line before the fix, so it stays fixed.
+- One responsibility per file, and keep files under 400 lines where possible: a reviewer reads a file whole, and an AI working on it holds it in its context. CI fails a PR that adds or changes a `.rs` file of more than 600 lines (`scripts/file-size.py`); files that were longer before are in `.github/file-size-allowlist.txt` and may only shrink.
 - No platform code here. Apps reach the core through `iris-ffi` and implement the host side; the boundary stays narrow JSON (docs/adr/0006).
 - Direction of the rebuild (docs/adr/0007): every action becomes a typed tool with a schema, the LLM calls tools natively, executors get checked arguments and never re-parse sentences. New work should move toward that, not extend the JSON plan of contract v2.
 
