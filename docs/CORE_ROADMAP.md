@@ -5,6 +5,9 @@ The rules of the house: a behaviour is a spec line before it is code; no word of
 Rust; nothing is "done" without `cargo test` and `cargo clippy --all-targets` clean; the Kotlin
 counterpart of a feature is deleted only after its sentences pass in the core.
 
+Direction from here: [`adr/0007`](adr/0007-tools-modules-skills.md) (actions become typed tools the LLM calls
+natively, features become modules, procedures become Agent Skills, an `iris-agent` harness).
+
 ## Done
 
 - `iris-core`: pipeline with four tiers, language packs (de, en), time expressions, `Skill` /
