@@ -91,6 +91,30 @@ impl VeniceConnection {
     pub fn inspect(&self, model: String) -> Result<String, VeniceError> {
         encode(&self.client.inspect(&model)?)
     }
+    /// Every online text model as JSON `[{"id","name","privacy":"e2ee"|"private"|"anonymized","context_tokens","reasoning","effort_options","default_effort"}]`.
+    pub fn catalog(&self) -> Result<String, VeniceError> {
+        encode(&self.client.catalog()?)
+    }
+    /// A plaintext request to a private or anonymized model (never an E2EE one). `history` is JSON
+    /// `[{"role","content"}]`; `reasoning` is "" (the model's default), "off" or a level such as "low" or "high".
+    /// Returns the same JSON as `complete`.
+    pub fn complete_plain(
+        &self,
+        model: String,
+        system: String,
+        history: String,
+        user: String,
+        reasoning: String,
+    ) -> Result<String, VeniceError> {
+        let reasoning = iris_cloud::plain::Reasoning::parse(&reasoning)?;
+        encode(&self.client.complete_plain(
+            &model,
+            &system,
+            &history,
+            &user,
+            iris_cloud::plain::Options { reasoning },
+        )?)
+    }
     pub fn complete(
         &self,
         model: String,

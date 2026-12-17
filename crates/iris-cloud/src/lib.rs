@@ -1,4 +1,5 @@
-//! Opt-in encrypted Venice text inference. The host supplies cancellable HTTPS transport;
+//! Opt-in Venice text inference: encrypted (E2EE) and, in [plain], private or anonymized models.
+//! The host supplies cancellable HTTPS transport;
 //! policy, attestation, cryptography, stream framing and response authentication stay in Rust.
 //! No request is retried as plaintext, and no unauthenticated partial reply is released.
 #![forbid(unsafe_code)]
@@ -8,6 +9,7 @@ mod stream;
 pub mod organize;
 pub mod memory;
 pub mod research;
+pub mod plain;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -188,6 +190,32 @@ impl Client {
             model: model.into(),
             request_id: parsed.id,
             truncated: parsed.truncated,
+        })
+    }
+
+    /// Every online text model with how Venice handles it (E2EE, private, anonymized).
+    pub fn catalog(&self) -> Result<Vec<plain::CatalogModel>> {
+        plain::parse_catalog(&self.get("models?type=text")?)
+    }
+
+    /// A plaintext request to a private or anonymized model: one call, no attestation, no
+    /// signature round trip. Refuses E2EE models, which only take encrypted requests.
+    pub fn complete_plain(
+        &self,
+        model: &str,
+        system: &str,
+        history: &str,
+        user: &str,
+        options: plain::Options,
+    ) -> Result<Completion> {
+        let body = plain::request_body(model, system, history, user, options)?;
+        let reply = plain::send(self.transport.as_ref(), body)?;
+        let (text, truncated, request_id) = plain::parse_reply(&reply)?;
+        Ok(Completion {
+            text,
+            model: model.into(),
+            request_id,
+            truncated,
         })
     }
 
