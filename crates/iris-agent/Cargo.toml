@@ -11,6 +11,10 @@ iris-cloud = { path = "../iris-cloud" }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
+regex.workspace = true
 jiff.workspace = true
 thiserror = "2"
 url = "2"
+
+[dev-dependencies]
+iris-brain = { path = "../iris-brain" }

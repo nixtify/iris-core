@@ -1678,9 +1678,11 @@ dependencies = [
 name = "iris-agent"
 version = "0.1.0"
 dependencies = [
+ "iris-brain",
  "iris-cloud",
  "iris-core",
  "jiff",
+ "regex",
  "serde",
  "serde_json",
  "thiserror",
