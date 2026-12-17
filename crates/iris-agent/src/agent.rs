@@ -23,6 +23,12 @@ pub trait Executor {
     /// `{"ok": true, ...}` with what the model needs to know (a reply text, data that was read), or
     /// `{"ok": false, "error": "<code>"}`.
     fn execute(&self, action: &Checked) -> Value;
+
+    /// Whether this call must wait for the user's yes although its tool does not always (a favorite the user marked
+    /// "ask first"). The tool's own confirmation is decided by its risk; this can only add one, never remove it.
+    fn asks_first(&self, _action: &Checked) -> bool {
+        false
+    }
 }
 
 /// One request of the user.
@@ -150,7 +156,7 @@ impl Agent {
                 match registry().check_call(&call.function.name, &call.function.arguments, &s.allowed, &s.now) {
                     Err(reject) => s.messages.push(tool_result(&call, &json!({"ok": false, "error": reject.code()}))),
                     Ok(checked) => {
-                        let confirm = s.tools.iter().find(|t| t.id == checked.id).is_some_and(|t| t.confirm);
+                        let confirm = s.tools.iter().find(|t| t.id == checked.id).is_some_and(|t| t.confirm) || executor.asks_first(&checked);
                         if confirm {
                             let risk = s.tools.iter().find(|t| t.id == checked.id).map_or(Risk::Act, |t| t.risk);
                             let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.args.clone(), risk, done: s.done.clone() };

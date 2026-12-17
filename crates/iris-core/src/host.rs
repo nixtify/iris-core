@@ -41,6 +41,14 @@ pub enum Capability {
     School,
     /// Web research with the service the user chose (Lumo); the question leaves the phone.
     Research,
+    /// An anime tracker app that shares its lists with Iris (reading; writing only where the user allowed it).
+    Tracker,
+    /// Online lookups the user allowed (song lyrics from genius.com); the title leaves the phone.
+    Lookups,
+    /// What the user asked Iris to remember about them, on the phone.
+    Memory,
+    /// The user's own shortcuts (favorites): apps and links under a name of their choice.
+    Favorites,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

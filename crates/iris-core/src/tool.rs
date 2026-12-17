@@ -103,6 +103,8 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Number => "number",
         Kind::Texts => "texts",
         Kind::Expression => "expression",
+        Kind::Message => "message",
+        Kind::Weekdays => "weekdays",
         Kind::Date => "date",
         Kind::Time => "time",
         Kind::Enum => "enum",
@@ -113,6 +115,8 @@ fn kind_name(kind: Kind) -> &'static str {
 fn property(action: &Action, spec: &ArgSpec, w: &Words) -> Value {
     let mut p = match spec.kind {
         Kind::Text | Kind::Expression => json!({"type": "string", "maxLength": spec.max.unwrap_or(80)}),
+        Kind::Message => json!({"type": "string", "maxLength": spec.max.unwrap_or(200)}),
+        Kind::Weekdays => json!({"type": "array", "items": {"type": "string", "enum": crate::actions::WEEKDAYS}, "minItems": 1, "maxItems": 7, "uniqueItems": true}),
         Kind::Seconds => json!({"type": "integer", "minimum": spec.min.unwrap_or(1), "maximum": spec.max.unwrap_or(86_400)}),
         Kind::Int => {
             let mut p = json!({"type": "integer"});

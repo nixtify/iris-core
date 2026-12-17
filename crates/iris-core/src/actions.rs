@@ -16,6 +16,8 @@ use std::sync::OnceLock;
 
 const SOURCE: &str = include_str!("../../../actions/actions.toml");
 const MAX_DAYS_AHEAD: i64 = 366;
+/// The values of [`Kind::Weekdays`], Monday first (ISO order).
+pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /// A moment must lie further ahead than this: the call is checked against the turn's clock and carried out a few
 /// seconds later, and a moment that has passed by then would be understood as the next day's.
 pub const MIN_LEAD_MS: i64 = 60_000;
@@ -64,6 +66,11 @@ pub enum Kind {
     Texts,
     /// Arithmetic: digits, spaces and `+ - * / ^ ( ) . , %`, nothing else.
     Expression,
+    /// Free text for another person or a service (a chat reply, a research question): sentence punctuation is kept,
+    /// control characters and empty text are not. It never reaches a parser of Iris.
+    Message,
+    /// Days of the week (`mon` … `sun`), each at most once, at least one.
+    Weekdays,
     Date,
     Time,
     Enum,
@@ -90,7 +97,7 @@ pub struct ArgSpec {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Action {
     pub id: String,
-    /// `skill:<id>` or `host`.
+    /// `skill:<id>`, `core` (the engine itself, such as undo) or `host`.
     pub exec: String,
     #[serde(default)]
     pub need: Vec<Capability>,
@@ -150,6 +157,10 @@ impl Args<'_> {
     }
     pub fn flag(&self, name: &str) -> Option<bool> {
         self.0.get(name)?.as_bool()
+    }
+    /// Days of the week as ISO numbers (Monday 1), from a [`Kind::Weekdays`] argument.
+    pub fn weekdays(&self, name: &str) -> Vec<u8> {
+        self.texts(name).iter().filter_map(|d| WEEKDAYS.iter().position(|w| w == d)).map(|i| i as u8 + 1).collect()
     }
     /// The moment in milliseconds (`at_ms`), set by the check for actions with a date and a time.
     pub fn at_ms(&self) -> Option<i64> {
@@ -279,6 +290,33 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
             }
             Ok(json!(t))
         }
+        Kind::Message => {
+            let text = raw.as_str().ok_or(Reject::Malformed)?;
+            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if joined.is_empty() || joined.chars().count() > spec.max.unwrap_or(200) as usize || joined.chars().any(char::is_control) {
+                return Err(Reject::Text);
+            }
+            Ok(json!(joined))
+        }
+        Kind::Weekdays => {
+            let list = raw.as_array().ok_or(Reject::Malformed)?;
+            if list.is_empty() || list.len() > 7 {
+                return Err(Reject::Malformed);
+            }
+            let mut out: Vec<&str> = Vec::with_capacity(list.len());
+            for day in list {
+                let d = day.as_str().ok_or(Reject::Malformed)?;
+                if !WEEKDAYS.contains(&d) {
+                    return Err(Reject::Choice);
+                }
+                if out.contains(&d) {
+                    return Err(Reject::Malformed);
+                }
+                out.push(d);
+            }
+            out.sort_by_key(|d| WEEKDAYS.iter().position(|w| w == d));
+            Ok(json!(out))
+        }
         Kind::Number => {
             let n = raw.as_f64().filter(|n| n.is_finite()).ok_or(Reject::Malformed)?;
             if n < spec.min.unwrap_or(-1_000_000_000) as f64 || n > spec.max.unwrap_or(1_000_000_000) as f64 {
@@ -341,7 +379,7 @@ mod tests {
     #[test]
     fn the_registry_is_valid_and_every_action_names_a_known_executor() {
         for a in registry().all() {
-            assert!(a.exec == "host" || a.skill().is_some(), "{}", a.id);
+            assert!(a.exec == "host" || a.exec == "core" || a.skill().is_some(), "{}", a.id);
             if let Some((date, time, _)) = &a.moment {
                 assert!(a.args.iter().any(|x| &x.name == time), "{} has no {time}", a.id);
                 assert!(a.args.iter().any(|x| &x.name == date) || a.moment.as_ref().is_some_and(|m| m.2), "{} has no {date}", a.id);
@@ -382,6 +420,19 @@ mod tests {
         let only_notes = vec!["note.add".to_string()];
         assert_eq!(registry().check(&json!({"type":"timer.set","seconds":60}), &only_notes, &now()), Err(Reject::Unsupported));
         assert!(registry().check(&json!({"type":"note.add","text":"Milch"}), &only_notes, &now()).is_ok());
+    }
+
+    #[test]
+    fn a_message_keeps_its_punctuation_and_weekdays_come_in_order() {
+        let c = check(json!({"type":"notification.reply","message":"Okay. Bin  gleich da!"})).unwrap();
+        assert_eq!(c.args["message"], json!("Okay. Bin gleich da!"));
+        assert_eq!(check(json!({"type":"notification.reply","message":"a\u{7}b"})), Err(Reject::Text));
+        assert_eq!(check(json!({"type":"notification.reply","message":"   "})), Err(Reject::Text));
+        let r = check(json!({"type":"reminder.create","title":"Sport","date":"2026-11-19","time":"18:00","days":["thu","mon"]})).unwrap();
+        assert_eq!(r.args["days"], json!(["mon", "thu"]));
+        assert_eq!(Args(&r.args).weekdays("days"), vec![1, 4]);
+        assert_eq!(check(json!({"type":"reminder.create","title":"Sport","date":"2026-11-19","time":"18:00","days":["mon","mon"]})), Err(Reject::Malformed));
+        assert_eq!(check(json!({"type":"reminder.create","title":"Sport","date":"2026-11-19","time":"18:00","days":["monday"]})), Err(Reject::Choice));
     }
 
     #[test]

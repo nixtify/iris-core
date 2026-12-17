@@ -346,14 +346,24 @@ fn every_action_of_the_registry_has_an_executor_that_knows_it() {
         "music.control": {"action":"pause"}, "app.open": {"app":"Spotify"}, "navigation.start": {"place":"Köln"}, "call.start": {"contact":"Mama"},
         "weather.show": {}, "calendar.show": {}, "day.overview": {}, "battery.show": {}, "calculator.compute": {"expression":"2 + 3"}, "joke.tell": {},
         "school.next_lesson": {}, "school.timetable": {"date":"2026-11-19","days":5}, "school.homework": {"days":7},
-        "research.ask": {"question":"Wer hat die Relativitätstheorie entwickelt"},
+        "research.ask": {"question":"Wer hat die Relativitätstheorie entwickelt?"},
+        "school.exams": {"days":30,"subject":"Mathe"}, "school.cancelled": {"date":"2026-11-19","days":5}, "school.messages": {},
+        "weather.forecast": {"days":7}, "weather.hourly": {"hours":12}, "calendar.next": {}, "task.show": {"date":"2026-11-19","days":3},
+        "anime.airing": {"date":"2026-11-19","days":1,"all":false}, "anime.next": {}, "anime.behind": {}, "anime.changes": {}, "anime.info": {"title":"Frieren"},
+        "anime.progress": {"title":"Frieren","episode":12}, "anime.status": {"title":"Frieren","status":"completed"}, "anime.refresh": {},
+        "lyrics.show": {"song":"Bohemian Rhapsody Queen"}, "song.recognize": {}, "settings.open": {"panel":"bluetooth"}, "settings.state": {"panel":"wifi"},
+        "favorite.list": {}, "favorite.run": {"name":"Lernmusik"},
+        "memory.remember": {"fact":"Ich spiele Geige"}, "memory.recall": {"about":"Hobby"}, "memory.forget": {"fact":"Ich spiele Geige"},
+        "reminder.rename": {"title":"x","new_title":"y"}, "reminder.clear": {},
+        "list.move": {"item":"b","to":"c"}, "list.rename": {"item":"b","new_text":"c"}, "list.clear": {"list":"a"},
+        "note.edit": {"text":"x","new_text":"y"}, "note.clear": {}, "entry.undo": {},
     });
     for a in registry().all() {
         let sample = samples.get(&a.id).unwrap_or_else(|| panic!("no sample for {}", a.id));
         let mut s = session("de");
         let mut action = sample.clone();
         action["type"] = json!(a.id);
-        if a.skill().is_none() {
+        if a.exec == "host" {
             // an action of the app: its sample must pass the check, and the core leaves it to the app
             let c = checked(json!([action])).remove(0);
             assert_eq!(s.engine.execute(&c.id, &c.args, "de", true).kind, ReplyKind::Unhandled, "{} is run by the core", a.id);
@@ -458,4 +468,87 @@ fn many_entries_for_two_lists_are_two_actions_and_a_cross_list_tick_is_decided_o
     // an empty list of entries is not a valid call
     let all: Vec<String> = registry().all().iter().map(|a| a.id.clone()).collect();
     assert!(registry().check(&json!({"type":"list.add","list":"Einkauf","items":[]}), &all, &zoned()).is_err());
+}
+
+// ---- changing what Iris keeps, weekday repeats and taking the last change back ------------------------------
+
+#[test]
+fn a_reminder_repeats_on_certain_weekdays_and_keeps_its_time_when_renamed() {
+    for (lang, title, new) in [("de", "Sport", "Fußballtraining"), ("en", "Sports", "Football practice")] {
+        let mut s = session(lang);
+        // "jeden Montag und Donnerstag um 18 Uhr": the first of those days is the date
+        done(&one(&mut s, json!({"type":"reminder.create","title":title,"date":"2026-11-19","time":"18:00","days":["thu","mon"]})));
+        let r = all(&s, EntryKind::Reminder).remove(0);
+        assert_eq!((r.repeat.as_str(), r.due_at), ("days:1,4", Some(ms("2026-11-19T18:00"))), "{lang}");
+        let reply = one(&mut s, json!({"type":"reminder.rename","title":title,"new_title":new}));
+        done(&reply);
+        assert!(reply.text.contains(new), "{lang}: {}", reply.text);
+        let renamed = all(&s, EntryKind::Reminder).remove(0);
+        assert_eq!((renamed.id.as_str(), renamed.title.as_str(), renamed.due_at, renamed.repeat.as_str()), (r.id.as_str(), new, r.due_at, "days:1,4"), "{lang}");
+        // still to come: planned again, once
+        assert_eq!(s.host.0.lock().unwrap().scheduled, vec![r.id.clone()], "{lang}");
+        assert_eq!(one(&mut s, json!({"type":"reminder.rename","title":"Gibt es nicht","new_title":"x"})).kind, ReplyKind::Failed, "{lang}");
+    }
+}
+
+#[test]
+fn list_entries_move_to_another_list_and_get_a_new_name() {
+    for (lang, from, to) in [("de", "Einkauf", "Drogerie"), ("en", "Shopping", "Pharmacy")] {
+        let mut s = session(lang);
+        done(&one(&mut s, json!({"type":"list.add","list":from,"items":["Zahnpasta","Milch"]})));
+        let moved = one(&mut s, json!({"type":"list.move","item":"Zahnpasta","to":to}));
+        done(&moved);
+        assert!(moved.text.contains(to), "{lang}: {}", moved.text);
+        let items = all(&s, EntryKind::ListItem);
+        let paste = items.iter().find(|e| e.title == "Zahnpasta").unwrap();
+        assert_eq!(paste.collection, to, "{lang}");
+        done(&one(&mut s, json!({"type":"list.rename","item":"Milch","list":from,"new_text":"Hafermilch"})));
+        let items = all(&s, EntryKind::ListItem);
+        assert!(items.iter().any(|e| e.title == "Hafermilch" && e.collection == from), "{lang}");
+        assert_eq!(one(&mut s, json!({"type":"list.move","item":"Brot","to":to})).kind, ReplyKind::Failed, "{lang}");
+    }
+}
+
+#[test]
+fn clearing_a_list_the_notes_or_the_reminders_happens_once_the_user_confirmed() {
+    let mut s = session("de");
+    done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":["Brot","Käse"]})));
+    done(&one(&mut s, json!({"type":"list.add","list":"Baumarkt","items":["Schrauben"]})));
+    done(&confirmed(&mut s, json!({"type":"list.clear","list":"Einkauf"})));
+    let left: Vec<String> = all(&s, EntryKind::ListItem).iter().map(|e| e.collection.clone()).collect();
+    assert_eq!(left, vec!["Baumarkt".to_string()], "only the named list is emptied");
+    done(&one(&mut s, json!({"type":"note.add","text":"Idee eins"})));
+    done(&one(&mut s, json!({"type":"note.edit","text":"Idee eins","new_text":"Idee zwei"})));
+    assert_eq!(all(&s, EntryKind::Note)[0].title, "Idee zwei");
+    done(&confirmed(&mut s, json!({"type":"note.clear"})));
+    assert!(all(&s, EntryKind::Note).is_empty());
+    done(&one(&mut s, json!({"type":"reminder.create","title":"Zahnarzt","date":"2026-11-20","time":"09:00"})));
+    done(&confirmed(&mut s, json!({"type":"reminder.clear"})));
+    assert!(all(&s, EntryKind::Reminder).is_empty());
+    assert!(s.host.0.lock().unwrap().scheduled.is_empty(), "nothing rings any more");
+    assert!(!s.engine.has_question());
+}
+
+#[test]
+fn the_last_change_is_taken_back() {
+    for lang in ["de", "en"] {
+        let mut s = session(lang);
+        done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":["Brot"]})));
+        done(&one(&mut s, json!({"type":"list.remove","item":"Brot"})));
+        assert!(all(&s, EntryKind::ListItem).is_empty(), "{lang}");
+        done(&one(&mut s, json!({"type":"entry.undo"})));
+        assert_eq!(all(&s, EntryKind::ListItem)[0].title, "Brot", "{lang}: the removal is undone");
+        // nothing more to take back: said so, nothing changes
+        let again = one(&mut s, json!({"type":"entry.undo"}));
+        done(&again);
+        assert_eq!(all(&s, EntryKind::ListItem).len(), 1, "{lang}");
+    }
+}
+
+#[test]
+fn a_reply_to_a_chat_keeps_its_sentences() {
+    let mut s = session("de");
+    s.host.0.lock().unwrap().notices = vec![iris_core::Notice { key: "k1".into(), app: "Signal".into(), title: "Sam".into(), text: "Kommst du?".into(), can_reply: true }];
+    done(&confirmed(&mut s, json!({"type":"notification.reply","message":"Ja. Bin in zehn Minuten da!","from":"Sam"})));
+    assert_eq!(s.host.0.lock().unwrap().replies, vec![("k1".to_string(), "Ja. Bin in zehn Minuten da!".to_string())]);
 }

@@ -24,6 +24,30 @@ impl Skill for Notes {
         Some(match action {
             "note.add" => save(cx, args.text("text")?.to_string()),
             "note.show" => read(cx),
+            "note.edit" => {
+                let notes = cx.store.all(Some(EntryKind::Note));
+                match crate::by_title(&notes, args.text("text")?) {
+                    Ok(note) => {
+                        let text: String = args.text("new_text")?.chars().take(500).collect();
+                        let edited = Entry { title: text.clone(), ..note.clone() };
+                        cx.store.put(edited);
+                        Reply::done(cx.msg("edited", &[("text", &text)]))
+                    }
+                    Err(crate::Miss::None) => Reply::failed(cx.msg("not_found", &[])),
+                    Err(crate::Miss::Several) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+                }
+            }
+            // the agent only gets here after the user confirmed
+            "note.clear" => {
+                let notes = cx.store.all(Some(EntryKind::Note));
+                if notes.is_empty() {
+                    return Some(Reply::done(cx.msg("none", &[])));
+                }
+                for n in &notes {
+                    cx.store.delete(&n.id);
+                }
+                Reply::done(cx.messages.plural("deleted_all", notes.len() as i64, &[]))
+            }
             "note.remove" => {
                 let notes = cx.store.all(Some(EntryKind::Note));
                 match crate::by_title(&notes, args.text("text")?) {

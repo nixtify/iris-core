@@ -1,0 +1,124 @@
+//! The example sentences of `specs/agent_tools.toml`: for every tool of the agent, what a user says and the call a
+//! model is expected to make. The fake model makes exactly these calls; the test checks that each passes the
+//! registry, reaches its executor with the checked values (a core skill or the engine here, the phone through
+//! `Phone::call`), waits for the user's yes where it must, and that every tool has an example. Whether a real model
+//! chooses the same call can only be checked with that model.
+
+mod common;
+
+use common::*;
+use iris_core::actions::registry;
+use iris_core::tool::{name_of, tool};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+const SPEC: &str = include_str!("../../../specs/agent_tools.toml");
+
+#[derive(Deserialize)]
+struct Spec {
+    case: Vec<Case>,
+}
+
+#[derive(Deserialize)]
+struct Case {
+    text: String,
+    #[serde(default = "de")]
+    lang: String,
+    calls: Vec<Call>,
+}
+
+#[derive(Deserialize)]
+struct Call {
+    tool: String,
+    args: toml::Table,
+}
+
+fn de() -> String {
+    "de".into()
+}
+
+fn spec() -> Vec<Case> {
+    toml::from_str::<Spec>(SPEC).unwrap_or_else(|e| panic!("specs/agent_tools.toml: {}", e.message())).case
+}
+
+fn request(text: &str, lang: &str) -> String {
+    let model = |m: &str| json!({"provider": {"kind": "open_router"}, "model": m, "private": false});
+    json!({
+        "text": text,
+        "lang": lang,
+        "online": true,
+        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model("fast"), "standard": model("std"), "max": model("big")}},
+        "options": {"deny_data_collection": true},
+    })
+    .to_string()
+}
+
+#[test]
+fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
+    for case in spec() {
+        let wanted: Vec<(String, Value)> = case.calls.iter().map(|c| (c.tool.clone(), serde_json::to_value(&c.args).unwrap())).collect();
+        let pairs: Vec<(&str, Value)> = wanted.iter().map(|(t, a)| (t.as_str(), a.clone())).collect();
+        let mut answers = Vec::new();
+        if !pairs.is_empty() {
+            answers.push((200, calls(&pairs)));
+        }
+        answers.push((200, text("Erledigt.")));
+        let (core, fake) = setup_with(answers, true);
+        let mut r: Value = serde_json::from_str(&core.agent_turn(request(&case.text, &case.lang))).unwrap();
+        let mut phone_calls = Vec::new();
+        for (name, args) in &wanted {
+            let action = registry().by_name(name).unwrap_or_else(|| panic!("{}: no tool {name}", case.text));
+            let offered = tool(action, &case.lang).unwrap_or_else(|| panic!("{}: {name} has no description", case.text));
+            // the favorite the fake phone marks "ask first" waits like any action that needs a yes
+            let waits = offered.confirm || action.id == "favorite.run";
+            if waits {
+                assert_eq!((r["kind"].as_str(), r["id"].as_str()), (Some("confirm"), Some(action.id.as_str())), "{}: {r}", case.text);
+                // the phone has only the calls before this one: this one waits for the yes
+                assert_eq!(fake.0.lock().unwrap().calls.len(), phone_calls.len(), "{}: nothing before the yes", case.text);
+                r = serde_json::from_str(&core.agent_confirm(true)).unwrap();
+            }
+            if action.exec == "host" {
+                phone_calls.push((action.id.clone(), args.clone()));
+            }
+        }
+        assert_eq!(r["kind"], "answer", "{}: {r}", case.text);
+        let w = fake.0.lock().unwrap();
+        // the phone got exactly its own actions, with the checked values; nothing of the core's
+        let got: Vec<(String, Value)> = w.calls.iter().map(|(a, v)| (a.clone(), v.clone())).collect();
+        let expected: Vec<(String, Value)> = phone_calls.iter().map(|(id, args)| (id.clone(), normalised(id, args))).collect();
+        assert_eq!(got, expected, "{}", case.text);
+        // every call was carried out once, in order, and none was refused by the registry or left unhandled
+        let done: Vec<&str> = r["done"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
+        let ids: Vec<String> = wanted.iter().map(|(t, _)| registry().by_name(t).unwrap().id.clone()).collect();
+        assert_eq!(done, ids.iter().map(String::as_str).collect::<Vec<_>>(), "{}: {r}", case.text);
+        for d in r["done"].as_array().unwrap() {
+            assert_ne!(d["result"]["error"], "unavailable", "{}: {} is unknown to its executor", case.text, d["id"]);
+        }
+        // no tool call: the model answers itself and nothing is carried out
+        if wanted.is_empty() {
+            assert!(w.calls.is_empty() && done.is_empty(), "{}", case.text);
+        }
+    }
+}
+
+/// The values the registry passes on: weekdays in order, a message with single spaces.
+fn normalised(id: &str, args: &Value) -> Value {
+    let mut object = args.as_object().unwrap().clone();
+    object.insert("type".into(), json!(id));
+    let all: Vec<String> = registry().all().iter().map(|a| a.id.clone()).collect();
+    let now = jiff::Timestamp::from_millisecond(NOW).unwrap().in_tz("Europe/Berlin").unwrap();
+    Value::Object(registry().check(&Value::Object(object), &all, &now).expect("valid").args)
+}
+
+#[test]
+fn every_tool_has_an_example_sentence_in_both_languages_of_its_description() {
+    let cases = spec();
+    for action in registry().all() {
+        let name = name_of(&action.id);
+        assert!(cases.iter().any(|c| c.calls.iter().any(|call| call.tool == name)), "no example sentence calls {name}");
+        for lang in ["de", "en"] {
+            assert!(tool(action, lang).is_some(), "{name} has no {lang} description");
+        }
+    }
+    assert!(cases.iter().any(|c| c.lang == "en") && cases.iter().any(|c| c.lang == "de"));
+}

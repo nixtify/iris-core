@@ -36,6 +36,26 @@ impl Skill for Lists {
             "list.show" => show(cx, list.or_else(|| cx.recall("list", RECENT_MS)).or_else(|| collections(cx).into_iter().next())),
             "list.check" => mark_item(cx, list, args.text("item")?, true),
             "list.remove" => mark_item(cx, list, args.text("item")?, false),
+            "list.move" => {
+                let to = canonical(cx, &args.text("to")?.to_lowercase());
+                edit_item(cx, list, args.text("item")?, |e| Entry { collection: to.clone(), ..e })
+            }
+            "list.rename" => {
+                let text = args.text("new_text")?.to_string();
+                edit_item(cx, list, args.text("item")?, |e| Entry { title: text.clone(), ..e })
+            }
+            // the agent only gets here after the user confirmed
+            "list.clear" => {
+                let list = list?;
+                let items: Vec<Entry> = cx.store.all(Some(EntryKind::ListItem)).into_iter().filter(|e| e.collection == list).collect();
+                if items.is_empty() {
+                    return Some(Reply::done(cx.msg("empty", &[("list", &list)])));
+                }
+                for e in &items {
+                    cx.store.delete(&e.id);
+                }
+                Reply::done(cx.msg("cleared", &[("list", &list)]))
+            }
             _ => return None,
         })
     }
@@ -345,6 +365,24 @@ fn mark_item(cx: &mut Cx, list: Option<String>, item: &str, done: bool) -> Reply
     }
     cx.remember("list", &entry.collection);
     Reply::done(cx.messages.plural(if done { "checked" } else { "removed" }, 1, &[("items", &entry.title)]))
+}
+
+/// Changes one open entry (another list, another text): found by its text, on `list` if one is named.
+fn edit_item(cx: &mut Cx, list: Option<String>, item: &str, change: impl FnOnce(Entry) -> Entry) -> Reply {
+    let items: Vec<Entry> = open(cx).into_iter().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).collect();
+    let entry = match crate::by_title(&items, item) {
+        Ok(entry) => entry.clone(),
+        Err(crate::Miss::None) => return Reply::failed(cx.msg("not_found", &[])),
+        Err(crate::Miss::Several) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+    };
+    let changed = change(entry.clone());
+    cx.store.put(changed.clone());
+    cx.remember("list", &changed.collection);
+    if changed.collection != entry.collection {
+        Reply::done(cx.msg("moved", &[("item", &changed.title), ("from", &entry.collection), ("list", &changed.collection)]))
+    } else {
+        Reply::done(cx.msg("renamed", &[("old", &entry.title), ("item", &changed.title), ("list", &changed.collection)]))
+    }
 }
 
 fn today_only(cx: &Cx) -> bool {

@@ -75,13 +75,14 @@ before they happen.
 **Dismissing a question.** `Engine::cancel_question` drops the open question and nothing else: running timers and
 existing entries stay, and nothing is created from the half-finished request.
 
-#### The actions (56)
+#### The actions (88)
 
-`exec` is the skill that carries it out; `host`: the app carries it out with its checked values (`Phone::call`). Needs:
+`exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
 capabilities the host must report (`Phone.has_capability`). Risk: `read`, `act`, `send`, `delete`, `pay`; the last three
-wait for the user. Every action has a test in `crates/iris-cli/tests/actions.rs` (`every_action_of_the_registry_has_a_test_here`
+wait for the user, and so does an action marked "(asks)" and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a test in `crates/iris-cli/tests/actions.rs` (`every_action_of_the_registry_has_a_test_here`
 and `..._has_an_executor_that_knows_it` keep the table and the tests honest) and a description in every language file
-(`lang/tools/<code>.toml`). Arguments marked `?` are optional.
+(`lang/tools/<code>.toml`), and an example sentence in `specs/agent_tools.toml` that `crates/iris-ffi/tests/agent_tools.rs`
+plays through the boundary to its executor. Arguments marked `?` are optional.
 
 | Action | Arguments | exec | Needs | Risk |
 |---|---|---|---|---|
@@ -94,26 +95,26 @@ and `..._has_an_executor_that_knows_it` keep the table and the tests honest) and
 | `alarm.set` | time, date?, repeat? | alarm | alarm | act |
 | `alarm.next` | – | alarm | alarm | read |
 | `alarm.show` | – | alarm | alarm | read |
-| `alarm.dismiss` | time? | alarm | alarm | delete (confirm) |
-| `reminder.create` | title, date, time, repeat? | reminder | schedule | act |
+| `alarm.dismiss` | time? | alarm | alarm | delete |
+| `reminder.create` | title, date, time, repeat?, days? | reminder | schedule | act |
 | `reminder.show` | – | reminder | – | read |
-| `reminder.delete` | title | reminder | schedule | delete (confirm) |
+| `reminder.delete` | title | reminder | schedule | delete |
 | `reminder.move` | title, date, time | reminder | schedule | act |
 | `list.add` | list, items | lists | – | act |
 | `list.show` | list? | lists | – | read |
 | `list.check` | item, list? | lists | – | act |
-| `list.remove` | item, list? | lists | – | delete (confirm) |
+| `list.remove` | item, list? | lists | – | delete |
 | `list.check_all` | list | lists | – | act |
 | `list.check_common` | list, other | lists | – | act |
 | `note.add` | text | notes | – | act |
 | `note.show` | – | notes | – | read |
-| `note.remove` | text | notes | – | delete (confirm) |
+| `note.remove` | text | notes | – | delete |
 | `device.volume` | change, percent?, ring? | device | device | act |
 | `device.brightness` | change, percent? | device | device | act |
 | `device.sound_mode` | mode | device | device | act |
 | `device.dnd` | on | device | device | act |
 | `task.create` | title, date? | reminder | tasks | act |
-| `calendar.event` | title, date, time, minutes? | reminder | calendar | act (confirm) |
+| `calendar.event` | title, date, time, minutes? | reminder | calendar | act (asks) |
 | `flashlight.set` | on | host (`Phone::call`) | flashlight | act |
 | `reminder.snooze` | seconds? | reminder | schedule | act |
 | `clock.time` | – | clock | – | read |
@@ -126,68 +127,140 @@ and `..._has_an_executor_that_knows_it` keep the table and the tests honest) and
 | `search.web` | query | device | device | act |
 | `music.playing` | – | device | media | read |
 | `notification.read` | from? | device | notifications | read |
-| `notification.reply` | message, from? | device | notifications | send (confirm) |
+| `notification.reply` | message, from? | device | notifications | send |
 | `music.control` | action, query? | host (`Phone::call`) | media | act |
 | `app.open` | app | host (`Phone::call`) | apps | act |
 | `navigation.start` | place | host (`Phone::call`) | maps | act |
-| `call.start` | contact | host (`Phone::call`) | contacts | send (confirm) |
+| `call.start` | contact | host (`Phone::call`) | contacts | send |
 | `weather.show` | date?, place? | host (`Phone::call`) | weather | read |
 | `calendar.show` | date?, days? | host (`Phone::call`) | calendar_read | read |
 | `day.overview` | tomorrow? | host (`Phone::call`) | weather | read |
 | `battery.show` | – | host (`Phone::call`) | – | read |
 | `calculator.compute` | expression | host (`Phone::call`) | – | read |
 | `joke.tell` | – | host (`Phone::call`) | – | read |
-| `school.next_lesson` | – | host (`Phone::call`) | school | read |
+| `school.next_lesson` | subject? | host (`Phone::call`) | school | read |
 | `school.timetable` | date?, days? | host (`Phone::call`) | school | read |
-| `school.homework` | days? | host (`Phone::call`) | school | read |
+| `school.homework` | days?, subject? | host (`Phone::call`) | school | read |
+| `school.exams` | days?, subject? | host (`Phone::call`) | school | read |
+| `school.cancelled` | date?, days? | host (`Phone::call`) | school | read |
+| `school.messages` | – | host (`Phone::call`) | school | read |
 | `research.ask` | question | host (`Phone::call`) | research | read |
+| `weather.forecast` | place?, days? | host (`Phone::call`) | weather | read |
+| `weather.hourly` | hours? | host (`Phone::call`) | weather | read |
+| `calendar.next` | – | host (`Phone::call`) | calendar_read | read |
+| `task.show` | date?, days? | host (`Phone::call`) | tasks | read |
+| `anime.airing` | date?, days?, all? | host (`Phone::call`) | tracker | read |
+| `anime.next` | – | host (`Phone::call`) | tracker | read |
+| `anime.behind` | – | host (`Phone::call`) | tracker | read |
+| `anime.changes` | – | host (`Phone::call`) | tracker | read |
+| `anime.info` | title | host (`Phone::call`) | tracker | read |
+| `anime.progress` | title, episode | host (`Phone::call`) | tracker | act (asks) |
+| `anime.status` | title, status | host (`Phone::call`) | tracker | act (asks) |
+| `anime.refresh` | – | host (`Phone::call`) | tracker | act (asks) |
+| `lyrics.show` | song | host (`Phone::call`) | lookups | read |
+| `song.recognize` | – | host (`Phone::call`) | apps | act |
+| `settings.open` | panel | host (`Phone::call`) | device | act |
+| `settings.state` | panel | host (`Phone::call`) | device | read |
+| `favorite.list` | – | host (`Phone::call`) | favorites | read |
+| `favorite.run` | name | host (`Phone::call`) | favorites | act |
+| `memory.remember` | fact | host (`Phone::call`) | memory | act |
+| `memory.recall` | about? | host (`Phone::call`) | memory | read |
+| `memory.forget` | fact | host (`Phone::call`) | memory | delete |
+| `reminder.rename` | title, new_title | reminder | – | act |
+| `list.move` | item, list?, to | lists | – | act |
+| `list.rename` | item, list?, new_text | lists | – | act |
+| `note.edit` | text, new_text | notes | – | act |
+| `list.clear` | list | lists | – | delete |
+| `note.clear` | – | notes | – | delete |
+| `reminder.clear` | – | reminder | schedule | delete |
+| `entry.undo` | – | engine | – | act |
+
+#### What the phone returns (`Phone::call`)
+
+The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
+(the app shows its own card at the same time); `{"ok": false, "error": "<code>"}` says why not. Common codes: `denied`
+(a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
+`failed`. Times are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
+
+| Action | `ok: true` carries |
+|---|---|
+| `school.next_lesson` | `lesson`: `{date, start, end, subject, room, teacher, state}` or null |
+| `school.timetable` | `days`: `[{date, lessons: [{start, end, subject, room, teacher, state}]}]`; `state`: regular, cancelled, changed, irregular, exam |
+| `school.homework` | `homework`: `[{due, subject, text}]` |
+| `school.exams` | `exams`: `[{date, start, end, subject, kind, text}]` |
+| `school.cancelled` | `changes`: `[{date, start, end, subject, state, room, teacher}]` |
+| `school.messages` | `messages`: `[{subject, text}]` |
+| `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
+| `weather.forecast` | `place, days: [{date, condition, low, high, rain_chance}]` |
+| `weather.hourly` | `place, hours: [{time, temperature, condition, rain_chance}]` |
+| `calendar.show` | `events`: `[{date, start, end, all_day, title}]` |
+| `calendar.next` | `event`: as above, or null |
+| `task.show` | `tasks`: `[{title, due, done}]` |
+| `day.overview` | `text`: the overview as Iris says it |
+| `battery.show` | `percent, charging, time_left` (when Android tells it) |
+| `calculator.compute` | `expression, result` |
+| `joke.tell` | `text` |
+| `anime.airing`, `anime.next` | `episodes`: `[{title, episode, at}]` |
+| `anime.behind` | `shows`: `[{title, watched, aired}]` |
+| `anime.changes` | `changes`: `[{title, text}]` |
+| `anime.info` | `show`: `{title, progress, total, status, next_episode, next_at}` |
+| `anime.progress`, `anime.status`, `anime.refresh` | nothing more; errors: `not_in_list`, `beyond_total`, `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app` |
+| `lyrics.show` | `found, title, artist`; the lyrics are shown, not returned |
+| `song.recognize`, `settings.open`, `navigation.start`, `music.control`, `flashlight.set`, `favorite.run`, `app.open`, `call.start` | nothing more; `app.open`, `call.start`, `favorite.run` may answer `ambiguous` with `choices` |
+| `settings.state` | `on` |
+| `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
+| `memory.remember`, `memory.forget` | nothing more |
+| `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
+| `research.ask` | `answer`: the cleaned research answer |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
 | Iris function (classifier label / skill) | Local | Tool | Remark |
 |---|---|---|---|
 | timer set / query / cancel / pause / resume / extend | yes | `timer.*` | |
-| alarm set / next / list / dismiss | yes | `alarm.*` | one-off and repeating (daily, weekdays, weekly) |
-| reminder create / list / delete / move / snooze | yes | `reminder.*` | repeating via `repeat`; snooze acts on the reminder that rang last |
-| lists: add / read / check / remove | yes | `list.*` | "empty a list" (asks first) stays spoken |
-| notes: add / read / remove | yes | `note.*` | "delete all notes" (asks first) stays spoken |
+| alarm set / next / list / dismiss | yes | `alarm.*` | dismissing asks first |
+| reminder create / list / delete / move / snooze / rename / delete all | yes | `reminder.*` | repeats daily, on weekdays, weekly or on certain weekdays (`days`); snooze acts on the reminder that rang last |
+| lists: add / read / check / remove / check all / check common / move / rename / empty | yes | `list.*` | removing and emptying ask first |
+| notes: add / read / remove / edit / delete all | yes | `note.*` | removing and deleting all ask first |
+| undo the last change | yes | `entry.undo` | the engine's own journal, as for "mach das rückgängig" |
+| tidy up entries ("Ordne meine Erinnerungen") | – | `reminder.show`, `list.show`, `note.show` + `reminder.rename`, `list.move`, `list.rename`, `note.edit` | the model proposes in its answer and changes only after a yes (system prompt) |
 | time, date | yes | `clock.time`, `clock.date` | |
 | stopwatch | yes | `stopwatch.*` | |
 | unit conversion | yes | `convert.units` | units as words of the user's language |
 | volume, brightness, sound mode, do not disturb | yes | `device.*` | system permissions as for a spoken request |
-| web search in the browser | yes | `search.web` | the online research AI is not an action: it only delivers content |
+| system settings panels (Wi-Fi, Bluetooth, mobile data, airplane mode, NFC, location, battery saver, display, sound) | yes | `settings.open`, `settings.state` | Android lets apps open the panel, not switch; state only for Wi-Fi, airplane mode and location |
+| web search in the browser | yes | `search.web` | |
 | what is playing | yes | `music.playing` | |
-| notifications: read / reply | yes | `notification.read`, `notification.reply` | a reply always asks "send?" first |
+| song recognition | yes | `song.recognize` | opens the recognition app (Audile) |
+| lyrics | yes | `lyrics.show` | only with the user's consent to online lookups (`lookups`); the title goes to genius.com; the model learns only whether they were found |
+| notifications: read / reply | yes | `notification.read`, `notification.reply` | a reply always asks "send?" first; it keeps its sentences (`message`) |
 | flashlight on / off | yes | `flashlight.set` | |
-| music: play / pause / next / previous | yes | `music.control` | |
+| music: play (with a query) / pause / next / previous | yes | `music.control` | |
 | open an app | yes | `app.open` | several matches: the app answers `{"ok":false}` with the choices, the model asks |
+| favorites (the user's own shortcuts) | yes | `favorite.list`, `favorite.run` | one marked "ask first" waits for a yes |
 | navigation | yes | `navigation.start` | |
-| call | yes | `call.start` | contacts permission; several numbers: the app answers with the choices, the model asks |
-| weather (day, place) | yes | `weather.show` | |
-| calendar: read out | yes | `calendar.show` | read permission |
+| call | yes | `call.start` | asks first; several numbers: the app answers with the choices, the model asks |
+| weather (day, place), several days (next rain, rainy days, week), next hours | yes | `weather.show`, `weather.forecast`, `weather.hourly` | the hourly chart is the weather app's data for the user's place |
+| calendar: read out, next appointment | yes | `calendar.show`, `calendar.next` | read permission |
 | calendar: create | yes | `calendar.event` | asks "write it?" first |
-| task app: create | yes | `task.create` | task app set up |
+| task app: create, read | yes | `task.create`, `task.show` | task app set up and switched on |
 | day overview | yes | `day.overview` | |
-| battery | yes | `battery.show` | |
+| battery (level, time left) | yes | `battery.show` | |
 | calculator | yes | `calculator.compute` | digits and operators only |
 | joke | yes | `joke.tell` | |
-| school: next lesson, timetable, homework | yes | `school.*` | reads from the school app the user signed in to |
-| knowledge question with web research | – | `research.ask` | the research service the user chose (Lumo); the answer is content, not an action |
+| school: next lesson (of a subject), room, teacher, timetable (first/last lesson, breaks, free periods, longest day), homework, exams, cancellations, messages | yes | `school.*` | the app returns lessons with times, rooms and teachers; the model works out the rest |
+| anime tracker: airing (mine or all), next episode, behind, changes, a show's state | yes | `anime.airing`, `anime.next`, `anime.behind`, `anime.changes`, `anime.info` | reads the tracker app's shared lists |
+| anime tracker: progress, status, refresh | yes | `anime.progress`, `anime.status`, `anime.refresh` | asks first, as the spoken way does; the tracker's own write permission and rate limit stay |
+| memory: remember, recall, forget | yes | `memory.remember`, `memory.recall`, `memory.forget` | only with the memory setting on (`memory`); forgetting asks first |
+| knowledge question with web research | – | `research.ask` | the research service the user chose (Lumo); the question keeps its sentence (`message`) |
+| translation | yes | – | the model translates itself; nothing leaves for a second service (lingva.ml stays the local way) |
+| smalltalk | yes | – | answered by the model, or locally |
+| repeat, say again, revise, "the second one" | yes | – | the history the app sends |
 
-**Gaps, stated on purpose.** These Iris functions are reached by the user's own words only; the model cannot call them as a
-tool yet:
-
-- **Translation and lyrics**: they need the existing one-time "may I send this to a lookup site?" consent, which only the
-  Kotlin assistant holds (`Pending.Online`); no typed contract yet.
-- **Anime tracker queries and list changes**: many query shapes read from a sentence frame (`heads`, `slots`); the anime
-  list changes ask for a yes in Kotlin. No typed contract yet. (School: `school.next_lesson`, `school.timetable`,
-  `school.homework`.)
-- **Task app: read the tasks** (`tasks_list`) and **memory** (`memory_remember`, `memory_recall`): not in the registry yet
-  (memory has its own review screen).
-- **The phone's settings panels** (`system_settings`) and **song recognition** (`song_recognize`, opens another app).
-- **Smalltalk** is answered locally or by the conversation AI, never as an action.
-- **Alarm and reminder repeats on specific weekdays** ("montags und mittwochs"): only daily, weekdays and weekly.
-- A calendar entry with a repeat, and an alarm with a date further than a year ahead.
+**Stated on purpose.** A calendar entry with a repeat and an alarm further than a year ahead are not offered. Every tool
+is offered at once (about 30,700 characters of tool definitions with all capabilities, compact JSON; roughly 9,000 tokens
+by the usual 3 to 4 characters per token, not measured with a tokenizer); offering only the tools a request needs would
+cost less and is not built.
 
 Adding an action needs a registry entry with its risk, a description per language (`lang/tools`), the `act` of its executor
 (or a branch in the app's `Phone::call`), a test against the real engine and tests for rejected and unavailable operations.

@@ -19,6 +19,7 @@ placeholder = ["etwas", "was", "irgendwas"]
 all = ["alle", "alles", "sämtliche"]
 
 [messages]
+edited = "Die Notiz lautet jetzt: „{text}“."
 removed = "Die Notiz „{title}“ ist gelöscht."
 ask_which = "Welche Notiz soll ich löschen?"
 "confirm_all.one" = "Wirklich deine Notiz löschen?"

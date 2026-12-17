@@ -1,0 +1,315 @@
+# Example sentences for every tool of the agent (crates/iris-ffi/tests/agent_tools.rs): what a user says, and the
+# call a model is expected to make for it. The test plays the model with exactly these calls and checks that each one
+# passes the registry, reaches its executor (a core skill, the engine, or the phone through Phone::call) with the
+# checked values, and waits for the user's yes where it must. Whether a real model picks this call for the sentence can
+# only be checked with that model (on the device). Invented examples; today is Wednesday, 2026-11-18, 14:00 in Berlin.
+
+# ---- timers, alarms, stopwatch, clock ----
+[[case]]
+text = "Stell einen Timer auf zehn Minuten für die Nudeln"
+calls = [{ tool = "timer_set", args = { seconds = 600, label = "Nudeln" } }]
+[[case]]
+text = "Cancel all timers"
+lang = "en"
+calls = [{ tool = "timer_cancel", args = { all = true } }]
+[[case]]
+text = "Halte den Timer an"
+calls = [{ tool = "timer_pause", args = {} }]
+[[case]]
+text = "Lass den Timer weiterlaufen"
+calls = [{ tool = "timer_resume", args = {} }]
+[[case]]
+text = "Add five minutes to the pasta timer"
+lang = "en"
+calls = [{ tool = "timer_extend", args = { seconds = 300, label = "pasta" } }]
+[[case]]
+text = "Wie lange läuft der Timer noch?"
+calls = [{ tool = "timer_show", args = {} }]
+[[case]]
+text = "Ich muss um acht in der Schule sein und brauche eine halbe Stunde, weck mich"
+calls = [{ tool = "alarm_set", args = { time = "07:30", date = "2026-11-19" } }]
+[[case]]
+text = "When does my next alarm go off?"
+lang = "en"
+calls = [{ tool = "alarm_next", args = {} }]
+[[case]]
+text = "Zeig mir meine Wecker"
+calls = [{ tool = "alarm_show", args = {} }]
+[[case]]
+text = "Schalte den Wecker um sieben aus"
+calls = [{ tool = "alarm_dismiss", args = { time = "07:00" } }]
+[[case]]
+text = "Start the stopwatch"
+lang = "en"
+calls = [{ tool = "stopwatch_start", args = {} }]
+[[case]]
+text = "Stoppuhr anhalten"
+calls = [{ tool = "stopwatch_stop", args = {} }]
+[[case]]
+text = "Setz die Stoppuhr zurück"
+calls = [{ tool = "stopwatch_reset", args = {} }]
+[[case]]
+text = "Wie viel Zeit zeigt die Stoppuhr?"
+calls = [{ tool = "stopwatch_show", args = {} }]
+[[case]]
+text = "Wie spät ist es in Worten, und welcher Tag ist heute?"
+calls = [{ tool = "clock_time", args = {} }, { tool = "clock_date", args = {} }]
+
+# ---- reminders, lists, notes, tasks, calendar ----
+[[case]]
+text = "Erinnere mich jeden Montag und Donnerstag um 18 Uhr an das Training"
+calls = [{ tool = "reminder_create", args = { title = "Training", date = "2026-11-19", time = "18:00", days = ["mon", "thu"] } }]
+[[case]]
+text = "What reminders do I have?"
+lang = "en"
+calls = [{ tool = "reminder_show", args = {} }]
+[[case]]
+text = "Lösch die Erinnerung Zahnarzt"
+calls = [{ tool = "reminder_delete", args = { title = "Zahnarzt" } }]
+[[case]]
+text = "Verschieb die Erinnerung Zahnarzt auf Freitag um neun"
+calls = [{ tool = "reminder_move", args = { title = "Zahnarzt", date = "2026-11-20", time = "09:00" } }]
+[[case]]
+text = "Erinnere mich in einer Viertelstunde nochmal"
+calls = [{ tool = "reminder_snooze", args = { seconds = 900 } }]
+[[case]]
+text = "Nenn die Erinnerung Oma lieber Oma zum Geburtstag anrufen"
+calls = [{ tool = "reminder_rename", args = { title = "Oma", new_title = "Oma zum Geburtstag anrufen" } }]
+[[case]]
+text = "Delete all my reminders"
+lang = "en"
+calls = [{ tool = "reminder_clear", args = {} }]
+[[case]]
+text = "Wir brauchen für morgen noch Milch, Eier und Brot"
+calls = [{ tool = "list_add", args = { list = "Einkauf", items = ["Milch", "Eier", "Brot"] } }]
+[[case]]
+text = "Was steht auf der Einkaufsliste?"
+calls = [{ tool = "list_show", args = { list = "Einkauf" } }]
+[[case]]
+text = "Hak die Milch ab"
+calls = [{ tool = "list_check", args = { item = "Milch" } }]
+[[case]]
+text = "Nimm das Brot von der Liste"
+calls = [{ tool = "list_remove", args = { item = "Brot" } }]
+[[case]]
+text = "Tick off everything on the shopping list"
+lang = "en"
+calls = [{ tool = "list_check_all", args = { list = "Shopping" } }]
+[[case]]
+text = "Hake auf der Einkaufsliste ab, was schon auf der Vorratsliste steht"
+calls = [{ tool = "list_check_common", args = { list = "Einkauf", other = "Vorrat" } }]
+[[case]]
+text = "Die Zahnpasta gehört auf die Drogerieliste"
+calls = [{ tool = "list_move", args = { item = "Zahnpasta", list = "Einkauf", to = "Drogerie" } }]
+[[case]]
+text = "Mach aus Milch auf der Einkaufsliste Hafermilch"
+calls = [{ tool = "list_rename", args = { item = "Milch", list = "Einkauf", new_text = "Hafermilch" } }]
+[[case]]
+text = "Leere die Einkaufsliste"
+calls = [{ tool = "list_clear", args = { list = "Einkauf" } }]
+[[case]]
+text = "Notiere: Geschenkidee Fahrradlampe"
+calls = [{ tool = "note_add", args = { text = "Geschenkidee Fahrradlampe" } }]
+[[case]]
+text = "Read my notes"
+lang = "en"
+calls = [{ tool = "note_show", args = {} }]
+[[case]]
+text = "Lösch die Notiz mit der Fahrradlampe"
+calls = [{ tool = "note_remove", args = { text = "Fahrradlampe" } }]
+[[case]]
+text = "Ändere die Notiz Fahrradlampe in Geschenkidee Fahrradhelm"
+calls = [{ tool = "note_edit", args = { text = "Fahrradlampe", new_text = "Geschenkidee Fahrradhelm" } }]
+[[case]]
+text = "Lösch alle Notizen"
+calls = [{ tool = "note_clear", args = {} }]
+[[case]]
+text = "Mach das rückgängig"
+calls = [{ tool = "entry_undo", args = {} }]
+[[case]]
+text = "Leg in meiner Aufgaben-App die Aufgabe Steuer abgeben bis Ende des Monats an"
+calls = [{ tool = "task_create", args = { title = "Steuer abgeben", date = "2026-11-30" } }]
+[[case]]
+text = "Was steht in Tasks für morgen an?"
+calls = [{ tool = "task_show", args = { date = "2026-11-19", days = 1 } }]
+[[case]]
+text = "Trag mir Freitag um drei einen Zahnarzttermin für eine Stunde ein"
+calls = [{ tool = "calendar_event", args = { title = "Zahnarzt", date = "2026-11-20", time = "15:00", minutes = 60 } }]
+[[case]]
+text = "Was habe ich diese Woche für Termine?"
+calls = [{ tool = "calendar_show", args = { date = "2026-11-18", days = 5 } }]
+[[case]]
+text = "When is my next appointment?"
+lang = "en"
+calls = [{ tool = "calendar_next", args = {} }]
+[[case]]
+text = "Was steht morgen an?"
+calls = [{ tool = "day_overview", args = { tomorrow = true } }]
+
+# ---- school ----
+[[case]]
+text = "Zeige mir, wo ich als Nächstes hin muss"
+calls = [{ tool = "school_next_lesson", args = {} }]
+[[case]]
+text = "In welchem Raum habe ich Mathe?"
+calls = [{ tool = "school_next_lesson", args = { subject = "Mathe" } }]
+[[case]]
+text = "Stundenplan für die Woche und ob ich Hausaufgaben habe"
+calls = [{ tool = "school_timetable", args = { date = "2026-11-18", days = 5 } }, { tool = "school_homework", args = { days = 7 } }]
+[[case]]
+text = "Was muss ich in Englisch bis nächste Woche machen?"
+calls = [{ tool = "school_homework", args = { days = 7, subject = "Englisch" } }]
+[[case]]
+text = "When is my next maths exam?"
+lang = "en"
+calls = [{ tool = "school_exams", args = { days = 60, subject = "Maths" } }]
+[[case]]
+text = "Fällt morgen etwas aus?"
+calls = [{ tool = "school_cancelled", args = { date = "2026-11-19", days = 1 } }]
+[[case]]
+text = "Gibt es neue Mitteilungen von der Schule?"
+calls = [{ tool = "school_messages", args = {} }]
+
+# ---- weather ----
+[[case]]
+text = "Wie wird das Wetter morgen in Leipzig?"
+calls = [{ tool = "weather_show", args = { date = "2026-11-19", place = "Leipzig" } }]
+[[case]]
+text = "Wann regnet es das nächste Mal?"
+calls = [{ tool = "weather_forecast", args = { days = 7 } }]
+[[case]]
+text = "How will the weather develop over the next hours?"
+lang = "en"
+calls = [{ tool = "weather_hourly", args = { hours = 12 } }]
+
+# ---- anime tracker ----
+[[case]]
+text = "Welche Anime kommen heute raus?"
+calls = [{ tool = "anime_airing", args = { date = "2026-11-18", days = 1 } }]
+[[case]]
+text = "Was läuft am Wochenende überhaupt an Anime, auch was ich nicht schaue?"
+calls = [{ tool = "anime_airing", args = { date = "2026-11-21", days = 2, all = true } }]
+[[case]]
+text = "When is the next episode of my shows?"
+lang = "en"
+calls = [{ tool = "anime_next", args = {} }]
+[[case]]
+text = "Wo hänge ich hinterher?"
+calls = [{ tool = "anime_behind", args = {} }]
+[[case]]
+text = "Hat sich bei den Sendezeiten was geändert?"
+calls = [{ tool = "anime_changes", args = {} }]
+[[case]]
+text = "Bei welcher Folge bin ich bei Frieren?"
+calls = [{ tool = "anime_info", args = { title = "Frieren" } }]
+[[case]]
+text = "Ich habe Folge 12 von Frieren gesehen"
+calls = [{ tool = "anime_progress", args = { title = "Frieren", episode = 12 } }]
+[[case]]
+text = "Set Frieren to completed"
+lang = "en"
+calls = [{ tool = "anime_status", args = { title = "Frieren", status = "completed" } }]
+[[case]]
+text = "Aktualisiere meine Anime-Liste"
+calls = [{ tool = "anime_refresh", args = {} }]
+
+# ---- the phone: device, media, apps, calls, settings ----
+[[case]]
+text = "Mach lauter"
+calls = [{ tool = "device_volume", args = { change = "up" } }]
+[[case]]
+text = "Helligkeit auf die Hälfte"
+calls = [{ tool = "device_brightness", args = { change = "set", percent = 50 } }]
+[[case]]
+text = "Handy auf lautlos"
+calls = [{ tool = "device_sound_mode", args = { mode = "silent" } }]
+[[case]]
+text = "Turn on do not disturb"
+lang = "en"
+calls = [{ tool = "device_dnd", args = { on = true } }]
+[[case]]
+text = "Taschenlampe an"
+calls = [{ tool = "flashlight_set", args = { on = true } }]
+[[case]]
+text = "Spiel Musik von Queen"
+calls = [{ tool = "music_control", args = { action = "play", query = "Queen" } }]
+[[case]]
+text = "Was läuft gerade?"
+calls = [{ tool = "music_playing", args = {} }]
+[[case]]
+text = "Was ist das für ein Lied?"
+calls = [{ tool = "song_recognize", args = {} }]
+[[case]]
+text = "Zeig mir den Text von Bohemian Rhapsody"
+calls = [{ tool = "lyrics_show", args = { song = "Bohemian Rhapsody Queen" } }]
+[[case]]
+text = "Öffne Spotify"
+calls = [{ tool = "app_open", args = { app = "Spotify" } }]
+[[case]]
+text = "Navigiere zum Hauptbahnhof"
+calls = [{ tool = "navigation_start", args = { place = "Hauptbahnhof" } }]
+[[case]]
+text = "Ruf Mama an"
+calls = [{ tool = "call_start", args = { contact = "Mama" } }]
+[[case]]
+text = "Mach Bluetooth an"
+calls = [{ tool = "settings_open", args = { panel = "bluetooth" } }]
+[[case]]
+text = "Is wifi on?"
+lang = "en"
+calls = [{ tool = "settings_state", args = { panel = "wifi" } }]
+[[case]]
+text = "Wie voll ist der Akku und wie lange hält er noch?"
+calls = [{ tool = "battery_show", args = {} }]
+[[case]]
+text = "Was sind meine Favoriten?"
+calls = [{ tool = "favorite_list", args = {} }]
+[[case]]
+text = "Starte meine Lernmusik"
+calls = [{ tool = "favorite_run", args = { name = "Lernmusik" } }]
+
+# ---- notifications ----
+[[case]]
+text = "Lies mir die Nachrichten von Alex vor"
+calls = [{ tool = "notification_read", args = { from = "Alex" } }]
+[[case]]
+text = "Antworte Alex: Ja. Bin in zehn Minuten da!"
+calls = [{ tool = "notification_reply", args = { message = "Ja. Bin in zehn Minuten da!", from = "Alex" } }]
+
+# ---- knowing and looking up ----
+[[case]]
+text = "Was ist 17 mal 23?"
+calls = [{ tool = "calculator_compute", args = { expression = "17 * 23" } }]
+[[case]]
+text = "Wie viel sind fünf Meilen in Kilometern?"
+calls = [{ tool = "convert_units", args = { value = 5, from = "Meilen", to = "Kilometer" } }]
+[[case]]
+text = "Such im Browser nach Kürbissuppe"
+calls = [{ tool = "search_web", args = { query = "Kürbissuppe" } }]
+[[case]]
+text = "Wann hat die Stadtbibliothek heute geöffnet?"
+calls = [{ tool = "research_ask", args = { question = "Wann hat die Stadtbibliothek Musterstadt heute, Mittwoch, geöffnet?" } }]
+[[case]]
+text = "Erzähl mir einen Witz"
+calls = [{ tool = "joke_tell", args = {} }]
+
+# ---- memory ----
+[[case]]
+text = "Merk dir, dass ich Geige spiele"
+calls = [{ tool = "memory_remember", args = { fact = "Spielt Geige" } }]
+[[case]]
+text = "What do you know about my hobbies?"
+lang = "en"
+calls = [{ tool = "memory_recall", args = { about = "hobbies" } }]
+[[case]]
+text = "Vergiss das mit der Geige"
+calls = [{ tool = "memory_forget", args = { fact = "Spielt Geige" } }]
+
+# ---- answered by the model itself: no tool ----
+[[case]]
+# translating is the model's own work; nothing leaves for another service
+text = "Was heißt Guten Morgen auf Spanisch?"
+calls = []
+[[case]]
+text = "Wie geht es dir?"
+calls = []

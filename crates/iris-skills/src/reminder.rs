@@ -38,6 +38,9 @@ impl Skill for Reminder {
                     Some("weekly") => Some(iris_core::time::Repeat::Weekly),
                     _ => None,
                 };
+                // certain weekdays win over a plain repetition
+                let days = args.weekdays("days");
+                let repeat = if days.is_empty() { repeat } else { Some(iris_core::time::Repeat::Days(days)) };
                 save(cx, &draft, &Resolved { at: at?, date_only: false, assumed_half_day: false, repeat })
             }
             "reminder.show" => list(cx),
@@ -57,6 +60,22 @@ impl Skill for Reminder {
                 Ok(entry) => relocate(cx, entry, at?),
                 Err(reply) => *reply,
             },
+            "reminder.rename" => match picked(cx, &title?) {
+                Ok(entry) => rename(cx, entry, args.text("new_title")?),
+                Err(reply) => *reply,
+            },
+            // the agent only gets here after the user confirmed
+            "reminder.clear" => {
+                let items = open(cx);
+                if items.is_empty() {
+                    return Some(Reply::done(cx.msg("none", &[])));
+                }
+                for e in &items {
+                    cx.host.unschedule(&e.id);
+                    cx.store.delete(&e.id);
+                }
+                Reply::done(cx.messages.plural("deleted_all", items.len() as i64, &[]))
+            }
             "task.create" => {
                 let date = args.text("date").and_then(|d| d.parse::<jiff::civil::Date>().ok());
                 let due = date.and_then(|d| d.at(9, 0, 0, 0).to_zoned(cx.now.time_zone().clone()).ok()).map(|z| z.timestamp());
@@ -354,6 +373,19 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
 }
 
 /// Moves `target` to `at` and says so.
+/// A new title for a reminder; its time and repetition stay. One that is still to come rings with the new title.
+fn rename(cx: &mut Cx, target: Entry, title: &str) -> Reply {
+    let old = target.title.clone();
+    let renamed = Entry { title: title.to_string(), ..target };
+    cx.store.put(renamed.clone());
+    if renamed.pending && renamed.due_at.is_some_and(|d| d > cx.now_ms()) {
+        cx.host.unschedule(&renamed.id);
+        let _ = cx.host.schedule(&renamed);
+    }
+    cx.remember("last", &renamed.id);
+    Reply::done(cx.msg("renamed", &[("old", &old), ("title", &renamed.title)])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![renamed] })
+}
+
 fn relocate(cx: &mut Cx, target: Entry, at: jiff::Timestamp) -> Reply {
     let mut moved = target;
     moved.due_at = Some(at.as_millisecond());

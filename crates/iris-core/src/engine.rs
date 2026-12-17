@@ -224,6 +224,16 @@ impl Engine {
                 self.confirmed = false;
                 reply
             }
+            // the engine's own actions
+            None if def.exec == "core" => match action {
+                "entry.undo" => {
+                    let mut r = self.take_back(&lang, self.host.now_ms());
+                    r.skill = "core".into();
+                    r.intent = "undo".into();
+                    Some(r)
+                }
+                _ => None,
+            },
             None => None,
         };
         let Some(reply) = reply else { return nothing() };

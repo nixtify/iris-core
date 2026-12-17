@@ -88,6 +88,8 @@ today = ["heute", "von heute", "heutigen"]
 verbs = ["lösche", "lösch", "streich", "streiche", "entferne", "entfern", "nimm", "hake", "hak", "hacke", "hack", "ab", "abhaken", "ist erledigt", "sind erledigt", "von", "der", "die", "das", "den"]
 
 [messages]
+moved = "{item} steht jetzt auf der Liste {list} statt {from}."
+renamed = "Auf der Liste {list} steht jetzt {item} statt {old}."
 school_items = "Die Hausaufgaben kommen aus Untis, die kann ich nicht abhaken."
 card_title = "Listen"
 read_all_line = "{list}: {items}."

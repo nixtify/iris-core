@@ -33,6 +33,7 @@ all = ["all", "every", "everything"]
 next = ["next"]
 
 [messages]
+renamed = "Okay, “{old}” is now “{title}”."
 today_reminders = "Today: {items}."
 today_at = "{title} at {time}"
 "today_open.one" = "One entry is still open on your lists."

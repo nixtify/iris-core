@@ -30,7 +30,8 @@ pub trait Phone: Send + Sync {
     fn unschedule(&self, id: String);
 
     /// Whether the phone can do what a capability stands for right now: `schedule`, `tasks`, `calendar`, `alarm`, `device`,
-    /// `notifications`, `http`, `location`, `school`, `research`. The model is offered only the actions the phone can
+    /// `notifications`, `http`, `location`, `school`, `research`, `tracker`, `lookups`, `memory`, `favorites` (and the
+    /// others of `Capability`, in snake case). The model is offered only the actions the phone can
     /// carry out.
     fn has_capability(&self, name: String) -> bool;
 
@@ -39,6 +40,11 @@ pub trait Phone: Send + Sync {
     /// needs to know (data that was read, a short text), or `{"ok": false, "error": "<code>"}`. An action that needs
     /// the user's confirmation was confirmed before this is called.
     fn call(&self, action: String, args: String) -> String;
+
+    /// Whether this call of one of the phone's own actions must wait for the user's yes although the action does not
+    /// always need one: a favorite the user marked "ask first". Asked before [`Phone::call`]; true means the turn
+    /// waits for `agent_confirm`.
+    fn asks_first(&self, action: String, args: String) -> bool;
 
     /// The lists of the user's task app as JSON `[{"id","name"}]`; `None` when there is no such app.
     fn task_lists(&self) -> Option<String>;

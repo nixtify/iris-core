@@ -141,7 +141,7 @@ struct Run<'a> {
 impl Executor for Run<'_> {
     fn execute(&self, action: &Checked) -> Value {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
-        if def.skill().is_none() {
+        if def.exec == "host" {
             let answer = self.phone.call(action.id.clone(), Value::Object(action.args.clone()).to_string());
             return serde_json::from_str::<Value>(&answer).ok().filter(Value::is_object).unwrap_or_else(|| json!({"ok": false, "error": "failed"}));
         }
@@ -166,6 +166,10 @@ impl Executor for Run<'_> {
             self.replies.borrow_mut().push(reply);
         }
         result
+    }
+
+    fn asks_first(&self, action: &Checked) -> bool {
+        registry().get(&action.id).is_some_and(|def| def.exec == "host") && self.phone.asks_first(action.id.clone(), Value::Object(action.args.clone()).to_string())
     }
 }
 
