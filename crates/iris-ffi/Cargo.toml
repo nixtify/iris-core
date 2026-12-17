@@ -23,6 +23,7 @@ iris-skills.workspace = true
 iris-brain = { path = "../iris-brain" }
 iris-nlu = { path = "../iris-nlu" }
 iris-cloud = { path = "../iris-cloud" }
+iris-agent = { path = "../iris-agent" }
 thiserror = "2"
 jiff.workspace = true
 serde.workspace = true

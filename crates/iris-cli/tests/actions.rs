@@ -1,11 +1,11 @@
 #![recursion_limit = "512"]
-//! The action plan against the real engine: every action of the registry reaches its own executor with the values
-//! the plan checked (no sentence is read again), does what it says in German and English, and a dismissed question
-//! leaves what exists alone. One test per family; `every_action_of_the_registry_has_a_test_here` keeps the list honest.
+//! The actions against the real engine, the way the tool loop carries them out: every action of the registry reaches
+//! its own executor with the values the registry checked (no sentence is read again), does what it says in German and
+//! English, and a dismissed question leaves what exists alone. An action the user already confirmed is carried out
+//! without a second question. One test per family; `every_action_of_the_registry_has_a_test_here` keeps the list honest.
 
 use iris_cli::Session;
-use iris_core::actions::registry;
-use iris_core::plan::{self, Outcome};
+use iris_core::actions::{registry, Checked, Reject};
 use iris_core::{Entry, EntryKind, Reply, ReplyKind};
 use jiff::Zoned;
 use serde_json::{json, Value};
@@ -24,24 +24,32 @@ fn session(lang: &str) -> Session {
     Session::new(now(), Z, lang)
 }
 
-/// Validates the actions the way a request would offer them (every tool the host has) and returns the checked ones.
-fn checked(s: &Session, actions: Value) -> Vec<plan::Planned> {
-    let tools: Vec<String> = s.engine.available_actions().iter().map(|a| a.id.clone()).collect();
-    let raw = json!({"version": plan::CONTRACT_VERSION, "actions": actions}).to_string();
-    match plan::validate(&raw, &s.lang, now(), Z, &tools) {
-        Outcome::Actions { actions } => actions,
-        other => panic!("not valid: {raw}: {other:?}"),
-    }
+fn zoned() -> Zoned {
+    jiff::Timestamp::from_millisecond(now()).unwrap().in_tz(Z).unwrap()
 }
 
-/// Carries out the actions the typed way and returns the replies.
-fn run(s: &mut Session, actions: Value) -> Vec<Reply> {
+/// Checks each action (`{"type": id, ...arguments}`) against the registry, the way a tool call is checked.
+fn checked(actions: Value) -> Vec<Checked> {
+    let all: Vec<String> = registry().all().iter().map(|a| a.id.clone()).collect();
+    actions.as_array().unwrap().iter().map(|a| registry().check(a, &all, &zoned()).unwrap_or_else(|e| panic!("not valid: {a}: {e:?}"))).collect()
+}
+
+/// Carries out the actions the typed way and returns the replies. `confirmed`: the user already said yes.
+fn run_as(s: &mut Session, actions: Value, confirmed: bool) -> Vec<Reply> {
     let lang = s.lang.clone();
-    checked(s, actions).iter().map(|a| s.engine.execute(&a.id, &a.args, &lang)).collect()
+    checked(actions).iter().map(|a| s.engine.execute(&a.id, &a.args, &lang, confirmed)).collect()
+}
+
+fn run(s: &mut Session, actions: Value) -> Vec<Reply> {
+    run_as(s, actions, false)
 }
 
 fn one(s: &mut Session, action: Value) -> Reply {
     run(s, json!([action])).remove(0)
+}
+
+fn confirmed(s: &mut Session, action: Value) -> Reply {
+    run_as(s, json!([action]), true).remove(0)
 }
 
 fn all(s: &Session, kind: EntryKind) -> Vec<Entry> {
@@ -167,17 +175,25 @@ fn the_next_alarm_is_asked_for_and_dismissing_asks_first() {
 }
 
 #[test]
-fn without_a_clock_app_the_plan_has_no_alarms() {
+fn a_confirmed_dismissal_does_not_ask_again() {
+    let mut s = session("de");
+    done(&confirmed(&mut s, json!({"type":"alarm.dismiss","time":"07:00"})));
+    assert_eq!(s.host.0.lock().unwrap().device.len(), 1);
+    assert!(!s.engine.has_question());
+}
+
+#[test]
+fn without_a_clock_app_no_alarm_tool_is_offered() {
     let s = session("de");
     s.host.0.lock().unwrap().clock_missing = true;
     let available = s.engine.available_actions();
     assert!(available.iter().all(|a| a.family() != "alarm"));
     assert!(available.iter().any(|a| a.family() == "reminder") && available.iter().any(|a| a.family() == "timer"));
-    let (now_ms, zone) = s.engine.turn_clock();
-    let p = plan::prompt("de", now_ms, &zone, "Weck mich und stell einen Timer", &available).unwrap();
-    assert!(!p.text.contains("alarm.set") && p.text.contains("timer.set"));
-    let raw = r#"{"version":2,"actions":[{"type":"alarm.set","time":"15:40","date":"2026-11-19"}]}"#;
-    assert_eq!(plan::validate(raw, "de", now_ms, &zone, &p.tools), Outcome::Rejected { reason: "unsupported".into() });
+    let tools = iris_core::tool::tools(&available, "de");
+    assert!(tools.iter().all(|t| t.name != "alarm_set") && tools.iter().any(|t| t.name == "timer_set"));
+    let allowed: Vec<String> = tools.iter().map(|t| t.id.clone()).collect();
+    let call = registry().check_call("alarm_set", r#"{"time":"15:40","date":"2026-11-19"}"#, &allowed, &zoned());
+    assert!(matches!(call, Err(Reject::Unsupported)), "{call:?}");
 }
 
 // ---- reminders --------------------------------------------------------------------------------------------
@@ -264,13 +280,13 @@ fn the_phone_is_changed_with_the_checked_values() {
 }
 
 #[test]
-fn a_step_only_the_app_can_do_is_handed_over_with_its_checked_values() {
+fn an_action_only_the_app_can_do_is_not_run_by_the_core() {
+    // the app carries it out (`Phone::call`); the core does nothing with it
     let mut s = session("de");
-    let actions: Vec<(String, serde_json::Map<String, Value>)> = checked(&s, json!([{"type":"flashlight.set","on":true}])).into_iter().map(|a| (a.id, a.args)).collect();
-    let r = s.engine.plan_run(actions, "de");
-    let host = r.host.expect("the step goes to the app");
-    assert_eq!((host.action.as_str(), host.args["on"].clone()), ("flashlight.set", json!(true)));
-    assert_eq!(r.left, 0);
+    let c = checked(json!([{"type":"flashlight.set","on":true}])).remove(0);
+    assert_eq!((c.id.as_str(), c.args["on"].clone()), ("flashlight.set", json!(true)));
+    assert_eq!(s.engine.execute(&c.id, &c.args, "de", false).kind, ReplyKind::Unhandled);
+    assert!(s.host.0.lock().unwrap().device.is_empty());
 }
 
 // ---- task app and calendar --------------------------------------------------------------------------------
@@ -303,6 +319,10 @@ fn a_calendar_event_is_written_only_after_the_user_says_yes() {
         one(&mut s, json!({"type":"calendar.event","title":"Frisör","date":"2026-11-19","time":"17:00"}));
         s.say(no);
         assert_eq!(s.host.0.lock().unwrap().events.len(), 1, "{lang}");
+        // confirmed by the user in the tool loop: written at once, no second question
+        done(&confirmed(&mut s, json!({"type":"calendar.event","title":"Kino","date":"2026-11-20","time":"20:00"})));
+        assert_eq!(s.host.0.lock().unwrap().events.len(), 2, "{lang}");
+        assert!(!s.engine.has_question(), "{lang}");
     }
 }
 
@@ -325,6 +345,8 @@ fn every_action_of_the_registry_has_an_executor_that_knows_it() {
         "notification.read": {}, "notification.reply": {"message":"Bin gleich da"},
         "music.control": {"action":"pause"}, "app.open": {"app":"Spotify"}, "navigation.start": {"place":"Köln"}, "call.start": {"contact":"Mama"},
         "weather.show": {}, "calendar.show": {}, "day.overview": {}, "battery.show": {}, "calculator.compute": {"expression":"2 + 3"}, "joke.tell": {},
+        "school.next_lesson": {}, "school.timetable": {"date":"2026-11-19","days":5}, "school.homework": {"days":7},
+        "research.ask": {"question":"Wer hat die Relativitätstheorie entwickelt"},
     });
     for a in registry().all() {
         let sample = samples.get(&a.id).unwrap_or_else(|| panic!("no sample for {}", a.id));
@@ -332,9 +354,9 @@ fn every_action_of_the_registry_has_an_executor_that_knows_it() {
         let mut action = sample.clone();
         action["type"] = json!(a.id);
         if a.skill().is_none() {
-            // an action of the app is handed to it: the plan stops there with the step in `host`
-            let step = checked(&s, json!([action])).into_iter().map(|c| (c.id, c.args)).collect();
-            assert_eq!(s.engine.plan_run(step, "de").host.map(|h| h.action), Some(a.id.clone()), "{} is not handed to the app", a.id);
+            // an action of the app: its sample must pass the check, and the core leaves it to the app
+            let c = checked(json!([action])).remove(0);
+            assert_eq!(s.engine.execute(&c.id, &c.args, "de", true).kind, ReplyKind::Unhandled, "{} is run by the core", a.id);
             continue;
         }
         let r = one(&mut s, action);
@@ -345,7 +367,7 @@ fn every_action_of_the_registry_has_an_executor_that_knows_it() {
 
 #[test]
 fn every_action_of_the_registry_has_a_test_here() {
-    let source = include_str!("plan.rs");
+    let source = include_str!("actions.rs");
     for a in registry().all() {
         assert!(source.contains(&format!("\"{}\"", a.id)), "no test mentions {}", a.id);
     }
@@ -407,139 +429,10 @@ fn a_web_search_and_what_plays_and_notifications() {
 fn a_reply_to_a_notification_always_asks_before_it_sends() {
     let mut s = session("de");
     let r = one(&mut s, json!({"type":"notification.reply","message":"Bin gleich da","from":"Anna"}));
-    // no notification to answer here: nothing is sent
+    // no notification to answer here: nothing is sent, confirmed or not
     assert_eq!(r.kind, ReplyKind::Failed, "{}", r.text);
-}
-
-// ---- a plan that waits for a confirmation goes on exactly once ------------------------------------------------
-
-fn plan_of(s: &Session, actions: Value) -> Vec<(String, serde_json::Map<String, Value>)> {
-    checked(s, actions).into_iter().map(|a| (a.id, a.args)).collect()
-}
-
-/// "Leg morgen um 16:30 einen Termin an und erinnere mich 30 Minuten vorher."
-fn event_and_reminder() -> Value {
-    json!([
-        {"type":"calendar.event","title":"Zahnarzt","date":"2026-11-19","time":"16:30"},
-        {"type":"reminder.create","title":"Zahnarzt","date":"2026-11-19","time":"16:00"}])
-}
-
-#[test]
-fn after_a_yes_the_event_and_the_reminder_exist_exactly_once() {
-    for (lang, yes) in [("de", "Ja"), ("en", "Yes")] {
-        let mut s = session(lang);
-        let actions = plan_of(&s, event_and_reminder());
-        let asked = s.engine.plan_run(actions, lang);
-        assert_eq!(asked.kind, ReplyKind::Question, "{lang}: {}", asked.text);
-        assert_eq!(asked.left, 1);
-        assert!(s.host.0.lock().unwrap().events.is_empty() && all(&s, EntryKind::Reminder).is_empty(), "{lang}: nothing before the answer");
-        let answered = s.say(yes);
-        assert_eq!(answered.kind, ReplyKind::Done, "{lang}: {}", answered.text);
-        let events = s.host.0.lock().unwrap().events.clone();
-        assert_eq!((events.len(), events[0].start_at), (1, ms("2026-11-19T16:30")), "{lang}");
-        let reminders = all(&s, EntryKind::Reminder);
-        assert_eq!((reminders.len(), reminders[0].due_at), (1, Some(ms("2026-11-19T16:00"))), "{lang}");
-        // a second yes starts nothing again
-        s.say(yes);
-        assert_eq!(s.host.0.lock().unwrap().events.len(), 1, "{lang}");
-        assert_eq!(all(&s, EntryKind::Reminder).len(), 1, "{lang}");
-    }
-}
-
-#[test]
-fn a_no_a_let_it_be_or_an_expired_question_starts_nothing() {
-    for answer in ["Nein", "Lassen wir's", "Abbrechen"] {
-        let mut s = session("de");
-        let actions = plan_of(&s, event_and_reminder());
-        s.engine.plan_run(actions, "de");
-        s.say(answer);
-        assert!(s.host.0.lock().unwrap().events.is_empty(), "{answer}");
-        assert!(all(&s, EntryKind::Reminder).is_empty(), "{answer}: the waiting step must not start");
-        // and the dropped step does not come back with a later yes
-        s.say("Ja");
-        assert!(all(&s, EntryKind::Reminder).is_empty(), "{answer}");
-    }
-    // expired: the question is gone after its time, so a late yes answers nothing and nothing starts
-    let mut s = session("de");
-    let actions = plan_of(&s, event_and_reminder());
-    s.engine.plan_run(actions, "de");
-    s.host.0.lock().unwrap().now_ms += s.engine.question_ttl_ms + 1_000;
-    s.say("Ja");
-    assert!(s.host.0.lock().unwrap().events.is_empty());
-    assert!(all(&s, EntryKind::Reminder).is_empty());
-}
-
-#[test]
-fn another_request_instead_of_the_answer_drops_the_waiting_step() {
-    let mut s = session("de");
-    let actions = plan_of(&s, event_and_reminder());
-    s.engine.plan_run(actions, "de");
-    done(&s.say("Stelle einen Timer auf 5 Minuten"));
-    s.say("Ja");
-    assert!(all(&s, EntryKind::Reminder).is_empty());
-    assert!(s.host.0.lock().unwrap().events.is_empty());
-}
-
-#[test]
-fn an_unclear_result_of_the_confirmed_step_does_not_start_the_rest() {
-    let mut s = session("de");
-    let actions = plan_of(&s, event_and_reminder());
-    s.engine.plan_run(actions, "de");
-    // the calendar cannot be written: the confirmed step fails, so the reminder after it must not start
-    s.host.0.lock().unwrap().calendar_down = true;
-    let r = s.say("Ja");
+    let r = confirmed(&mut s, json!({"type":"notification.reply","message":"Bin gleich da","from":"Anna"}));
     assert_eq!(r.kind, ReplyKind::Failed, "{}", r.text);
-    assert!(all(&s, EntryKind::Reminder).is_empty());
-}
-
-#[test]
-fn dismissing_the_question_drops_the_waiting_steps_too() {
-    let mut s = session("de");
-    let actions = plan_of(&s, event_and_reminder());
-    s.engine.plan_run(actions, "de");
-    assert!(s.engine.cancel_question());
-    s.say("Ja");
-    assert!(all(&s, EntryKind::Reminder).is_empty());
-}
-
-#[test]
-fn steps_of_the_app_continue_in_order_and_a_failed_one_ends_the_plan() {
-    let mut s = session("de");
-    let actions = plan_of(&s, json!([
-        {"type":"timer.set","seconds":600,"label":"Nudeln"},
-        {"type":"flashlight.set","on":true},
-        {"type":"note.add","text":"Licht an"}]));
-    let first = s.engine.plan_run(actions, "de");
-    assert_eq!(first.host.as_ref().map(|h| h.action.as_str()), Some("flashlight.set"));
-    assert_eq!((all(&s, EntryKind::Timer).len(), all(&s, EntryKind::Note).len(), first.left), (1, 0, 1));
-    // the app did it: the note follows, once
-    let rest = s.engine.plan_continue(true, "de");
-    assert_eq!(rest.kind, ReplyKind::Done);
-    assert_eq!(all(&s, EntryKind::Note).len(), 1);
-    assert_eq!(s.engine.plan_continue(true, "de").text, "", "nothing is left to run twice");
-    assert_eq!(all(&s, EntryKind::Note).len(), 1);
-    // a step of the app that did not work drops the rest and says how many were left
-    let mut t = session("de");
-    let actions = plan_of(&t, json!([{"type":"flashlight.set","on":true},{"type":"timer.set","seconds":60},{"type":"note.add","text":"x"}]));
-    assert!(t.engine.plan_run(actions, "de").host.is_some());
-    let end = t.engine.plan_continue(false, "de");
-    assert_eq!((end.kind, end.left), (ReplyKind::Failed, 2));
-    assert!(end.text.contains("2"), "{}", end.text);
-    assert!(all(&t, EntryKind::Timer).is_empty() && all(&t, EntryKind::Note).is_empty());
-}
-
-#[test]
-fn a_question_of_the_app_holds_the_rest_until_it_is_answered_or_dropped() {
-    let mut s = session("de");
-    let actions = plan_of(&s, json!([{"type":"call.start","contact":"Mama"},{"type":"note.add","text":"Mama angerufen"}]));
-    assert!(s.engine.plan_run(actions, "de").host.is_some());
-    s.engine.plan_wait();
-    // other speech in the core does not touch a step that waits for the app
-    done(&s.say("Wie spät ist es"));
-    assert!(all(&s, EntryKind::Note).is_empty());
-    assert_eq!(s.engine.plan_drop(), 1);
-    assert_eq!(s.engine.plan_continue(true, "de").text, "");
-    assert!(all(&s, EntryKind::Note).is_empty());
 }
 
 #[test]
@@ -562,8 +455,7 @@ fn many_entries_for_two_lists_are_two_actions_and_a_cross_list_tick_is_decided_o
     assert!(all(&s, EntryKind::ListItem).iter().any(|e| e.title == "Schuhe" && e.pending));
     done(&one(&mut s, json!({"type":"list.check_all","list":"Einkauf"})));
     assert!(all(&s, EntryKind::ListItem).iter().filter(|e| e.collection == "Einkauf").all(|e| !e.pending));
-    // an empty list of entries, or one that is too long, is not a plan
-    let tools: Vec<String> = s.engine.available_actions().iter().map(|a| a.id.clone()).collect();
-    let empty = json!({"version": plan::CONTRACT_VERSION, "actions": [{"type":"list.add","list":"Einkauf","items":[]}]}).to_string();
-    assert!(matches!(plan::validate(&empty, "de", now(), Z, &tools), Outcome::Rejected { .. }));
+    // an empty list of entries is not a valid call
+    let all: Vec<String> = registry().all().iter().map(|a| a.id.clone()).collect();
+    assert!(registry().check(&json!({"type":"list.add","list":"Einkauf","items":[]}), &all, &zoned()).is_err());
 }

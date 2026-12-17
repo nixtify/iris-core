@@ -1,12 +1,11 @@
-//! The registry of actions the assistant AI may propose, and the checking of one action's arguments.
+//! The registry of actions (the tools of the assistant, see [`crate::tool`]), and the checking of one action's arguments.
 //!
 //! Language-neutral data (`core/actions/actions.toml`): every action has an id, an executor (a core skill's
 //! [`crate::Skill::act`] or the host's `act`), the capabilities it needs and typed arguments. [`Registry::check`]
 //! validates one proposed action against that schema and the turn's clock and gives back the checked values; the
 //! executor receives those values as they are, never a sentence to read again.
 //!
-//! Which words describe an action to the assistant, and which request needs which tools, are language data in
-//! `core/lang/plan/<code>.toml` (see `plan`).
+//! Which words describe an action to the assistant are language data in `core/lang/tools/<code>.toml`.
 
 use crate::host::{Capability, Host};
 use jiff::civil::{Date, Time};
@@ -15,13 +14,9 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 
-/// A plain command that stays local at every level has at most this many words.
-pub const DIRECT_MAX_WORDS: usize = 7;
-/// ... and the local network is at least this sure of it.
-pub const DIRECT_MIN_P: f32 = 0.85;
 const SOURCE: &str = include_str!("../../../actions/actions.toml");
 const MAX_DAYS_AHEAD: i64 = 366;
-/// A moment must lie further ahead than this: the plan is checked against the turn's clock and carried out a few
+/// A moment must lie further ahead than this: the call is checked against the turn's clock and carried out a few
 /// seconds later, and a moment that has passed by then would be understood as the next day's.
 pub const MIN_LEAD_MS: i64 = 60_000;
 
@@ -124,8 +119,6 @@ impl Action {
 
 #[derive(Deserialize)]
 struct File {
-    #[serde(default)]
-    direct: Vec<String>,
     #[serde(rename = "action")]
     actions: Vec<Action>,
 }
@@ -168,23 +161,17 @@ pub fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
     REGISTRY.get_or_init(|| {
         let file: File = toml::from_str(SOURCE).expect("actions.toml is valid");
-        Registry { actions: file.actions, direct: file.direct }
+        Registry { actions: file.actions }
     })
 }
 
 pub struct Registry {
     actions: Vec<Action>,
-    direct: Vec<String>,
 }
 
 impl Registry {
     pub fn all(&self) -> &[Action] {
         &self.actions
-    }
-
-    /// Whether the local network's label means one plain command that stays local at every level of AI use.
-    pub fn is_direct(&self, label: &str) -> bool {
-        self.direct.iter().any(|d| d == label)
     }
 
     pub fn get(&self, id: &str) -> Option<&Action> {

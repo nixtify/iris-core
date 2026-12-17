@@ -52,6 +52,26 @@ pub enum Error {
     Steps,
 }
 
+impl Error {
+    /// The error a stable code names (the `error` of [`Outcome::Failed`]).
+    pub fn from_code(code: &str) -> Option<Self> {
+        [
+            Self::Authentication,
+            Self::Credits,
+            Self::RateLimit,
+            Self::Network,
+            Self::Cancelled,
+            Self::Model,
+            Self::Provider,
+            Self::Protocol,
+            Self::Limit,
+            Self::Steps,
+        ]
+        .into_iter()
+        .find(|e| e.to_string() == code)
+    }
+}
+
 impl From<iris_cloud::Error> for Error {
     fn from(e: iris_cloud::Error) -> Self {
         match e {

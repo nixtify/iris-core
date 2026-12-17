@@ -73,18 +73,8 @@ impl Skill for Alarm {
             "dismiss.confirm" if !cx.lang.dialog.is_yes(&cx.utt.norm) => None,
             "dismiss.confirm" => {
                 let hour = cx.state["hour"].as_u64().map(|h| h as u8);
-                let minute = cx.state["minute"].as_u64().map(|m| m as u8).or(hour.map(|_| 0));
-                Some(match cx.host.device(&iris_core::DeviceAction::DismissAlarm { hour, minute }) {
-                    Ok(_) if hour.is_some() => {
-                        cx.proceed();
-                        Reply::done(cx.msg("dismissed_at", &[]))
-                    }
-                    Ok(_) => {
-                        cx.proceed();
-                        Reply::done(cx.msg("dismissed", &[]))
-                    }
-                    Err(_) => Reply::failed(cx.msg("no_clock", &[])),
-                })
+                let minute = cx.state["minute"].as_u64().map(|m| m as u8);
+                Some(dismiss(cx, hour, minute))
             }
             "list" => Some(show(cx)),
             _ => None,
@@ -113,8 +103,21 @@ fn show(cx: &mut Cx) -> Reply {
     }
 }
 
-/// Asks before an alarm is dismissed: the question of the alarm skill applies to every way of asking.
+fn dismiss(cx: &mut Cx, hour: Option<u8>, minute: Option<u8>) -> Reply {
+    let minute = minute.or(hour.map(|_| 0));
+    match cx.host.device(&iris_core::DeviceAction::DismissAlarm { hour, minute }) {
+        Ok(_) if hour.is_some() => Reply::done(cx.msg("dismissed_at", &[])),
+        Ok(_) => Reply::done(cx.msg("dismissed", &[])),
+        Err(_) => Reply::failed(cx.msg("no_clock", &[])),
+    }
+}
+
+/// Asks before an alarm is dismissed: the question of the alarm skill applies to every way of asking, unless the user
+/// already confirmed it before the assistant called the tool.
 fn ask_dismiss(cx: &mut Cx, at: Option<(u8, u8)>) -> Reply {
+    if cx.confirmed() {
+        return dismiss(cx, at.map(|a| a.0), at.map(|a| a.1));
+    }
     cx.ask("dismiss.confirm", json!({ "hour": at.map(|a| a.0), "minute": at.map(|a| a.1) }));
     Reply::question(match at {
         Some((h, m)) => {

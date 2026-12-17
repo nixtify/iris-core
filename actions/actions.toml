@@ -1,21 +1,18 @@
-# The actions the assistant AI may propose, language-neutral: id, who carries it out, what the host needs, and the
-# typed arguments. Words (what the AI is told, which request needs which tools) are data in lang/plan/<code>.toml.
+# The actions of Iris, language-neutral: each is a tool the assistant may call (crates/iris-core/src/tool.rs), with id,
+# who carries it out, what the host needs, its risk and the typed arguments. What the model is told about each tool is
+# language data in lang/tools/<code>.toml.
 #
-#   id       "<family>.<verb>"; the family also selects the tools for a request (lang/plan/<code>.toml, [tools]).
-#   exec     "skill:<id>": that core skill's `act`; "host": the app's `Phone::act` (a device function outside the core).
+#   id       "<family>.<verb>"; the tool's function name is the id with "_" for the dot.
+#   exec     "skill:<id>": that core skill's `act`; "host": the app carries it out (`Phone::call` with the action id).
 #   need     capabilities the host must have, or the action is neither offered nor accepted.
 #   args     name, kind (text, seconds, int, date, time, enum, bool), required; text: max; seconds and int: min, max;
 #            enum: values.
 #   moment   [date argument, time argument, date_optional]: the pair is one point in time on the turn's clock, which
 #            must lie more than a minute ahead; the core hands the executor its `at_ms`.
-#   confirm  the existing confirmation of the skill still applies (a question comes back instead of a result).
+#   confirm  the user confirms before it is carried out, whatever its risk.
 #   risk     read (only looks), act (changes something on the phone that the user can see and undo), send (reaches
 #            another person), delete (removes the user's data), pay (costs money). send, delete and pay are only
 #            carried out after the user confirmed them, whoever proposed them.
-
-# Labels of the local network for which it is authoritative at every level of AI use: one plain command with nothing
-# for an assistant to interpret. Inside a larger order the assistant may still propose the same action as a step.
-direct = ["flashlight_on", "flashlight_off", "music_pause", "music_next", "music_previous", "music_play", "battery", "alarm_next", "alarm_list", "timer_query", "timer_cancel", "note_read", "list_read", "open_app", "call", "navigation", "weather", "calendar_query", "day_overview", "calculator", "joke"]
 
 [[action]]
 id = "timer.set"
@@ -300,7 +297,7 @@ need = ["notifications"]
 confirm = true
 args = [{ name = "message", kind = "text", required = true, max = 200 }, { name = "from", kind = "text", max = 60 }]
 
-# ---- steps only the app can carry out (exec = "host"): the plan hands them to Android with their checked values ----
+# ---- actions only the app can carry out (exec = "host"): the app gets them with their checked values ----
 
 [[action]]
 id = "music.control"
@@ -368,3 +365,33 @@ id = "joke.tell"
 risk = "read"
 exec = "host"
 args = []
+
+# ---- reading tools: the app looks the data up and gives it to the model ----
+
+[[action]]
+id = "school.next_lesson"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = []
+
+[[action]]
+id = "school.timetable"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 7 }]
+
+[[action]]
+id = "school.homework"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "days", kind = "int", min = 1, max = 14 }]
+
+[[action]]
+id = "research.ask"
+exec = "host"
+risk = "read"
+need = ["research"]
+args = [{ name = "question", kind = "text", required = true, max = 300 }]

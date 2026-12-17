@@ -37,6 +37,10 @@ pub enum Capability {
     Weather,
     /// Reading the device calendar.
     CalendarRead,
+    /// The school timetable and homework the user connected.
+    School,
+    /// Web research with the service the user chose (Lumo); the question leaves the phone.
+    Research,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

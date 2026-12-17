@@ -72,8 +72,13 @@ impl Skill for Reminder {
             "calendar.event" => {
                 let minutes = args.int("minutes").unwrap_or(30);
                 let when = describe(at?, &cx.now, cx.lang, false);
-                // the calendar is written only after the user said yes: the confirmation of the calendar flow still applies
-                cx.ask("event.confirm", json!({ "title": title.clone()?, "at_ms": args.at_ms()?, "minutes": minutes }));
+                let event = json!({ "title": title.clone()?, "at_ms": args.at_ms()?, "minutes": minutes });
+                // the calendar is written only after the user said yes: here, or before the assistant called the tool
+                if cx.confirmed() {
+                    cx.state = event;
+                    return Some(write_event(cx));
+                }
+                cx.ask("event.confirm", event);
                 Reply::question(cx.msg("ask_event", &[("title", &title?), ("when", &when)]))
             }
             _ => return None,
@@ -286,7 +291,6 @@ fn write_event(cx: &mut Cx) -> Reply {
     let when = jiff::Timestamp::from_millisecond(start_at).map(|t| describe(t, &cx.now, cx.lang, false)).unwrap_or_default();
     match cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() }) {
         Ok(calendar) => {
-            cx.proceed();
             Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)]))
         }
         Err(_) => Reply::failed(cx.msg("calendar_unreachable", &[])),

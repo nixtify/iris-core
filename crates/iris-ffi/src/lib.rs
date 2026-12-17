@@ -11,8 +11,11 @@ use std::sync::{Arc, Mutex};
 
 uniffi::setup_scaffolding!();
 
-mod nlu;
+mod agent;
 mod cloud;
+mod nlu;
+
+pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse};
 
 /// What the device offers the core. Implemented by the app.
 #[uniffi::export(callback_interface)]
@@ -27,9 +30,15 @@ pub trait Phone: Send + Sync {
     fn unschedule(&self, id: String);
 
     /// Whether the phone can do what a capability stands for right now: `schedule`, `tasks`, `calendar`, `alarm`, `device`,
-    /// `notifications`, `http`, `location`. The planner leaves out the actions the phone cannot carry out.
+    /// `notifications`, `http`, `location`, `school`, `research`. The model is offered only the actions the phone can
+    /// carry out.
     fn has_capability(&self, name: String) -> bool;
 
+    /// Carries out one of the phone's own actions (`exec = "host"` in `actions.toml`, e.g. `school.timetable`) that the
+    /// model called, with its checked arguments (JSON object). Returns JSON `{"ok": true, ...}` with what the model
+    /// needs to know (data that was read, a short text), or `{"ok": false, "error": "<code>"}`. An action that needs
+    /// the user's confirmation was confirmed before this is called.
+    fn call(&self, action: String, args: String) -> String;
 
     /// The lists of the user's task app as JSON `[{"id","name"}]`; `None` when there is no such app.
     fn task_lists(&self) -> Option<String>;
@@ -247,8 +256,8 @@ struct UnderstandingJson<'a> {
 pub struct IrisCore {
     engine: Mutex<Engine>,
     brain: Arc<BrainSlot>,
-    /// The clock of the planning turn in progress: taken when the planner prompt is made, used to check its answer.
-    turn: Mutex<Option<Turn>>,
+    phone: Arc<dyn Phone>,
+    agent: agent::AgentSlot,
 }
 
 #[uniffi::export]
@@ -256,10 +265,10 @@ impl IrisCore {
     #[uniffi::constructor]
     pub fn new(phone: Box<dyn Phone>) -> Arc<Self> {
         let phone: Arc<dyn Phone> = Arc::from(phone);
-        let mut engine = iris_skills::engine(Arc::new(Bridge(phone.clone())), Arc::new(Bridge(phone))).expect("built-in skills are valid");
+        let mut engine = iris_skills::engine(Arc::new(Bridge(phone.clone())), Arc::new(Bridge(phone.clone()))).expect("built-in skills are valid");
         let brain = Arc::new(BrainSlot::default());
         engine.set_classifier(Box::new(BrainClassifier(brain.clone())));
-        Arc::new(Self { engine: Mutex::new(engine), brain, turn: Mutex::new(None) })
+        Arc::new(Self { engine: Mutex::new(engine), brain, phone, agent: agent::AgentSlot::default() })
     }
 
     /// Where the network is: a directory with `brain.onnx`, `meta.txt` and `pieces.tsv`, and the ONNX
@@ -317,81 +326,49 @@ impl IrisCore {
         serde_json::to_string(&reply).unwrap_or_default()
     }
 
-    /// Runs the actions of an accepted plan: `actions` is the `actions` array `plan_validate` returned. Core actions run
-    /// here, with their checked values. The reply (same JSON as `process`) stops the run where it must: a question of
-    /// the core (the rest waits for the answer: a "yes" goes on once, anything else drops it), a step only the app can
-    /// do (`host`: `{"action","args"}`; the rest waits for `plan_continue`), or the first action that did not work
-    /// (`left` counts the steps that did not run). Nothing is carried out twice.
-    pub fn plan_run(&self, actions: String, lang: String) -> String {
-        let Ok(serde_json::Value::Array(list)) = serde_json::from_str::<serde_json::Value>(&actions) else {
-            return serde_json::to_string(&iris_core::Reply::new(iris_core::ReplyKind::Unhandled, "")).unwrap_or_default();
-        };
-        let steps: Vec<(String, serde_json::Map<String, serde_json::Value>)> = list
-            .into_iter()
-            .filter_map(|a| Some((a.get("id")?.as_str()?.to_string(), a.get("args")?.as_object()?.clone())))
-            .collect();
-        let reply = self.engine.lock().unwrap().plan_run(steps, &lang);
-        serde_json::to_string(&reply).unwrap_or_default()
+    /// Who carries the requests to the language model. Without it every request to the model fails with `network`.
+    pub fn set_http(&self, http: Box<dyn Http>) {
+        *self.agent.http.lock().unwrap() = Some(Arc::new(agent::HttpBridge(Arc::from(http))));
     }
 
-    /// The app reports how the step it was given went (`ok`): the plan goes on, or the rest is dropped. Same reply JSON.
-    pub fn plan_continue(&self, ok: bool, lang: String) -> String {
-        serde_json::to_string(&self.engine.lock().unwrap().plan_continue(ok, &lang)).unwrap_or_default()
+    /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
+    /// off the main thread. `request` is JSON:
+    /// `{"text","lang","online","settings":{"mode","tier","private_only","models"},"options":{"deny_data_collection",
+    /// "reasoning","max_tokens"},"memory","history":[{"role","content"}]}`; `mode` is `local`, `balanced`, `ai_first`,
+    /// `mostly_ai` or `only_ai`, `tier` `"auto"` or `{"fixed":"blitz"|"standard"|"max"|"private"}`, a model
+    /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","private"}`.
+    ///
+    /// Answers JSON with `kind`:
+    /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached
+    ///   (the user is told).
+    /// - `answer`: `text` (the model's answer), `truncated`.
+    /// - `confirm`: the model wants `id` with `args` (`risk`: `send`, `delete`, `pay`); the app asks the user and calls
+    ///   `agent_confirm`.
+    /// - `failed`: `error` (a stable code: `authentication`, `credits`, `rate_limit`, `network`, `cancelled`, `model`,
+    ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
+    ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user).
+    ///
+    /// Except for `local` it carries `done` (the actions carried out, `[{"id","args","result"}]`), `replies` (the replies
+    /// of the core's skills on the way, same JSON as `process`, with their cards), `tier`, `model`, and always
+    /// `difficulty` and `reason` (a stable code for the log). A new request drops a turn that waited for confirmation.
+    pub fn agent_turn(&self, request: String) -> String {
+        self.agent.turn(&self.engine, self.phone.as_ref(), &request)
     }
 
-    /// The app asked its own question for the step it was given (which contact, which app): the rest waits for the
-    /// answer, which the app reports with `plan_continue`, or drops with `plan_drop`.
-    pub fn plan_wait(&self) {
-        self.engine.lock().unwrap().plan_wait();
+    /// The user's answer to `confirm`: the action is carried out (or the model is told it was declined) and the turn
+    /// goes on. Same JSON as `agent_turn`. Blocks while the model is asked.
+    pub fn agent_confirm(&self, yes: bool) -> String {
+        self.agent.confirm(&self.engine, self.phone.as_ref(), yes)
     }
 
-    /// The app's question ended without an usable answer, or the user turned to something else: the waiting steps are
-    /// dropped. Returns how many.
-    pub fn plan_drop(&self) -> u32 {
-        self.engine.lock().unwrap().plan_drop() as u32
+    /// Drops a turn that waits for confirmation; its action is not carried out.
+    pub fn agent_cancel(&self) {
+        self.agent.cancel();
     }
 
-    /// Where a sentence goes at AI-use `level` (1 sparing .. 4 AI first): "local", "talk" (the assistant answers in
-    /// text) or "plan" (the assistant proposes actions, see `plan_prompt` and `plan_validate`). An answer to an
-    /// open question of the core, and one plain command the local network is sure of ("Taschenlampe an"), are
-    /// "local" at every level.
-    pub fn route(&self, level: u8, text: String, lang: String) -> String {
-        let (open, direct) = {
-            let engine = self.engine.lock().unwrap();
-            (engine.has_question(), engine.direct(&text, &lang))
-        };
-        match iris_core::plan::route(level, &text, &lang, open, direct) {
-            iris_core::plan::Route::Local => "local",
-            iris_core::plan::Route::Talk => "talk",
-            iris_core::plan::Route::Plan => "plan",
-        }
-        .to_string()
-    }
-
-    /// What the assistant is told to plan actions for `request`: the contract for the tools this request needs and this
-    /// phone can carry out, and this turn's clock. The clock and the tools are kept, so `plan_validate` checks the answer
-    /// against the same instant and the same offer. `None` for a language the planner has no words for, or when the
-    /// phone can carry out none of the actions.
-    pub fn plan_prompt(&self, lang: String, request: String) -> Option<String> {
-        let (clock, available) = {
-            let engine = self.engine.lock().unwrap();
-            (engine.turn_clock(), engine.available_actions())
-        };
-        let prompt = iris_core::plan::prompt(&lang, clock.0, &clock.1, &request, &available);
-        *self.turn.lock().unwrap() = prompt.as_ref().map(|p| Turn { now_ms: clock.0, zone: clock.1.clone(), tools: p.tools.clone() });
-        prompt.map(|p| p.text)
-    }
-
-    /// Checks the assistant's whole reply against the contract, the turn's clock and the tools that were offered.
-    /// JSON: `{"kind":"actions","actions":[{"id","args"}]}`, `{"kind":"ask","slot","question"}`,
-    /// `{"kind":"not_action"}` or `{"kind":"rejected","reason"}`. Nothing is carried out here: the host hands each
-    /// action to `execute_action`.
-    pub fn plan_validate(&self, raw: String, lang: String) -> String {
-        let host_clock = self.engine.lock().unwrap().turn_clock();
-        let kept = self.turn.lock().unwrap().take();
-        let tools = kept.as_ref().map(|t| t.tools.clone()).unwrap_or_default();
-        let (now_ms, zone) = turn_for_validation(kept.map(|t| (t.now_ms, t.zone)), host_clock);
-        serde_json::to_string(&iris_core::plan::validate(&raw, &lang, now_ms, &zone, &tools)).unwrap_or_default()
+    /// Whether a turn waits for the user's confirmation.
+    pub fn agent_waiting(&self) -> bool {
+        self.agent.waiting()
     }
 
     /// The user dismissed the question the core waits on: it is dropped, and only it. Entries that exist stay.
@@ -423,45 +400,5 @@ impl IrisCore {
 
     pub fn languages(&self) -> Vec<String> {
         self.engine.lock().unwrap().languages()
-    }
-}
-
-/// How long the clock of a planning turn is kept: an answer that takes longer than this is checked against the
-/// current time instead.
-/// What the planner was told for one request: the clock it was given and the tools on offer.
-struct Turn {
-    now_ms: i64,
-    zone: String,
-    tools: Vec<String>,
-}
-
-const TURN_CLOCK_TTL_MS: i64 = 10 * 60_000;
-
-/// The clock to check an answer against: the one the prompt was made with (one clock per turn), unless there was
-/// none, it is older than [`TURN_CLOCK_TTL_MS`], or the phone's clock went backwards.
-fn turn_for_validation(kept: Option<(i64, String)>, host: (i64, String)) -> (i64, String) {
-    match kept {
-        Some((at, zone)) if host.0 >= at && host.0 - at <= TURN_CLOCK_TTL_MS => (at, zone),
-        _ => host,
-    }
-}
-
-#[cfg(test)]
-mod turn_clock_tests {
-    use super::turn_for_validation;
-
-    #[test]
-    fn the_prompts_clock_is_the_one_the_answer_is_checked_with() {
-        let kept = Some((1_000_000, "Europe/Berlin".to_string()));
-        assert_eq!(turn_for_validation(kept, (1_020_000, "Europe/Berlin".into())), (1_000_000, "Europe/Berlin".into()));
-    }
-
-    #[test]
-    fn without_a_kept_clock_or_when_it_is_stale_the_current_time_is_used() {
-        let host = (50_000_000, "Europe/Berlin".to_string());
-        assert_eq!(turn_for_validation(None, host.clone()), host);
-        assert_eq!(turn_for_validation(Some((1_000, "UTC".into())), host.clone()), host);
-        // a clock that went backwards
-        assert_eq!(turn_for_validation(Some((60_000_000, "UTC".into())), host.clone()), host);
     }
 }
