@@ -1,13 +1,22 @@
 name: core
 
+# One check per pull request. Pushes to main are not re-tested: main only receives merged PRs.
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
+  workflow_dispatch:
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Rust toolchain
@@ -16,6 +25,7 @@ jobs:
           set -euo pipefail
           rustup toolchain install stable --profile minimal --component clippy
           rustup default stable
+      - uses: Swatinem/rust-cache@v2
       # The network loads ONNX Runtime at run time (as on Android): the same version the app ships, checked by hash.
       - name: ONNX Runtime 1.28.0 for the network parity test
         shell: bash
@@ -25,7 +35,7 @@ jobs:
           echo "a3e1b79d7bb1bf09696ce675f49e4064e6c81f6202b8225624fff0e93f8d6407  $RUNNER_TEMP/ort.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/onnxruntime-linux-x64-1.28.0/lib" >> "$GITHUB_ENV"
-      - name: Tests (specs, pipeline, store, network parity skipped without model files)
+      - name: Tests (specs, pipeline, store, network parity)
         run: cargo test --workspace --locked
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
