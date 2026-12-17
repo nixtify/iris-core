@@ -1675,6 +1675,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "iris-agent"
+version = "0.1.0"
+dependencies = [
+ "iris-cloud",
+ "iris-core",
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml 0.8.23",
+ "url",
+]
+
+[[package]]
 name = "iris-brain"
 version = "0.1.0"
 dependencies = [
