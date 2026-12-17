@@ -1,6 +1,13 @@
 [module]
 id = "music"
+group = "music"
 profiles = ["mobile", "desktop"]
+
+[labels]
+music_next = {}
+music_pause = { context = "music paused" }
+music_play = { context = "music playing" }
+music_previous = {}
 
 [[action]]
 id = "music.playing"

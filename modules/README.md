@@ -7,10 +7,10 @@ adding a feature means adding a directory. How to add a capability end to end, i
 
 ```
 modules/<id>/
-  module.toml      the module and its actions (the tools)
+  module.toml      the module, its actions (the tools) and its labels of the local network
   lang/de.toml     what the model is told about each tool and argument, in German
   lang/en.toml     the same in English (other languages fall back to it)
-  specs.toml       example sentences, at least one per action
+  specs.toml       example sentences, at least one per action (empty for a module without actions)
   SKILL.md         optional: guidance for the model, in the Agent Skills format
 ```
 
@@ -19,7 +19,12 @@ modules/<id>/
 ```toml
 [module]
 id = "timer"                                  # the directory name
+group = "clock"                               # optional: modules whose labels may be offered side by side
 profiles = ["mobile", "desktop", "server"]    # where the module makes sense; a host gets only its own
+
+[labels]                                      # the local network's labels (acts) of this feature
+timer_set = { context = "timer set" }         # context: how the network's input names it, as it was trained
+timer_query = {}
 
 [[action]]
 id = "timer.set"                              # "<module id>.<verb>"; the tool's function name is timer_set
@@ -51,7 +56,15 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 
 [args]
 "timer.set.label" = "What the timer is for, such as pasta."
+
+[labels]
+timer_set = { title = "Set a timer …", name = "setting a timer" }
 ```
+
+`[labels]`: when the local network is unsure, `title` is a heading to tap (no title: the label is not offered) and
+`name` names the function in a question back ("Do you mean setting a timer or …?"). Every label the network knows
+belongs to exactly one module (`crates/iris-brain/tests/labels.rs`); a module may have labels and no actions
+(`smalltalk`, `dialog`).
 
 Every action needs a tool description in every language; an argument only where its name and kind do not say
 enough. How a value of each kind is written (dates, times) is said once for all modules in `lang/<code>.toml`,

@@ -7,3 +7,8 @@
 [args]
 "alarm.set.date" = "Only when the alarm is not for the next time this hour comes."
 "alarm.dismiss.time" = "Which alarm; without it the next one."
+
+[labels]
+alarm_list = { title = "My alarms", name = "your alarms" }
+alarm_next = { title = "Next alarm", name = "your next alarm" }
+alarm_set = { title = "Set an alarm …", name = "setting an alarm" }

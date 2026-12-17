@@ -2,6 +2,10 @@
 id = "flashlight"
 profiles = ["mobile"]
 
+[labels]
+flashlight_off = { context = "flashlight off" }
+flashlight_on = { context = "flashlight on" }
+
 [[action]]
 id = "flashlight.set"
 risk = "act"

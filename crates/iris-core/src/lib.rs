@@ -11,6 +11,7 @@ pub mod actions;
 pub mod engine;
 pub mod entry;
 pub mod host;
+pub mod labels;
 pub mod lang;
 pub mod modules;
 pub mod reply;

@@ -7,3 +7,7 @@
 "memory.remember.fact" = "Was gemerkt wird, als kurze Aussage über den Nutzer."
 "memory.recall.about" = "Worum es geht; ohne Angabe alles."
 "memory.forget.fact" = "Das Gemerkte, das vergessen wird."
+
+[labels]
+memory_recall = { title = "Gemerktes abrufen", name = "dein Gedächtnis abfragen" }
+memory_remember = { title = "Merken", name = "dir etwas merken" }

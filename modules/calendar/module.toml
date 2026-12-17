@@ -1,6 +1,11 @@
 [module]
 id = "calendar"
+group = "calendar"
 profiles = ["mobile", "desktop", "server"]
+
+[labels]
+calendar_create = { context = "new appointment" }
+calendar_query = { context = "calendar" }
 
 [[action]]
 id = "calendar.event"

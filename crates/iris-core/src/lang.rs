@@ -12,6 +12,9 @@ pub struct LangPack {
     pub format: Format,
     #[serde(default)]
     pub messages: Messages,
+    /// Words that tell a question or a request for knowledge from a command, when the network is unsure.
+    #[serde(default)]
+    pub nlu: NluWords,
     /// Spelling the speech recogniser gets wrong, repaired word by word before anything is matched.
     #[serde(default, rename = "repair")]
     pub repairs: Vec<RepairSource>,
@@ -22,6 +25,21 @@ pub struct LangPack {
     pub normalizers: Vec<RepairSource>,
     #[serde(skip)]
     pub normalize_rx: Vec<(regex::Regex, String)>,
+}
+
+/// Regular-expression alternatives (Unicode, case ignored), each matched at the start of a sentence.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NluWords {
+    /// Question words ("wer", "welche[rsnm]?").
+    #[serde(default)]
+    pub question: Vec<String>,
+    /// Verbs that ask for knowledge without a question mark ("erzähl\w*", "explain").
+    #[serde(default)]
+    pub explain: Vec<String>,
+    /// A polite word that may come before such a verb ("bitte").
+    #[serde(default)]
+    pub polite: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -1,6 +1,10 @@
 [module]
 id = "song"
+group = "music"
 profiles = ["mobile"]
+
+[labels]
+song_recognize = { context = "song recognised" }
 
 [[action]]
 id = "song.recognize"

@@ -16,3 +16,13 @@
 "anime.progress.title" = "Title of the show as the user says it."
 "anime.progress.episode" = "The episode watched last."
 "anime.status.title" = "Title of the show as the user says it."
+
+[labels]
+anime_airing = { title = "Anime episodes", name = "anime today" }
+anime_behind = { title = "Anime I am behind on", name = "anime you are behind on" }
+anime_changes = { title = "Moved anime episodes", name = "moved anime episodes" }
+anime_next = { title = "Next anime episode", name = "your next anime episode" }
+anime_progress = { title = "Record anime progress", name = "recording anime progress" }
+anime_refresh = { title = "Refresh the anime tracker", name = "refreshing the anime tracker" }
+anime_status = { title = "Change an anime status", name = "changing an anime status" }
+anime_title = { title = "Look up an anime", name = "an anime" }

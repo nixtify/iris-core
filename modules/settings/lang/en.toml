@@ -5,3 +5,6 @@
 [args]
 "settings.open.panel" = "Which setting."
 "settings.state.panel" = "Which setting."
+
+[labels]
+system_settings = { title = "Change a setting", name = "changing a setting" }

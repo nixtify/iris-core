@@ -2,6 +2,9 @@
 id = "weather"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+weather = { context = "weather" }
+
 [[action]]
 id = "weather.show"
 risk = "read"

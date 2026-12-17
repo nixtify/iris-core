@@ -152,6 +152,14 @@ action_unclear = "That is not clear. I changed nothing."
 "repeat.daily" = "every day"
 "repeat.weekdays" = "on weekdays"
 "repeat.weekly" = "every week"
+"nlu.or" = "or"
+"nlu.clarify" = "Do you mean {a} or {b}?"
+"nlu.suggest" = "I am not sure what exactly you want. Do you mean {names}? Say it once more, a bit more precisely."
+"nlu.knowledge_online" = "That is a knowledge question, so I ask the online AI."
+"nlu.knowledge_offline" = "That is a knowledge question. I need the online AI for those and it is not set up (Settings, AI assistant). Offline I can do reminders, lists, notes, timers, alarms, weather, calendar, timetable, anime, music, calls, navigation and more. Say “commands” for examples."
+"nlu.fragment_topic" = "I only half got that. Do you mean it about “{topic}”? Say for example “and tomorrow?” or the whole question."
+"nlu.fragment" = "That was too short for me. What is it about? For example: “Set a timer for ten minutes” or “What is the weather tomorrow?”."
+"nlu.unknown" = "I did not understand that. Please say it differently, for example: “When is my next appointment?” or “Do you recognise this song?”."
 
 # How the model is told to write a value of each argument kind (modules/<id>/module.toml, crates/iris-core/src/tool.rs).
 [tool_kinds]
@@ -163,3 +171,8 @@ texts = "Short phrases without verbs or punctuation."
 expression = "Digits and + - * / ^ ( ) . , % only."
 message = "Free text in full sentences, exactly as it is to be sent."
 weekdays = "Days of the week as mon, tue, wed, thu, fri, sat, sun."
+
+# When the network is unsure: how a question or a request for knowledge without a question mark starts (regular expressions).
+[nlu]
+question = ['who', 'what', 'when', 'where', 'why', 'how', 'which', 'whose', 'is', 'are', 'does', 'do', 'did', 'can', 'could']
+explain = ['tell me', 'explain', 'describe', 'name', 'list', 'give me', 'summari[sz]e', 'translate']

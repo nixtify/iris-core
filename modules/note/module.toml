@@ -2,6 +2,10 @@
 id = "note"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+note_add = {}
+note_read = {}
+
 [[action]]
 id = "note.add"
 risk = "act"

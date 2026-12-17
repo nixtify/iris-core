@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 #[derive(Deserialize)]
 struct Spec {
+    #[serde(default)]
     case: Vec<Case>,
 }
 

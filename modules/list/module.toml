@@ -2,6 +2,12 @@
 id = "list"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+list_add = {}
+list_check = {}
+list_read = {}
+list_remove = {}
+
 [[action]]
 id = "list.add"
 risk = "act"

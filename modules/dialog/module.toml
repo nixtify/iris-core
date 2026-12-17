@@ -1,0 +1,15 @@
+# The conversation itself, not a feature: the network's labels for answering a question back, confirming,
+# picking from a list, repeating. The router and the app answer them (crates/iris-agent/src/router.rs); no tool belongs here.
+[module]
+id = "dialog"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+op_answer = {}
+op_confirm = {}
+op_deny = {}
+op_list = {}
+op_pick = {}
+op_repeat = {}
+op_revise = {}
+op_say_again = {}

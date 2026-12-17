@@ -3,3 +3,6 @@
 
 [args]
 "lyrics.show.song" = "Titel und, wenn bekannt, Interpret."
+
+[labels]
+lyrics = { title = "Liedtext", name = "einen Liedtext" }

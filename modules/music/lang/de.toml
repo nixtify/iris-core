@@ -4,3 +4,9 @@
 
 [args]
 "music.control.query" = "Was gespielt werden soll; nur mit play."
+
+[labels]
+music_next = { title = "Nächstes Lied", name = "das nächste Lied" }
+music_pause = { title = "Musik pausieren", name = "die Musik pausieren" }
+music_play = { title = "Musik abspielen", name = "Musik abspielen" }
+music_previous = { title = "Vorheriges Lied", name = "das vorherige Lied" }

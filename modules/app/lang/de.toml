@@ -3,3 +3,6 @@
 
 [args]
 "app.open.app" = "Name der App."
+
+[labels]
+open_app = { title = "App öffnen …", name = "eine App öffnen" }

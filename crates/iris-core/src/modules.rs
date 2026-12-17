@@ -39,6 +39,27 @@ pub struct Words {
     /// `"<action id>.<argument>"`: what the argument means, where its name and kind do not say it.
     #[serde(default)]
     pub args: HashMap<String, String>,
+    /// A label of the local network (`[labels]` of module.toml): how it is offered and named to the user.
+    #[serde(default)]
+    pub labels: HashMap<String, LabelWords>,
+}
+
+/// The words for one label of the local network.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LabelWords {
+    /// A short heading to tap when the network is unsure ("Timer stellen …"); without one the label is not offered.
+    pub title: Option<String>,
+    /// The label inside a sentence ("einen Timer stellen").
+    pub name: Option<String>,
+}
+
+/// A label of the local network that belongs to this module.
+#[derive(Debug, Default, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Label {
+    /// How the label is written in the network's context line (part of the network's input, as it was trained).
+    pub context: Option<String>,
 }
 
 /// A module's `SKILL.md` (the Agent Skills format): a name, when to load it, and the guidance itself.
@@ -52,7 +73,11 @@ pub struct SkillDoc {
 #[derive(Debug)]
 pub struct Module {
     pub id: String,
+    /// Modules whose labels are close enough to offer side by side when the network is unsure (`clock`).
+    pub group: Option<String>,
     pub profiles: Vec<Profile>,
+    /// The local network's labels for this feature.
+    pub labels: HashMap<String, Label>,
     pub actions: Vec<Action>,
     /// By language code.
     pub words: HashMap<String, Words>,
@@ -63,6 +88,8 @@ pub struct Module {
 #[serde(deny_unknown_fields)]
 struct File {
     module: Header,
+    #[serde(default)]
+    labels: HashMap<String, Label>,
     #[serde(default, rename = "action")]
     actions: Vec<Action>,
 }
@@ -71,6 +98,8 @@ struct File {
 #[serde(deny_unknown_fields)]
 struct Header {
     id: String,
+    #[serde(default)]
+    group: Option<String>,
     profiles: Vec<Profile>,
 }
 
@@ -106,6 +135,9 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
                 return Err(format!("modules/{dir}/lang/{code}.toml: {key} is no argument of the module"));
             }
         }
+        if let Some(key) = w.labels.keys().find(|k| !file.labels.contains_key(*k)) {
+            return Err(format!("modules/{dir}/lang/{code}.toml: label {key} is not in [labels] of module.toml"));
+        }
         words.insert(code.to_string(), w);
     }
     let skill = skill.map(|s| skill_doc(s).ok_or_else(|| format!("modules/{dir}/SKILL.md: needs a front matter with name and description"))).transpose()?;
@@ -114,7 +146,10 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
             return Err(format!("modules/{dir}/SKILL.md: name {:?} is not the module id", s.name));
         }
     }
-    Ok(Module { id, profiles: file.module.profiles, actions, words, skill })
+    if actions.is_empty() && file.labels.is_empty() {
+        return Err(format!("modules/{dir}/module.toml: neither actions nor labels"));
+    }
+    Ok(Module { id, group: file.module.group, profiles: file.module.profiles, labels: file.labels, actions, words, skill })
 }
 
 /// `---\nname: x\ndescription: y\n---\nbody`.

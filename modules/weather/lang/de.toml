@@ -9,3 +9,6 @@
 "weather.forecast.place" = "Standard der Ort des Nutzers."
 "weather.forecast.days" = "Wie viele Tage ab heute; Standard sieben."
 "weather.hourly.hours" = "Wie viele Stunden; Standard zwölf."
+
+[labels]
+weather = { title = "Wetter", name = "das Wetter" }

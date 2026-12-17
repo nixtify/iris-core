@@ -2,6 +2,10 @@
 id = "memory"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+memory_recall = {}
+memory_remember = {}
+
 [[action]]
 id = "memory.remember"
 exec = "host"

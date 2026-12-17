@@ -15,3 +15,8 @@
 "timer.extend.label" = "Which timer."
 "timer.extend.seconds" = "How much longer."
 "timer.show.label" = "Which timer."
+
+[labels]
+timer_cancel = { title = "Stop the timer", name = "cancelling the timer" }
+timer_query = { title = "Time left on the timer", name = "the time left on the timer" }
+timer_set = { title = "Set a timer …", name = "setting a timer" }

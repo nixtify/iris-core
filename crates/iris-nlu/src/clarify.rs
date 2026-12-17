@@ -2,6 +2,8 @@
 //! it actually considered, with the values the user really said.
 
 use crate::fallback::Prediction;
+use crate::words::code;
+use iris_core::labels;
 use jiff::civil::Date;
 use std::collections::BTreeMap;
 
@@ -60,52 +62,13 @@ pub fn ambiguous(top: &[Prediction]) -> bool {
     p.len() > 1 && p[0].p < 0.85 && p[1].p >= 0.22 && p[0].p - p[1].p <= 0.18
 }
 
+/// Labels of one module group (`group` in module.toml, such as alarms, timers and the clock) may be offered side
+/// by side; any other label stands alone.
 fn family(label: &str) -> &str {
-    if label.starts_with("school_") {
-        "school"
-    } else if label.starts_with("alarm_") || label.starts_with("timer_") || label == "time" || label == "date" {
-        "clock"
-    } else if label.starts_with("music_") || label == "lyrics" || label == "song_recognize" {
-        "music"
-    } else if label.starts_with("anime_") {
-        "anime"
-    } else if label.starts_with("calendar_") {
-        "calendar"
-    } else {
-        label
-    }
+    labels::group(label).unwrap_or(label)
 }
 
 /// A short name of a function as a heading: "Raum", "Timer stellen". None: nothing to offer for it.
 pub fn title(label: &str, de: bool) -> Option<&'static str> {
-    let table: &[(&str, &str)] = if de { DE } else { EN };
-    table.iter().find(|(l, _)| *l == label).map(|(_, t)| *t)
+    labels::title(label, code(de))
 }
-
-const DE: &[(&str, &str)] = &[
-    ("weather", "Wetter"), ("time", "Uhrzeit"), ("date", "Datum"), ("alarm_set", "Wecker stellen …"), ("alarm_next", "Nächster Wecker"), ("alarm_list", "Meine Wecker"),
-    ("timer_set", "Timer stellen …"), ("timer_query", "Restzeit des Timers"), ("timer_cancel", "Timer beenden"),
-    ("calendar_query", "Termine"), ("calendar_create", "Termin anlegen …"), ("day_overview", "Tagesübersicht"), ("tasks_create", "Aufgabe anlegen"), ("tasks_list", "Aufgaben"),
-    ("school_timetable", "Stundenplan"), ("school_next_lesson", "Nächste Stunde"), ("school_room", "Raum"), ("school_exams", "Klausuren"), ("school_homework", "Hausaufgaben"),
-    ("school_cancelled", "Ausfälle"), ("school_messages", "Schulnachrichten"),
-    ("anime_airing", "Anime-Folgen"), ("anime_next", "Nächste Anime-Folge"), ("anime_behind", "Anime im Rückstand"), ("anime_title", "Anime suchen"), ("anime_progress", "Anime-Fortschritt eintragen"),
-    ("anime_status", "Anime-Status ändern"), ("anime_refresh", "Anime-Tracker aktualisieren"), ("anime_changes", "Verschobene Anime-Folgen"),
-    ("music_play", "Musik abspielen"), ("music_pause", "Musik pausieren"), ("music_next", "Nächstes Lied"), ("music_previous", "Vorheriges Lied"), ("song_recognize", "Lied erkennen"),
-    ("lyrics", "Liedtext"), ("call", "Anrufen …"), ("navigation", "Navigation starten"), ("open_app", "App öffnen …"), ("search_web", "Im Web suchen"), ("translate", "Übersetzen"),
-    ("calculator", "Ausrechnen"), ("battery", "Akkustand"), ("flashlight_on", "Taschenlampe an"), ("flashlight_off", "Taschenlampe aus"),
-    ("system_settings", "Einstellung ändern"), ("memory_remember", "Merken"), ("memory_recall", "Gemerktes abrufen"), ("joke", "Witz erzählen"),
-];
-
-const EN: &[(&str, &str)] = &[
-    ("weather", "Weather"), ("time", "Time"), ("date", "Date"), ("alarm_set", "Set an alarm …"), ("alarm_next", "Next alarm"), ("alarm_list", "My alarms"),
-    ("timer_set", "Set a timer …"), ("timer_query", "Time left on the timer"), ("timer_cancel", "Stop the timer"),
-    ("calendar_query", "Appointments"), ("calendar_create", "Create an appointment …"), ("day_overview", "Day overview"), ("tasks_create", "Create a task"), ("tasks_list", "Tasks"),
-    ("school_timetable", "Timetable"), ("school_next_lesson", "Next lesson"), ("school_room", "Room"), ("school_exams", "Exams"), ("school_homework", "Homework"),
-    ("school_cancelled", "Cancelled lessons"), ("school_messages", "School messages"),
-    ("anime_airing", "Anime episodes"), ("anime_next", "Next anime episode"), ("anime_behind", "Anime I am behind on"), ("anime_title", "Look up an anime"), ("anime_progress", "Record anime progress"),
-    ("anime_status", "Change an anime status"), ("anime_refresh", "Refresh the anime tracker"), ("anime_changes", "Moved anime episodes"),
-    ("music_play", "Play music"), ("music_pause", "Pause the music"), ("music_next", "Next song"), ("music_previous", "Previous song"), ("song_recognize", "Recognise a song"),
-    ("lyrics", "Song lyrics"), ("call", "Call"), ("navigation", "Start navigation"), ("open_app", "Open an app"), ("search_web", "Search the web"), ("translate", "Translate"),
-    ("calculator", "Calculate"), ("battery", "Battery level"), ("flashlight_on", "Flashlight on"), ("flashlight_off", "Flashlight off"),
-    ("system_settings", "Change a setting"), ("memory_remember", "Remember this"), ("memory_recall", "Recall a memory"), ("joke", "Tell a joke"),
-];

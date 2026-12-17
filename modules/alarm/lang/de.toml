@@ -7,3 +7,8 @@
 [args]
 "alarm.set.date" = "Nur wenn der Wecker nicht für das nächste Mal dieser Uhrzeit gilt."
 "alarm.dismiss.time" = "Welcher Wecker; ohne Angabe der nächste."
+
+[labels]
+alarm_list = { title = "Meine Wecker", name = "deine Wecker" }
+alarm_next = { title = "Nächster Wecker", name = "deinen nächsten Wecker" }
+alarm_set = { title = "Wecker stellen …", name = "einen Wecker stellen" }

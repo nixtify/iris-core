@@ -1,6 +1,12 @@
 [module]
 id = "alarm"
+group = "clock"
 profiles = ["mobile"]
+
+[labels]
+alarm_list = {}
+alarm_next = {}
+alarm_set = { context = "alarm set" }
 
 [[action]]
 id = "alarm.set"

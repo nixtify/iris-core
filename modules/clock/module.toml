@@ -1,6 +1,11 @@
 [module]
 id = "clock"
+group = "clock"
 profiles = ["mobile", "desktop", "server"]
+
+[labels]
+date = {}
+time = { context = "time" }
 
 [[action]]
 id = "clock.time"

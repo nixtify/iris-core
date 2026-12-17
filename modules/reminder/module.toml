@@ -2,6 +2,9 @@
 id = "reminder"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+reminder_create = {}
+
 [[action]]
 id = "reminder.create"
 risk = "act"

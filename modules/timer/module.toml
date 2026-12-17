@@ -1,6 +1,12 @@
 [module]
 id = "timer"
+group = "clock"
 profiles = ["mobile", "desktop", "server"]
+
+[labels]
+timer_cancel = {}
+timer_query = {}
+timer_set = { context = "timer set" }
 
 [[action]]
 id = "timer.set"

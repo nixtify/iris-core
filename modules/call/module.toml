@@ -2,6 +2,9 @@
 id = "call"
 profiles = ["mobile"]
 
+[labels]
+call = { context = "call" }
+
 [[action]]
 id = "call.start"
 risk = "send"

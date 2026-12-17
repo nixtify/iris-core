@@ -1,6 +1,17 @@
 [module]
 id = "anime"
+group = "anime"
 profiles = ["mobile", "desktop", "server"]
+
+[labels]
+anime_airing = { context = "anime calendar" }
+anime_behind = { context = "anime behind" }
+anime_changes = {}
+anime_next = { context = "next anime" }
+anime_progress = {}
+anime_refresh = {}
+anime_status = {}
+anime_title = {}
 
 [[action]]
 id = "anime.airing"

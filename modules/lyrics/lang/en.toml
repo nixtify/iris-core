@@ -3,3 +3,6 @@
 
 [args]
 "lyrics.show.song" = "Title and, if known, artist."
+
+[labels]
+lyrics = { title = "Song lyrics", name = "song lyrics" }

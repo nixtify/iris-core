@@ -6,3 +6,7 @@
 [args]
 "calendar.event.minutes" = "How long the appointment lasts."
 "calendar.show.days" = "How many days from date on."
+
+[labels]
+calendar_create = { title = "Create an appointment …", name = "creating an appointment" }
+calendar_query = { title = "Appointments", name = "your appointments" }

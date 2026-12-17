@@ -16,3 +16,13 @@
 "anime.progress.title" = "Titel der Serie, wie der Nutzer ihn sagt."
 "anime.progress.episode" = "Die zuletzt gesehene Folge."
 "anime.status.title" = "Titel der Serie, wie der Nutzer ihn sagt."
+
+[labels]
+anime_airing = { title = "Anime-Folgen", name = "Anime heute" }
+anime_behind = { title = "Anime im Rückstand", name = "Anime, bei denen du hinterher bist" }
+anime_changes = { title = "Verschobene Anime-Folgen", name = "verschobene Anime-Folgen" }
+anime_next = { title = "Nächste Anime-Folge", name = "deine nächste Anime-Folge" }
+anime_progress = { title = "Anime-Fortschritt eintragen", name = "deinen Anime-Fortschritt eintragen" }
+anime_refresh = { title = "Anime-Tracker aktualisieren", name = "den Anime-Tracker aktualisieren" }
+anime_status = { title = "Anime-Status ändern", name = "einen Anime-Status ändern" }
+anime_title = { title = "Anime suchen", name = "einen Anime" }

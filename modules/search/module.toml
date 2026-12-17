@@ -2,6 +2,9 @@
 id = "search"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+search_web = { context = "search" }
+
 [[action]]
 id = "search.web"
 risk = "act"

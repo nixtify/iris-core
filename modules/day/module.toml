@@ -2,6 +2,9 @@
 id = "day"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+day_overview = { context = "day overview" }
+
 [[action]]
 id = "day.overview"
 risk = "read"

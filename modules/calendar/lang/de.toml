@@ -6,3 +6,7 @@
 [args]
 "calendar.event.minutes" = "Wie lange der Termin dauert."
 "calendar.show.days" = "Wie viele Tage ab date."
+
+[labels]
+calendar_create = { title = "Termin anlegen …", name = "einen Termin anlegen" }
+calendar_query = { title = "Termine", name = "deine Termine" }

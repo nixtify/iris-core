@@ -1,2 +1,5 @@
 [tools]
 "battery.show" = "Say the battery level."
+
+[labels]
+battery = { title = "Battery level", name = "the battery level" }

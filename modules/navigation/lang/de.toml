@@ -3,3 +3,6 @@
 
 [args]
 "navigation.start.place" = "Der Ort oder die Adresse."
+
+[labels]
+navigation = { title = "Navigation starten", name = "eine Navigation" }

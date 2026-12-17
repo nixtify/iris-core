@@ -3,3 +3,6 @@
 
 [args]
 "day.overview.tomorrow" = "true für morgen."
+
+[labels]
+day_overview = { title = "Tagesübersicht", name = "deine Tagesübersicht" }

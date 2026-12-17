@@ -6,3 +6,7 @@
 "task.create.date" = "When it is due."
 "task.show.date" = "Only from this day on; without it the open tasks."
 "task.show.days" = "How many days from date on."
+
+[labels]
+tasks_create = { title = "Create a task", name = "creating a task" }
+tasks_list = { title = "Tasks", name = "your tasks" }

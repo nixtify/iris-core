@@ -16,3 +16,12 @@
 "school.exams.subject" = "Only this subject."
 "school.cancelled.date" = "First day; default today."
 "school.cancelled.days" = "How many days from date on; default five."
+
+[labels]
+school_cancelled = { title = "Cancelled lessons", name = "cancelled lessons" }
+school_exams = { title = "Exams", name = "your exams" }
+school_homework = { title = "Homework", name = "your homework" }
+school_messages = { title = "School messages", name = "school messages" }
+school_next_lesson = { title = "Next lesson", name = "your next lesson" }
+school_room = { title = "Room", name = "your room" }
+school_timetable = { title = "Timetable", name = "your timetable" }

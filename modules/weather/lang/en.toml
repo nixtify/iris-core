@@ -9,3 +9,6 @@
 "weather.forecast.place" = "Default the user's place."
 "weather.forecast.days" = "How many days from today; default seven."
 "weather.hourly.hours" = "How many hours; default twelve."
+
+[labels]
+weather = { title = "Weather", name = "the weather" }

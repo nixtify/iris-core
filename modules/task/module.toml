@@ -2,6 +2,10 @@
 id = "task"
 profiles = ["mobile", "desktop", "server"]
 
+[labels]
+tasks_create = { context = "new task" }
+tasks_list = { context = "task list" }
+
 [[action]]
 id = "task.create"
 risk = "act"

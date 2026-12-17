@@ -1,6 +1,10 @@
 [module]
 id = "lyrics"
+group = "music"
 profiles = ["mobile", "desktop"]
+
+[labels]
+lyrics = { context = "lyrics" }
 
 [[action]]
 id = "lyrics.show"

@@ -15,3 +15,8 @@
 "timer.extend.label" = "Welcher Timer."
 "timer.extend.seconds" = "Um wie viel länger."
 "timer.show.label" = "Welcher Timer."
+
+[labels]
+timer_cancel = { title = "Timer beenden", name = "den Timer abbrechen" }
+timer_query = { title = "Restzeit des Timers", name = "die Restzeit des Timers" }
+timer_set = { title = "Timer stellen …", name = "einen Timer stellen" }

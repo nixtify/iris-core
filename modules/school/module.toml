@@ -1,6 +1,16 @@
 [module]
 id = "school"
+group = "school"
 profiles = ["mobile", "desktop", "server"]
+
+[labels]
+school_cancelled = { context = "cancelled lessons" }
+school_exams = { context = "exams" }
+school_homework = { context = "homework" }
+school_messages = { context = "school messages" }
+school_next_lesson = { context = "next lesson" }
+school_room = { context = "lesson room" }
+school_timetable = { context = "timetable" }
 
 [[action]]
 id = "school.next_lesson"

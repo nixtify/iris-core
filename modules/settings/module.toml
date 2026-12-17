@@ -2,6 +2,9 @@
 id = "settings"
 profiles = ["mobile"]
 
+[labels]
+system_settings = {}
+
 [[action]]
 id = "settings.open"
 exec = "host"
