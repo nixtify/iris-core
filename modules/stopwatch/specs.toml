@@ -1,0 +1,19 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Start the stopwatch"
+lang = "en"
+calls = [{ tool = "stopwatch_start", args = {} }]
+
+[[case]]
+text = "Stoppuhr anhalten"
+calls = [{ tool = "stopwatch_stop", args = {} }]
+
+[[case]]
+text = "Setz die Stoppuhr zurück"
+calls = [{ tool = "stopwatch_reset", args = {} }]
+
+[[case]]
+text = "Wie viel Zeit zeigt die Stoppuhr?"
+calls = [{ tool = "stopwatch_show", args = {} }]

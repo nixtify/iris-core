@@ -1,0 +1,7 @@
+[tools]
+"settings.open" = "Eine Systemeinstellung öffnen, etwa WLAN oder Bluetooth. Android lässt Apps sie nicht selbst umschalten; der Nutzer schaltet im geöffneten Feld."
+"settings.state" = "Nachsehen, ob WLAN, Flugmodus oder Standort an ist."
+
+[args]
+"settings.open.panel" = "Welche Einstellung."
+"settings.state.panel" = "Welche Einstellung."

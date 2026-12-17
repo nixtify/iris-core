@@ -1,0 +1,15 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Wie wird das Wetter morgen in Leipzig?"
+calls = [{ tool = "weather_show", args = { date = "2026-11-19", place = "Leipzig" } }]
+
+[[case]]
+text = "Wann regnet es das nächste Mal?"
+calls = [{ tool = "weather_forecast", args = { days = 7 } }]
+
+[[case]]
+text = "How will the weather develop over the next hours?"
+lang = "en"
+calls = [{ tool = "weather_hourly", args = { hours = 12 } }]

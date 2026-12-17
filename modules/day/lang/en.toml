@@ -1,0 +1,5 @@
+[tools]
+"day.overview" = "Give an overview of the day: weather and appointments."
+
+[args]
+"day.overview.tomorrow" = "True for tomorrow."

@@ -1,0 +1,33 @@
+[module]
+id = "alarm"
+profiles = ["mobile"]
+
+[[action]]
+id = "alarm.set"
+risk = "act"
+exec = "skill:alarm"
+need = ["alarm"]
+moment = ["date", "time", true]
+args = [{ name = "time", kind = "time", required = true }, { name = "date", kind = "date" }, { name = "repeat", kind = "enum", values = ["daily", "weekdays", "weekly"] }]
+
+[[action]]
+id = "alarm.next"
+risk = "read"
+exec = "skill:alarm"
+need = ["alarm"]
+args = []
+
+[[action]]
+id = "alarm.show"
+risk = "read"
+exec = "skill:alarm"
+need = ["alarm"]
+args = []
+
+[[action]]
+id = "alarm.dismiss"
+risk = "delete"
+exec = "skill:alarm"
+need = ["alarm"]
+confirm = true
+args = [{ name = "time", kind = "time" }]

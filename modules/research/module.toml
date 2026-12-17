@@ -1,0 +1,10 @@
+[module]
+id = "research"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "research.ask"
+exec = "host"
+risk = "read"
+need = ["research"]
+args = [{ name = "question", kind = "message", required = true, max = 300 }]

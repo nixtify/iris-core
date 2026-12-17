@@ -1,0 +1,6 @@
+[tools]
+"music.playing" = "Say which song is playing."
+"music.control" = "Control the music player: play, pause, next or previous song."
+
+[args]
+"music.control.query" = "What to play; only with play."

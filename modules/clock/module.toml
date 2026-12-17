@@ -1,0 +1,15 @@
+[module]
+id = "clock"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "clock.time"
+risk = "read"
+exec = "skill:clock"
+args = []
+
+[[action]]
+id = "clock.date"
+risk = "read"
+exec = "skill:clock"
+args = []

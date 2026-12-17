@@ -1,0 +1,17 @@
+[module]
+id = "music"
+profiles = ["mobile", "desktop"]
+
+[[action]]
+id = "music.playing"
+risk = "read"
+exec = "skill:device"
+need = ["media"]
+args = []
+
+[[action]]
+id = "music.control"
+risk = "act"
+exec = "host"
+need = ["media"]
+args = [{ name = "action", kind = "enum", required = true, values = ["play", "pause", "next", "previous"] }, { name = "query", kind = "text", max = 80 }]

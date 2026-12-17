@@ -1,0 +1,5 @@
+[tools]
+"app.open" = "Eine App öffnen."
+
+[args]
+"app.open.app" = "Name der App."

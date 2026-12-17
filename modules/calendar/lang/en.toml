@@ -1,0 +1,8 @@
+[tools]
+"calendar.event" = "Add an appointment to the calendar. The user is asked before it is saved."
+"calendar.show" = "Read the appointments of the calendar out."
+"calendar.next" = "Look up the next appointment in the calendar, even if it is further away."
+
+[args]
+"calendar.event.minutes" = "How long the appointment lasts."
+"calendar.show.days" = "How many days from date on."

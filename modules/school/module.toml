@@ -1,0 +1,45 @@
+[module]
+id = "school"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "school.next_lesson"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "subject", kind = "text", max = 40 }]
+
+[[action]]
+id = "school.timetable"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 7 }]
+
+[[action]]
+id = "school.homework"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "days", kind = "int", min = 1, max = 14 }, { name = "subject", kind = "text", max = 40 }]
+
+[[action]]
+id = "school.exams"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "days", kind = "int", min = 1, max = 90 }, { name = "subject", kind = "text", max = 40 }]
+
+[[action]]
+id = "school.cancelled"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 14 }]
+
+[[action]]
+id = "school.messages"
+exec = "host"
+risk = "read"
+need = ["school"]
+args = []

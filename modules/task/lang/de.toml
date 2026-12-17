@@ -1,0 +1,8 @@
+[tools]
+"task.create" = "Eine Aufgabe in der Aufgaben-App des Nutzers anlegen."
+"task.show" = "Die Aufgaben aus der Aufgaben-App des Nutzers nachsehen."
+
+[args]
+"task.create.date" = "Wann sie fällig ist."
+"task.show.date" = "Nur ab diesem Tag; ohne Angabe die offenen Aufgaben."
+"task.show.days" = "Wie viele Tage ab date."

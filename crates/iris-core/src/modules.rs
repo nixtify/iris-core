@@ -1,0 +1,162 @@
+//! Features as modules. Each directory `modules/<id>/` is one feature: `module.toml` with its actions (the tools,
+//! see [`crate::actions`]) and the platforms it runs on, `lang/<code>.toml` with what the model is told about each
+//! tool and argument, `specs.toml` with example sentences, and optionally `SKILL.md` with guidance for the model.
+//! `build.rs` compiles every such directory in; [`load_dir`] reads a directory the same way at run time (for tests and
+//! tools). The format is described in modules/README.md.
+
+use crate::actions::Action;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::OnceLock;
+
+/// The text of one module as compiled in.
+pub struct ModuleSource {
+    pub dir: &'static str,
+    pub module: &'static str,
+    pub lang: &'static [(&'static str, &'static str)],
+    pub skill: Option<&'static str>,
+}
+
+include!(concat!(env!("OUT_DIR"), "/modules.rs"));
+
+/// Where a module makes sense: on the phone, on a desktop computer, on a server without a screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Profile {
+    Mobile,
+    Desktop,
+    Server,
+}
+
+/// What the model is told about a module's tools in one language.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Words {
+    /// Action id: what the tool does.
+    #[serde(default)]
+    pub tools: HashMap<String, String>,
+    /// `"<action id>.<argument>"`: what the argument means, where its name and kind do not say it.
+    #[serde(default)]
+    pub args: HashMap<String, String>,
+}
+
+/// A module's `SKILL.md` (the Agent Skills format): a name, when to load it, and the guidance itself.
+#[derive(Debug, Clone)]
+pub struct SkillDoc {
+    pub name: String,
+    pub description: String,
+    pub body: String,
+}
+
+#[derive(Debug)]
+pub struct Module {
+    pub id: String,
+    pub profiles: Vec<Profile>,
+    pub actions: Vec<Action>,
+    /// By language code.
+    pub words: HashMap<String, Words>,
+    pub skill: Option<SkillDoc>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    module: Header,
+    #[serde(default, rename = "action")]
+    actions: Vec<Action>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Header {
+    id: String,
+    profiles: Vec<Profile>,
+}
+
+/// One module from its texts. `dir` is the directory name, which must be the module's id; every action's id is
+/// `<module id>.<verb>`, and every described tool or argument must exist.
+pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>) -> Result<Module, String> {
+    let file: File = toml::from_str(module).map_err(|e| format!("modules/{dir}/module.toml: {}", e.message()))?;
+    let id = file.module.id;
+    if id != dir {
+        return Err(format!("modules/{dir}/module.toml: id {id:?} is not the directory name"));
+    }
+    if file.module.profiles.is_empty() {
+        return Err(format!("modules/{dir}/module.toml: no profile"));
+    }
+    let mut actions = file.actions;
+    for a in &mut actions {
+        if a.family() != id || !a.id.contains('.') {
+            return Err(format!("modules/{dir}/module.toml: action {:?} is not {id}.<verb>", a.id));
+        }
+        a.profiles = file.module.profiles.clone();
+    }
+    let mut words = HashMap::new();
+    for (code, text) in lang {
+        let w: Words = toml::from_str(text).map_err(|e| format!("modules/{dir}/lang/{code}.toml: {}", e.message()))?;
+        for key in w.tools.keys() {
+            if !actions.iter().any(|a| a.id == *key) {
+                return Err(format!("modules/{dir}/lang/{code}.toml: {key} is described but no action of the module"));
+            }
+        }
+        for key in w.args.keys() {
+            let known = key.rsplit_once('.').is_some_and(|(action, arg)| actions.iter().any(|a| a.id == action && a.args.iter().any(|x| x.name == arg)));
+            if !known {
+                return Err(format!("modules/{dir}/lang/{code}.toml: {key} is no argument of the module"));
+            }
+        }
+        words.insert(code.to_string(), w);
+    }
+    let skill = skill.map(|s| skill_doc(s).ok_or_else(|| format!("modules/{dir}/SKILL.md: needs a front matter with name and description"))).transpose()?;
+    if let Some(s) = &skill {
+        if s.name != id {
+            return Err(format!("modules/{dir}/SKILL.md: name {:?} is not the module id", s.name));
+        }
+    }
+    Ok(Module { id, profiles: file.module.profiles, actions, words, skill })
+}
+
+/// `---\nname: x\ndescription: y\n---\nbody`.
+fn skill_doc(text: &str) -> Option<SkillDoc> {
+    let rest = text.strip_prefix("---")?.trim_start_matches(['\r', '\n']);
+    let (head, body) = rest.split_once("\n---")?;
+    let field = |name: &str| head.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':').map(|v| v.trim().to_string())).filter(|v| !v.is_empty());
+    Some(SkillDoc { name: field("name")?, description: field("description")?, body: body.trim_start_matches(['-', '\r', '\n']).trim().to_string() })
+}
+
+/// The modules compiled into the engine.
+pub fn all() -> &'static [Module] {
+    static ALL: OnceLock<Vec<Module>> = OnceLock::new();
+    ALL.get_or_init(|| SOURCES.iter().map(|s| parse(s.dir, s.module, s.lang, s.skill).unwrap_or_else(|e| panic!("{e}"))).collect())
+}
+
+pub fn get(id: &str) -> Option<&'static Module> {
+    all().iter().find(|m| m.id == id)
+}
+
+/// Reads every module of a directory laid out like `modules/`, the way the build does.
+pub fn load_dir(root: &Path) -> Result<Vec<Module>, String> {
+    let read = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    let mut dirs: Vec<_> = std::fs::read_dir(root).map_err(|e| format!("{}: {e}", root.display()))?.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.join("module.toml").is_file()).collect();
+    dirs.sort();
+    dirs.iter()
+        .map(|dir| {
+            let name = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let mut lang = Vec::new();
+            if let Ok(entries) = std::fs::read_dir(dir.join("lang")) {
+                for p in entries.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")) {
+                    lang.push((p.file_stem().unwrap_or_default().to_string_lossy().into_owned(), read(&p)?));
+                }
+            }
+            lang.sort();
+            let skill = dir.join("SKILL.md");
+            let skill = if skill.is_file() { Some(read(&skill)?) } else { None };
+            let lang: Vec<(&str, &str)> = lang.iter().map(|(c, t)| (c.as_str(), t.as_str())).collect();
+            parse(&name, &read(&dir.join("module.toml"))?, &lang, skill.as_deref())
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

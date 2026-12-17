@@ -152,3 +152,14 @@ action_unclear = "That is not clear. I changed nothing."
 "repeat.daily" = "every day"
 "repeat.weekdays" = "on weekdays"
 "repeat.weekly" = "every week"
+
+# How the model is told to write a value of each argument kind (modules/<id>/module.toml, crates/iris-core/src/tool.rs).
+[tool_kinds]
+date = "Date as YYYY-MM-DD; work out relative days (tomorrow, next Friday) yourself."
+time = "Time as HH:MM, 24 hours."
+seconds = "Duration in seconds."
+text = "Short text without punctuation inside (no . : ; ! ? and no brackets)."
+texts = "Short phrases without verbs or punctuation."
+expression = "Digits and + - * / ^ ( ) . , % only."
+message = "Free text in full sentences, exactly as it is to be sent."
+weekdays = "Days of the week as mon, tue, wed, thu, fri, sat, sun."

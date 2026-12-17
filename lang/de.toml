@@ -186,3 +186,14 @@ action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 "repeat.daily" = "täglich"
 "repeat.weekdays" = "werktags"
 "repeat.weekly" = "wöchentlich"
+
+# Wie das Modell einen Wert jeder Argument-Art schreiben soll (modules/<id>/module.toml, crates/iris-core/src/tool.rs).
+[tool_kinds]
+date = "Datum als JJJJ-MM-TT; rechne relative Tage (morgen, nächsten Freitag) selbst um."
+time = "Uhrzeit als HH:MM, 24 Stunden."
+seconds = "Dauer in Sekunden."
+text = "Kurzer Text ohne Satzzeichen im Inneren (kein . : ; ! ? und keine Klammern)."
+texts = "Kurze Hauptwort-Gruppen ohne Verb und ohne Satzzeichen."
+expression = "Nur Ziffern und + - * / ^ ( ) . , %."
+message = "Freier Text in ganzen Sätzen, so wie er gesendet werden soll."
+weekdays = "Wochentage als mon, tue, wed, thu, fri, sat, sun."

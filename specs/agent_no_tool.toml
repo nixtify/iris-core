@@ -1,0 +1,11 @@
+# Sentences the model answers itself, without a tool (crates/iris-ffi/tests/agent_tools.rs). Invented; today is
+# Wednesday, 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+# translating is the model's own work; nothing leaves for another service
+text = "Was heißt Guten Morgen auf Spanisch?"
+calls = []
+
+[[case]]
+text = "Wie geht es dir?"
+calls = []

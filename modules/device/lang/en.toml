@@ -1,0 +1,10 @@
+[tools]
+"device.volume" = "Change the volume of media or of the ringer."
+"device.brightness" = "Change the screen brightness."
+"device.sound_mode" = "Set the sound mode: ring, vibrate or silent."
+"device.dnd" = "Turn do not disturb on or off."
+
+[args]
+"device.volume.percent" = "Only with change set."
+"device.volume.ring" = "True for the ringer, otherwise media."
+"device.brightness.percent" = "Only with change set."

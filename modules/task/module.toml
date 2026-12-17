@@ -1,0 +1,17 @@
+[module]
+id = "task"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "task.create"
+risk = "act"
+exec = "skill:reminder"
+need = ["tasks"]
+args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "date", kind = "date" }]
+
+[[action]]
+id = "task.show"
+exec = "host"
+risk = "read"
+need = ["tasks"]
+args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 14 }]

@@ -1,0 +1,11 @@
+[tools]
+"note.add" = "Eine Notiz schreiben."
+"note.show" = "Die Notizen vorlesen."
+"note.remove" = "Eine Notiz löschen. Iris fragt vorher nach."
+"note.edit" = "Eine vorhandene Notiz durch einen neuen Text ersetzen."
+"note.clear" = "Alle Notizen löschen. Iris fragt vorher nach."
+
+[args]
+"note.remove.text" = "Teil der vorhandenen Notiz."
+"note.edit.text" = "Teil der vorhandenen Notiz."
+"note.edit.new_text" = "Der neue Text der Notiz."

@@ -1,0 +1,6 @@
+[tools]
+"music.playing" = "Sagen, welches Lied gerade läuft."
+"music.control" = "Den Musik-Player steuern: abspielen, pausieren, nächstes oder vorheriges Lied."
+
+[args]
+"music.control.query" = "Was gespielt werden soll; nur mit play."

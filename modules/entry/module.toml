@@ -1,0 +1,9 @@
+[module]
+id = "entry"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "entry.undo"
+risk = "act"
+exec = "core"
+args = []

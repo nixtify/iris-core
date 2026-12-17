@@ -1,0 +1,40 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Welche Anime kommen heute raus?"
+calls = [{ tool = "anime_airing", args = { date = "2026-11-18", days = 1 } }]
+
+[[case]]
+text = "Was läuft am Wochenende überhaupt an Anime, auch was ich nicht schaue?"
+calls = [{ tool = "anime_airing", args = { date = "2026-11-21", days = 2, all = true } }]
+
+[[case]]
+text = "When is the next episode of my shows?"
+lang = "en"
+calls = [{ tool = "anime_next", args = {} }]
+
+[[case]]
+text = "Wo hänge ich hinterher?"
+calls = [{ tool = "anime_behind", args = {} }]
+
+[[case]]
+text = "Hat sich bei den Sendezeiten was geändert?"
+calls = [{ tool = "anime_changes", args = {} }]
+
+[[case]]
+text = "Bei welcher Folge bin ich bei Frieren?"
+calls = [{ tool = "anime_info", args = { title = "Frieren" } }]
+
+[[case]]
+text = "Ich habe Folge 12 von Frieren gesehen"
+calls = [{ tool = "anime_progress", args = { title = "Frieren", episode = 12 } }]
+
+[[case]]
+text = "Set Frieren to completed"
+lang = "en"
+calls = [{ tool = "anime_status", args = { title = "Frieren", status = "completed" } }]
+
+[[case]]
+text = "Aktualisiere meine Anime-Liste"
+calls = [{ tool = "anime_refresh", args = {} }]

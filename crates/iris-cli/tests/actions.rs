@@ -1,8 +1,8 @@
-#![recursion_limit = "512"]
 //! The actions against the real engine, the way the tool loop carries them out: every action of the registry reaches
 //! its own executor with the values the registry checked (no sentence is read again), does what it says in German and
 //! English, and a dismissed question leaves what exists alone. An action the user already confirmed is carried out
-//! without a second question. One test per family; `every_action_of_the_registry_has_a_test_here` keeps the list honest.
+//! without a second question. One test per family; that every action has an example that reaches its executor is checked
+//! with the modules' example sentences (crates/iris-ffi/tests/agent_tools.rs).
 
 use iris_cli::Session;
 use iris_core::actions::{registry, Checked, Reject};
@@ -327,61 +327,6 @@ fn a_calendar_event_is_written_only_after_the_user_says_yes() {
 }
 
 // ---- the registry -----------------------------------------------------------------------------------------
-
-#[test]
-fn every_action_of_the_registry_has_an_executor_that_knows_it() {
-    // an executor that does not know its action answers `Unhandled`: every action must be known to its skill or host
-    let samples = json!({
-        "timer.set": {"seconds":60}, "timer.cancel": {"all":true}, "timer.pause": {}, "timer.resume": {}, "timer.extend": {"seconds":60}, "timer.show": {},
-        "alarm.set": {"time":"07:00"}, "alarm.next": {}, "alarm.show": {}, "alarm.dismiss": {},
-        "reminder.create": {"title":"x","date":"2026-11-19","time":"16:00"}, "reminder.show": {}, "reminder.delete": {"title":"x"}, "reminder.move": {"title":"x","date":"2026-11-19","time":"16:00"},
-        "list.add": {"list":"a","items":["b"]}, "list.check_all": {"list":"a"}, "list.check_common": {"list":"a","other":"b"}, "list.show": {}, "list.check": {"item":"b"}, "list.remove": {"item":"b"},
-        "note.add": {"text":"x"}, "note.show": {}, "note.remove": {"text":"x"},
-        "device.volume": {"change":"up"}, "device.brightness": {"change":"up"}, "device.sound_mode": {"mode":"ring"}, "device.dnd": {"on":false},
-        "task.create": {"title":"x"}, "calendar.event": {"title":"x","date":"2026-11-19","time":"16:00"}, "flashlight.set": {"on":false},
-        "reminder.snooze": {}, "clock.time": {}, "clock.date": {},
-        "stopwatch.start": {}, "stopwatch.stop": {}, "stopwatch.reset": {}, "stopwatch.show": {},
-        "convert.units": {"value":5,"from":"meilen","to":"kilometer"}, "search.web": {"query":"Kürbissuppe"}, "music.playing": {},
-        "notification.read": {}, "notification.reply": {"message":"Bin gleich da"},
-        "music.control": {"action":"pause"}, "app.open": {"app":"Spotify"}, "navigation.start": {"place":"Köln"}, "call.start": {"contact":"Mama"},
-        "weather.show": {}, "calendar.show": {}, "day.overview": {}, "battery.show": {}, "calculator.compute": {"expression":"2 + 3"}, "joke.tell": {},
-        "school.next_lesson": {}, "school.timetable": {"date":"2026-11-19","days":5}, "school.homework": {"days":7},
-        "research.ask": {"question":"Wer hat die Relativitätstheorie entwickelt?"},
-        "school.exams": {"days":30,"subject":"Mathe"}, "school.cancelled": {"date":"2026-11-19","days":5}, "school.messages": {},
-        "weather.forecast": {"days":7}, "weather.hourly": {"hours":12}, "calendar.next": {}, "task.show": {"date":"2026-11-19","days":3},
-        "anime.airing": {"date":"2026-11-19","days":1,"all":false}, "anime.next": {}, "anime.behind": {}, "anime.changes": {}, "anime.info": {"title":"Frieren"},
-        "anime.progress": {"title":"Frieren","episode":12}, "anime.status": {"title":"Frieren","status":"completed"}, "anime.refresh": {},
-        "lyrics.show": {"song":"Bohemian Rhapsody Queen"}, "song.recognize": {}, "settings.open": {"panel":"bluetooth"}, "settings.state": {"panel":"wifi"},
-        "favorite.list": {}, "favorite.run": {"name":"Lernmusik"},
-        "memory.remember": {"fact":"Ich spiele Geige"}, "memory.recall": {"about":"Hobby"}, "memory.forget": {"fact":"Ich spiele Geige"},
-        "reminder.rename": {"title":"x","new_title":"y"}, "reminder.clear": {},
-        "list.move": {"item":"b","to":"c"}, "list.rename": {"item":"b","new_text":"c"}, "list.clear": {"list":"a"},
-        "note.edit": {"text":"x","new_text":"y"}, "note.clear": {}, "entry.undo": {},
-    });
-    for a in registry().all() {
-        let sample = samples.get(&a.id).unwrap_or_else(|| panic!("no sample for {}", a.id));
-        let mut s = session("de");
-        let mut action = sample.clone();
-        action["type"] = json!(a.id);
-        if a.exec == "host" {
-            // an action of the app: its sample must pass the check, and the core leaves it to the app
-            let c = checked(json!([action])).remove(0);
-            assert_eq!(s.engine.execute(&c.id, &c.args, "de", true).kind, ReplyKind::Unhandled, "{} is run by the core", a.id);
-            continue;
-        }
-        let r = one(&mut s, action);
-        assert_ne!(r.kind, ReplyKind::Unhandled, "{} is not known to its executor", a.id);
-    }
-    assert_eq!(samples.as_object().unwrap().len(), registry().all().len(), "a sample without an action");
-}
-
-#[test]
-fn every_action_of_the_registry_has_a_test_here() {
-    let source = include_str!("actions.rs");
-    for a in registry().all() {
-        assert!(source.contains(&format!("\"{}\"", a.id)), "no test mentions {}", a.id);
-    }
-}
 
 // ---- the actions added for the rest of what Iris can do -------------------------------------------------
 

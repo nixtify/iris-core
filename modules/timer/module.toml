@@ -1,0 +1,44 @@
+[module]
+id = "timer"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "timer.set"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule"]
+args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }]
+
+[[action]]
+id = "timer.cancel"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule"]
+args = [{ name = "label", kind = "text", max = 80 }, { name = "all", kind = "bool" }]
+
+[[action]]
+id = "timer.pause"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule"]
+args = [{ name = "label", kind = "text", max = 80 }]
+
+[[action]]
+id = "timer.resume"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule"]
+args = [{ name = "label", kind = "text", max = 80 }]
+
+[[action]]
+id = "timer.extend"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule"]
+args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }]
+
+[[action]]
+id = "timer.show"
+risk = "read"
+exec = "skill:timer"
+args = [{ name = "label", kind = "text", max = 80 }]

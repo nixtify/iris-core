@@ -35,7 +35,7 @@ pub trait Phone: Send + Sync {
     /// carry out.
     fn has_capability(&self, name: String) -> bool;
 
-    /// Carries out one of the phone's own actions (`exec = "host"` in `actions.toml`, e.g. `school.timetable`) that the
+    /// Carries out one of the phone's own actions (`exec = "host"` in `modules/<id>/module.toml`, e.g. `school.timetable`) that the
     /// model called, with its checked arguments (JSON object). Returns JSON `{"ok": true, ...}` with what the model
     /// needs to know (data that was read, a short text), or `{"ok": false, "error": "<code>"}`. An action that needs
     /// the user's confirmation was confirmed before this is called.

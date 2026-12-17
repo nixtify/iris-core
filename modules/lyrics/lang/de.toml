@@ -1,0 +1,5 @@
+[tools]
+"lyrics.show" = "Den Liedtext eines Lieds suchen und dem Nutzer zeigen (genius.com). Du bekommst den Text nicht, nur ob er gefunden wurde."
+
+[args]
+"lyrics.show.song" = "Titel und, wenn bekannt, Interpret."

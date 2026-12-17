@@ -1,0 +1,57 @@
+[module]
+id = "list"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "list.add"
+risk = "act"
+exec = "skill:lists"
+args = [{ name = "list", kind = "text", required = true, max = 80 }, { name = "items", kind = "texts", required = true, max = 80, count = 20 }]
+
+[[action]]
+id = "list.show"
+risk = "read"
+exec = "skill:lists"
+args = [{ name = "list", kind = "text", max = 80 }]
+
+[[action]]
+id = "list.check"
+risk = "act"
+exec = "skill:lists"
+args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }]
+
+[[action]]
+id = "list.remove"
+risk = "delete"
+exec = "skill:lists"
+args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }]
+
+[[action]]
+id = "list.check_all"
+risk = "act"
+exec = "skill:lists"
+args = [{ name = "list", kind = "text", required = true, max = 80 }]
+
+[[action]]
+id = "list.check_common"
+risk = "act"
+exec = "skill:lists"
+args = [{ name = "list", kind = "text", required = true, max = 80 }, { name = "other", kind = "text", required = true, max = 80 }]
+
+[[action]]
+id = "list.move"
+risk = "act"
+exec = "skill:lists"
+args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }, { name = "to", kind = "text", required = true, max = 80 }]
+
+[[action]]
+id = "list.rename"
+risk = "act"
+exec = "skill:lists"
+args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }, { name = "new_text", kind = "text", required = true, max = 80 }]
+
+[[action]]
+id = "list.clear"
+risk = "delete"
+exec = "skill:lists"
+args = [{ name = "list", kind = "text", required = true, max = 80 }]

@@ -1,0 +1,11 @@
+[tools]
+"weather.show" = "Show the weather."
+"weather.forecast" = "Look up the forecast for several days: weather, high and low, chance of rain per day. For questions such as when it will rain next."
+"weather.hourly" = "Look up the next hours: temperature and rain per hour, at the user's place."
+
+[args]
+"weather.show.date" = "Default today."
+"weather.show.place" = "Default the user's place."
+"weather.forecast.place" = "Default the user's place."
+"weather.forecast.days" = "How many days from today; default seven."
+"weather.hourly.hours" = "How many hours; default twelve."

@@ -1,0 +1,10 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Lies mir die Nachrichten von Alex vor"
+calls = [{ tool = "notification_read", args = { from = "Alex" } }]
+
+[[case]]
+text = "Antworte Alex: Ja. Bin in zehn Minuten da!"
+calls = [{ tool = "notification_reply", args = { message = "Ja. Bin in zehn Minuten da!", from = "Alex" } }]

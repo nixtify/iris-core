@@ -1,0 +1,9 @@
+[tools]
+"alarm.set" = "Einen Wecker in der Uhr-App stellen. Nennt der Nutzer eine Ankunftszeit und eine Weg- oder Vorlaufzeit, rechne die Weckzeit selbst aus."
+"alarm.next" = "Sagen, wann der nächste Wecker klingelt."
+"alarm.show" = "Die Weckerliste der Uhr-App öffnen."
+"alarm.dismiss" = "Einen Wecker ausschalten. Iris fragt vorher nach."
+
+[args]
+"alarm.set.date" = "Nur wenn der Wecker nicht für das nächste Mal dieser Uhrzeit gilt."
+"alarm.dismiss.time" = "Welcher Wecker; ohne Angabe der nächste."

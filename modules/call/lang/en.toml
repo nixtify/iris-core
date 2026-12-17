@@ -1,0 +1,5 @@
+[tools]
+"call.start" = "Call a contact. The user is asked first."
+
+[args]
+"call.start.contact" = "Name of the contact."

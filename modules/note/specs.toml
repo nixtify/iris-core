@@ -1,0 +1,23 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Notiere: Geschenkidee Fahrradlampe"
+calls = [{ tool = "note_add", args = { text = "Geschenkidee Fahrradlampe" } }]
+
+[[case]]
+text = "Read my notes"
+lang = "en"
+calls = [{ tool = "note_show", args = {} }]
+
+[[case]]
+text = "Lösch die Notiz mit der Fahrradlampe"
+calls = [{ tool = "note_remove", args = { text = "Fahrradlampe" } }]
+
+[[case]]
+text = "Ändere die Notiz Fahrradlampe in Geschenkidee Fahrradhelm"
+calls = [{ tool = "note_edit", args = { text = "Fahrradlampe", new_text = "Geschenkidee Fahrradhelm" } }]
+
+[[case]]
+text = "Lösch alle Notizen"
+calls = [{ tool = "note_clear", args = {} }]

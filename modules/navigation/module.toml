@@ -1,0 +1,10 @@
+[module]
+id = "navigation"
+profiles = ["mobile", "desktop"]
+
+[[action]]
+id = "navigation.start"
+risk = "act"
+exec = "host"
+need = ["maps"]
+args = [{ name = "place", kind = "text", required = true, max = 120 }]

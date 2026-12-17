@@ -1,0 +1,8 @@
+[tools]
+"notification.read" = "Read notifications of other apps out."
+"notification.reply" = "Answer a notification, such as a chat message. The user is asked before it is sent."
+
+[args]
+"notification.read.from" = "App or name of the sender."
+"notification.reply.from" = "App or name of the sender."
+"notification.reply.message" = "The answer, as it is sent."

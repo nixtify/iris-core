@@ -1,0 +1,9 @@
+[module]
+id = "joke"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "joke.tell"
+risk = "read"
+exec = "host"
+args = []

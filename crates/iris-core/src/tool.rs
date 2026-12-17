@@ -1,12 +1,14 @@
 //! The actions of the registry as tools for a model that calls functions natively (docs/adr/0007).
 //!
-//! Every action of `core/actions/actions.toml` is one tool: a function name, a description, the JSON schema of its
+//! Every action of a feature module (`modules/<id>/module.toml`) is one tool: a function name, a description, the JSON schema of its
 //! arguments (generated from the action's typed arguments), a [`Risk`] and the capabilities it needs. The schema
 //! tells the model what to send; it is not trusted. A call the model makes is checked with
 //! [`Registry::check_call`] against the same typed arguments and the turn's clock before anything happens, and the
 //! executor gets the checked values.
 //!
-//! What a tool and its arguments are called for the model is language data in `core/lang/tools/<code>.toml`.
+//! What a tool and its arguments are called for the model is the module's language data
+//! (`modules/<id>/lang/<code>.toml`); how a value of each kind is written is in the language pack
+//! (`lang/<code>.toml`, `[tool_kinds]`).
 
 use crate::actions::{Action, ArgSpec, Checked, Kind, Registry, Reject};
 use jiff::Zoned;
@@ -15,8 +17,6 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-const DE: &str = include_str!("../../../lang/tools/de.toml");
-const EN: &str = include_str!("../../../lang/tools/en.toml");
 /// Largest arguments object a model may send for one call.
 pub const MAX_ARGUMENTS_BYTES: usize = 8 * 1024;
 
@@ -71,28 +71,44 @@ pub fn name_of(id: &str) -> String {
     id.replace('.', "_")
 }
 
-#[derive(Deserialize)]
+/// Everything the model is told about the tools in one language: the modules' words and the kinds' formats.
+#[derive(Default)]
 struct Words {
-    #[serde(default)]
     tools: HashMap<String, String>,
-    /// `"<action id>.<argument>"`: what the argument means, where its name and kind do not say it.
-    #[serde(default)]
     args: HashMap<String, String>,
     /// How a value of a kind is written (`date`: "YYYY-MM-DD").
-    #[serde(default)]
     kinds: HashMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct Pack {
+    #[serde(default)]
+    tool_kinds: HashMap<String, String>,
 }
 
 fn words(lang: &str) -> Option<&'static Words> {
     static WORDS: OnceLock<HashMap<&'static str, Words>> = OnceLock::new();
     WORDS
-        .get_or_init(|| HashMap::from([("de", toml::from_str(DE).expect("lang/tools/de.toml is valid")), ("en", toml::from_str(EN).expect("lang/tools/en.toml is valid"))]))
+        .get_or_init(|| {
+            crate::lang::SOURCES
+                .iter()
+                .map(|(code, pack)| {
+                    let kinds = toml::from_str::<Pack>(pack).unwrap_or_else(|e| panic!("lang/{code}.toml: {}", e.message())).tool_kinds;
+                    let mut w = Words { kinds, ..Words::default() };
+                    for m in crate::modules::all().iter().filter_map(|m| m.words.get(*code)) {
+                        w.tools.extend(m.tools.iter().map(|(k, v)| (k.clone(), v.clone())));
+                        w.args.extend(m.args.iter().map(|(k, v)| (k.clone(), v.clone())));
+                    }
+                    (*code, w)
+                })
+                .collect()
+        })
         .get(lang)
 }
 
 /// The languages with tool descriptions. Another language gets the English ones.
 pub fn languages() -> Vec<&'static str> {
-    vec!["de", "en"]
+    crate::lang::SOURCES.iter().map(|(code, _)| *code).collect()
 }
 
 fn kind_name(kind: Kind) -> &'static str {
@@ -267,6 +283,8 @@ mod tests {
         assert_eq!(p["properties"]["title"]["maxLength"], 80);
         assert_eq!(p["properties"]["repeat"]["enum"], json!(["daily", "weekdays", "weekly"]));
         assert!(p["properties"]["date"]["description"].as_str().unwrap().contains("YYYY-MM-DD"));
+        // a title may not hold sentence punctuation (actions::clean); the model is told so instead of finding out by an error
+        assert!(p["properties"]["title"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
         let list = tool(registry().get("list.add").unwrap(), "de").unwrap();
         assert_eq!(list.parameters["properties"]["items"]["maxItems"], 20);
         assert_eq!(list.parameters["properties"]["items"]["minItems"], 1);

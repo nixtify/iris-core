@@ -1,0 +1,7 @@
+[tools]
+"settings.open" = "Open a system setting, such as Wi-Fi or Bluetooth. Android does not let apps switch them; the user switches in the panel that opens."
+"settings.state" = "Look up whether Wi-Fi, airplane mode or location is on."
+
+[args]
+"settings.open.panel" = "Which setting."
+"settings.state.panel" = "Which setting."

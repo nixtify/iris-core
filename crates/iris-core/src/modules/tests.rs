@@ -1,0 +1,88 @@
+use super::*;
+use std::path::PathBuf;
+
+fn repo_modules() -> PathBuf {
+    PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../modules"))
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("iris-modules-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn write(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+const KETTLE: &str = r#"[module]
+id = "kettle"
+profiles = ["mobile"]
+
+[[action]]
+id = "kettle.boil"
+risk = "act"
+exec = "host"
+args = [{ name = "litres", kind = "number", min = 0, max = 2 }]
+"#;
+
+#[test]
+fn the_engine_has_exactly_the_modules_on_disk() {
+    // build.rs compiles every directory in: what is on disk is what the engine knows, nothing listed by hand
+    let disk = load_dir(&repo_modules()).unwrap();
+    let ids = |m: &[Module]| m.iter().map(|m| (m.id.clone(), m.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>())).collect::<Vec<_>>();
+    assert_eq!(ids(all()), ids(&disk));
+    assert!(all().len() >= 30, "{} modules", all().len());
+}
+
+#[test]
+fn a_new_module_directory_is_found_without_touching_another_file() {
+    // the modules of the repository plus one more directory: the same loader as the build finds it, with its tool,
+    // its words and its guidance; no list, registry or other file names it
+    let root = scratch("new");
+    for m in std::fs::read_dir(repo_modules()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()) {
+        for f in ["module.toml", "lang/de.toml", "lang/en.toml"] {
+            if let Ok(t) = std::fs::read_to_string(m.join(f)) {
+                write(&root.join(m.file_name().unwrap()).join(f), &t);
+            }
+        }
+    }
+    write(&root.join("kettle/module.toml"), KETTLE);
+    write(&root.join("kettle/lang/de.toml"), "[tools]\n\"kettle.boil\" = \"Den Wasserkocher einschalten.\"\n");
+    write(&root.join("kettle/SKILL.md"), "---\nname: kettle\ndescription: Tea and coffee.\n---\nBoil before brewing.\n");
+    let found = load_dir(&root).unwrap();
+    assert_eq!(found.len(), all().len() + 1);
+    let kettle = found.iter().find(|m| m.id == "kettle").unwrap();
+    assert_eq!(kettle.actions[0].id, "kettle.boil");
+    assert_eq!(kettle.actions[0].profiles, vec![Profile::Mobile]);
+    assert_eq!(kettle.words["de"].tools["kettle.boil"], "Den Wasserkocher einschalten.");
+    let skill = kettle.skill.as_ref().unwrap();
+    assert_eq!((skill.description.as_str(), skill.body.as_str()), ("Tea and coffee.", "Boil before brewing."));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_module_that_does_not_fit_its_directory_is_refused() {
+    let wrong_dir = parse("teapot", KETTLE, &[], None).unwrap_err();
+    assert!(wrong_dir.contains("not the directory name"), "{wrong_dir}");
+    let foreign = KETTLE.replace("id = \"kettle.boil\"", "id = \"timer.boil\"");
+    assert!(parse("kettle", &foreign, &[], None).unwrap_err().contains("is not kettle.<verb>"));
+    let typo = parse("kettle", KETTLE, &[("en", "[tools]\n\"kettle.bol\" = \"x\"\n")], None).unwrap_err();
+    assert!(typo.contains("kettle.bol is described but no action"), "{typo}");
+    let arg = parse("kettle", KETTLE, &[("en", "[args]\n\"kettle.boil.litre\" = \"x\"\n")], None).unwrap_err();
+    assert!(arg.contains("no argument"), "{arg}");
+    assert!(parse("kettle", KETTLE, &[], Some("Boil.")).unwrap_err().contains("front matter"));
+    assert!(parse("kettle", &KETTLE.replace("[\"mobile\"]", "[]"), &[], None).unwrap_err().contains("no profile"));
+    assert!(parse("kettle", &KETTLE.replace("profiles", "profile"), &[], None).is_err());
+}
+
+#[test]
+fn every_module_runs_somewhere_and_phone_hardware_only_on_the_phone() {
+    for m in all() {
+        assert!(!m.profiles.is_empty(), "{}", m.id);
+    }
+    assert_eq!(get("flashlight").unwrap().profiles, vec![Profile::Mobile]);
+    assert!(get("timer").unwrap().profiles.contains(&Profile::Server));
+}

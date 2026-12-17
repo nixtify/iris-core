@@ -1,0 +1,17 @@
+[module]
+id = "favorite"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "favorite.list"
+exec = "host"
+risk = "read"
+need = ["favorites"]
+args = []
+
+[[action]]
+id = "favorite.run"
+exec = "host"
+risk = "act"
+need = ["favorites"]
+args = [{ name = "name", kind = "text", required = true, max = 60 }]

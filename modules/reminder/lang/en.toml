@@ -1,0 +1,18 @@
+[tools]
+"reminder.create" = "Create a reminder that notifies the user at a date and time."
+"reminder.show" = "Show the open reminders."
+"reminder.delete" = "Delete an existing reminder. The user is asked first."
+"reminder.move" = "Move an existing reminder to another date and time."
+"reminder.snooze" = "Remind again of the reminder that rang last."
+"reminder.rename" = "Rename an existing reminder; its time and repetition stay."
+"reminder.clear" = "Delete every open reminder. The user is asked first."
+
+[args]
+"reminder.create.title" = "What to remind of, as a short phrase without a verb."
+"reminder.delete.title" = "The title of the existing reminder."
+"reminder.move.title" = "The title of the existing reminder."
+"reminder.snooze.seconds" = "After how long; default ten minutes."
+"reminder.create.repeat" = "Repetition; for certain weekdays use days instead."
+"reminder.create.days" = "Only for a repetition on certain weekdays; date is the first of those days."
+"reminder.rename.title" = "The title of the existing reminder."
+"reminder.rename.new_title" = "The new title, as a short phrase."

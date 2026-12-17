@@ -1,0 +1,5 @@
+[tools]
+"research.ask" = "Research a question on the web with the research service the user chose. Use it for current facts you do not know."
+
+[args]
+"research.ask.question" = "The question, complete and on its own."

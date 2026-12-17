@@ -176,6 +176,10 @@ pub trait Host: Send + Sync {
     fn has(&self, _capability: Capability) -> bool {
         false
     }
+    /// The platform: only modules made for it are offered (`profiles` in `modules/<id>/module.toml`).
+    fn profile(&self) -> crate::modules::Profile {
+        crate::modules::Profile::Mobile
+    }
     /// A user setting, by key ("reminder.destination").
     fn setting(&self, _key: &str) -> Option<String> {
         None

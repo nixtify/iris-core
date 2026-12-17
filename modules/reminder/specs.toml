@@ -1,0 +1,32 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Erinnere mich jeden Montag und Donnerstag um 18 Uhr an das Training"
+calls = [{ tool = "reminder_create", args = { title = "Training", date = "2026-11-19", time = "18:00", days = ["mon", "thu"] } }]
+
+[[case]]
+text = "What reminders do I have?"
+lang = "en"
+calls = [{ tool = "reminder_show", args = {} }]
+
+[[case]]
+text = "Lösch die Erinnerung Zahnarzt"
+calls = [{ tool = "reminder_delete", args = { title = "Zahnarzt" } }]
+
+[[case]]
+text = "Verschieb die Erinnerung Zahnarzt auf Freitag um neun"
+calls = [{ tool = "reminder_move", args = { title = "Zahnarzt", date = "2026-11-20", time = "09:00" } }]
+
+[[case]]
+text = "Erinnere mich in einer Viertelstunde nochmal"
+calls = [{ tool = "reminder_snooze", args = { seconds = 900 } }]
+
+[[case]]
+text = "Nenn die Erinnerung Oma lieber Oma zum Geburtstag anrufen"
+calls = [{ tool = "reminder_rename", args = { title = "Oma", new_title = "Oma zum Geburtstag anrufen" } }]
+
+[[case]]
+text = "Delete all my reminders"
+lang = "en"
+calls = [{ tool = "reminder_clear", args = {} }]

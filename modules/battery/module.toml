@@ -1,0 +1,9 @@
+[module]
+id = "battery"
+profiles = ["mobile"]
+
+[[action]]
+id = "battery.show"
+risk = "read"
+exec = "host"
+args = []

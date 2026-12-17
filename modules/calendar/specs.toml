@@ -1,0 +1,15 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Trag mir Freitag um drei einen Zahnarzttermin für eine Stunde ein"
+calls = [{ tool = "calendar_event", args = { title = "Zahnarzt", date = "2026-11-20", time = "15:00", minutes = 60 } }]
+
+[[case]]
+text = "Was habe ich diese Woche für Termine?"
+calls = [{ tool = "calendar_show", args = { date = "2026-11-18", days = 5 } }]
+
+[[case]]
+text = "When is my next appointment?"
+lang = "en"
+calls = [{ tool = "calendar_next", args = {} }]

@@ -1,0 +1,10 @@
+[module]
+id = "app"
+profiles = ["mobile", "desktop"]
+
+[[action]]
+id = "app.open"
+risk = "act"
+exec = "host"
+need = ["apps"]
+args = [{ name = "app", kind = "text", required = true, max = 60 }]

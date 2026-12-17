@@ -1,0 +1,10 @@
+[module]
+id = "song"
+profiles = ["mobile"]
+
+[[action]]
+id = "song.recognize"
+exec = "host"
+risk = "act"
+need = ["apps"]
+args = []

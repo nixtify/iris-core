@@ -1,11 +1,11 @@
 //! The registry of actions (the tools of the assistant, see [`crate::tool`]), and the checking of one action's arguments.
 //!
-//! Language-neutral data (`core/actions/actions.toml`): every action has an id, an executor (a core skill's
-//! [`crate::Skill::act`] or the host's `act`), the capabilities it needs and typed arguments. [`Registry::check`]
-//! validates one proposed action against that schema and the turn's clock and gives back the checked values; the
-//! executor receives those values as they are, never a sentence to read again.
+//! The actions come from the feature modules (`modules/<id>/module.toml`, see [`crate::modules`]): every action has
+//! an id, an executor (a core skill's [`crate::Skill::act`] or the host's `act`), the capabilities it needs and typed
+//! arguments. [`Registry::check`] validates one proposed action against that schema and the turn's clock and gives
+//! back the checked values; the executor receives those values as they are, never a sentence to read again.
 //!
-//! Which words describe an action to the assistant are language data in `core/lang/tools/<code>.toml`.
+//! Which words describe an action to the assistant are the module's language data (`modules/<id>/lang/<code>.toml`).
 
 use crate::host::{Capability, Host};
 use jiff::civil::{Date, Time};
@@ -14,7 +14,6 @@ use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 
-const SOURCE: &str = include_str!("../../../actions/actions.toml");
 const MAX_DAYS_AHEAD: i64 = 366;
 /// The values of [`Kind::Weekdays`], Monday first (ISO order).
 pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -110,6 +109,9 @@ pub struct Action {
     pub moment: Option<(String, String, bool)>,
     #[serde(default)]
     pub args: Vec<ArgSpec>,
+    /// Where it runs: its module's profiles.
+    #[serde(skip)]
+    pub profiles: Vec<crate::modules::Profile>,
 }
 
 impl Action {
@@ -122,12 +124,6 @@ impl Action {
     pub fn skill(&self) -> Option<&str> {
         self.exec.strip_prefix("skill:")
     }
-}
-
-#[derive(Deserialize)]
-struct File {
-    #[serde(rename = "action")]
-    actions: Vec<Action>,
 }
 
 /// One action whose arguments were checked: the id, the values (only the declared arguments, normalised), and the
@@ -170,10 +166,7 @@ impl Args<'_> {
 
 pub fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
-    REGISTRY.get_or_init(|| {
-        let file: File = toml::from_str(SOURCE).expect("actions.toml is valid");
-        Registry { actions: file.actions }
-    })
+    REGISTRY.get_or_init(|| Registry { actions: crate::modules::all().iter().flat_map(|m| m.actions.iter().cloned()).collect() })
 }
 
 pub struct Registry {
@@ -189,9 +182,10 @@ impl Registry {
         self.actions.iter().find(|a| a.id == id)
     }
 
-    /// The actions the host can carry out now.
+    /// The actions the host can carry out now: made for its platform, and every capability they need is there.
     pub fn available(&self, host: &dyn Host) -> Vec<&Action> {
-        self.actions.iter().filter(|a| a.need.iter().all(|c| host.has(*c))).collect()
+        let profile = host.profile();
+        self.actions.iter().filter(|a| a.profiles.contains(&profile) && a.need.iter().all(|c| host.has(*c))).collect()
     }
 
     /// Checks the proposed action `value` (`{"type": id, ...arguments}`) against the schema. Unknown fields, missing

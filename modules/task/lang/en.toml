@@ -1,0 +1,8 @@
+[tools]
+"task.create" = "Create a task in the user's task app."
+"task.show" = "Look up the tasks in the user's task app."
+
+[args]
+"task.create.date" = "When it is due."
+"task.show.date" = "Only from this day on; without it the open tasks."
+"task.show.days" = "How many days from date on."

@@ -12,6 +12,7 @@ pub mod engine;
 pub mod entry;
 pub mod host;
 pub mod lang;
+pub mod modules;
 pub mod reply;
 pub mod skill;
 pub mod store;

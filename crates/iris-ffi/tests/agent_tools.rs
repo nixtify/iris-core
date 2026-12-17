@@ -1,5 +1,5 @@
-//! The example sentences of `specs/agent_tools.toml`: for every tool of the agent, what a user says and the call a
-//! model is expected to make. The fake model makes exactly these calls; the test checks that each passes the
+//! The example sentences of every module (`modules/<id>/specs.toml`, and `specs/agent_no_tool.toml` for answers
+//! without a tool): for every tool of the agent, what a user says and the call a model is expected to make. The fake model makes exactly these calls; the test checks that each passes the
 //! registry, reaches its executor with the checked values (a core skill or the engine here, the phone through
 //! `Phone::call`), waits for the user's yes where it must, and that every tool has an example. Whether a real model
 //! chooses the same call can only be checked with that model.
@@ -12,7 +12,6 @@ use iris_core::tool::{name_of, tool};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-const SPEC: &str = include_str!("../../../specs/agent_tools.toml");
 
 #[derive(Deserialize)]
 struct Spec {
@@ -37,8 +36,19 @@ fn de() -> String {
     "de".into()
 }
 
+/// Every module's `specs.toml`, found on disk like the modules themselves, and the sentences without a tool.
 fn spec() -> Vec<Case> {
-    toml::from_str::<Spec>(SPEC).unwrap_or_else(|e| panic!("specs/agent_tools.toml: {}", e.message())).case
+    let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut files: Vec<_> = std::fs::read_dir(root.join("modules")).unwrap().map(|e| e.unwrap().path().join("specs.toml")).filter(|p| p.is_file()).collect();
+    files.sort();
+    files.push(root.join("specs/agent_no_tool.toml"));
+    files
+        .iter()
+        .flat_map(|f| {
+            let text = std::fs::read_to_string(f).unwrap();
+            toml::from_str::<Spec>(&text).unwrap_or_else(|e| panic!("{}: {}", f.display(), e.message())).case
+        })
+        .collect()
 }
 
 fn request(text: &str, lang: &str) -> String {

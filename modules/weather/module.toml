@@ -1,0 +1,24 @@
+[module]
+id = "weather"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "weather.show"
+risk = "read"
+exec = "host"
+need = ["weather"]
+args = [{ name = "date", kind = "date" }, { name = "place", kind = "text", max = 60 }]
+
+[[action]]
+id = "weather.forecast"
+exec = "host"
+risk = "read"
+need = ["weather"]
+args = [{ name = "place", kind = "text", max = 60 }, { name = "days", kind = "int", min = 2, max = 7 }]
+
+[[action]]
+id = "weather.hourly"
+exec = "host"
+risk = "read"
+need = ["weather"]
+args = [{ name = "hours", kind = "int", min = 1, max = 24 }]

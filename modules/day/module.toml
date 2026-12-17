@@ -1,0 +1,10 @@
+[module]
+id = "day"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "day.overview"
+risk = "read"
+exec = "host"
+need = ["weather"]
+args = [{ name = "tomorrow", kind = "bool" }]

@@ -1,0 +1,10 @@
+[module]
+id = "lyrics"
+profiles = ["mobile", "desktop"]
+
+[[action]]
+id = "lyrics.show"
+exec = "host"
+risk = "read"
+need = ["lookups"]
+args = [{ name = "song", kind = "text", required = true, max = 120 }]

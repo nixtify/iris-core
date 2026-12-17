@@ -1,0 +1,15 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Merk dir, dass ich Geige spiele"
+calls = [{ tool = "memory_remember", args = { fact = "Spielt Geige" } }]
+
+[[case]]
+text = "What do you know about my hobbies?"
+lang = "en"
+calls = [{ tool = "memory_recall", args = { about = "hobbies" } }]
+
+[[case]]
+text = "Vergiss das mit der Geige"
+calls = [{ tool = "memory_forget", args = { fact = "Spielt Geige" } }]

@@ -1,0 +1,18 @@
+[tools]
+"school.next_lesson" = "Look up the next lesson: subject, room, teacher and start time."
+"school.timetable" = "Look up the timetable: lessons, rooms, cancellations."
+"school.homework" = "Look up the homework that is due."
+"school.exams" = "Look up the upcoming exams and tests."
+"school.cancelled" = "Look up cancelled lessons, substitutions and room changes."
+"school.messages" = "Look up today's messages from the school."
+
+[args]
+"school.timetable.date" = "First day; default today."
+"school.timetable.days" = "How many days from date on."
+"school.homework.days" = "How many days ahead; default seven."
+"school.next_lesson.subject" = "Only the next lesson of this subject, for example to say where maths is."
+"school.homework.subject" = "Only this subject."
+"school.exams.days" = "How many days ahead; default thirty."
+"school.exams.subject" = "Only this subject."
+"school.cancelled.date" = "First day; default today."
+"school.cancelled.days" = "How many days from date on; default five."

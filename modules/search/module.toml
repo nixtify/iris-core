@@ -1,0 +1,10 @@
+[module]
+id = "search"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "search.web"
+risk = "act"
+exec = "skill:device"
+need = ["device"]
+args = [{ name = "query", kind = "text", required = true, max = 120 }]

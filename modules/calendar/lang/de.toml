@@ -1,0 +1,8 @@
+[tools]
+"calendar.event" = "Einen Termin in den Kalender eintragen. Iris fragt vor dem Speichern nach."
+"calendar.show" = "Die Termine aus dem Kalender vorlesen."
+"calendar.next" = "Den nächsten Termin im Kalender nachsehen, auch wenn er weiter weg liegt."
+
+[args]
+"calendar.event.minutes" = "Wie lange der Termin dauert."
+"calendar.show.days" = "Wie viele Tage ab date."

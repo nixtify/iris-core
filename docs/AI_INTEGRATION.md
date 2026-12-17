@@ -77,12 +77,13 @@ existing entries stay, and nothing is created from the half-finished request.
 
 #### The actions (88)
 
-`exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
+Each action belongs to a feature module (`modules/<id>/`, format in `modules/README.md`); the table is the sum of
+all modules. `exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
 capabilities the host must report (`Phone.has_capability`). Risk: `read`, `act`, `send`, `delete`, `pay`; the last three
-wait for the user, and so does an action marked "(asks)" and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a test in `crates/iris-cli/tests/actions.rs` (`every_action_of_the_registry_has_a_test_here`
-and `..._has_an_executor_that_knows_it` keep the table and the tests honest) and a description in every language file
-(`lang/tools/<code>.toml`), and an example sentence in `specs/agent_tools.toml` that `crates/iris-ffi/tests/agent_tools.rs`
-plays through the boundary to its executor. Arguments marked `?` are optional.
+wait for the user, and so does an action marked "(asks)" and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a description in each of its module's language files
+(`modules/<id>/lang/<code>.toml`) and an example sentence in its module's `specs.toml` that
+`crates/iris-ffi/tests/agent_tools.rs` plays through the boundary to its executor; each family has tests against the
+real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are optional.
 
 | Action | Arguments | exec | Needs | Risk |
 |---|---|---|---|---|
@@ -180,19 +181,20 @@ plays through the boundary to its executor. Arguments marked `?` are optional.
 The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
 (the app shows its own card at the same time); `{"ok": false, "error": "<code>"}` says why not. Common codes: `denied`
 (a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
-`failed`. Times are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
+`failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
+are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
 
 | Action | `ok: true` carries |
 |---|---|
 | `school.next_lesson` | `lesson`: `{date, start, end, subject, room, teacher, state}` or null |
 | `school.timetable` | `days`: `[{date, lessons: [{start, end, subject, room, teacher, state}]}]`; `state`: regular, cancelled, changed, irregular, exam |
-| `school.homework` | `homework`: `[{due, subject, text}]` |
-| `school.exams` | `exams`: `[{date, start, end, subject, kind, text}]` |
+| `school.homework` | `homework`: `[{due, subject, text, done}]` |
+| `school.exams` | `exams`: `[{date, start, end, subject, kind, room}]` |
 | `school.cancelled` | `changes`: `[{date, start, end, subject, state, room, teacher}]` |
-| `school.messages` | `messages`: `[{subject, text}]` |
+| `school.messages` | `messages`: `[{subject, text, unread}]` |
 | `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
-| `weather.forecast` | `place, days: [{date, condition, low, high, rain_chance}]` |
-| `weather.hourly` | `place, hours: [{time, temperature, condition, rain_chance}]` |
+| `weather.forecast` | `place, unit, days: [{date, condition, low, high, rain_chance}]` |
+| `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]` |
 | `calendar.show` | `events`: `[{date, start, end, all_day, title}]` |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
@@ -202,11 +204,16 @@ The app answers each of its own actions with one JSON object. `{"ok": true, ...}
 | `joke.tell` | `text` |
 | `anime.airing`, `anime.next` | `episodes`: `[{title, episode, at}]` |
 | `anime.behind` | `shows`: `[{title, watched, aired}]` |
-| `anime.changes` | `changes`: `[{title, text}]` |
+| `anime.changes` | `changes`: `[{title, episode, was, now}]` (the old and the new airing time) |
 | `anime.info` | `show`: `{title, progress, total, status, next_episode, next_at}` |
 | `anime.progress`, `anime.status`, `anime.refresh` | nothing more; errors: `not_in_list`, `beyond_total`, `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app` |
 | `lyrics.show` | `found, title, artist`; the lyrics are shown, not returned |
-| `song.recognize`, `settings.open`, `navigation.start`, `music.control`, `flashlight.set`, `favorite.run`, `app.open`, `call.start` | nothing more; `app.open`, `call.start`, `favorite.run` may answer `ambiguous` with `choices` |
+| `song.recognize`, `settings.open`, `navigation.start`, `flashlight.set` | nothing more |
+| `music.control` | `confirmed: false`: the command went to the player, which does not say whether it played |
+| `app.open` | `app`: the app that was opened |
+| `call.start` | `contact`: who is called; `dialer_opened: true` when the dialer opened instead of a direct call |
+| `favorite.run` | `name`: the favorite that ran |
+| | `app.open`, `call.start`, `favorite.run`, `memory.forget` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
 | `settings.state` | `on` |
 | `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
 | `memory.remember`, `memory.forget` | nothing more |
@@ -262,8 +269,10 @@ is offered at once (about 30,700 characters of tool definitions with all capabil
 by the usual 3 to 4 characters per token, not measured with a tokenizer); offering only the tools a request needs would
 cost less and is not built.
 
-Adding an action needs a registry entry with its risk, a description per language (`lang/tools`), the `act` of its executor
-(or a branch in the app's `Phone::call`), a test against the real engine and tests for rejected and unavailable operations.
+Adding an action means adding it to its module (`modules/<id>/module.toml` with its risk, a description per language in
+`lang/`, an example sentence in `specs.toml`), the `act` of its executor (or the app's capability for `Phone::call`), and
+tests for rejected and unavailable operations. A new feature is a new module directory; nothing else lists it. The steps
+across core and app are in `.claude/skills/add-capability/SKILL.md`.
 
 ## Tidying up entries (`iris-cloud::organize`)
 

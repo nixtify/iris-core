@@ -231,6 +231,8 @@ impl Messages {
 
 const DE: &str = include_str!("../../../lang/de.toml");
 const EN: &str = include_str!("../../../lang/en.toml");
+/// The language packs compiled in, by code.
+pub(crate) const SOURCES: &[(&str, &str)] = &[("de", DE), ("en", EN)];
 
 impl LangPack {
     pub fn from_toml(source: &str) -> Result<Self, toml::de::Error> {

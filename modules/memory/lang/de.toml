@@ -1,0 +1,9 @@
+[tools]
+"memory.remember" = "Sich etwas über den Nutzer merken, wenn er es ausdrücklich will."
+"memory.recall" = "Nachsehen, was Iris sich über den Nutzer gemerkt hat."
+"memory.forget" = "Etwas Gemerktes vergessen. Iris fragt vorher nach."
+
+[args]
+"memory.remember.fact" = "Was gemerkt wird, als kurze Aussage über den Nutzer."
+"memory.recall.about" = "Worum es geht; ohne Angabe alles."
+"memory.forget.fact" = "Das Gemerkte, das vergessen wird."

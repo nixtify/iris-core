@@ -1,0 +1,9 @@
+[tools]
+"memory.remember" = "Remember something about the user when they explicitly want it."
+"memory.recall" = "Look up what Iris remembers about the user."
+"memory.forget" = "Forget something remembered. The user is asked first."
+
+[args]
+"memory.remember.fact" = "What to remember, as a short statement about the user."
+"memory.recall.about" = "What it is about; without it everything."
+"memory.forget.fact" = "The remembered thing to forget."
