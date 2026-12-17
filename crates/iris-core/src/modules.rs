@@ -75,6 +75,8 @@ pub struct Module {
     pub id: String,
     /// Modules whose labels are close enough to offer side by side when the network is unsure (`clock`).
     pub group: Option<String>,
+    /// Offered to the model in every request, whatever the request is about (memory, undo).
+    pub base: bool,
     pub profiles: Vec<Profile>,
     /// The local network's labels for this feature.
     pub labels: HashMap<String, Label>,
@@ -100,6 +102,8 @@ struct Header {
     id: String,
     #[serde(default)]
     group: Option<String>,
+    #[serde(default)]
+    base: bool,
     profiles: Vec<Profile>,
 }
 
@@ -149,7 +153,7 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
     if actions.is_empty() && file.labels.is_empty() {
         return Err(format!("modules/{dir}/module.toml: neither actions nor labels"));
     }
-    Ok(Module { id, group: file.module.group, profiles: file.module.profiles, labels: file.labels, actions, words, skill })
+    Ok(Module { id, group: file.module.group, base: file.module.base, profiles: file.module.profiles, labels: file.labels, actions, words, skill })
 }
 
 /// `---\nname: x\ndescription: y\n---\nbody`.

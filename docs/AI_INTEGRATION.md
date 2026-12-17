@@ -48,11 +48,19 @@ refused: they have no native tool calls.
 
 The system prompt (`lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the memory the app sends
 (at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
-texts the app sends, the sentence, the tools on offer (`Engine::available_actions`: only actions the phone can carry out
-now) and **the results of the tools it called**: what a skill answered ("Milch und Eier stehen auf der Einkaufsliste") and
+texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill answered ("Milch und Eier stehen auf der Einkaufsliste") and
 what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
+
+**Which tools are sent** (`iris_agent::select`). Of the actions the phone can carry out now
+(`Engine::available_actions`), a request sends the base modules (`base = true` in module.toml: memory, entry), the
+modules of the local network's three likeliest labels (at least 5 % each), the module of the previous request's best
+label, and `load_module`, whose description lists every other module with its verbs ("weather (show, forecast,
+hourly)"). A `load_module` call adds those tools for the rest of the turn and costs one round. A call of an available
+tool that was not sent is checked and carried out like any other, so a guess of the network never forbids anything.
+Measured with `crates/iris-agent/examples/tool_tokens.rs` and `scripts/count-tokens.py` on twelve example requests:
+system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k_base; Qwen2.5: 10 872 to 1 650).
 
 ### The loop (`Agent`)
 

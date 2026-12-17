@@ -4,7 +4,7 @@
 
 use crate::Phone;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{Agent, Executor, Message, Options, Outcome};
+use iris_agent::{select, Agent, Executor, Message, Options, Outcome};
 use iris_core::actions::{registry, Checked};
 use iris_core::{Engine, Reply, ReplyKind};
 use serde::{Deserialize, Serialize};
@@ -180,11 +180,17 @@ impl AgentSlot {
         let mut waiting = self.turn.lock().unwrap();
         *waiting = None;
         let Ok(r) = serde_json::from_str::<TurnJson>(request) else { return json!({"kind": "failed", "error": "protocol"}).to_string() };
-        let (decision, clock, actions) = {
+        let (decision, clock, actions, likely) = {
             let engine = engine.lock().unwrap();
-            let top = engine.read(&r.text, &r.lang);
-            let signals = Signals { text: &r.text, lang: &r.lang, top: top.as_ref(), open_question: engine.has_question(), online: r.online };
-            (router::route(&r.settings, &signals), engine.turn_clock(), engine.available_actions())
+            let ranking = engine.ranking(&r.text, &r.lang);
+            let signals = Signals { text: &r.text, lang: &r.lang, top: ranking.first(), open_question: engine.has_question(), online: r.online };
+            // the previous request of the conversation, so that a follow-up keeps its tools
+            let previous = r.history.iter().rev().find_map(|m| match m {
+                Message::User { content } => Some(engine.ranking(content, &r.lang)),
+                _ => None,
+            });
+            let likely = select::likely(&ranking, previous.as_deref().unwrap_or_default());
+            (router::route(&r.settings, &signals), engine.turn_clock(), engine.available_actions(), likely)
         };
         let Route::Agent { model, .. } = &decision.route else {
             let Route::Local { offline } = decision.route else { unreachable!() };
@@ -208,6 +214,7 @@ impl AgentSlot {
             history: &r.history,
             text: &r.text,
             actions: &actions,
+            likely: &likely,
         };
         let outcome = agent.start(req, &run);
         let replies = run.replies.into_inner();

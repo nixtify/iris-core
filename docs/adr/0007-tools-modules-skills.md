@@ -22,4 +22,5 @@
 - **Language words leave Rust.** The labels of the local network (headings and names for questions back, the context phrase the network was trained on) are in the modules; the fallback's sentences and question words are in the language packs.
 - **Venice end-to-end encryption is dropped** as a provider: its models offer no native tool calls, and Iris uses Venice's private (non-E2EE) models instead. Removing its code (`iris-cloud` with `dcap-qvl`, the Android CMake part, `docs/VENICE_E2EE.md`) is decided and still open.
 - `plan::route` was replaced by `iris_agent::router`; the JSON plan of contract v2 was removed.
-- **Not built yet:** streaming, the text fallback for models without tool support, loading a module or skill on demand (the model still sees every available tool), and the privacy filter for tool results.
+- **Only the likely tools are sent** (`iris_agent::select`): the base modules, the modules of the local network's likeliest labels and `load_module` for the rest, instead of every tool (about 85 % fewer input tokens). A module's `SKILL.md` is not sent yet.
+- **Not built yet:** streaming, the text fallback for models without tool support, sending a module's `SKILL.md` when it is loaded, and the privacy filter for tool results.

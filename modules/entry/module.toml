@@ -1,5 +1,6 @@
 [module]
 id = "entry"
+base = true
 profiles = ["mobile", "desktop", "server"]
 
 [[action]]

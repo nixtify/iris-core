@@ -192,10 +192,15 @@ impl Engine {
     /// The local network's most likely reading of `text`, with the conversation as context: what the router judges a
     /// request by.
     pub fn read(&self, text: &str, code: &str) -> Option<Prediction> {
-        let lang = self.langs.get(code)?;
+        self.ranking(text, code).into_iter().next()
+    }
+
+    /// Every function the network considers for `text`, most likely first.
+    pub fn ranking(&self, text: &str, code: &str) -> Vec<Prediction> {
+        let Some(lang) = self.langs.get(code) else { return Vec::new() };
         let utt = Utterance::new(text, lang);
         let context = self.context(self.host.now_ms());
-        self.classifier.classify_with(&utt.raw, &lang.code, &context).into_iter().next()
+        self.classifier.classify_with(&utt.raw, &lang.code, &context)
     }
 
     /// Carries out one checked action (a tool call) with the core skill the registry names. Nothing is read again: the

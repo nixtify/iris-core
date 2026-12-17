@@ -15,6 +15,7 @@ mod agent;
 pub mod prompt;
 pub mod provider;
 pub mod router;
+pub mod select;
 pub mod tier;
 
 pub use agent::{Agent, Done, Executor, Outcome, Request};

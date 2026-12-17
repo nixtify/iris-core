@@ -20,6 +20,7 @@ modules/<id>/
 [module]
 id = "timer"                                  # the directory name
 group = "clock"                               # optional: modules whose labels may be offered side by side
+base = false                                  # true: its tools go with every request (memory, entry); keep it rare
 profiles = ["mobile", "desktop", "server"]    # where the module makes sense; a host gets only its own
 
 [labels]                                      # the local network's labels (acts) of this feature
