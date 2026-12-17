@@ -40,24 +40,54 @@ pub trait Http: Send + Sync {
     /// Adds the API key of the provider whose host the URL names, and only for that host. Status 0: transport
     /// failure; 499: cancelled. Bound reads to 8 MiB, disable redirects, keep TLS validation.
     fn execute(&self, request: HttpRequest) -> HttpResponse;
+
+    /// The same as `execute`, but hands the body to `sink` as it arrives (each read, in order) and returns the
+    /// status and headers with an empty body. Stop reading and return when `sink.chunk` answers false. A host that
+    /// cannot stream may read the whole body and hand it over in one piece.
+    fn stream(&self, request: HttpRequest, sink: Arc<HttpSink>) -> HttpResponse;
+}
+
+/// Takes the body of a streamed response piece by piece ([`Http::stream`]).
+#[derive(uniffi::Object)]
+pub struct HttpSink(iris_cloud::Chunks);
+
+#[uniffi::export]
+impl HttpSink {
+    /// The next bytes of the body. False: stop reading.
+    pub fn chunk(&self, bytes: Vec<u8>) -> bool {
+        (self.0)(&bytes)
+    }
+}
+
+fn status(status: u16) -> iris_cloud::Result<()> {
+    match status {
+        0 => Err(iris_cloud::Error::Network),
+        499 => Err(iris_cloud::Error::Cancelled),
+        _ => Ok(()),
+    }
+}
+
+fn request(r: iris_agent::HttpRequest) -> HttpRequest {
+    HttpRequest { method: r.method, url: r.url, body: r.body, headers: r.headers.into_iter().map(|(name, value)| HttpHeader { name, value }).collect() }
+}
+
+fn response(r: HttpResponse) -> iris_agent::HttpResponse {
+    iris_agent::HttpResponse { status: r.status, body: r.body, headers: r.headers.into_iter().map(|h| (h.name, h.value)).collect::<BTreeMap<_, _>>() }
 }
 
 pub(crate) struct HttpBridge(pub(crate) Arc<dyn Http>);
 
 impl iris_agent::Transport for HttpBridge {
     fn execute(&self, r: iris_agent::HttpRequest) -> iris_cloud::Result<iris_agent::HttpResponse> {
-        let r = self.0.execute(HttpRequest {
-            method: r.method,
-            url: r.url,
-            body: r.body,
-            headers: r.headers.into_iter().map(|(name, value)| HttpHeader { name, value }).collect(),
-        });
-        match r.status {
-            0 => return Err(iris_cloud::Error::Network),
-            499 => return Err(iris_cloud::Error::Cancelled),
-            _ => {}
-        }
-        Ok(iris_agent::HttpResponse { status: r.status, body: r.body, headers: r.headers.into_iter().map(|h| (h.name, h.value)).collect::<BTreeMap<_, _>>() })
+        let r = self.0.execute(request(r));
+        status(r.status)?;
+        Ok(response(r))
+    }
+
+    fn stream(&self, r: iris_agent::HttpRequest, on_chunk: iris_cloud::Chunks) -> iris_cloud::Result<iris_agent::HttpResponse> {
+        let r = self.0.stream(request(r), Arc::new(HttpSink(on_chunk)));
+        status(r.status)?;
+        Ok(response(r))
     }
 }
 
@@ -175,7 +205,7 @@ impl Executor for Run<'_> {
 
 impl AgentSlot {
     /// Routes and, if the model is to answer, starts the turn. JSON as documented on `IrisCore::agent_turn`.
-    pub(crate) fn turn(&self, engine: &Mutex<Engine>, phone: &dyn Phone, request: &str) -> String {
+    pub(crate) fn turn(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, request: &str) -> String {
         // a new request drops a turn that still waited: its action is not carried out
         let mut waiting = self.turn.lock().unwrap();
         *waiting = None;
@@ -202,8 +232,9 @@ impl AgentSlot {
         let Some(options) = r.options.options() else {
             return finish(Outcome::Failed { error: "protocol".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new());
         };
-        let run = Run { engine, phone, lang: &r.lang, replies: RefCell::new(Vec::new()) };
+        let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, replies: RefCell::new(Vec::new()) };
         let mut agent = Agent::new(transport);
+        let shown = phone.clone();
         let req = iris_agent::Request {
             lang: &r.lang,
             now_ms: clock.0,
@@ -215,6 +246,7 @@ impl AgentSlot {
             text: &r.text,
             actions: &actions,
             likely: &likely,
+            on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
         };
         let outcome = agent.start(req, &run);
         let replies = run.replies.into_inner();

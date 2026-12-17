@@ -1,7 +1,7 @@
 //! The fake phone and the fake model of the agent tests. The sentences are invented examples.
 #![allow(dead_code)]
 
-use iris_ffi::{Http, HttpRequest, HttpResponse, IrisCore, Phone};
+use iris_ffi::{Http, HttpRequest, HttpResponse, HttpSink, IrisCore, Phone};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -18,6 +18,26 @@ pub struct World {
     pub replies: Vec<(String, String)>,
     pub requests: Vec<Value>,
     pub answers: VecDeque<(u16, Value)>,
+    /// The model streams its answers as server-sent events, word by word; otherwise as one JSON body.
+    pub sse: bool,
+    /// What `agent_text` showed, in order.
+    pub shown: Vec<String>,
+}
+
+/// A chat completion as the event stream a provider sends: the text word by word, each tool call whole.
+fn events(body: &Value) -> String {
+    let message = &body["choices"][0]["message"];
+    let mut out = String::new();
+    let mut push = |delta: Value| out.push_str(&format!("data: {}\n\n", json!({"choices": [{"index": 0, "delta": delta}]})));
+    if let Some(text) = message["content"].as_str() {
+        for (i, word) in text.split(' ').enumerate() {
+            push(json!({"content": if i == 0 { word.to_string() } else { format!(" {word}") }}));
+        }
+    }
+    for (i, call) in message["tool_calls"].as_array().into_iter().flatten().enumerate() {
+        push(json!({"tool_calls": [{"index": i, "id": call["id"], "function": call["function"]}]}));
+    }
+    out + "data: [DONE]\n\n"
 }
 
 #[derive(Clone, Default)]
@@ -37,6 +57,9 @@ impl Phone for Fake {
         true
     }
     fn unschedule(&self, _id: String) {}
+    fn agent_text(&self, text: String) {
+        self.0.lock().unwrap().shown.push(text);
+    }
     fn has_capability(&self, name: String) -> bool {
         self.0.lock().unwrap().every_capability || matches!(name.as_str(), "schedule" | "notifications" | "school")
     }
@@ -110,6 +133,27 @@ impl Http for Fake {
         w.requests.push(serde_json::from_slice(&request.body).unwrap());
         let (status, body) = w.answers.pop_front().unwrap_or((0, Value::Null));
         HttpResponse { status, headers: Vec::new(), body: if body.is_null() { Vec::new() } else { body.to_string().into_bytes() } }
+    }
+
+    fn stream(&self, request: HttpRequest, sink: Arc<HttpSink>) -> HttpResponse {
+        let (status, body, sse) = {
+            let mut w = self.0.lock().unwrap();
+            w.requests.push(serde_json::from_slice(&request.body).unwrap());
+            let (status, body) = w.answers.pop_front().unwrap_or((0, Value::Null));
+            (status, body, w.sse)
+        };
+        // the lock is free again: the sink shows text, and showing text goes to the phone
+        let bytes = match (&body, sse && status == 200) {
+            (Value::Null, _) => Vec::new(),
+            (b, true) => events(b).into_bytes(),
+            (b, false) => b.to_string().into_bytes(),
+        };
+        for piece in bytes.chunks(7) {
+            if !sink.chunk(piece.to_vec()) {
+                break;
+            }
+        }
+        HttpResponse { status, headers: Vec::new(), body: Vec::new() }
     }
 }
 

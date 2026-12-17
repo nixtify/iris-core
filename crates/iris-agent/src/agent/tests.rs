@@ -61,7 +61,7 @@ fn model() -> ModelRef {
 const NOW: i64 = 1_795_006_800_000;
 
 fn request<'a>(text: &'a str, model: &'a ModelRef, actions: &'a [&'a Action]) -> Request<'a> {
-    Request { lang: "de", now_ms: NOW, zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[] }
+    Request { lang: "de", now_ms: NOW, zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None }
 }
 
 fn names(request: &Value) -> Vec<String> {
@@ -271,4 +271,54 @@ fn the_history_is_bounded_and_carries_only_texts() {
     assert_eq!(messages.len(), 1 + MAX_HISTORY + 1);
     assert!(messages.iter().all(|m| m["role"] != "tool"));
     assert_eq!(messages[1]["content"], "u8");
+}
+
+/// Streams each reply as server-sent events, cut into pieces of three bytes.
+struct Streamed {
+    replies: Mutex<VecDeque<String>>,
+    sent: Mutex<Vec<Value>>,
+}
+
+impl Transport for Streamed {
+    fn execute(&self, _: HttpRequest) -> iris_cloud::Result<HttpResponse> {
+        panic!("a streamed turn asks with stream()")
+    }
+
+    fn stream(&self, request: HttpRequest, on_chunk: iris_cloud::Chunks) -> iris_cloud::Result<HttpResponse> {
+        self.sent.lock().unwrap().push(serde_json::from_slice(&request.body).unwrap());
+        assert_eq!(request.headers["Accept"], "text/event-stream");
+        let body = self.replies.lock().unwrap().pop_front().expect("a reply for every request");
+        for piece in body.as_bytes().chunks(3) {
+            assert!(on_chunk(piece));
+        }
+        Ok(HttpResponse { status: 200, headers: Default::default(), body: Vec::new() })
+    }
+}
+
+fn sse(deltas: &[Value]) -> String {
+    let mut out: String = deltas.iter().map(|d| format!("data: {}\n\n", json!({"choices": [{"index": 0, "delta": d}]}))).collect();
+    out.push_str("data: [DONE]\n\n");
+    out
+}
+
+#[test]
+fn a_streamed_turn_shows_the_answer_while_it_is_written() {
+    let replies = VecDeque::from([
+        sse(&[json!({"tool_calls": [{"index": 0, "id": "c0", "function": {"name": "timer_set", "arguments": "{\"seconds\":"}}]}), json!({"tool_calls": [{"index": 0, "function": {"arguments": " 600}"}}]})]),
+        sse(&[json!({"content": "Der Timer "}), json!({"content": "läuft zehn Minuten."})]),
+    ]);
+    let transport = Arc::new(Streamed { replies: Mutex::new(replies), sent: Mutex::new(Vec::new()) });
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let s = seen.clone();
+    let on_text: crate::stream::TextSink = Arc::new(move |t: &str| s.lock().unwrap().push(t.to_string()));
+    let phone = Phone::default();
+    let (m, actions) = (model(), every());
+    let outcome = Agent::new(transport.clone()).start(Request { on_text: Some(on_text), ..request("Stell einen Timer auf zehn Minuten", &m, &actions) }, &phone);
+    match outcome {
+        Outcome::Answer { text, .. } => assert_eq!(text, "Der Timer läuft zehn Minuten."),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(phone.ids(), ["timer.set"]);
+    assert_eq!(*seen.lock().unwrap(), ["Der Timer", "Der Timer läuft zehn Minuten."]);
+    assert!(transport.sent.lock().unwrap().iter().all(|r| r["stream"] == true));
 }

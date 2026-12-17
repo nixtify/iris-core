@@ -132,3 +132,18 @@ fn a_request_the_app_got_wrong_is_refused() {
     let r: Value = serde_json::from_str(&core.agent_turn("{}".into())).unwrap();
     assert_eq!((r["kind"].as_str(), r["error"].as_str()), (Some("failed"), Some("protocol")));
 }
+
+#[test]
+fn a_streamed_answer_is_shown_while_the_model_writes_it() {
+    let (core, fake) = setup(vec![
+        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch"]}))])),
+        (200, text("Milch steht auf der Einkaufsliste.")),
+    ]);
+    fake.0.lock().unwrap().sse = true;
+    let r = turn(&core, "ai_first", true, "Setz Milch auf die Einkaufsliste");
+    assert_eq!(r["kind"], "answer", "{r}");
+    assert_eq!(r["text"], "Milch steht auf der Einkaufsliste.");
+    let w = fake.0.lock().unwrap();
+    assert_eq!(w.shown, ["Milch", "Milch steht", "Milch steht auf", "Milch steht auf der", "Milch steht auf der Einkaufsliste."]);
+    assert!(w.requests.iter().all(|r| r["stream"] == true));
+}

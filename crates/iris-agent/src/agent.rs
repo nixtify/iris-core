@@ -2,6 +2,7 @@
 
 use crate::prompt;
 use crate::select;
+use crate::stream::TextSink;
 use crate::provider::{self, Message, Options, ToolCall};
 use crate::tier::ModelRef;
 use crate::Error;
@@ -50,6 +51,9 @@ pub struct Request<'a> {
     /// The modules the local network finds likely ([`select::likely`]). Their tools and the base modules' are sent at
     /// first; the model loads any other module of `actions` with `load_module`.
     pub likely: &'a [String],
+    /// Streams each model reply: gets the text written so far, whole each time. Text before a tool call is shown too
+    /// and replaced by the next reply's. `None`: the replies come whole.
+    pub on_text: Option<TextSink>,
 }
 
 /// An action that was carried out in this turn.
@@ -83,6 +87,7 @@ struct Session {
     /// Modules not sent yet, with their function names.
     loadable: Vec<(String, Vec<String>)>,
     allowed: Vec<String>,
+    on_text: Option<TextSink>,
     now: Zoned,
     messages: Vec<Message>,
     /// Calls of the model's last reply that are not answered yet.
@@ -132,6 +137,7 @@ impl Agent {
             all,
             loadable,
             allowed,
+            on_text: request.on_text,
             now,
             messages,
             queue: VecDeque::new(),
@@ -196,7 +202,12 @@ impl Agent {
             s.rounds += 1;
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
-            let reply = match provider::complete(self.transport.as_ref(), &s.model.provider, &s.model.model, &s.messages, &sent, &s.options) {
+            let (transport, m) = (self.transport.as_ref(), &s.model);
+            let reply = match &s.on_text {
+                Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, &s.messages, &sent, &s.options, sink.clone()),
+                None => provider::complete(transport, &m.provider, &m.model, &s.messages, &sent, &s.options),
+            };
+            let reply = match reply {
                 Ok(r) => r,
                 Err(e) => {
                     let done = std::mem::take(&mut s.done);

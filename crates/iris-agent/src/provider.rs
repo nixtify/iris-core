@@ -2,6 +2,7 @@
 //! status codes, for OpenRouter, Venice (its private and anonymized models; end-to-end encrypted models take no tools)
 //! and any server the user names (Custom).
 
+use crate::stream::{Assembler, TextSink};
 use crate::{Error, Result};
 use iris_cloud::plain::{strip_thinking, validate_plain_model_id, Reasoning};
 use iris_cloud::{HttpRequest, Transport};
@@ -9,6 +10,7 @@ use iris_core::tool::Tool;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 
 pub const OPENROUTER: &str = "https://openrouter.ai/api/v1";
 /// Largest serialized conversation sent in one request.
@@ -129,13 +131,17 @@ pub struct Reply {
 
 /// The JSON body of one chat completion with `tools` on offer (`tool_choice: auto`).
 pub fn request_body(provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], options: &Options) -> Result<Vec<u8>> {
+    body(provider, model, messages, tools, options, false)
+}
+
+fn body(provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], options: &Options, stream: bool) -> Result<Vec<u8>> {
     provider.check_model(model)?;
     let messages = serde_json::to_value(messages).map_err(|_| Error::Protocol)?;
     if messages.to_string().len() > MAX_REQUEST_BYTES {
         return Err(Error::Limit);
     }
     let max_tokens = if options.max_tokens == 0 { 2048 } else { options.max_tokens };
-    let mut body = json!({"model": model, "messages": messages, "stream": false, "temperature": 0.3});
+    let mut body = json!({"model": model, "messages": messages, "stream": stream, "temperature": 0.3});
     if !tools.is_empty() {
         body["tools"] = Value::Array(tools.iter().map(Tool::function).collect());
         body["tool_choice"] = json!("auto");
@@ -184,7 +190,11 @@ pub fn status_error(status: u16) -> Error {
 
 /// The model's answer from a successful response body.
 pub fn parse_reply(body: &[u8]) -> Result<Reply> {
-    let value: Value = serde_json::from_slice(body).map_err(|_| Error::Protocol)?;
+    parse_value(&serde_json::from_slice(body).map_err(|_| Error::Protocol)?)
+}
+
+/// The model's answer from a response in the shape of a chat completion (also what [`crate::stream`] puts together).
+pub fn parse_value(value: &Value) -> Result<Reply> {
     // some providers answer 200 with an error object instead of choices
     if value.get("choices").is_none() {
         let code = value.pointer("/error/code").and_then(Value::as_u64).unwrap_or(0);
@@ -221,6 +231,25 @@ pub fn parse_reply(body: &[u8]) -> Result<Reply> {
     }
     let truncated = choice.get("finish_reason").and_then(Value::as_str) == Some("length");
     Ok(Reply { text, tool_calls, truncated })
+}
+
+/// Like [`complete`], streamed: `on_text` gets the answer text so far while the model writes it.
+pub fn complete_streaming(transport: &dyn Transport, provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], options: &Options, on_text: TextSink) -> Result<Reply> {
+    let body = body(provider, model, messages, tools, options, true)?;
+    let assembler = Arc::new(Mutex::new(Some(Assembler::new(on_text))));
+    let feed = assembler.clone();
+    let response = transport.stream(
+        HttpRequest {
+            method: "POST".into(),
+            url: provider.endpoint()?,
+            headers: BTreeMap::from([("Content-Type".into(), "application/json".into()), ("Accept".into(), "text/event-stream".into())]),
+            body,
+        },
+        Arc::new(move |bytes: &[u8]| feed.lock().unwrap().as_mut().is_some_and(|a| a.feed(bytes))),
+    )?;
+    // taken out, so a host that hands over bytes after the end changes nothing
+    let assembler = assembler.lock().unwrap().take().ok_or(Error::Protocol)?;
+    assembler.finish(response.status)
 }
 
 /// Sends one chat completion through the host and reads the answer.

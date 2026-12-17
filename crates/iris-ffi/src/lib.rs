@@ -15,7 +15,7 @@ mod agent;
 mod cloud;
 mod nlu;
 
-pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse};
+pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
 
 /// What the device offers the core. Implemented by the app.
 #[uniffi::export(callback_interface)]
@@ -45,6 +45,11 @@ pub trait Phone: Send + Sync {
     /// always need one: a favorite the user marked "ask first". Asked before [`Phone::call`]; true means the turn
     /// waits for `agent_confirm`.
     fn asks_first(&self, action: String, args: String) -> bool;
+
+    /// The model's answer so far, while it writes it: the whole text each time, without its thinking. Shown until the
+    /// result of `agent_turn` or `agent_confirm` replaces it; text written before a tool call is replaced by the
+    /// next reply's. Called on the thread that runs the turn.
+    fn agent_text(&self, text: String);
 
     /// The lists of the user's task app as JSON `[{"id","name"}]`; `None` when there is no such app.
     fn task_lists(&self) -> Option<String>;
@@ -358,7 +363,7 @@ impl IrisCore {
     /// of the core's skills on the way, same JSON as `process`, with their cards), `tier`, `model`, and always
     /// `difficulty` and `reason` (a stable code for the log). A new request drops a turn that waited for confirmation.
     pub fn agent_turn(&self, request: String) -> String {
-        self.agent.turn(&self.engine, self.phone.as_ref(), &request)
+        self.agent.turn(&self.engine, &self.phone, &request)
     }
 
     /// The user's answer to `confirm`: the action is carried out (or the model is told it was declined) and the turn

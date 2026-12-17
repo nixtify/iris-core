@@ -64,8 +64,12 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
 
 ### The loop (`Agent`)
 
-1. The model answers with tool calls or text. At most 8 calls per answer, 6 rounds per request.
-2. Each call is checked (`Registry::check_call`): a known tool that was offered, a JSON object of at most 8 KiB, no unknown
+1. The model answers with tool calls or text. At most 8 calls per answer, 6 rounds per request. Every answer is
+   streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
+   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). Tool calls are put
+   together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
+   which is read the same way.
+2. Each call is checked (`Registry::check_call`): a tool of an action the phone can carry out now, a JSON object of at most 8 KiB, no unknown
    or missing argument, every value in its type and range, a moment more than a minute ahead of the turn's clock. A call
    that fails the check is not carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it.
 3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers

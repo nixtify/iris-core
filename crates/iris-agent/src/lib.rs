@@ -16,10 +16,11 @@ pub mod prompt;
 pub mod provider;
 pub mod router;
 pub mod select;
+pub mod stream;
 pub mod tier;
 
 pub use agent::{Agent, Done, Executor, Outcome, Request};
-pub use iris_cloud::{HttpRequest, HttpResponse, Transport};
+pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};
 pub use tier::{ModelRef, Tier};
 

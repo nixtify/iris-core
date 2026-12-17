@@ -1,0 +1,310 @@
+//! A streamed chat completion (server-sent events, `stream: true`), put together as it arrives: the text so far goes
+//! to the host at once, and the finished reply is checked exactly like an unstreamed one ([`crate::provider::parse_value`]).
+//! Network chunks may end anywhere, inside a line or a character.
+
+use crate::provider::{parse_reply, parse_value, status_error, MAX_REPLY_BYTES, MAX_TOOL_CALLS};
+use crate::{Error, Reply, Result};
+use iris_cloud::plain::strip_thinking;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// Longest line of the event stream.
+const MAX_LINE: usize = 1024 * 1024;
+
+/// Gets the answer text so far, whole each time, without the model's thinking.
+pub type TextSink = Arc<dyn Fn(&str) + Send + Sync>;
+
+#[derive(Default)]
+struct Call {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
+pub struct Assembler {
+    on_text: TextSink,
+    pending: Vec<u8>,
+    /// The body while no event came: a server that ignores `stream` answers with plain JSON.
+    raw: Vec<u8>,
+    total: usize,
+    data: String,
+    events: usize,
+    text: String,
+    shown: String,
+    calls: Vec<Call>,
+    finish: Option<String>,
+    error: Option<u64>,
+    over: bool,
+}
+
+impl Assembler {
+    pub fn new(on_text: TextSink) -> Self {
+        Self { on_text, pending: Vec::new(), raw: Vec::new(), total: 0, data: String::new(), events: 0, text: String::new(), shown: String::new(), calls: Vec::new(), finish: None, error: None, over: false }
+    }
+
+    /// Takes the next bytes. `false`: stop reading, the reply is too large or broken.
+    pub fn feed(&mut self, bytes: &[u8]) -> bool {
+        if self.over {
+            return false;
+        }
+        self.total += bytes.len();
+        if self.total > iris_cloud::MAX_HTTP_BYTES {
+            self.over = true;
+            return false;
+        }
+        if self.events == 0 {
+            self.raw.extend_from_slice(bytes);
+        }
+        self.pending.extend_from_slice(bytes);
+        while let Some(end) = self.pending.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = self.pending.drain(..=end).collect();
+            let Ok(line) = std::str::from_utf8(&line) else {
+                self.over = true;
+                return false;
+            };
+            self.line(line.trim_end_matches(['\n', '\r']));
+            if self.over {
+                return false;
+            }
+        }
+        if self.pending.len() > MAX_LINE {
+            self.over = true;
+        }
+        !self.over
+    }
+
+    fn line(&mut self, line: &str) {
+        if line.is_empty() {
+            let data = std::mem::take(&mut self.data);
+            if !data.is_empty() {
+                self.event(&data);
+            }
+        } else if let Some(data) = line.strip_prefix("data:") {
+            if !self.data.is_empty() {
+                self.data.push('\n');
+            }
+            self.data.push_str(data.strip_prefix(' ').unwrap_or(data));
+            if self.data.len() > MAX_LINE {
+                self.over = true;
+            }
+        }
+        // comments (": OPENROUTER PROCESSING"), event names and ids carry nothing for the reply
+    }
+
+    fn event(&mut self, data: &str) {
+        if self.events == 0 {
+            self.raw = Vec::new();
+        }
+        self.events += 1;
+        if data == "[DONE]" {
+            return;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(data) else {
+            self.over = true;
+            return;
+        };
+        if let Some(e) = v.get("error") {
+            self.error = Some(e.get("code").and_then(Value::as_u64).unwrap_or(0));
+            return;
+        }
+        let Some(choice) = v.pointer("/choices/0") else { return };
+        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
+            self.finish = Some(reason.to_string());
+        }
+        let Some(delta) = choice.get("delta") else { return };
+        if let Some(text) = delta.get("content").and_then(Value::as_str) {
+            self.text.push_str(text);
+            if self.text.len() > MAX_REPLY_BYTES {
+                self.over = true;
+                return;
+            }
+            let shown = strip_thinking(&self.text);
+            if shown != self.shown {
+                (self.on_text)(&shown);
+                self.shown = shown;
+            }
+        }
+        for call in delta.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
+            self.call(call);
+        }
+    }
+
+    fn call(&mut self, call: &Value) {
+        let id = call.get("id").and_then(Value::as_str).unwrap_or_default();
+        // the index says which call a piece belongs to; a server without it sends each call whole
+        let index = match call.get("index").and_then(Value::as_u64) {
+            Some(i) => i as usize,
+            None if !id.is_empty() && !self.calls.iter().any(|c| c.id == id) => self.calls.len(),
+            None => self.calls.len().saturating_sub(1),
+        };
+        if index >= MAX_TOOL_CALLS {
+            self.over = true;
+            return;
+        }
+        while self.calls.len() <= index {
+            self.calls.push(Call::default());
+        }
+        let c = &mut self.calls[index];
+        if !id.is_empty() {
+            c.id = id.to_string();
+        }
+        if let Some(f) = call.get("function") {
+            // the name comes whole with the call's first piece; a server that repeats it must not double it
+            if let Some(name) = f.get("name").and_then(Value::as_str).filter(|_| c.name.is_empty()) {
+                c.name = name.to_string();
+            }
+            match f.get("arguments") {
+                Some(Value::String(s)) => c.arguments.push_str(s),
+                Some(Value::Object(o)) => c.arguments.push_str(&Value::Object(o.clone()).to_string()),
+                _ => {}
+            }
+        }
+        if c.name.len() > 200 || c.arguments.len() > MAX_REPLY_BYTES {
+            self.over = true;
+        }
+    }
+
+    /// The reply, once the response with `status` has ended.
+    pub fn finish(mut self, status: u16) -> Result<Reply> {
+        if !(200..=299).contains(&status) {
+            return Err(status_error(status));
+        }
+        if self.over {
+            return Err(Error::Limit);
+        }
+        // a stream that ends without its last line break or blank line
+        if !self.pending.is_empty() {
+            let rest = std::mem::take(&mut self.pending);
+            let Ok(line) = std::str::from_utf8(&rest) else { return Err(Error::Protocol) };
+            self.line(line.trim_end_matches('\r'));
+        }
+        if !self.data.is_empty() {
+            let data = std::mem::take(&mut self.data);
+            self.event(&data);
+        }
+        if self.over {
+            return Err(Error::Limit);
+        }
+        if self.events == 0 {
+            return parse_reply(&self.raw);
+        }
+        if let Some(code) = self.error {
+            return Err(if code > 0 { status_error(code as u16) } else { Error::Protocol });
+        }
+        let calls: Vec<Value> = self.calls.iter().map(|c| json!({"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}})).collect();
+        let text = if self.text.is_empty() { Value::Null } else { Value::String(self.text) };
+        parse_value(&json!({"choices": [{"message": {"content": text, "tool_calls": calls}, "finish_reason": self.finish}]}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    fn sink() -> (TextSink, Arc<Mutex<Vec<String>>>) {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let s = seen.clone();
+        (Arc::new(move |t: &str| s.lock().unwrap().push(t.to_string())), seen)
+    }
+
+    fn event(v: Value) -> String {
+        format!("data: {v}\n\n")
+    }
+
+    fn delta(d: Value) -> String {
+        event(json!({"choices": [{"index": 0, "delta": d, "finish_reason": null}]}))
+    }
+
+    /// Feeds `body` in pieces of `size` bytes, as a network would cut it.
+    fn run(body: &str, size: usize) -> (Result<Reply>, Vec<String>) {
+        let (on_text, seen) = sink();
+        let mut a = Assembler::new(on_text);
+        for piece in body.as_bytes().chunks(size) {
+            assert!(a.feed(piece));
+        }
+        let r = a.finish(200);
+        let seen = seen.lock().unwrap().clone();
+        (r, seen)
+    }
+
+    #[test]
+    fn the_text_arrives_piece_by_piece_and_the_reply_is_whole_however_the_network_cuts_it() {
+        let body = [
+            ": OPENROUTER PROCESSING\n\n".to_string(),
+            delta(json!({"role": "assistant", "content": "Morgen wird es "})),
+            delta(json!({"content": "sonnig, höchstens 14 Grad."})),
+            event(json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})),
+            "data: [DONE]\n\n".to_string(),
+        ]
+        .concat();
+        for size in [1, 3, 7, body.len()] {
+            let (reply, seen) = run(&body, size);
+            let reply = reply.unwrap();
+            assert_eq!(reply.text.as_deref(), Some("Morgen wird es sonnig, höchstens 14 Grad."));
+            assert!(reply.tool_calls.is_empty() && !reply.truncated);
+            assert_eq!(seen, ["Morgen wird es", "Morgen wird es sonnig, höchstens 14 Grad."]);
+        }
+    }
+
+    #[test]
+    fn tool_calls_are_put_together_from_their_pieces() {
+        let body = [
+            delta(json!({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": "timer_set", "arguments": ""}}]})),
+            delta(json!({"tool_calls": [{"index": 0, "function": {"arguments": "{\"seconds\":"}}]})),
+            delta(json!({"tool_calls": [{"index": 0, "function": {"arguments": " 600}"}}, {"index": 1, "id": "c2", "function": {"name": "flashlight_set", "arguments": "{\"on\": true}"}}]})),
+            event(json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})),
+            "data: [DONE]\n\n".to_string(),
+        ]
+        .concat();
+        let (reply, seen) = run(&body, 5);
+        let reply = reply.unwrap();
+        assert!(seen.is_empty() && reply.text.is_none());
+        let calls: Vec<(&str, &str, &str)> = reply.tool_calls.iter().map(|c| (c.id.as_str(), c.function.name.as_str(), c.function.arguments.as_str())).collect();
+        assert_eq!(calls, [("c1", "timer_set", "{\"seconds\": 600}"), ("c2", "flashlight_set", "{\"on\": true}")]);
+    }
+
+    #[test]
+    fn calls_without_an_index_are_whole_and_thinking_is_never_shown() {
+        let body = [
+            delta(json!({"content": "<think>Der Nutzer will"})),
+            delta(json!({"content": " einen Timer.</think>Mach ich."})),
+            delta(json!({"tool_calls": [{"id": "a", "function": {"name": "timer_set", "arguments": "{\"seconds\": 60}"}}]})),
+            delta(json!({"tool_calls": [{"id": "b", "function": {"name": "clock_time", "arguments": "{}"}}]})),
+        ]
+        .concat();
+        let (reply, seen) = run(&body, 4);
+        let reply = reply.unwrap();
+        assert_eq!(seen, ["Mach ich."]);
+        assert_eq!(reply.text.as_deref(), Some("Mach ich."));
+        assert_eq!(reply.tool_calls.iter().map(|c| c.function.name.as_str()).collect::<Vec<_>>(), ["timer_set", "clock_time"]);
+    }
+
+    #[test]
+    fn an_error_in_the_stream_a_bad_status_and_a_plain_json_answer() {
+        let (reply, _) = run(&event(json!({"error": {"code": 429, "message": "slow down"}})), 8);
+        assert_eq!(reply, Err(Error::RateLimit));
+        let (on_text, _) = sink();
+        let mut a = Assembler::new(on_text);
+        a.feed(br#"{"error": {"code": 401}}"#);
+        assert_eq!(a.finish(401), Err(Error::Authentication));
+        // a server that ignores stream: true
+        let (reply, seen) = run(r#"{"choices": [{"message": {"content": "Hallo!"}, "finish_reason": "stop"}]}"#, 6);
+        assert_eq!(reply.unwrap().text.as_deref(), Some("Hallo!"));
+        assert!(seen.is_empty());
+        let (reply, _) = run(&delta(json!({"content": "abgeschnit"})).replace("\n\n", ""), 3);
+        assert_eq!(reply.unwrap().text.as_deref(), Some("abgeschnit"));
+    }
+
+    #[test]
+    fn too_many_calls_or_broken_bytes_stop_the_reading() {
+        let (on_text, _) = sink();
+        let mut a = Assembler::new(on_text);
+        let call = delta(json!({"tool_calls": [{"index": MAX_TOOL_CALLS, "id": "x", "function": {"name": "clock_time"}}]}));
+        assert!(!a.feed(call.as_bytes()));
+        assert_eq!(a.finish(200), Err(Error::Limit));
+        let (on_text, _) = sink();
+        let mut a = Assembler::new(on_text);
+        assert!(!a.feed(b"data: \xff\xfe\n"));
+    }
+}
