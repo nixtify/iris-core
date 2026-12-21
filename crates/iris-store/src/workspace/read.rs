@@ -15,11 +15,18 @@ impl<'a> Reader<'a> {
         Self { conn }
     }
 
-    /// The rows of a query. A statement that would write is refused, because it would go past the journal.
+    /// The rows of a query, a SELECT with or without WITH. Anything else is refused, because it would go past the
+    /// journal: SQLite's own `readonly` lets COMMIT, ATTACH and most PRAGMAs pass, and a PRAGMA may already act while it
+    /// is prepared, so the first word is checked before that.
     pub fn rows<T>(&self, sql: &str, params: impl Params, map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>) -> Result<Vec<T>> {
+        let refused = || Error::NotARead(sql.to_string());
+        let first = sql.trim_start().split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
+        if !["SELECT", "WITH"].iter().any(|word| first.eq_ignore_ascii_case(word)) {
+            return Err(refused());
+        }
         let mut stmt = self.conn.prepare_cached(sql)?;
         if !stmt.readonly() {
-            return Err(Error::NotARead(sql.to_string()));
+            return Err(refused());
         }
         let rows = stmt.query_map(params, map)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

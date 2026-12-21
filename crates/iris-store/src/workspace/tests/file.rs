@@ -114,9 +114,33 @@ fn the_tables_are_described_as_they_are() {
 fn a_query_cannot_write_past_the_journal() {
     let f = fixture();
     f.agent(|e| note(e, "Mathe", None));
-    let written = f.read(|r| r.rows("DELETE FROM note RETURNING id", [], |r| r.get::<_, String>(0)));
-    assert!(matches!(written, Err(Error::NotARead(_))), "{written:?}");
+    // SQLite calls most of these read-only, because they do not write to the file themselves
+    let statements = [
+        "DELETE FROM note RETURNING id",
+        "WITH x AS (SELECT 1) DELETE FROM note",
+        "COMMIT",
+        "end",
+        " ROLLBACK",
+        "/* SELECT */ COMMIT",
+        "SAVEPOINT x",
+        "ATTACH DATABASE ':memory:' AS x",
+        "PRAGMA foreign_keys = OFF",
+        "PRAGMA ignore_check_constraints = ON",
+        "PRAGMA user_version = 99",
+    ];
+    for sql in statements {
+        let read = f.read(|r| r.rows(sql, [], |_| Ok(())));
+        assert!(matches!(read, Err(Error::NotARead(_))), "{sql}: {read:?}");
+        let failed = f.try_step(Origin::Agent, |e| {
+            note(e, "halb", None)?;
+            e.rows(sql, [], |_| Ok(()))
+        });
+        assert!(matches!(failed, Err(Error::NotARead(_))), "{sql}: {failed:?}");
+    }
     assert_eq!(ids(&f, Table::Note), ["Mathe"]);
+    assert_eq!(f.lock().pragma_query_value(None, "foreign_keys", |r| r.get::<_, i64>(0)).unwrap(), 1);
+    let read = f.read(|r| r.rows("\n  with x(n) AS (SELECT 1) SELECT n FROM x", [], |r| r.get::<_, i64>(0)));
+    assert_eq!(read.unwrap(), [1]);
 }
 
 #[test]

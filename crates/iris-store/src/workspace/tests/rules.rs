@@ -155,3 +155,31 @@ fn columns_of_the_store_and_unknown_ones_cannot_be_set() {
     let twice = f.try_step(Origin::Agent, |e| note(e, "a", None));
     assert!(matches!(twice, Err(Error::Exists { table: Table::Note, .. })), "{twice:?}");
 }
+
+/// STRICT would turn the number into a text on its own, and the journal would not know the row.
+#[test]
+fn ids_are_texts() {
+    let f = fixture();
+    f.user(|e| {
+        note(e, "a", None)?;
+        folder(e, "4711", None)
+    });
+    let bad = [
+        (Table::Note, json!({"id": 4711, "title": "x"}), "note.id"),
+        (Table::Note, json!({"id": null, "title": "x"}), "note.id"),
+        (Table::Note, json!({"id": "", "title": "x"}), "note.id"),
+        (Table::NoteTag, json!({"note_id": "a", "tag_id": 1}), "note_tag.tag_id"),
+        (Table::NoteTag, json!({"note_id": "a"}), "note_tag.tag_id"),
+        (Table::Note, json!({"title": "x", "folder_id": 4711}), "note.folder_id"),
+    ];
+    let before = picture(&f);
+    let refused_by = |result: Result<()>, expected: &str| match result {
+        Err(Error::Invalid { rule }) => assert_eq!(rule, expected),
+        other => panic!("{expected}: {other:?}"),
+    };
+    for (table, new, expected) in bad {
+        refused_by(f.try_step(Origin::Import, |e| e.insert(table, row(new))).map(drop), expected);
+    }
+    refused_by(f.try_step(Origin::Import, |e| set(e, Table::Note, "a", json!({"folder_id": 4711}))).map(drop), "note.folder_id");
+    assert_eq!(picture(&f), before);
+}

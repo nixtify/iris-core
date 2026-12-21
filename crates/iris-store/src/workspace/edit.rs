@@ -4,6 +4,7 @@ use super::order::{self, Slot};
 use super::write::{Cause, Writer};
 use super::{Error, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
+use serde_json::Value;
 use std::ops::Deref;
 
 /// One change of a step (see [`super::Workspace::edit`]). It reads like a [`Reader`].
@@ -44,6 +45,10 @@ impl<'a> Edit<'a> {
             if table.has(column) && !row.contains_key(column) {
                 row.insert(column.into(), self.now.into());
             }
+        }
+        // STRICT would turn a number into a text, and the journal would look for the row under another id
+        if let Some(column) = table.shape().key.iter().find(|c| row.get(**c).and_then(Value::as_str).is_none_or(str::is_empty)) {
+            return Err(Error::Invalid { rule: format!("{}.{column}", table.name()) });
         }
         let id = table.id_of(&row);
         if self.get(table, &id)?.is_some() {

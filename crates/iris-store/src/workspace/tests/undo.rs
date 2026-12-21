@@ -116,6 +116,61 @@ fn a_row_changed_since_refuses_the_whole_step() {
     assert_refused(&f, &step, &[changed("Brüche", "anders"), changed("Idee", "Plan")]);
 }
 
+/// An open step of the agent waits while the person works on. What the person changed between two writes of the step
+/// is not in its first `before`, but it is in its last `after`, so only the way between the writes shows it.
+#[test]
+fn a_change_between_two_writes_of_a_step_refuses_it() {
+    let f = filled();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"title": "Plan"}))).unwrap();
+    f.user(|e| set(e, Table::Note, "Idee", json!({"body": "Milch, Brot, Käse"})));
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"pinned": 1}))).unwrap();
+    f.end_step(&step).unwrap();
+    assert_refused(&f, &step, &[Problem { name: "Plan".into(), ..problem(Table::Note, "Idee", Reason::Changed) }]);
+    assert_eq!(f.column(Table::Note, "Idee", "body"), "Milch, Brot, Käse");
+}
+
+#[test]
+fn a_new_note_the_person_wrote_in_is_not_taken_back() {
+    let f = filled();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&step, |e| note(e, "neu", None)).unwrap();
+    f.user(|e| set(e, Table::Note, "neu", json!({"body": "von Hand getippt"})));
+    f.edit(&step, |e| set(e, Table::Note, "neu", json!({"title": "Plan B"}))).unwrap();
+    f.end_step(&step).unwrap();
+    assert_refused(&f, &step, &[Problem { name: "Plan B".into(), ..problem(Table::Note, "neu", Reason::Changed) }]);
+}
+
+#[test]
+fn two_open_steps_on_one_row_do_not_overwrite_each_other() {
+    let f = filled();
+    let [one, two] = [0, 1].map(|_| f.begin_step(Origin::Agent, None, "").unwrap());
+    f.edit(&one, |e| set(e, Table::Note, "Idee", json!({"title": "eins"}))).unwrap();
+    f.edit(&two, |e| set(e, Table::Note, "Idee", json!({"body": "von zwei"}))).unwrap();
+    f.edit(&one, |e| set(e, Table::Note, "Idee", json!({"title": "Idee"}))).unwrap();
+    for step in [&one, &two] {
+        f.end_step(step).unwrap();
+        assert_refused(&f, step, &[problem(Table::Note, "Idee", Reason::Changed)]);
+    }
+}
+
+/// Moving a row in between is no change of its content, and neither is a change that was taken back.
+#[test]
+fn what_leaves_the_content_alone_between_two_writes_is_no_change() {
+    let f = filled();
+    let start = picture(&f).0;
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"title": "Plan"}))).unwrap();
+    f.user(|e| note(e, "davor", None).and(e.reorder(Table::Note, "davor", Slot::First)));
+    let (changed, _) = f.agent(|e| set(e, Table::Note, "Idee", json!({"body": "kurz"})));
+    f.undo(&changed).unwrap();
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"pinned": 1}))).unwrap();
+    f.end_step(&step).unwrap();
+    f.undo(&step).unwrap();
+    f.user(|e| e.delete(Table::Note, "davor"));
+    assert_eq!(picture(&f).0, start);
+}
+
 #[test]
 fn position_and_modified_at_are_no_change() {
     let f = filled();

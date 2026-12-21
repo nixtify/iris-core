@@ -112,7 +112,11 @@ impl<'a> Writer<'a> {
     fn require_targets(&self, table: Table, row: &Row, concerns: impl Fn(&str) -> bool) -> Result<()> {
         let mut problems = Vec::new();
         for (column, target) in table.shape().references {
-            let Some(id) = row.get(*column).and_then(Value::as_str).filter(|_| concerns(column)) else { continue };
+            let id = match row.get(*column) {
+                Some(Value::String(id)) if concerns(column) => id,
+                Some(Value::String(_) | Value::Null) | None => continue,
+                Some(_) => return Err(Error::Invalid { rule: format!("{}.{column}", table.name()) }),
+            };
             if self.reader().get(*target, id)?.is_none() {
                 let reason = Reason::Missing { column };
                 problems.push(super::Problem { table, id: table.id_of(row), name: table.label_of(row), reason });
