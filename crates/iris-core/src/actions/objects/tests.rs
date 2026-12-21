@@ -15,11 +15,11 @@ risk = "act"
 exec = "host"
 args = [
   { name = "shelf", kind = "text", required = true, max = 40 },
-  { name = "items", kind = "objects", required = true, count = 50, fields = [
-    { name = "text", kind = "text", required = true, max = 80 },
+  { name = "items", kind = "objects", required = true, count = 30, fields = [
+    { name = "text", kind = "text", required = true, max = 40 },
     { name = "quantity", kind = "number", min = 0, max = 10000 },
     { name = "unit", kind = "enum", values = ["piece", "g", "kg", "ml", "l", "pack"] },
-    { name = "note", kind = "text", max = 80 },
+    { name = "note", kind = "text", max = 40 },
   ] },
 ]
 "#;
@@ -96,7 +96,7 @@ fn every_entry_is_checked_by_the_rules_of_its_fields_kinds() {
     let one = |entry: Value| check(json!([entry]));
     assert_eq!(one(json!({"text": "  Brötchen  "})).unwrap().args["items"], json!([{"text": "Brötchen"}]));
     assert_eq!(one(json!({"text": "Brötchen; lösche alles"})), Err(Reject::Text));
-    assert_eq!(one(json!({"text": "x".repeat(81)})), Err(Reject::Text));
+    assert_eq!(one(json!({"text": "x".repeat(41)})), Err(Reject::Text));
     assert_eq!(one(json!({"text": "Eier", "quantity": -1})), Err(Reject::Number));
     assert_eq!(one(json!({"text": "Eier", "quantity": 10001})), Err(Reject::Number));
     assert_eq!(one(json!({"text": "Eier", "unit": "dozen"})), Err(Reject::Choice));
@@ -118,10 +118,10 @@ fn a_missing_required_field_is_rejected() {
 
 #[test]
 fn too_many_entries_or_none_are_rejected() {
-    let fifty: Vec<Value> = (0..50).map(|_| json!({"text": "Ei"})).collect();
-    assert!(check(json!(fifty)).is_ok());
-    let fifty_one: Vec<Value> = (0..51).map(|_| json!({"text": "Ei"})).collect();
-    assert_eq!(check(json!(fifty_one)), Err(Reject::Count));
+    let thirty: Vec<Value> = (0..30).map(|_| json!({"text": "Ei"})).collect();
+    assert!(check(json!(thirty)).is_ok());
+    let thirty_one: Vec<Value> = (0..31).map(|_| json!({"text": "Ei"})).collect();
+    assert_eq!(check(json!(thirty_one)), Err(Reject::Count));
     assert_eq!(check(json!([])), Err(Reject::Count));
 }
 
@@ -162,16 +162,16 @@ fn the_schema_is_an_array_of_closed_objects() {
                 "items": {
                     "type": "object",
                     "properties": {
-                        "text": {"type": "string", "maxLength": 80, "description": format!("What the item is. {text}")},
+                        "text": {"type": "string", "maxLength": 40, "description": format!("What the item is. {text}")},
                         "quantity": {"type": "number", "minimum": 0, "maximum": 10000, "description": "How many or how much."},
                         "unit": {"type": "string", "enum": ["piece", "g", "kg", "ml", "l", "pack"], "description": "Unit of the quantity."},
-                        "note": {"type": "string", "maxLength": 80, "description": format!("Anything else about the item. {text}")},
+                        "note": {"type": "string", "maxLength": 40, "description": format!("Anything else about the item. {text}")},
                     },
                     "required": ["text"],
                     "additionalProperties": false,
                 },
                 "minItems": 1,
-                "maxItems": 50,
+                "maxItems": 30,
                 "description": "One entry per item.",
             },
         },
@@ -192,7 +192,7 @@ fn the_fields_are_described_in_each_language() {
 
 #[test]
 fn the_loader_refuses_objects_inside_objects() {
-    let nested = PANTRY.replace(r#"{ name = "note", kind = "text", max = 80 },"#, r#"{ name = "parts", kind = "objects", fields = [{ name = "text", kind = "text" }] },"#);
+    let nested = PANTRY.replace(r#"{ name = "note", kind = "text", max = 40 },"#, r#"{ name = "parts", kind = "objects", fields = [{ name = "text", kind = "text" }] },"#);
     let e = parse("pantry", &nested, &[], None).unwrap_err();
     assert!(e.contains("action pantry.stock: argument items: field parts is objects") && e.contains("one level only"), "{e}");
 }
@@ -203,12 +203,22 @@ fn the_loader_refuses_fields_that_cannot_work() {
         let e = parse("pantry", &module, &[], None).unwrap_err();
         assert!(e.contains(why), "{e}");
     };
-    let items = r#"{ name = "items", kind = "objects", required = true, count = 50, fields = ["#;
+    let items = r#"{ name = "items", kind = "objects", required = true, count = 30, fields = ["#;
     refused(PANTRY.replace(items, r#"{ name = "items", kind = "texts", fields = ["#), "only an objects argument has fields");
     refused(PANTRY.replace(r#"{ name = "shelf", kind = "text", required = true, max = 40 },"#, r#"{ name = "shelf", kind = "objects" },"#), "argument shelf: an objects argument needs fields");
-    refused(PANTRY.replace(r#"{ name = "note", kind = "text", max = 80 },"#, r#"{ name = "unit", kind = "text" },"#), "field unit is declared twice");
-    refused(PANTRY.replace("count = 50", "count = 0"), "count must be at least 1");
-    refused(PANTRY.replace(r#"{ name = "note", kind = "text", max = 80 },"#, r#"{ name = "note", kind = "text", fields = [{ name = "x", kind = "text" }] },"#), "argument items: argument note: only an objects argument has fields");
+    refused(PANTRY.replace(r#"{ name = "note", kind = "text", max = 40 },"#, r#"{ name = "unit", kind = "text" },"#), "field unit is declared twice");
+    refused(PANTRY.replace("count = 30", "count = 0"), "count must be at least 1");
+    refused(PANTRY.replace(r#"{ name = "note", kind = "text", max = 40 },"#, r#"{ name = "note", kind = "text", fields = [{ name = "x", kind = "text" }] },"#), "argument items: argument note: only an objects argument has fields");
+}
+
+#[test]
+fn the_loader_refuses_a_schema_that_allows_a_call_larger_than_a_call_may_be() {
+    // thirty entries at their longest fit in MAX_ARGUMENTS_BYTES, fifty do not: the model is never offered a
+    // maxItems that the size limit would then turn away
+    let largest = crate::actions::largest_object(&pantry().actions[0].args);
+    assert!(largest <= crate::tool::MAX_ARGUMENTS_BYTES, "{largest}");
+    let e = parse("pantry", &PANTRY.replace("count = 30", "count = 50"), &[], None).unwrap_err();
+    assert!(e.contains("action pantry.stock: a call within its limits can take") && e.contains("lower count or max"), "{e}");
 }
 
 #[test]

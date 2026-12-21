@@ -46,19 +46,22 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `objects`: many structured entries in one call. `fields` are declared like arguments, with any other kind and its
   limits; a field is never `objects` itself (one level only, the loader refuses more). Each entry is checked by its
   fields' rules, and one entry that does not fit rejects the whole call; nothing is dropped. The executor reads the
-  entries with `Args::objects`. The whole call is at most 8 KiB (`tool::MAX_ARGUMENTS_BYTES`), so keep `count` and
-  the fields' `max` within that.
+  entries with `Args::objects`.
 
   ```toml
-  args = [{ name = "items", kind = "objects", required = true, count = 50, fields = [
-    { name = "text", kind = "text", required = true, max = 80 },
+  args = [{ name = "items", kind = "objects", required = true, count = 30, fields = [
+    { name = "text", kind = "text", required = true, max = 40 },
     { name = "quantity", kind = "number", min = 0, max = 10000 },
     { name = "unit", kind = "enum", values = ["piece", "g", "kg", "l"] },
   ] }]
   ```
+- Size: a call is at most 8 KiB (`tool::MAX_ARGUMENTS_BYTES`). The loader refuses an action whose largest call within
+  its limits would be larger (`actions::largest_object`: every argument present, lists at `count`, values at their
+  longest, two bytes per character of text), so lower `count` or `max` until it fits.
 - A call that does not fit is refused with a reason the model reads (`{"ok":false,"error":"<code>"}`), the same for
   an argument and for a field of an entry: `unknown_field`, `missing_field` (also for `null`), `count` (a list empty
-  or too long), `malformed` (wrong type), or the kind's own (`text`, `number`, `choice`, `date`, `time`, `past`,
+  or too long), `too_large` (more than 8 KiB), `malformed` (not a JSON object, or a value of the wrong type), or the
+  kind's own (`text`, `number`, `choice`, `date`, `time`, `past`,
   `duration`).
 - `moment`: `[date argument, time argument, date optional]`. The pair is one point in time on the turn's clock, which
   must lie more than a minute ahead; the core hands the executor its `at_ms`.
