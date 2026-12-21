@@ -1,0 +1,138 @@
+//! The file: opening, versions, settings, and that the schema is what the code believes.
+
+use super::*;
+
+#[test]
+fn keeps_everything_across_reopening() {
+    let f = fixture();
+    let (step, _) = f.agent(|e| {
+        folder(e, "Schule", None)?;
+        note(e, "Mathe", Some("Schule"))?;
+        list(e, "Einkauf")?;
+        task(e, "Milch", "Einkauf", None, None)
+    });
+    let before = picture(&f);
+    let f = f.reopen();
+    assert_eq!(picture(&f), before);
+    assert_eq!(f.step(&step).unwrap().state, State::Kept);
+    f.undo(&step).unwrap();
+    assert!(picture(&f).0.is_empty());
+}
+
+#[test]
+fn runs_the_cores_own_sqlite_with_its_settings() {
+    let f = fixture();
+    let conn = f.lock();
+    let pragma = |name: &str| conn.pragma_query_value(None, name, |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(conn.query_row("SELECT sqlite_version()", [], |r| r.get::<_, String>(0)).unwrap(), "3.46.0");
+    assert_eq!(pragma("foreign_keys"), 1);
+    assert_eq!(pragma("synchronous"), 2);
+    assert_eq!(pragma("user_version"), 1);
+    assert_eq!(conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
+}
+
+/// The references are enforced by SQLite too, not only by the friendlier check before it.
+#[test]
+fn sqlite_restricts_deleting_a_row_in_use() {
+    let f = fixture();
+    f.agent(|e| {
+        folder(e, "Schule", None)?;
+        note(e, "Mathe", Some("Schule"))
+    });
+    let refused = f.lock().execute("DELETE FROM folder", []).unwrap_err();
+    assert_eq!(refused.sqlite_error_code(), Some(rusqlite::ErrorCode::ConstraintViolation));
+}
+
+#[test]
+fn leaves_a_file_of_an_unknown_version_alone() {
+    for version in [2, -1] {
+        let f = fixture();
+        f.agent(|e| note(e, "Mathe", None));
+        f.raw().pragma_update(None, "user_version", version).unwrap();
+        let path = f.dir.path().join(crate::workspace::FILE);
+        let Fixture { ws, dir, .. } = f;
+        drop(ws);
+        let before = std::fs::read(&path).unwrap();
+        match Workspace::open(dir.path()).err() {
+            Some(Error::UnknownVersion { found, known: 1 }) => assert_eq!(found, version),
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+}
+
+#[test]
+fn several_connections_can_create_and_write_the_file_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    std::thread::scope(|s| {
+        for t in 0..6 {
+            let path = dir.path();
+            s.spawn(move || {
+                let ws = Workspace::open(path).unwrap();
+                for n in 0..5 {
+                    let step = ws.begin_step(Origin::User, None, "").unwrap();
+                    ws.edit(&step, |e| note(e, &format!("{t}-{n}"), None)).unwrap();
+                    assert!(ws.end_step(&step).unwrap());
+                }
+            });
+        }
+    });
+    let ws = Workspace::open(dir.path()).unwrap();
+    assert_eq!(ids(&ws, Table::Note).len(), 30);
+    let positions: Vec<i64> = ws.read(|r| r.rows("SELECT DISTINCT position FROM note", [], |r| r.get(0))).unwrap();
+    assert_eq!(positions.len(), 30, "no write worked on a stale order");
+}
+
+/// `Table` describes the schema by hand; this is what keeps the two equal.
+#[test]
+fn the_tables_are_described_as_they_are() {
+    let f = fixture();
+    let raw = f.raw();
+    let strings = |sql: &str| -> Vec<String> {
+        let mut stmt = raw.prepare(sql).unwrap();
+        let rows = stmt.query_map([], |r| r.get(0)).unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    };
+    for table in Table::ALL {
+        let (shape, name) = (table.shape(), table.name());
+        assert_eq!(strings(&format!("SELECT name FROM pragma_table_info('{name}') WHERE name <> 'doc'")), shape.columns, "{name}");
+        let mut references = strings(&format!("SELECT \"from\" || ' ' || \"table\" || ' ' || on_delete FROM pragma_foreign_key_list('{name}')"));
+        references.sort();
+        let mut described: Vec<String> = shape.references.iter().map(|(c, to)| format!("{c} {} RESTRICT", to.name())).collect();
+        described.sort();
+        assert_eq!(references, described, "{name}");
+        assert_eq!(Table::from_name(name), Some(table));
+        assert_eq!(super::super::order::group(table, &Row::new()).is_some(), table.has("position"), "{name}");
+    }
+    let known: Vec<&str> = Table::ALL.iter().map(|t| t.name()).chain(["step", "journal", "meta"]).collect();
+    let tables = strings("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'");
+    let unknown: Vec<&String> = tables.iter().filter(|t| !known.contains(&t.as_str())).collect();
+    assert!(unknown.is_empty(), "not journaled: {unknown:?}");
+}
+
+#[test]
+fn a_query_cannot_write_past_the_journal() {
+    let f = fixture();
+    f.agent(|e| note(e, "Mathe", None));
+    let written = f.read(|r| r.rows("DELETE FROM note RETURNING id", [], |r| r.get::<_, String>(0)));
+    assert!(matches!(written, Err(Error::NotARead(_))), "{written:?}");
+    assert_eq!(ids(&f, Table::Note), ["Mathe"]);
+}
+
+#[test]
+fn meta_is_kept_and_lands_with_its_edit() {
+    let f = fixture();
+    let (step, _) = f.agent(|e| {
+        folder(e, "Eingang", None)?;
+        e.set_meta("inbox", "Eingang")
+    });
+    let failed = f.try_step(Origin::Agent, |e| {
+        e.set_meta("inbox", "x")?;
+        e.need(Table::Folder, "x")
+    });
+    assert!(matches!(failed, Err(Error::NoRow { table: Table::Folder, .. })));
+    f.undo(&step).unwrap();
+    let f = f.reopen();
+    assert_eq!(f.read(|r| r.meta("inbox")).unwrap().as_deref(), Some("Eingang"));
+    assert_eq!(f.read(|r| r.meta("other")).unwrap(), None);
+}
