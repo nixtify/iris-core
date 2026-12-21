@@ -1,7 +1,11 @@
-//! The core's own data in SQLite. [`Workspace`] holds notes and task lists, with undo. [`SqliteStore`] is the older
-//! store of entries for the desktop: its table is the one of the Android app (`entries`, version 3), so a database
-//! written by either side can be read by the other.
+//! The core's own data in SQLite. [`Workspace`] holds notes and task lists, with undo; [`tags`] are what the two share,
+//! [`refusal`] is how it says no, and [`text`] what names have in common. [`SqliteStore`] is the older store of entries
+//! for the desktop: its table is the one of the Android app (`entries`, version 3), so a database written by either side
+//! can be read by the other.
 
+mod color;
+pub mod refusal;
+pub mod tags;
 pub mod text;
 pub mod workspace;
 
