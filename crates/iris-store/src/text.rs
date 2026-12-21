@@ -6,6 +6,7 @@ use unicode_normalization::UnicodeNormalization;
 /// Why a name cannot be used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum NameFault {
+    /// Nothing in it, or nothing one could see.
     #[error("the name is empty")]
     Empty,
     #[error("the name is longer than {max} characters")]
@@ -13,42 +14,61 @@ pub enum NameFault {
     /// A line break, a tab, a NUL or the like.
     #[error("the name contains a control character")]
     ControlCharacter,
+    /// A character that turns the direction of the text after it around, so that it reads as something it is not.
+    #[error("the name contains a character that reverses text")]
+    ReversesText,
 }
 
-/// A name as it is stored: Unicode form NFC, no white space at the ends, 1 to `max` characters. Control characters are
-/// refused and not dropped, also at the ends: whoever sends one means something else than a name.
+/// A name or title as it is stored: Unicode form NFC, no white space at the ends, 1 to `max` characters and at least
+/// one that can be seen. Control characters are refused and not dropped, also at the ends: whoever sends one means
+/// something else than a name.
 pub fn clean_name(raw: &str, max: usize) -> Result<String, NameFault> {
-    if raw.chars().any(breaks_line) {
+    if raw.contains(breaks_line) {
         return Err(NameFault::ControlCharacter);
+    }
+    if raw.contains(reverses_text) {
+        return Err(NameFault::ReversesText);
     }
     let name: String = raw.trim().nfc().collect();
     match name.chars().count() {
-        0 => Err(NameFault::Empty),
+        _ if name.chars().all(is_blank) => Err(NameFault::Empty),
         n if n > max => Err(NameFault::TooLong { max }),
         _ => Ok(name),
     }
 }
 
-/// Like [`clean_name`], but for old data, which must not get lost over its name: control characters become spaces, and
-/// a long name ends after the last word that fits. `None` when nothing is left.
+/// Like [`clean_name`], but for old data, which must not get lost over its name: control characters become spaces,
+/// those that reverse text go, and a long name ends after the last word that fits. `None` when nothing is left.
 pub fn repair_name(raw: &str, max: usize) -> Option<String> {
     if let Ok(name) = clean_name(raw, max) {
         return Some(name);
     }
-    let spaced: String = raw.nfc().map(|c| if breaks_line(c) { ' ' } else { c }).collect();
-    let words = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    let kept = raw.chars().filter(|c| !reverses_text(*c)).map(|c| if breaks_line(c) { ' ' } else { c });
+    let words = kept.nfc().collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ");
     let end = match words.char_indices().nth(max) {
         None => words.len(),
         Some((limit, ' ')) => limit,
         // a single long word has no better place to end
         Some((limit, _)) => words[..limit].rfind(' ').unwrap_or(limit),
     };
-    (end > 0).then(|| words[..end].to_string())
+    Some(words[..end].to_string()).filter(|name| !name.chars().all(is_blank))
 }
 
 /// Control characters, and the two line breaks Unicode does not count among them.
 fn breaks_line(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
+fn reverses_text(c: char) -> bool {
+    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
+/// White space, and characters without a picture of their own. Next to others they are fine (an emoji of a family is
+/// held together by them), but a name of nothing else looks empty.
+fn is_blank(c: char) -> bool {
+    c.is_whitespace()
+        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}'
+            | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}')
 }
 
 /// Two names are the same when their folded forms are: the case does not count ("Straße" and "STRASSE"), nor how an
@@ -131,7 +151,7 @@ mod tests {
         assert_eq!(clean_name(&"ü".repeat(81), 80), Err(NameFault::TooLong { max: 80 }));
         // counted as stored: without the spaces around it, and an accent is no character of its own
         assert_eq!(clean_name(&format!("  {}  ", "e\u{301}".repeat(80)), 80).unwrap(), "é".repeat(80));
-        for nothing in ["", "   ", "\u{a0}"] {
+        for nothing in ["", "   ", "\u{a0}", "\u{200b}", "\u{2060}\u{feff}", " \u{ad} ", "\u{3164}", "\u{2800} \u{2800}", "\u{200d}\u{fe0f}"] {
             assert_eq!(clean_name(nothing, 80), Err(NameFault::Empty));
         }
     }
@@ -141,6 +161,16 @@ mod tests {
         for bad in ["a\0b", "a\nb", "a\tb", "a\r\n", "\nEinkauf", "a\u{7f}", "a\u{85}b", "a\u{2028}b", "a\u{2029}", "\0"] {
             assert_eq!(clean_name(bad, 80), Err(NameFault::ControlCharacter), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_name_that_reverses_text_is_refused() {
+        for c in ('\u{202a}'..='\u{202e}').chain('\u{2066}'..='\u{2069}') {
+            assert_eq!(clean_name(&format!("Rechnung{c}gpj"), 80), Err(NameFault::ReversesText), "{c:?}");
+            assert_eq!(repair_name(&format!("Rechnung{c}gpj"), 80).unwrap(), "Rechnunggpj");
+        }
+        // Hebrew and Arabic need none of them
+        assert_eq!(clean_name("קניות 2", 80).unwrap(), "קניות 2");
     }
 
     #[test]
@@ -160,14 +190,14 @@ mod tests {
         assert_eq!(repaired("Brot und Käse", 9), "Brot und");
         assert_eq!(repaired("Brot und Käse", 13), "Brot und Käse");
         assert_eq!(repaired(&"ü".repeat(100), 80), "ü".repeat(80));
-        for nothing in ["", " \n ", "\0"] {
+        for nothing in ["", " \n ", "\0", "\u{200b}\n", "\u{202e}"] {
             assert_eq!(repair_name(nothing, 80), None);
         }
     }
 
     #[test]
     fn a_repaired_name_is_clean() {
-        for raw in ["a\0b", "\n\nx ", "e\u{301}\t", "ein sehr langer Name", "Donaudampfschiff", "a\u{2028} \u{301}b"] {
+        for raw in ["a\0b", "\n\nx ", "e\u{301}\t", "ein sehr langer Name", "Donaudampfschiff", "a\u{2028} \u{301}b", "e\u{202e}\u{301}"] {
             for max in 1..20 {
                 let name = repair_name(raw, max).unwrap();
                 assert_eq!(clean_name(&name, max).as_ref(), Ok(&name), "{raw:?} {max}");
