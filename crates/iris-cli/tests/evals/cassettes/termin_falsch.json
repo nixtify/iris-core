@@ -1,0 +1,184 @@
+{
+  "source": "hand-built",
+  "note": "Von Hand gebaut und absichtlich falsch: das Zähneputzen landet um 10 Uhr statt um 9. Der Test erwartet, dass der Eval das findet.",
+  "model": "hand-built",
+  "level": "",
+  "interactions": [
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "calendar_show",
+                    "arguments": "{\"date\": \"2026-11-20\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "calendar_show",
+                  "arguments": "{\"date\": \"2026-11-20\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"events\":[{\"date\":\"2026-11-20\",\"start\":\"10:00\",\"end\":\"11:00\",\"title\":\"Zahnarzt Dr. Beispiel\",\"all_day\":false}]}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "calendar_event",
+                    "arguments": "{\"title\": \"Zähne putzen\", \"date\": \"2026-11-20\", \"time\": \"10:00\", \"minutes\": 15}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "calendar_show",
+                  "arguments": "{\"date\": \"2026-11-20\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"events\":[{\"date\":\"2026-11-20\",\"start\":\"10:00\",\"end\":\"11:00\",\"title\":\"Zahnarzt Dr. Beispiel\",\"all_day\":false}]}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "calendar_event",
+                  "arguments": "{\"title\": \"Zähne putzen\", \"date\": \"2026-11-20\", \"time\": \"10:00\", \"minutes\": 15}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"text\":\"„Zähne putzen“ steht am Freitag um 10:00 Uhr im Kalender Calendar.\"}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Ja, am Freitag hast du um 10 Uhr den Zahnarzt Dr. Beispiel. Ich habe „Zähne putzen“ eingetragen."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

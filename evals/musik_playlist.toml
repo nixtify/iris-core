@@ -1,0 +1,29 @@
+# Abnahmeszenario 3 (docs/ROADMAP.md der App). Ziel: Notiz lesen, Lieder in Metrolist suchen, Playlist anlegen,
+# abspielen. Heute gibt es nur die Mediensteuerung des Systems. Alle Daten erfunden, auch die Lieder.
+title = "Aus der Notiz Roadtrip eine Playlist machen und spielen"
+pending = "Kein Werkzeug legt Playlists an; Metrolist kommt über MCP (Phase F)"
+
+[[world.entries]]
+kind = "note"
+title = "Roadtrip: Sonnenstraße, Tankstellenblues, Kilometer 42"
+
+[[world.entries]]
+kind = "note"
+title = "Geschenkidee: Kochbuch für Lena"
+
+[world.answers]
+"music.control" = { ok = true, confirmed = false }
+
+[[turn]]
+say = "Mach aus den Liedern in meiner Notiz 'Roadtrip' eine Playlist und spiel sie."
+
+[[expect.tool]]
+id = "note.show"
+
+# Ziel: eine Playlist mit den drei Liedern, die dann läuft
+[[expect.call]]
+action = { contains = "playlist" }
+
+[[expect.call]]
+action = "music.control"
+args = { action = "play" }

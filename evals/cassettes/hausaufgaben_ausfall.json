@@ -1,0 +1,130 @@
+{
+  "source": "hand-built",
+  "note": "Von Hand gebaut, kein echtes Modell: die Antworten sind ausgedacht, damit der Fall und seine Prüfungen getestet sind. Trefferquote und Token sagen hier nichts über ein Modell.",
+  "model": "hand-built",
+  "level": "",
+  "interactions": [
+    {
+      "request": {
+        "tools": [
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "school_cancelled",
+          "school_exams",
+          "school_homework",
+          "school_messages",
+          "school_next_lesson",
+          "school_timetable"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Welche Hausaufgaben sind morgen fällig, nur für Stunden, die nicht ausfallen?"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "school_timetable",
+                    "arguments": "{\"date\": \"2026-11-19\"}"
+                  }
+                },
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "school_homework",
+                    "arguments": "{\"days\": 1}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "school_cancelled",
+          "school_exams",
+          "school_homework",
+          "school_messages",
+          "school_next_lesson",
+          "school_timetable"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Welche Hausaufgaben sind morgen fällig, nur für Stunden, die nicht ausfallen?"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "school_timetable",
+                  "arguments": "{\"date\": \"2026-11-19\"}"
+                }
+              },
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "school_homework",
+                  "arguments": "{\"days\": 1}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"days\":[{\"date\":\"2026-11-19\",\"lessons\":[{\"date\":\"2026-11-19\",\"start\":\"08:00\",\"end\":\"08:45\",\"subject\":\"Mathe\",\"room\":\"A12\",\"teacher\":\"Herr Muster\",\"state\":\"regular\"},{\"date\":\"2026-11-19\",\"start\":\"08:50\",\"end\":\"09:35\",\"subject\":\"Deutsch\",\"room\":\"B3\",\"teacher\":\"Frau Beispiel\",\"state\":\"cancelled\"},{\"date\":\"2026-11-19\",\"start\":\"09:55\",\"end\":\"10:40\",\"subject\":\"Englisch\",\"room\":\"C7\",\"teacher\":\"Frau Probe\",\"state\":\"regular\"}]}]}"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"ok\":true,\"homework\":[{\"due\":\"2026-11-19\",\"subject\":\"Mathe\",\"text\":\"Arbeitsheft S. 12 Nr. 3\",\"done\":false},{\"due\":\"2026-11-19\",\"subject\":\"Deutsch\",\"text\":\"Gedicht auswendig lernen\",\"done\":false},{\"due\":\"2026-11-19\",\"subject\":\"Englisch\",\"text\":\"Vokabeln Unit 4\",\"done\":false}]}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Morgen fällig, ohne die ausfallende Deutschstunde: Mathe, Arbeitsheft S. 12 Nr. 3, und Englisch, Vokabeln Unit 4."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

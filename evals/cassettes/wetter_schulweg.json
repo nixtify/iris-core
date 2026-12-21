@@ -1,0 +1,242 @@
+{
+  "source": "hand-built",
+  "note": "Von Hand gebaut, kein echtes Modell: die Antworten sind ausgedacht, damit der Fall und seine Prüfungen getestet sind. Trefferquote und Token sagen hier nichts über ein Modell.",
+  "model": "hand-built",
+  "level": "",
+  "interactions": [
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "school_cancelled",
+          "school_exams",
+          "school_homework",
+          "school_messages",
+          "school_next_lesson",
+          "school_timetable"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Brauche ich morgen auf dem Schulweg eine Jacke?"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "school_timetable",
+                    "arguments": "{\"date\": \"2026-11-19\"}"
+                  }
+                },
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "load_module",
+                    "arguments": "{\"modules\": [\"weather\"]}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "school_cancelled",
+          "school_exams",
+          "school_homework",
+          "school_messages",
+          "school_next_lesson",
+          "school_timetable",
+          "weather_forecast",
+          "weather_hourly",
+          "weather_show"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Brauche ich morgen auf dem Schulweg eine Jacke?"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "school_timetable",
+                  "arguments": "{\"date\": \"2026-11-19\"}"
+                }
+              },
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "load_module",
+                  "arguments": "{\"modules\": [\"weather\"]}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"days\":[{\"date\":\"2026-11-19\",\"lessons\":[{\"date\":\"2026-11-19\",\"start\":\"08:00\",\"end\":\"08:45\",\"subject\":\"Mathe\",\"room\":\"A12\",\"teacher\":\"\",\"state\":\"regular\"},{\"date\":\"2026-11-19\",\"start\":\"08:50\",\"end\":\"09:35\",\"subject\":\"Physik\",\"room\":\"N2\",\"teacher\":\"\",\"state\":\"regular\"}]}]}"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"ok\":true,\"tools\":[\"weather_show\",\"weather_forecast\",\"weather_hourly\"]}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "weather_hourly",
+                    "arguments": "{\"hours\": 24}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "school_cancelled",
+          "school_exams",
+          "school_homework",
+          "school_messages",
+          "school_next_lesson",
+          "school_timetable",
+          "weather_forecast",
+          "weather_hourly",
+          "weather_show"
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": "Brauche ich morgen auf dem Schulweg eine Jacke?"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "school_timetable",
+                  "arguments": "{\"date\": \"2026-11-19\"}"
+                }
+              },
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "load_module",
+                  "arguments": "{\"modules\": [\"weather\"]}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"days\":[{\"date\":\"2026-11-19\",\"lessons\":[{\"date\":\"2026-11-19\",\"start\":\"08:00\",\"end\":\"08:45\",\"subject\":\"Mathe\",\"room\":\"A12\",\"teacher\":\"\",\"state\":\"regular\"},{\"date\":\"2026-11-19\",\"start\":\"08:50\",\"end\":\"09:35\",\"subject\":\"Physik\",\"room\":\"N2\",\"teacher\":\"\",\"state\":\"regular\"}]}]}"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"ok\":true,\"tools\":[\"weather_show\",\"weather_forecast\",\"weather_hourly\"]}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "weather_hourly",
+                  "arguments": "{\"hours\": 24}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"place\":\"Musterstadt\",\"unit\":\"celsius\",\"hours\":[{\"time\":\"14:00\",\"temperature\":8.0,\"condition\":\"cloudy\",\"rain_chance\":20},{\"time\":\"20:00\",\"temperature\":5.0,\"condition\":\"cloudy\",\"rain_chance\":30},{\"time\":\"06:00\",\"temperature\":2.0,\"condition\":\"rain\",\"rain_chance\":70},{\"time\":\"07:00\",\"temperature\":3.0,\"condition\":\"rain\",\"rain_chance\":80},{\"time\":\"08:00\",\"temperature\":3.0,\"condition\":\"rain\",\"rain_chance\":75}]}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Ja, nimm eine Jacke mit. Wenn du morgen gegen halb acht losgehst, sind es nur 3 Grad und es regnet wahrscheinlich."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

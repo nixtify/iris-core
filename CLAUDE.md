@@ -3,6 +3,7 @@
 - Lint: `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - One spec file: `cargo run -p iris-cli -- spec specs/<name>.spec`
 - Try a sentence: `cargo run -p iris-cli -- --lang de "Erinnere mich um fünf an den Müll"`
+- Evals, offline against their cassettes: `cargo run -p iris-cli -- eval all` (`evals/README.md`). A real run (`--record`, Venice) costs money: only after the user agreed on scope and cost, never in CI.
 
 # Conventions
 - A feature is a module: one directory `modules/<id>/` with its actions, the words the model sees, example sentences and optional guidance (`modules/README.md`). `build.rs` finds it; nothing else lists it. Adding a capability end to end: `.claude/skills/add-capability`.

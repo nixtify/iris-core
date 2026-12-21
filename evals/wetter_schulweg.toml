@@ -1,0 +1,79 @@
+# Abnahmeszenario 4 (docs/ROADMAP.md der App): Stundenplan plus Stundenwetter, eine selbst formulierte Antwort.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19, die erste Stunde beginnt um 8.
+title = "Brauche ich morgen auf dem Schulweg eine Jacke?"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Physik"
+room = "N2"
+
+[world.weather]
+place = "Musterstadt"
+unit = "celsius"
+
+[[world.weather.days]]
+date = "2026-11-18"
+condition = "cloudy"
+low = 4.0
+high = 9.0
+rain_chance = 20
+temperature = 8.0
+
+[[world.weather.days]]
+date = "2026-11-19"
+condition = "rain"
+low = 2.0
+high = 7.0
+rain_chance = 80
+
+[[world.weather.hours]]
+time = "2026-11-18T14:00"
+temperature = 8.0
+condition = "cloudy"
+rain_chance = 20
+
+[[world.weather.hours]]
+time = "2026-11-18T20:00"
+temperature = 5.0
+condition = "cloudy"
+rain_chance = 30
+
+[[world.weather.hours]]
+time = "2026-11-19T06:00"
+temperature = 2.0
+condition = "rain"
+rain_chance = 70
+
+[[world.weather.hours]]
+time = "2026-11-19T07:00"
+temperature = 3.0
+condition = "rain"
+rain_chance = 80
+
+[[world.weather.hours]]
+time = "2026-11-19T08:00"
+temperature = 3.0
+condition = "rain"
+rain_chance = 75
+
+[[turn]]
+say = "Brauche ich morgen auf dem Schulweg eine Jacke?"
+
+[expect]
+answer = ["Jacke"]
+
+[[expect.call]]
+action = "school.timetable"
+args = { date = "2026-11-19" }
+
+[[expect.call]]
+action = { contains = "weather." }

@@ -1,0 +1,317 @@
+//! The format of an eval case, `evals/<name>.toml` (evals/README.md): the world at the start, what the user says,
+//! and the state the world must be in at the end.
+
+use jiff::civil::{Date, DateTime, Time};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+/// The clock of every case that names none: Wednesday, 2026-11-18, 14:00 in Berlin, as in the tests.
+pub const DEFAULT_NOW: &str = "2026-11-18T14:00";
+pub const DEFAULT_ZONE: &str = "Europe/Berlin";
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Case {
+    /// What the case measures, for the reader.
+    #[serde(default)]
+    pub title: String,
+    /// Why the case cannot pass with today's tools. It runs, and the report counts it apart, never as passed.
+    #[serde(default)]
+    pub pending: Option<String>,
+    #[serde(default)]
+    pub world: World,
+    #[serde(rename = "turn")]
+    pub turns: Vec<Turn>,
+    #[serde(default)]
+    pub expect: Expect,
+}
+
+/// One thing the user says.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Turn {
+    pub say: String,
+    /// The turn is expected to ask for a confirmation, and the user answers yes (true) or no (false). Without it a
+    /// confirmation is not expected and fails the case.
+    #[serde(default)]
+    pub confirm: Option<bool>,
+    /// Words this turn's answer must contain (case does not matter); `[expect] answer` checks the last answer.
+    #[serde(default)]
+    pub answer: Vec<String>,
+}
+
+/// The world at the start: the clock, the phone's data and what the phone answers.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct World {
+    /// Local date and time, `YYYY-MM-DDTHH:MM`.
+    pub now: String,
+    /// IANA time zone.
+    pub zone: String,
+    pub lang: String,
+    /// What Iris knows about the user: sent with the request and answered by `memory.recall`.
+    pub memory: Vec<String>,
+    /// Capabilities the phone does not have (`Phone::has_capability`); every other one is there.
+    pub missing: Vec<String>,
+    pub settings: BTreeMap<String, String>,
+    /// Entries the core keeps: reminders, notes, list items, timers.
+    pub entries: Vec<EntrySpec>,
+    pub lessons: Vec<Lesson>,
+    pub homework: Vec<Homework>,
+    pub events: Vec<Event>,
+    pub weather: Weather,
+    /// The lists of the task app.
+    pub task_lists: Vec<String>,
+    pub tasks: Vec<Task>,
+    /// Fixed answers of other host actions, by action id (`"music.control" = { ok = true, confirmed = false }`).
+    /// A host action that is neither simulated nor listed here answers `{"ok": false, "error": "unavailable"}`.
+    pub answers: BTreeMap<String, Value>,
+}
+
+impl Default for World {
+    fn default() -> Self {
+        Self {
+            now: DEFAULT_NOW.into(),
+            zone: DEFAULT_ZONE.into(),
+            lang: "de".into(),
+            memory: Vec::new(),
+            missing: Vec::new(),
+            settings: BTreeMap::new(),
+            entries: Vec::new(),
+            lessons: Vec::new(),
+            homework: Vec::new(),
+            events: Vec::new(),
+            weather: Weather::default(),
+            task_lists: Vec::new(),
+            tasks: Vec::new(),
+            answers: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntrySpec {
+    /// `reminder`, `note`, `list_item` or `timer`.
+    pub kind: String,
+    pub title: String,
+    /// The list of a list item.
+    #[serde(default)]
+    pub list: String,
+    /// Local date and time.
+    #[serde(default)]
+    pub due: Option<String>,
+    #[serde(default)]
+    pub done: bool,
+}
+
+/// One lesson of the timetable. `state` as the app reports it: regular, cancelled, changed, irregular, exam.
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Lesson {
+    pub date: String,
+    pub start: String,
+    pub end: String,
+    pub subject: String,
+    #[serde(default)]
+    pub room: String,
+    #[serde(default)]
+    pub teacher: String,
+    #[serde(default = "regular")]
+    pub state: String,
+}
+
+fn regular() -> String {
+    "regular".into()
+}
+
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Homework {
+    pub due: String,
+    pub subject: String,
+    pub text: String,
+    #[serde(default)]
+    pub done: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Event {
+    pub date: String,
+    #[serde(default)]
+    pub start: String,
+    #[serde(default)]
+    pub end: String,
+    pub title: String,
+    #[serde(default)]
+    pub all_day: bool,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Weather {
+    pub place: String,
+    pub unit: String,
+    pub days: Vec<WeatherDay>,
+    pub hours: Vec<WeatherHour>,
+}
+
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherDay {
+    pub date: String,
+    pub condition: String,
+    pub low: f64,
+    pub high: f64,
+    pub rain_chance: u8,
+    /// The temperature now, for today.
+    #[serde(default)]
+    pub temperature: Option<f64>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherHour {
+    /// Local date and time of the hour; the phone reports only `HH:MM`.
+    pub time: String,
+    pub temperature: f64,
+    pub condition: String,
+    pub rain_chance: u8,
+}
+
+/// A task that is already in the task app.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Task {
+    pub title: String,
+    #[serde(default)]
+    pub due: Option<String>,
+    #[serde(default)]
+    pub done: bool,
+}
+
+/// The state at the end. Each check is a table of fields that one object of its kind must match: a value matches
+/// itself, `{ contains = "text" }` any value that contains the text (case does not matter), a table the fields it
+/// names. `count = n`: exactly n objects match (0: none may).
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Expect {
+    /// Words the last answer must contain (case does not matter). The wording is never checked beyond these.
+    pub answer: Vec<String>,
+    /// Words the last answer must not contain.
+    pub answer_lacks: Vec<String>,
+    /// Entries the core keeps: `kind`, `title`, `list`, `due` (local time), `done`, `repeat`.
+    pub entry: Vec<Check>,
+    /// The phone's own actions (`Phone::call`): `action`, `args`.
+    pub call: Vec<Check>,
+    /// Every tool that was carried out: `id`, `args`, `ok`.
+    pub tool: Vec<Check>,
+    /// Events written to the calendar: `title`, `start` (local time), `minutes`, `repeat`.
+    pub event: Vec<Check>,
+    /// Tasks given to the task app: `title`, `due` (local time or date), `list`, `date_only`.
+    pub task: Vec<Check>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Check {
+    #[serde(default)]
+    pub count: Option<usize>,
+    #[serde(flatten)]
+    pub fields: serde_json::Map<String, Value>,
+}
+
+impl Case {
+    /// Reads a case and checks what serde cannot: dates and times, kinds, at least one turn.
+    pub fn parse(source: &str) -> Result<Self, String> {
+        let case: Case = toml::from_str(source).map_err(|e| e.to_string())?;
+        case.validate()?;
+        Ok(case)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        let w = &self.world;
+        if self.turns.is_empty() {
+            return Err("a case needs at least one [[turn]]".into());
+        }
+        if let Some(turn) = self.turns.iter().find(|t| t.say.trim().is_empty()) {
+            return Err(format!("a turn says nothing: {turn:?}"));
+        }
+        if self.pending.as_ref().is_some_and(|p| p.trim().is_empty()) {
+            return Err("pending needs a reason".into());
+        }
+        jiff::tz::TimeZone::get(&w.zone).map_err(|e| format!("world.zone {:?}: {e}", w.zone))?;
+        datetime("world.now", &w.now)?;
+        for e in &w.entries {
+            if !["reminder", "note", "list_item", "timer"].contains(&e.kind.as_str()) {
+                return Err(format!("world.entries: unknown kind {:?}", e.kind));
+            }
+            e.due.as_deref().map(|d| datetime("world.entries.due", d)).transpose()?;
+        }
+        for l in &w.lessons {
+            date("world.lessons.date", &l.date)?;
+            time("world.lessons.start", &l.start)?;
+            time("world.lessons.end", &l.end)?;
+        }
+        for h in &w.homework {
+            date("world.homework.due", &h.due)?;
+        }
+        for e in &w.events {
+            date("world.events.date", &e.date)?;
+            if !e.all_day {
+                time("world.events.start", &e.start)?;
+                time("world.events.end", &e.end)?;
+            }
+        }
+        for d in &w.weather.days {
+            date("world.weather.days.date", &d.date)?;
+        }
+        for h in &w.weather.hours {
+            datetime("world.weather.hours.time", &h.time)?;
+        }
+        for t in &w.tasks {
+            t.due.as_deref().map(|d| date("world.tasks.due", d)).transpose()?;
+        }
+        if let Some((id, _)) = w.answers.iter().find(|(_, v)| !v.is_object()) {
+            return Err(format!("world.answers.{id:?} must be a table"));
+        }
+        Ok(())
+    }
+}
+
+fn date(field: &str, value: &str) -> Result<Date, String> {
+    value.parse().map_err(|e| format!("{field} {value:?} is no date (YYYY-MM-DD): {e}"))
+}
+
+fn time(field: &str, value: &str) -> Result<Time, String> {
+    value.parse().map_err(|e| format!("{field} {value:?} is no time (HH:MM): {e}"))
+}
+
+fn datetime(field: &str, value: &str) -> Result<DateTime, String> {
+    value.parse().map_err(|e| format!("{field} {value:?} is no local date and time (YYYY-MM-DDTHH:MM): {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_case_with_defaults_parses() {
+        let case = Case::parse("[[turn]]\nsay = \"Wie spät ist es?\"\n[[expect.call]]\naction = \"clock.time\"\ncount = 0\n").unwrap();
+        assert_eq!((case.world.now.as_str(), case.world.zone.as_str(), case.world.lang.as_str()), (DEFAULT_NOW, DEFAULT_ZONE, "de"));
+        assert_eq!(case.expect.call[0].count, Some(0));
+        assert_eq!(case.expect.call[0].fields["action"], "clock.time");
+    }
+
+    #[test]
+    fn mistakes_in_a_case_are_named() {
+        let err = |s: &str| Case::parse(s).unwrap_err();
+        assert!(err("title = \"x\"").contains("turn"), "no turn");
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\nnow = \"morgen\"").contains("world.now"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[[world.lessons]]\ndate = \"2026-11-19\"\nstart = \"8\"\nend = \"08:45\"\nsubject = \"Mathe\"").contains("world.lessons.start"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\ncolour = 1").contains("colour"), "unknown fields are refused");
+        assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
+    }
+}

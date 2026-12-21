@@ -35,6 +35,8 @@
 //! = kept stopwatch.started       the host keeps a value under this key (or: = kept !key, it keeps none)
 //! ```
 
+pub mod eval;
+
 use iris_core::{AlarmRequest, Capability, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, LevelChange, MemoryStore, Notice, NowPlaying, Reply, ReplyKind};
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;

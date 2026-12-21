@@ -1,0 +1,146 @@
+# Evals
+
+An eval measures whether the agent gets a request right: the same world at the start, what the user says, and the
+state the world must be in at the end. The conversation specs (`specs/`) check that a given tool call goes through;
+an eval checks what the whole tool loop made of a sentence.
+
+```
+cargo run -p iris-cli -- eval all                 # every case here, against its cassette, offline
+cargo run -p iris-cli -- eval termin_freitag      # one case
+cargo run -p iris-cli -- eval path/to/case.toml   # a case elsewhere (its cassette is in cassettes/ beside it)
+```
+
+The request runs through `IrisCore::agent_turn` as in the app: the router, the local network that picks the likely
+modules (`models/brain`, needs ONNX Runtime 1.28 on `LD_LIBRARY_PATH`), the tool loop, the core's skills and an eval
+phone that answers from the case's `[world]`. Mode "only AI", one model.
+
+`cargo test` plays every case here back against its cassette: a case must parse and run, its cassette must match
+(see below), and a case with a hand-built cassette must pass or be pending. Real runs never happen in tests or CI;
+the binary they build cannot even make one (the `record` feature is off).
+
+## A case: `evals/<name>.toml`
+
+```toml
+title = "Termin am Freitag nachsehen und eine Stunde davor Zähneputzen eintragen"
+pending = "why it cannot pass yet"     # optional: runs, is reported apart, never counts as passed
+
+[world]                                # all optional
+now = "2026-11-18T14:00"               # default: Wednesday 2026-11-18 14:00
+zone = "Europe/Berlin"                 # default
+lang = "de"                            # default
+memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
+missing = ["tasks"]                    # capabilities the phone lacks; every other one is there
+task_lists = ["Schule", "Privat"]      # the task app's lists; a new task goes to the first one
+
+[[world.entries]]                      # what the core keeps: kind reminder, note, list_item or timer
+kind = "list_item"
+title = "Milch"
+list = "Einkauf"
+due = "2026-11-19T08:00"               # optional, local time
+done = false
+
+[[world.lessons]]                      # school.timetable, school.cancelled, school.next_lesson
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+state = "regular"                      # regular, cancelled, changed, irregular, exam
+
+[[world.homework]]                     # school.homework: due within `days` (default 7) from today
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsheft S. 12 Nr. 3"
+done = false
+
+[[world.events]]                       # calendar.show, calendar.next
+date = "2026-11-20"
+start = "10:00"
+end = "11:00"
+title = "Zahnarzt Dr. Beispiel"
+
+[world.weather]                        # weather.show, weather.forecast, weather.hourly
+place = "Musterstadt"
+unit = "celsius"
+days = [{ date = "2026-11-19", condition = "rain", low = 2.0, high = 7.0, rain_chance = 80 }]
+hours = [{ time = "2026-11-19T07:00", temperature = 3.0, condition = "rain", rain_chance = 80 }]
+
+[world.answers]                        # any other host action: a fixed answer
+"music.control" = { ok = true, confirmed = false }
+
+[[turn]]
+say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+confirm = true                         # a confirmation is expected and answered yes (false: no)
+answer = ["Zahnarzt"]                  # optional: words this turn's answer must contain
+
+[expect]
+answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
+answer_lacks = ["Samstag"]             # words it must not contain
+
+[[expect.event]]                       # one object of this kind must match every field named
+title = { contains = "zähne" }
+start = "2026-11-20T09:00"
+```
+
+The phone answers its own actions in the shapes of `docs/AI_INTEGRATION.md` and filters by the arguments as the app
+does, so a model that asks for the wrong day gets that day. A host action the world does not simulate and
+`[world.answers]` does not list answers `{"ok": false, "error": "unavailable"}`.
+
+Checks: `entry` (kind, title, list, due, done, repeat), `call` (the phone's own actions: action, args), `tool` (every
+tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
+list, date_only). A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
+names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). Times are
+local `YYYY-MM-DDTHH:MM`. The wording of an answer is never checked beyond single required words.
+
+A turn that ends without an answer, goes to the local brain, asks for a confirmation the case does not expect, or
+does not ask for one it expects, fails the case.
+
+All data in a case is invented (CLAUDE.md). A pending case may check fields that do not exist yet (such as a list
+item's `section`): they say what the case waits for, and change with the package that builds them.
+
+## A cassette: `evals/cassettes/<name>.json`
+
+The model's answers, each with the request it answers: the names of the tools on offer and every message after the
+system instruction. Playing back, the eval compares each request with the stored one. A request that differs (other
+tools, another history, a tool that returned something else), one more request than answers, or answers left over
+stop the case with an error that shows the request as it is now. Nothing passes silently on a stale cassette.
+
+The system instruction and the tools' descriptions are not compared: they carry the clock, which the case fixes, and
+the language data. After changing those, a recorded cassette still plays back but no longer shows what the model
+would do now; record it again before reading its numbers.
+
+`source` says how a cassette came about:
+
+- `hand-built`: the answers are written by hand (model `hand-built`). It tests the case, the checks and the core, not a
+  model; its hit rate and rounds say nothing about a model. Every cassette in this repository is hand-built for now.
+  To build one, write the answers with `"request": null` and run the case: each error shows the request to put in.
+- `recorded`: answers of a real model, with the model, the reasoning level, its price from the catalog and the time of
+  recording.
+
+## Recording: real runs cost money
+
+```
+VENICE_API_KEY=... cargo run -p iris-cli --features record -- eval all --record --model <venice model id> [--level off]
+```
+
+`--record` sends every request of the chosen cases to Venice and writes their cassettes (replacing the ones there).
+**Each run costs money. Agree with the project owner on the cases, the model, the levels and the expected cost
+before a run.** Recordings are never made in CI.
+
+The key comes from `VENICE_API_KEY` only. It is added to requests to `api.venice.ai` over https and nowhere else, and
+it never reaches a cassette: only the request's body (built by the core, without key) and the response are stored,
+and a cassette that contains the key anyway is not written (`crates/iris-cli/tests/evals.rs`).
+
+`--level` passes the reasoning level through (`off`, or a Venice effort level), so the same cases can be recorded at
+"off" and at another level and compared. Playing back, `--level` must match the cassette's level.
+
+## The report
+
+Per case: passed, FAILED, pending or ERROR; the checks that held; model rounds; input and output tokens from the
+responses' `usage` ("unknown" when a response has none, as hand-built ones do); the time to the first streamed text
+per turn when recording ("n/a" when playing back). The total gives the hit rate (passed of passed and failed; pending
+and errors apart). A cost in USD appears only when the tokens are known and Venice's model catalog
+(`model_spec.pricing`, read once before a recording and kept in the cassette as `price`) gives the model's price;
+nothing is estimated. The exit code is 1 when a
+case failed or could not be measured.
