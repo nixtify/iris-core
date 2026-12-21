@@ -174,7 +174,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"text\":\"„Zähne putzen“ steht am Freitag um 10:00 Uhr im Kalender Calendar.\"}"
+            "content": "{\"ok\":true,\"title\":\"Zähne putzen\",\"at\":\"2026-11-20T10:00\",\"minutes\":15,\"calendar\":\"Calendar\"}"
           }
         ]
       },

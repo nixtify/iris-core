@@ -15,6 +15,7 @@ use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slot
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
 use crate::time::next_occurrence;
+use crate::undo::{self, Journal};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use regex::Regex;
@@ -73,9 +74,6 @@ struct Registered {
     manifest: Manifest,
     langs: HashMap<String, Loaded>,
 }
-
-/// Entries as they were before a turn changed them.
-type Journal = Vec<(String, Option<crate::entry::Entry>)>;
 
 struct Pending {
     skill: usize,
@@ -475,8 +473,9 @@ impl Engine {
 
     fn take_back(&mut self, lang: &LangPack, now_ms: i64) -> Reply {
         let Some((_, journal, restore)) = self.undo.take().filter(|(at, _, _)| now_ms - at <= self.undo_ttl_ms) else {
-            return Reply::done(lang.messages.get("nothing_to_undo", &[]));
+            return Reply::done(lang.messages.get("nothing_to_undo", &[])).with_error("nothing_to_undo", serde_json::json!({}));
         };
+        let data = undo::data(&journal, self.store.as_ref(), !restore.is_empty());
         let mut restored = true;
         for token in restore.iter().rev() {
             restored &= self.host.restore(token).is_ok();
@@ -495,7 +494,12 @@ impl Engine {
                 }
             }
         }
-        if restored { Reply::done(lang.messages.get("undone", &[])) } else { Reply::failed(lang.messages.get("undo_failed", &[])) }
+        if restored {
+            Reply::done(lang.messages.get("undone", &[])).with_data(data)
+        } else {
+            // the entries are back as they were, the phone's setting is not
+            Reply::failed(lang.messages.get("undo_failed", &[])).with_error("setting_not_restored", data)
+        }
     }
 
     /// The app has rung a reminder itself (its own scheduler re-plans repeats and marks it done). The core only

@@ -109,6 +109,12 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         assert_eq!(done, ids.iter().map(String::as_str).collect::<Vec<_>>(), "{}: {r}", case.text);
         for d in r["done"].as_array().unwrap() {
             assert_ne!(d["result"]["error"], "unavailable", "{}: {} is unknown to its executor", case.text, d["id"]);
+            // the core's own actions give the model data, never a sentence to repeat (notes and lists follow with their
+            // new stores, roadmap 2.1d and 2.4b)
+            let exec = registry().get(d["id"].as_str().unwrap()).unwrap().exec.as_str();
+            if !matches!(exec, "host" | "skill:notes" | "skill:lists") {
+                assert!(d["result"]["text"].is_null() && d["result"]["question"].is_null(), "{}: {d}", case.text);
+            }
         }
         // no tool call: the model answers itself and nothing is carried out
         if wanted.is_empty() {

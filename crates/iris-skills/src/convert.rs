@@ -5,6 +5,7 @@
 
 use iris_core::{Cx, Reply, Skill};
 use serde::Deserialize;
+use serde_json::json;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -50,9 +51,13 @@ impl Skill for Convert {
             return None;
         }
         // the units are the words of the user's language, as in a spoken request ("Meilen", "Kilometer")
-        Some(match converted(cx, args.number("value")?, &args.text("from")?.to_lowercase(), &args.text("to")?.to_lowercase()) {
+        let (from, to) = (args.text("from")?.to_lowercase(), args.text("to")?.to_lowercase());
+        Some(match converted(cx, args.number("value")?, &from, &to) {
             Some(reply) => reply,
-            None => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+            None => {
+                let unknown: Vec<&String> = [&from, &to].into_iter().filter(|said| cx.table("units", said).is_none()).collect();
+                Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("unknown_unit", json!({"units": unknown}))
+            }
         })
     }
 
@@ -73,12 +78,13 @@ fn converted(cx: &mut Cx, value: f64, from_said: &str, to_said: &str) -> Option<
         let from = cx.table("units", from_said)?.to_string();
         let to = cx.table("units", to_said)?.to_string();
         let Some(result) = convert(value, &from, &to) else {
-            return Some(Reply::failed(cx.msg("incompatible", &[])));
+            return Some(Reply::failed(cx.msg("incompatible", &[])).with_error("incompatible_units", json!({"from": from_said, "to": to_said})));
         };
         let shown_from = cx.table("names", &from).unwrap_or(from_said).to_string();
         let shown_to = cx.table("names", &to).unwrap_or(to_said).to_string();
+        let data = json!({"value": value, "from": shown_from, "result": rounded(result), "to": shown_to});
         let sep = cx.msg("decimal", &[]);
-        Some(Reply::done(cx.msg("result", &[("value", &format_number(value, &sep)), ("from", &shown_from), ("result", &format_number(result, &sep)), ("to", &shown_to)])))
+        Some(Reply::done(cx.msg("result", &[("value", &format_number(value, &sep)), ("from", &shown_from), ("result", &format_number(result, &sep)), ("to", &shown_to)])).with_data(data))
     }
 }
 
@@ -110,6 +116,11 @@ fn number(cx: &Cx) -> Option<f64> {
     Some(if negative { -value } else { value })
 }
 
+/// Twelve significant digits: without the noise of the arithmetic (8.046719999999999), and a small result stays one.
+fn rounded(value: f64) -> f64 {
+    format!("{value:.11e}").parse().unwrap_or(value)
+}
+
 /// At most six decimals, no trailing zeros, with the language's decimal sign.
 fn format_number(value: f64, sep: &str) -> String {
     let mut s = format!("{:.6}", value);
@@ -134,5 +145,6 @@ mod tests {
         assert_eq!(convert(1.0, "metre", "gram"), None);
         assert_eq!(format_number(8.04672, ","), "8,04672");
         assert_eq!(format_number(212.0, ","), "212");
+        assert_eq!((rounded(8.046719999999999), rounded(212.0), rounded(0.00000025)), (8.04672, 212.0, 0.00000025));
     }
 }

@@ -1,9 +1,10 @@
 //! Timers: set, ask how long is left, cancel. Several can run at once, each with a name.
 
+use crate::data;
 use iris_core::time::{describe, describe_duration, resolve, scan, scan_duration, HalfDay};
 use iris_core::actions::Args;
 use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill};
-use serde_json::json;
+use serde_json::{json, Value};
 
 pub struct Timer;
 
@@ -25,14 +26,21 @@ impl Skill for Timer {
         let secs = args.int("seconds");
         Some(match action {
             "timer.set" => start(cx, secs?, label.map(|l| iris_core::text::capitalise(&l)).unwrap_or_default(), None),
-            "timer.show" => show(cx, running(cx).into_iter().filter(|t| label.as_deref().is_none_or(|l| same_name(&t.title, l))).collect()),
+            "timer.show" => {
+                let timers = running(cx);
+                let shown: Vec<Entry> = timers.iter().filter(|t| label.as_deref().is_none_or(|l| same_name(&t.title, l))).cloned().collect();
+                // timers run, but none of that name: the model learns which ones do
+                let missed = shown.is_empty() && !timers.is_empty();
+                let reply = show(cx, shown);
+                if missed { reply.with_error("not_found", facts(cx, "timers", &timers)) } else { reply }
+            }
             "timer.cancel" => match chosen(cx, label.as_deref(), args.flag("all").unwrap_or(false)) {
                 Ok(targets) => remove(cx, targets),
                 Err(reply) => *reply,
             },
             "timer.pause" | "timer.resume" | "timer.extend" => match chosen(cx, label.as_deref(), false) {
                 Ok(targets) if targets.len() == 1 => apply(cx, targets[0].clone(), &action["timer.".len()..], secs),
-                Ok(_) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+                Ok(several) => unclear(cx, &several),
                 Err(reply) => *reply,
             },
             _ => return None,
@@ -125,7 +133,8 @@ fn start(cx: &mut Cx, secs: i64, name: String, until: Option<jiff::Timestamp>) -
         (true, false) => "set_until_named",
     };
     let text = cx.msg(key, &[("name", &name), ("duration", &duration)]);
-    Reply::done(text).with_card(Card::Timer { entry })
+    let data = data::known(json!({"label": label(cx, &entry), "seconds": secs, "ends_at": entry.due_at.and_then(|at| data::local(cx, at))}));
+    Reply::done(text).with_data(data).with_card(Card::Timer { entry })
 }
 
 /// What is left of the sentence once the duration and the skill's own words are gone: the timer's name.
@@ -160,6 +169,17 @@ fn label(cx: &Cx, entry: &Entry) -> Option<String> {
     (entry.title != cx.msg("default_name", &[])).then(|| entry.title.clone())
 }
 
+/// A timer as a language model sees it: its name if it has one, what is left, and when it rings or that it is paused.
+fn fact(cx: &Cx, timer: &Entry) -> Value {
+    let paused = timer.remaining_ms > 0;
+    let ends_at = timer.due_at.filter(|_| !paused).and_then(|at| data::local(cx, at));
+    data::known(json!({"label": label(cx, timer), "left_seconds": data::left_seconds(cx, timer), "ends_at": ends_at, "paused": paused.then_some(true)}))
+}
+
+fn facts(cx: &Cx, key: &str, timers: &[Entry]) -> Value {
+    json!({ key: timers.iter().map(|t| fact(cx, t)).collect::<Vec<_>>() })
+}
+
 fn query(cx: &mut Cx) -> Reply {
     let mut timers = running(cx);
     if timers.is_empty() {
@@ -176,21 +196,21 @@ fn query(cx: &mut Cx) -> Reply {
 
 /// What is left of the running timers `timers`, said and as a card.
 fn show(cx: &mut Cx, timers: Vec<Entry>) -> Reply {
+    let data = facts(cx, "timers", &timers);
     if timers.is_empty() {
-        return Reply::done(cx.msg("none", &[]));
+        return Reply::done(cx.msg("none", &[])).with_data(data);
     }
-    let now = cx.now_ms();
     let lines: Vec<String> = timers
         .iter()
         .map(|t| {
-            let left = describe_duration((t.left_ms(now) + 999) / 1000, cx.lang);
+            let left = describe_duration(data::left_seconds(cx, t), cx.lang);
             match label(cx, t) {
                 Some(name) if timers.len() > 1 || !name.is_empty() => cx.msg("left_named", &[("name", &name), ("left", &left)]),
                 _ => cx.msg("left", &[("left", &left)]),
             }
         })
         .collect();
-    Reply::done(lines.join(" ")).with_card(Card::Entries { title: cx.msg("default_name", &[]), items: timers })
+    Reply::done(lines.join(" ")).with_data(data).with_card(Card::Entries { title: cx.msg("default_name", &[]), items: timers })
 }
 
 fn cancel(cx: &mut Cx, answering: bool) -> Reply {
@@ -218,17 +238,24 @@ fn cancel(cx: &mut Cx, answering: bool) -> Reply {
 
 /// Cancels `targets` and says so.
 fn remove(cx: &mut Cx, targets: Vec<Entry>) -> Reply {
+    let data = facts(cx, "cancelled", &targets);
     for t in &targets {
         cx.host.unschedule(&t.id);
         cx.store.delete(&t.id);
     }
-    match targets.as_slice() {
+    let text = match targets.as_slice() {
         [one] => match label(cx, one) {
-            Some(name) => Reply::done(cx.msg("cancelled_named", &[("name", &name)])),
-            None => Reply::done(cx.msg("cancelled", &[])),
+            Some(name) => cx.msg("cancelled_named", &[("name", &name)]),
+            None => cx.msg("cancelled", &[]),
         },
-        many => Reply::done(cx.messages.plural("cancelled_all", many.len() as i64, &[])),
-    }
+        many => cx.messages.plural("cancelled_all", many.len() as i64, &[]),
+    };
+    Reply::done(text).with_data(data)
+}
+
+/// Several timers fit what the action names: nothing happens, and the model learns between which to ask.
+fn unclear(cx: &Cx, timers: &[Entry]) -> Reply {
+    Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", facts(cx, "choices", timers))
 }
 
 fn same_name(title: &str, label: &str) -> bool {
@@ -240,18 +267,21 @@ fn same_name(title: &str, label: &str) -> bool {
 fn chosen(cx: &Cx, label: Option<&str>, all: bool) -> Result<Vec<Entry>, Box<Reply>> {
     let timers = running(cx);
     if timers.is_empty() {
-        return Err(Box::new(Reply::done(cx.msg("none", &[]))));
+        return Err(Box::new(Reply::done(cx.msg("none", &[])).with_error("not_found", facts(cx, "timers", &[]))));
     }
     if all {
         return Ok(timers);
     }
     match label {
         Some(l) => {
-            let named: Vec<Entry> = timers.into_iter().filter(|t| same_name(&t.title, l)).collect();
-            if named.is_empty() { Err(Box::new(Reply::failed(cx.msg("not_found", &[])))) } else { Ok(named) }
+            let named: Vec<Entry> = timers.iter().filter(|t| same_name(&t.title, l)).cloned().collect();
+            if named.is_empty() {
+                return Err(Box::new(Reply::failed(cx.msg("not_found", &[])).with_error("not_found", facts(cx, "timers", &timers))));
+            }
+            Ok(named)
         }
         None if timers.len() == 1 => Ok(timers),
-        None => Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])))),
+        None => Err(Box::new(unclear(cx, &timers))),
     }
 }
 
@@ -296,7 +326,7 @@ fn apply(cx: &mut Cx, target: Entry, action: &str, extra: Option<i64>) -> Reply 
         }
         "extend" => {
             let Some(secs) = extra else {
-                return Reply::failed(cx.msg("ask_more", &[]));
+                return Reply::failed(cx.msg("ask_more", &[])).with_error("missing_field", json!({"field": "seconds"}));
             };
             if paused {
                 entry.remaining_ms += secs * 1000;
@@ -313,13 +343,16 @@ fn apply(cx: &mut Cx, target: Entry, action: &str, extra: Option<i64>) -> Reply 
     };
     cx.store.put(entry.clone());
     // the host plans a running timer's alarm and shows a paused one as paused (remaining_ms > 0)
-    if !matches!(key, "already_paused" | "not_paused") {
+    let changed = !matches!(key, "already_paused" | "not_paused");
+    if changed {
         cx.host.unschedule(&entry.id);
         let _ = cx.host.schedule(&entry);
     }
     let more = extra.map(|s| describe_duration(s, cx.lang)).unwrap_or_default();
-    let left = describe_duration((entry.left_ms(now) + 999) / 1000, cx.lang);
+    let left = describe_duration(data::left_seconds(cx, &entry), cx.lang);
+    // a timer that already was as asked: the model must not claim to have changed it
+    let data = data::with(fact(cx, &entry), json!({"added_seconds": extra, "changed": (!changed).then_some(false)}));
     let duration = describe_duration(entry.duration_ms / 1000, cx.lang);
     let name = entry.title.clone();
-    Reply::done(cx.msg(key, &[("name", &name), ("left", &left), ("more", &more), ("duration", &duration)])).with_card(Card::Timer { entry })
+    Reply::done(cx.msg(key, &[("name", &name), ("left", &left), ("more", &more), ("duration", &duration)])).with_data(data).with_card(Card::Timer { entry })
 }

@@ -52,6 +52,10 @@ impl Fake {
     pub fn on_call(&self, answer: impl Fn(&str, &Value) -> Value + Send + Sync + 'static) {
         self.0.lock().unwrap().on_call = Some(Arc::new(answer));
     }
+
+    fn can(&self) -> bool {
+        self.0.lock().unwrap().every_capability
+    }
 }
 
 impl Phone for Fake {
@@ -72,7 +76,7 @@ impl Phone for Fake {
         self.0.lock().unwrap().shown.push(text);
     }
     fn has_capability(&self, name: String) -> bool {
-        self.0.lock().unwrap().every_capability || matches!(name.as_str(), "schedule" | "notifications" | "school")
+        self.can() || matches!(name.as_str(), "schedule" | "notifications" | "school")
     }
     fn asks_first(&self, action: String, _args: String) -> bool {
         action == "favorite.run"
@@ -89,33 +93,34 @@ impl Phone for Fake {
         }
         json!({"ok": true, "lessons": [{"time": "08:00", "subject": "Mathe"}]}).to_string()
     }
+    // a phone that has every capability also does what they stand for
     fn task_lists(&self) -> Option<String> {
         None
     }
     fn create_task(&self, _task: String) -> Option<String> {
-        None
+        self.can().then(|| "Privat".into())
     }
     fn create_event(&self, _event: String) -> Option<String> {
-        None
+        self.can().then(|| "Privat".into())
     }
     fn set_alarm(&self, _alarm: String) -> Option<bool> {
-        None
+        self.can().then_some(true)
     }
     fn next_alarm(&self) -> Option<i64> {
         None
     }
     fn show_alarms(&self) -> bool {
-        false
+        self.can()
     }
     fn keep(&self, _key: String, _value: Option<String>) {}
     fn device(&self, _action: String) -> String {
-        json!({"ok": false, "error": "missing"}).to_string()
+        if self.can() { json!({"ok": true}) } else { json!({"ok": false, "error": "missing"}) }.to_string()
     }
     fn restore(&self, _token: String) -> bool {
         false
     }
     fn now_playing(&self) -> Option<String> {
-        None
+        self.can().then(|| json!({"title": "Kilometer 42"}).to_string())
     }
     fn notifications(&self, _from: String) -> Option<String> {
         Some(json!([{"key": "k1", "app": "Messenger", "title": "Alex", "text": "Wo bist du?", "can_reply": true}]).to_string())

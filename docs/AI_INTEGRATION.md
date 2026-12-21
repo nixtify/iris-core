@@ -49,7 +49,7 @@ refused: they have no native tool calls.
 The system prompt (the persona pack first, `personas/README.md`: who Iris is and how she speaks; then the technical
 rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the memory the app sends
 (at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
-texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill answered ("Milch und Eier stehen auf der Einkaufsliste") and
+texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
 what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
@@ -84,7 +84,8 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
    The skill does not ask a second time (`Cx::confirmed`).
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
-   dropped and sent to the model, which asks the user in its answer.
+   dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
+   answer.
 5. **Several calls in one answer.** They are carried out in their order, and each has exactly one result, in that order,
    before the model is asked again. Lookups that follow each other directly (actions of the phone with risk `read` that
    need no yes) run at the same time, at most four; every other call is a border: what stands before it is finished
@@ -248,6 +249,43 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `memory.remember`, `memory.forget` | nothing more |
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer |
+
+#### What the core's skills return (`Reply::tool_result`)
+
+The model gets facts and writes the answer itself; the skill's sentence and card go to the app only. The shape is that
+of the phone's actions: `{"ok": true, ...}` or `{"ok": false, "error": "<code>", ...}`, no field that says nothing.
+Times are local, `YYYY-MM-DDTHH:MM`, or `HH:MM` where no day belongs to them; weekdays are the codes of the arguments
+(`mon`). `confirmed: false`: handed to another app that does not say whether it did it. A skill that gives no data still
+sends its sentence as `text`; those are `list.*` and `note.*`, until their new stores (roadmap 2.1d and 2.4b).
+
+| Action | `ok: true` carries | Errors besides `unavailable`, `denied`, `failed` |
+|---|---|---|
+| `timer.set` | `label?, seconds, ends_at` | |
+| `timer.show` | `timers`: `[{label?, left_seconds, ends_at}]`, a paused one with `paused: true` in place of `ends_at` | `not_found` with the `timers` there are |
+| `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
+| `timer.cancel` | `cancelled`: timers as above | the same |
+| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
+| `alarm.next` | `next`: a time or null | |
+| `alarm.show` | `opened: "clock_app"`, `next` (Android tells no other alarm) | |
+| `alarm.dismiss` | `time?`, `confirmed: false` | |
+| `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it | |
+| `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
+| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title | `not_found`, `ambiguous` with `choices` (reminders) |
+| `reminder.delete` | the deleted reminder | the same |
+| `reminder.snooze` | the reminder, `seconds` | `not_found` |
+| `reminder.clear` | `deleted`: how many | |
+| `task.create` | `title, date?, list` | |
+| `calendar.event` | `title, at, minutes, calendar` | |
+| `stopwatch.*` | `seconds, running` | |
+| `clock.time`, `clock.date` | `time`; `date, weekday` | |
+| `convert.units` | `value, from, result, to` | `unknown_unit` with `units`, `incompatible_units` |
+| `device.volume`, `device.brightness` | `change`, `percent` as the phone reports it; `volume`: `media` or `ring` | `missing_field`; `denied` names the `permission`, whose screen is open (`opened`) |
+| `device.sound_mode`, `device.dnd` | `mode`; `on` | |
+| `search.web` | `query`, `opened: "browser"` | |
+| `music.playing` | `title, artist?` | `no_title` |
+| `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
+| `notification.reply` | `to`, `confirmed: false` | `not_found`, `ambiguous` with `choices` (names) |
+| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
