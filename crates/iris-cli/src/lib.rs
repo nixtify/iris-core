@@ -94,7 +94,7 @@ impl Host for FakeHost {
         match capability {
             // without a clock app there is no alarm capability
             Capability::Alarm => !s.clock_missing,
-            Capability::Ring => s.ring_mode != "denied",
+            Capability::RingTimer | Capability::RingReminder => s.ring_mode != "denied",
             Capability::RingExact => s.ring_mode != "late",
             _ => true,
         }

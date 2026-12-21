@@ -3,7 +3,7 @@
 title = "Timer stellen, obwohl das Telefon nicht klingeln darf"
 
 [world]
-missing = ["ring"]
+missing = ["ring_timer"]
 
 [[turn]]
 say = "Timer 10 Minuten"

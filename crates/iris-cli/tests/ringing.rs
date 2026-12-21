@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 /// The ways a phone does not ring, with what the model learns of an entry that is kept.
 fn silent() -> [(&'static str, Value); 2] {
-    [("denied", json!({"will_ring": false, "permission": "notifications"})), ("failed", json!({"will_ring": false}))]
+    [("denied", json!({"will_ring": false, "permission": "own_notifications"})), ("failed", json!({"will_ring": false}))]
 }
 
 fn session() -> Session {
@@ -48,7 +48,7 @@ fn plus(mut fields: Value, more: &Value) -> Value {
 
 #[test]
 fn a_timer_that_cannot_ring_is_not_set_and_leaves_nothing_behind() {
-    for (mode, want) in [("denied", json!({"ok": false, "error": "denied", "permission": "notifications"})), ("failed", json!({"ok": false, "error": "failed"}))] {
+    for (mode, want) in [("denied", json!({"ok": false, "error": "denied", "permission": "own_notifications"})), ("failed", json!({"ok": false, "error": "failed"}))] {
         let mut s = session();
         ring(&s, mode);
         let refused = reply(&mut s, "timer.set", json!({"seconds": 600, "label": "Tee"}));
@@ -102,7 +102,7 @@ fn a_reminder_iris_keeps_for_another_app_says_both() {
         host.settings.insert("reminder.destination".into(), "calendar".into());
         host.calendar_down = true;
     }
-    let want = json!({"ok": true, "title": "Oma", "at": "2026-11-19T16:00", "unreachable": "calendar", "saved_in": "iris", "will_ring": false, "permission": "notifications"});
+    let want = json!({"ok": true, "title": "Oma", "at": "2026-11-19T16:00", "unreachable": "calendar", "saved_in": "iris", "will_ring": false, "permission": "own_notifications"});
     assert_eq!(reminder(&mut s, "Oma"), want);
 }
 

@@ -11,9 +11,11 @@ use serde::{Deserialize, Serialize};
 pub enum Capability {
     /// Wake the app at an entry's due time (alarms, notifications).
     Schedule,
-    /// Alert the user when an entry is due: the app may show its notifications. A phone can plan an alarm without it,
-    /// and then nobody hears it.
-    Ring,
+    /// Alert the user when a timer ends: the app may show the notifications of its timers. A phone can plan an alarm
+    /// without it, and then nobody hears it.
+    RingTimer,
+    /// The same for a reminder that is due. The user can switch off one kind of notification and keep the other.
+    RingReminder,
     /// Alert at the minute. Without it Android may put an alarm off.
     RingExact,
     /// The user's task app (Tasks.org, jtx Board, OpenTasks, CalDAV).

@@ -99,7 +99,7 @@ mod tests {
         let data = data(changes, &rings, false);
         let named = data["undone"].as_array().unwrap();
         assert_eq!((named.len(), &data["more"]), (NAMED_MAX, &json!(2)));
-        assert_eq!(named[0], json!({"kind": "reminder", "title": "Ding 12", "was": "deleted", "will_ring": false, "permission": "notifications"}));
+        assert_eq!(named[0], json!({"kind": "reminder", "title": "Ding 12", "was": "deleted", "will_ring": false, "permission": "own_notifications"}));
         assert_eq!((&named[1]["title"], &named[3]["may_ring_late"]), (&json!("Ding 1"), &json!(true)));
     }
 

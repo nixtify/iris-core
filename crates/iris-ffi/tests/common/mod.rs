@@ -84,7 +84,7 @@ impl Phone for Fake {
         if self.0.lock().unwrap().missing.contains(&name.as_str()) {
             return false;
         }
-        self.can() || matches!(name.as_str(), "schedule" | "ring" | "ring_exact" | "notifications" | "school")
+        self.can() || matches!(name.as_str(), "schedule" | "ring_timer" | "ring_reminder" | "ring_exact" | "notifications" | "school")
     }
     fn asks_first(&self, action: String, _args: String) -> bool {
         action == "favorite.run"

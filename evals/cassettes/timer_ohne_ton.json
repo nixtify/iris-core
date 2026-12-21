@@ -95,7 +95,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":false,\"error\":\"denied\",\"permission\":\"notifications\"}"
+            "content": "{\"ok\":false,\"error\":\"denied\",\"permission\":\"own_notifications\"}"
           }
         ]
       },

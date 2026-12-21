@@ -260,17 +260,18 @@ sends its sentence as `text`; those are `list.*` and `note.*`, until their new s
 
 `permission` names a permission that is missing for certain; it stands beside `denied` or `will_ring: false`.
 `may_need_permission` names one that may be the cause: the phone cannot tell a missing permission from another reason.
-`notifications` means Iris' own notifications for timers and reminders, and access to those of other apps for
-`notification.*` and `music.playing`.
+`own_notifications` means that Iris may show her own notifications, for timers and reminders; `notifications` is the
+access to those of other apps, for `notification.*` and `music.playing`.
 
 **Whether it will ring.** The phone can refuse an alert, or take one that nobody would hear (`Phone::schedule` answers
-false). The core then asks `has_capability("ring")`: false means the permission is missing, true that something else
-went wrong. No result claims an alert that will not come:
+false). The core then asks `has_capability("ring_timer")` or `has_capability("ring_reminder")`, by the kind of the entry,
+since the user can switch them off separately: false means the permission is missing, true that something else went
+wrong. No result claims an alert that will not come:
 
 | What happened | What is kept | Result |
 |---|---|---|
-| a new timer will not ring | nothing, also no step for undo | `ok: false`, `denied` with `permission: "notifications"`, or `failed` |
-| a timer that runs or is paused was changed, a reminder made, moved, renamed or snoozed, and it will not ring | the entry with its change; the app plans a reminder again once it may | `ok: true` with the data and `will_ring: false`, and `permission: "notifications"` when it is missing |
+| a new timer will not ring | nothing, also no step for undo | `ok: false`, `denied` with `permission: "own_notifications"`, or `failed` |
+| a timer that runs or is paused was changed, a reminder made, moved, renamed or snoozed, and it will not ring | the entry with its change; the app plans a reminder again once it may | `ok: true` with the data and `will_ring: false`, and `permission: "own_notifications"` when it is missing |
 | undo brought back an entry that will not ring | the entry | the same fields on that entry in `undone`; it is named before the others |
 | planned, but `has_capability("ring_exact")` is false | as usual | `may_ring_late: true`, on the entry in `undone` after an undo |
 

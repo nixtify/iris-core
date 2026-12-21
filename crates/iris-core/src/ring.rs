@@ -5,8 +5,9 @@ use crate::entry::Entry;
 use crate::host::{Capability, Host, HostError};
 use serde_json::{json, Value};
 
-/// The permission without which nothing rings, as a language model reads it.
-pub const PERMISSION: &str = "notifications";
+/// The permission without which nothing rings, as a language model reads it: Iris may show her own notifications. Not
+/// `notifications`, which is the access to those of other apps.
+pub const PERMISSION: &str = "own_notifications";
 
 /// What became of planning an entry's alert.
 #[must_use = "an entry that will not ring must not be reported as if it did"]
