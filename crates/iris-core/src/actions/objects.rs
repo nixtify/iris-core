@@ -2,10 +2,11 @@
 //! carry many structured items at once (fifteen rolls, six eggs, each with a quantity, a unit and a note).
 //!
 //! A field has one of the other kinds and is checked by the same rules as an argument of that kind
-//! ([`super::check_fields`]). There is one level only: a field is never itself `Objects`, which the module loader
+//! ([`check_fields`]). There is one level only: a field is never itself `Objects`, which the module loader
 //! refuses ([`ArgSpec::problem`]). Nothing of a list is dropped silently: one entry that does not fit rejects the call.
 
-use super::{check_fields, Action, ArgSpec, Args, Kind, Reject, DEFAULT_COUNT};
+use super::values::check_fields;
+use super::{Action, ArgSpec, Args, Kind, Reject, DEFAULT_COUNT};
 use jiff::Zoned;
 use serde_json::Value;
 
