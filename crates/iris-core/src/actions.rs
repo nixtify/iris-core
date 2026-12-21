@@ -8,8 +8,10 @@
 //! Which words describe an action to the assistant are the module's language data (`modules/<id>/lang/<code>.toml`).
 
 mod objects;
+mod size;
 
 pub use objects::is_described_argument;
+pub use size::largest_object;
 
 use crate::host::{Capability, Host};
 use jiff::civil::{Date, Time};
@@ -46,6 +48,8 @@ pub enum Reject {
     MissingField,
     /// A list ([`Kind::Texts`], [`Kind::Objects`]) is empty or has more entries than its `count`.
     Count,
+    /// The arguments of a call are larger than [`crate::tool::MAX_ARGUMENTS_BYTES`].
+    TooLarge,
 }
 
 impl Reject {
@@ -64,6 +68,7 @@ impl Reject {
             Reject::UnknownField => "unknown_field",
             Reject::MissingField => "missing_field",
             Reject::Count => "count",
+            Reject::TooLarge => "too_large",
         }
     }
 }

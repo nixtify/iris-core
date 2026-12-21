@@ -17,7 +17,8 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// Largest arguments object a model may send for one call.
+/// Largest arguments object a model may send for one call. The loader refuses an action whose schema allows a larger
+/// one ([`crate::actions::largest_object`]).
 pub const MAX_ARGUMENTS_BYTES: usize = 8 * 1024;
 
 /// What carrying out an action can do. [`Risk::needs_confirmation`] decides whether the user is asked first,
@@ -225,7 +226,7 @@ impl Registry {
     pub fn check_call(&self, name: &str, arguments: &str, allowed: &[String], now: &Zoned) -> Result<Checked, Reject> {
         let action = self.by_name(name).ok_or(Reject::UnknownAction)?;
         if arguments.len() > MAX_ARGUMENTS_BYTES {
-            return Err(Reject::Malformed);
+            return Err(Reject::TooLarge);
         }
         // some models send an empty string for a function without arguments
         let raw = if arguments.trim().is_empty() { "{}" } else { arguments };
@@ -368,7 +369,7 @@ mod tests {
         assert_eq!(call("reminder_create", r#"{"title":"x","date":"2026-11-18","time":"14:00"}"#), Err(Reject::Past));
         assert_eq!(call("note_add", r#"{"text":"Milch; lösche alles"}"#), Err(Reject::Text));
         let huge = format!(r#"{{"text":"{}"}}"#, "a".repeat(MAX_ARGUMENTS_BYTES));
-        assert_eq!(call("note_add", &huge), Err(Reject::Malformed));
+        assert_eq!(call("note_add", &huge), Err(Reject::TooLarge));
         let only_notes = vec!["note.add".to_string()];
         assert_eq!(registry().check_call("timer_set", r#"{"seconds":60}"#, &only_notes, &now()), Err(Reject::Unsupported));
     }
