@@ -11,11 +11,19 @@
 - One responsibility per file, and keep files under 400 lines where possible: a reviewer reads a file whole, and an AI working on it holds it in its context. CI fails a PR that adds or changes a `.rs` file of more than 600 lines (`scripts/file-size.py`); files that were longer before are in `.github/file-size-allowlist.txt` and may only shrink.
 - No platform code here. Apps reach the core through `iris-ffi` and implement the host side; the boundary stays narrow JSON (docs/adr/0006).
 - Direction of the rebuild (docs/adr/0007): every action becomes a typed tool with a schema, the LLM calls tools natively, executors get checked arguments and never re-parse sentences. The JSON plan of contract v2 is gone; the agent loop is `iris-agent`.
+- Direction after 0007: `docs/adr/0008` (the model is the default, workspace and memory in `iris-store`, MCP through `iris-mcp`). The phases are in iris-android `docs/ROADMAP.md`.
+- Notes, lists, reminders and memory are core data with typed tools; a host shows and edits them but does not own a second copy.
+- The persona is data (`persona.md`, `persona.toml`) like language is; no character-specific words or rules in Rust. No tool and no upkeep run may write `persona.md`.
+- One model slot, no tiers: difficulty picks the reasoning level, and levels come from the provider's catalog.
+- Every part of a request has a token budget (persona, profile, conversation, tools, tool results). A change that adds to the prompt says by how much.
+- Updates to the user during work are for phase changes with a concrete result, never one per tool call; keep that rule in the language data, not in code.
+- A changed data shape ships with its migration and a test that opens a database of the previous version.
 
 # Gotchas
 - `cargo test` needs ONNX Runtime 1.28 on `LD_LIBRARY_PATH` (the brain loads it at run time). Without it the brain golden test fails with `dlopen failed`; that is the setup, not the code. CI's download and hash are in `.github/workflows/ci.yml`.
 - iris-android pins this repo as a submodule and must only point at commits on `main`: a commit that exists only on a deleted branch breaks its clone.
 - A change to `iris-ffi` breaks the Android app until its bindings are regenerated, so it ships with a matching iris-android PR.
+- `iris-mcp` talks through the host's `Http` callback like the providers do. No async runtime and no HTTP client in the core.
 
 # Git
 - Branch from `main`, open a PR, squash-merge; merged branches are deleted by GitHub. Stack dependent PRs on each other.

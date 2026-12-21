@@ -25,3 +25,5 @@
 - **Only the likely tools are sent** (`iris_agent::select`): the base modules, the modules of the local network's likeliest labels and `load_module` for the rest, instead of every tool (about 85 % fewer input tokens). A module's `SKILL.md` is not sent yet.
 - **Streaming** is built: each model reply arrives as server-sent events through `Http::stream`, and `Phone::agent_text` shows the text so far.
 - **Not built yet:** the text fallback for models without tool support, sending a module's `SKILL.md` when it is loaded, and the privacy filter for tool results.
+
+**Superseded in part (2026-12):** [0008](0008-agent-workspace-memory-mcp.md) replaces the model tiers and the privacy switch of this decision with one model slot whose reasoning level follows the request.
