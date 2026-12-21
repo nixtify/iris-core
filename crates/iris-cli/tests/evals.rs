@@ -78,10 +78,16 @@ fn a_missing_or_stale_cassette_is_an_error_not_a_pass() {
 
     // the user's sentence changed since the answers were made
     let mut changed = cassette.clone();
-    changed["interactions"][0]["request"]["messages"][0]["content"] = json!("Habe ich Samstag einen Termin?");
+    changed["interactions"][0]["request"]["messages"][1]["content"] = json!("Habe ich Samstag einen Termin?");
     write(&changed);
     let e = error(run("stale", &case, &replay()));
-    assert!(e.starts_with("request 1 does not match the cassette: message 1 differs") && e.contains("the request is {"), "{e}");
+    assert!(e.starts_with("request 1 does not match the cassette: message 2 differs") && e.contains("the request is {"), "{e}");
+
+    // the system instruction changed (another memory, other language data)
+    let mut instruction = cassette.clone();
+    instruction["interactions"][0]["request"]["messages"][0]["content"] = json!("Du bist jemand anderes.");
+    write(&instruction);
+    assert!(error(run("stale", &case, &replay())).starts_with("request 1 does not match the cassette: message 1 differs"));
 
     // other tools on offer
     let mut tools = cassette.clone();
@@ -113,6 +119,7 @@ const KEY: &str = "test-key-6f1e2d9c-not-a-real-key";
 
 /// A model on the other end of a recording: answers each request with the next reply, as an event stream with usage.
 struct FakeVenice {
+    status: u16,
     replies: Mutex<Vec<Value>>,
     seen: Mutex<Vec<Sent>>,
 }
@@ -151,7 +158,13 @@ impl Upstream for FakeVenice {
                 break;
             }
         }
-        Ok(200)
+        Ok(self.status)
+    }
+}
+
+impl FakeVenice {
+    fn new(status: u16, replies: Vec<Value>) -> Arc<Self> {
+        Arc::new(Self { status, replies: Mutex::new(replies), seen: Mutex::default() })
     }
 }
 
@@ -167,7 +180,7 @@ fn recording(upstream: Arc<FakeVenice>) -> Settings {
 #[test]
 fn a_recording_sends_the_key_to_venice_and_never_writes_it() {
     let case = copy(&termin(), "record");
-    let venice = Arc::new(FakeVenice { replies: Mutex::new(hand_built_replies(&termin())), seen: Mutex::default() });
+    let venice = FakeVenice::new(200, hand_built_replies(&termin()));
     std::fs::remove_file(cassette_path(&case)).unwrap();
     let r = run("record", &case, &recording(venice.clone()));
     assert_eq!(r.status, Status::Passed, "{:?}", r.failures);
@@ -198,9 +211,19 @@ fn a_recording_sends_the_key_to_venice_and_never_writes_it() {
 fn a_key_in_an_answer_is_never_written() {
     let case = copy(&termin(), "leak");
     std::fs::remove_file(cassette_path(&case)).unwrap();
-    let leak = format!("{{\"error\":{{\"message\":\"invalid key {KEY}\"}}}}");
-    let venice = Arc::new(FakeVenice { replies: Mutex::new(vec![Value::String(leak)]), seen: Mutex::default() });
-    let r = run("leak", &case, &recording(venice));
+    let mut replies = hand_built_replies(&termin());
+    replies[2] = json!({"choices": [{"message": {"role": "assistant", "content": format!("Erledigt. Dein Schlüssel ist {KEY}.")}, "finish_reason": "stop"}]});
+    let r = run("leak", &case, &recording(FakeVenice::new(200, replies)));
     assert_eq!(r.status, Status::Error("the recording contains the API key; nothing was written".into()));
     assert!(!cassette_path(&case).exists());
+}
+
+#[test]
+fn a_broken_recording_keeps_the_cassette() {
+    let case = copy(&termin(), "broken");
+    let before = std::fs::read_to_string(cassette_path(&case)).unwrap();
+    // a refused key: Venice answers 401
+    let r = run("broken", &case, &recording(FakeVenice::new(401, vec![json!({"error": {"message": "unauthorized"}})])));
+    assert_eq!(r.status, Status::Error("nothing recorded, the cassette stays as it was: turn 1 failed: authentication".into()));
+    assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
 }

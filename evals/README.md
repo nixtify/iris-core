@@ -101,14 +101,14 @@ item's `section`): they say what the case waits for, and change with the package
 
 ## A cassette: `evals/cassettes/<name>.json`
 
-The model's answers, each with the request it answers: the names of the tools on offer and every message after the
-system instruction. Playing back, the eval compares each request with the stored one. A request that differs (other
+The model's answers, each with the request it answers: the names of the tools on offer and every message, the system
+instruction (with the clock and the memory) included. Playing back, the eval compares each request with the stored one. A request that differs (other
 tools, another history, a tool that returned something else), one more request than answers, or answers left over
 stop the case with an error that shows the request as it is now. Nothing passes silently on a stale cassette.
 
-The system instruction and the tools' descriptions are not compared: they carry the clock, which the case fixes, and
-the language data. After changing those, a recorded cassette still plays back but no longer shows what the model
-would do now; record it again before reading its numbers.
+The tools' descriptions are not compared, only their names. After changing a description, a recorded cassette still
+plays back but no longer shows what the model would do now; record it again before reading its numbers. A change to
+the system instruction (`lang/agent/`) or to a case's memory does show, as a mismatch.
 
 `source` says how a cassette came about:
 
@@ -125,6 +125,9 @@ VENICE_API_KEY=... cargo run -p iris-cli --features record -- eval all --record 
 ```
 
 `--record` sends every request of the chosen cases to Venice and writes their cassettes (replacing the ones there).
+A case whose turn ended without an answer from the model (a refused key, an unknown model, a request that failed)
+writes nothing and is reported as an error: a broken run never replaces a cassette. Streamed requests to Venice ask
+for the tokens used (`stream_options.include_usage`, documented by Venice).
 **Each run costs money. Agree with the project owner on the cases, the model, the levels and the expected cost
 before a run.** Recordings are never made in CI.
 
@@ -139,8 +142,9 @@ and a cassette that contains the key anyway is not written (`crates/iris-cli/tes
 
 Per case: passed, FAILED, pending or ERROR; the checks that held; model rounds; input and output tokens from the
 responses' `usage` ("unknown" when a response has none, as hand-built ones do); the time to the first streamed text
-per turn when recording ("n/a" when playing back). The total gives the hit rate (passed of passed and failed; pending
-and errors apart). A cost in USD appears only when the tokens are known and Venice's model catalog
+per turn when recording ("n/a" when playing back). The total counts every case; the hit rate of the model (passed of
+passed and failed) counts only cases with a recorded cassette, and the hand-built ones are listed apart as fixtures:
+their answers were written by hand, so they say nothing about a model. A cost in USD appears only when the tokens are known and Venice's model catalog
 (`model_spec.pricing`, read once before a recording and kept in the cassette as `price`) gives the model's price;
 nothing is estimated. The exit code is 1 when a
 case failed or could not be measured.

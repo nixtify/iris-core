@@ -50,15 +50,23 @@ pub fn render(results: &[CaseResult], recording: bool) -> String {
             let _ = writeln!(out, "{:width$}    - {f}", "");
         }
     }
-    let count = |f: fn(&Status) -> bool| results.iter().filter(|r| f(&r.status)).count();
-    let (passed, failed) = (count(|s| *s == Status::Passed), count(|s| *s == Status::Failed));
-    let (pending, errors) = (count(|s| matches!(s, Status::Pending(_))), count(|s| matches!(s, Status::Error(_))));
-    let rate = if passed + failed == 0 { "n/a".to_string() } else { format!("{passed}/{} ({}%)", passed + failed, passed * 100 / (passed + failed)) };
+    let count = |f: &dyn Fn(&CaseResult) -> bool| results.iter().filter(|r| f(r)).count();
+    let (passed, failed) = (count(&|r| r.status == Status::Passed), count(&|r| r.status == Status::Failed));
+    let (pending, errors) = (count(&|r| matches!(r.status, Status::Pending(_))), count(&|r| matches!(r.status, Status::Error(_))));
     let measured: Vec<&CaseResult> = results.iter().filter(|r| !matches!(r.status, Status::Error(_))).collect();
     let rounds: usize = measured.iter().map(|r| r.rounds).sum();
     let all_tokens = measured.iter().map(|r| r.tokens).collect::<Option<Vec<_>>>().filter(|t| !t.is_empty()).map(|t| t.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)));
     let all_cost = measured.iter().map(|r| r.cost).collect::<Option<Vec<_>>>().filter(|c| !c.is_empty()).map(|c| c.iter().sum());
-    let _ = writeln!(out, "\n{passed} passed, {failed} failed, {pending} pending, {errors} errors; hit rate {rate}; {rounds} rounds; {}{}", tokens(all_tokens), cost(all_cost));
+    let _ = writeln!(out, "\n{passed} passed, {failed} failed, {pending} pending, {errors} errors; {rounds} rounds; {}{}", tokens(all_tokens), cost(all_cost));
+    // only answers of a real model say anything about a model: hand-built cassettes are fixtures and stay apart
+    let from = |source: Source, status: Status| count(&|r| r.source == Some(source) && r.status == status);
+    let (hit, miss) = (from(Source::Recorded, Status::Passed), from(Source::Recorded, Status::Failed));
+    let rate = if hit + miss == 0 { "n/a (no recorded cassette)".to_string() } else { format!("{hit}/{} ({}%)", hit + miss, hit * 100 / (hit + miss)) };
+    let _ = writeln!(out, "hit rate of the model: {rate}");
+    let (fixed, broken) = (from(Source::HandBuilt, Status::Passed), from(Source::HandBuilt, Status::Failed));
+    if fixed + broken > 0 {
+        let _ = writeln!(out, "hand-built cassettes (fixtures, no model asked): {fixed} passed, {broken} failed");
+    }
     out
 }
 
@@ -101,16 +109,20 @@ mod tests {
         assert!(text.contains("termin   passed  3/3 checks  2 rounds  tokens unknown  first text n/a"), "{text}");
         assert!(text.contains("- event: 0 match") && text.contains("pending: Listen ohne Abschnitte"), "{text}");
         assert!(text.contains("kaputt   ERROR  no cassette"), "{text}");
-        assert!(text.contains("1 passed, 1 failed, 1 pending, 1 errors; hit rate 1/2 (50%); 6 rounds; tokens unknown"), "{text}");
+        assert!(text.contains("1 passed, 1 failed, 1 pending, 1 errors; 6 rounds; tokens unknown"), "{text}");
+        assert!(text.contains("hit rate of the model: n/a (no recorded cassette)"), "hand-built answers are no measurement: {text}");
+        assert!(text.contains("hand-built cassettes (fixtures, no model asked): 1 passed, 1 failed"), "{text}");
         assert!(failed(&results));
         assert!(!failed(&results[..1]));
     }
 
     #[test]
     fn measured_tokens_and_times_are_shown_when_recording() {
-        let results = [result("a", Status::Passed, &[], Some((1000, 50))), result("b", Status::Passed, &[], Some((200, 10)))];
+        let recorded = |name: &str, status: Status, tokens: (u64, u64)| CaseResult { source: Some(Source::Recorded), ..result(name, status, &[], Some(tokens)) };
+        let results = [recorded("a", Status::Passed, (1000, 50)), recorded("b", Status::Passed, (200, 10)), recorded("c", Status::Failed, (0, 0))];
         let text = render(&results, true);
         assert!(text.contains("tokens in 1000 out 50  cost $0.0006  first text 840 ms"), "{text}");
-        assert!(text.contains("hit rate 2/2 (100%); 4 rounds; tokens in 1200 out 60  cost $0.0007"), "{text}");
+        assert!(text.contains("2 passed, 1 failed, 0 pending, 0 errors; 6 rounds; tokens in 1200 out 60  cost $0.0007"), "{text}");
+        assert!(text.contains("hit rate of the model: 2/3 (66%)") && !text.contains("hand-built cassettes"), "{text}");
     }
 }

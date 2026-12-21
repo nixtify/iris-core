@@ -149,6 +149,10 @@ fn body(provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], 
     match provider {
         Provider::Venice => {
             body["max_completion_tokens"] = json!(max_tokens);
+            // documented by Venice: the last event of a stream carries the tokens used (the eval reads them)
+            if stream {
+                body["stream_options"] = json!({"include_usage": true});
+            }
             let mut venice = json!({"include_venice_system_prompt": false, "enable_web_search": "off"});
             match &options.reasoning {
                 Reasoning::Default => {}
@@ -308,6 +312,11 @@ mod tests {
         assert_eq!(b["reasoning"]["enabled"], false);
         assert!(b.get("max_completion_tokens").is_some());
         assert_eq!(request_body(&Provider::Venice, "e2ee-some-model", &messages, &tools(), &Options::default()), Err(Error::Model));
+        assert!(b.get("stream_options").is_none(), "only a stream has stream options");
+        let streamed: Value = serde_json::from_slice(&super::body(&Provider::Venice, "venice-uncensored", &messages, &tools(), &Options::default(), true).unwrap()).unwrap();
+        assert_eq!(streamed["stream_options"], json!({"include_usage": true}));
+        let other: Value = serde_json::from_slice(&super::body(&Provider::OpenRouter, "some/model", &messages, &tools(), &Options::default(), true).unwrap()).unwrap();
+        assert!(other.get("stream_options").is_none());
     }
 
     #[test]

@@ -164,6 +164,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         },
         Host::Record(r, rec) => {
             let interactions = r.interactions();
+            // a broken run (a refused key, an unknown model, a request that failed) must not replace a good cassette
+            if let Some(why) = turns.broken.clone().or_else(|| interactions.is_empty().then(|| "the model was never asked".to_string())) {
+                return CaseResult::error(name, format!("nothing recorded, the cassette stays as it was: {why}"));
+            }
             let recorded = Cassette { source: Source::Recorded, note: String::new(), model: model.clone(), level: level.clone(), price, recorded: Some(jiff::Timestamp::now().to_string()), interactions: interactions.clone() };
             if let Err(e) = recorded.save(&cassette, &rec.key) {
                 return CaseResult::error(name, e);
@@ -198,12 +202,14 @@ struct Turns {
     /// Every tool carried out, `{"id", "args", "result"}`.
     done: Vec<Value>,
     failures: Vec<String>,
+    /// The first turn that ended without the model answering (failed, or sent to the local brain).
+    broken: Option<String>,
     first_text: Vec<Option<Duration>>,
 }
 
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
 fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, model: &str, level: &str, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
-    let mut out = Turns { answer: String::new(), answers: Vec::new(), done: Vec::new(), failures: Vec::new(), first_text: Vec::new() };
+    let mut out = Turns { answer: String::new(), answers: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
     let mut history: Vec<Value> = Vec::new();
     let parse = |text: String| serde_json::from_str::<Value>(&text).map_err(|e| format!("the core answered no JSON: {e}"));
     for (i, turn) in turns.iter().enumerate() {
@@ -240,12 +246,16 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
                     break;
                 }
                 Some("failed") => {
-                    out.failures.push(format!("turn {n} failed: {}", r["error"]));
+                    let why = format!("turn {n} failed: {}", r["error"].as_str().unwrap_or("?"));
+                    out.broken.get_or_insert(why.clone());
+                    out.failures.push(why);
                     out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
                     break;
                 }
                 Some("local") => {
-                    out.failures.push(format!("turn {n} went to the local brain ({})", r["reason"]));
+                    let why = format!("turn {n} went to the local brain ({})", r["reason"].as_str().unwrap_or("?"));
+                    out.broken.get_or_insert(why.clone());
+                    out.failures.push(why);
                     break;
                 }
                 _ => return Err(format!("turn {n}: the core answered {r}")),

@@ -1,7 +1,7 @@
 //! The model's answers of a case, `evals/cassettes/<name>.json`: played back by default, recorded with `--record`.
 //!
-//! Each answer is stored with the request it answers: the names of the tools on offer and every message but the
-//! system instruction. Playing back, a request that differs from the stored one (other tools, another history, a
+//! Each answer is stored with the request it answers: the names of the tools on offer and every message, the system
+//! instruction with the clock and the memory included. Playing back, a request that differs from the stored one (other tools, another history, a
 //! tool that returned something else) stops the case with an error that shows the request as it is now. The API key
 //! never reaches a cassette: the recorder adds it to the outgoing request for the provider's own host only and keeps
 //! only the request's body and the response.
@@ -91,13 +91,13 @@ impl Cassette {
     }
 }
 
-/// What identifies a request to the model: the tools on offer (sorted names) and the messages after the system
-/// instruction. The instruction itself carries the clock and the language data, which the case fixes anyway.
+/// What identifies a request to the model: the tools on offer (sorted names) and every message, the system instruction
+/// included, so a changed instruction or memory shows. The tools' descriptions are not compared.
 pub fn request_key(body: &[u8]) -> Result<Value, String> {
     let body: Value = serde_json::from_slice(body).map_err(|e| format!("the request is no JSON: {e}"))?;
     let mut tools: Vec<&str> = body["tools"].as_array().into_iter().flatten().filter_map(|t| t.pointer("/function/name")?.as_str()).collect();
     tools.sort_unstable();
-    let messages: Vec<&Value> = body["messages"].as_array().into_iter().flatten().filter(|m| m["role"] != "system").collect();
+    let messages: Vec<&Value> = body["messages"].as_array().into_iter().flatten().collect();
     Ok(json!({"tools": tools, "messages": messages}))
 }
 
@@ -285,12 +285,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_key_of_a_request_is_its_tools_and_messages_without_the_instruction() {
+    fn the_key_of_a_request_is_its_tools_and_messages() {
         let body = json!({"model": "m", "tools": [{"function": {"name": "timer_set"}}, {"function": {"name": "load_module"}}], "messages": [{"role": "system", "content": "Heute ist Mittwoch"}, {"role": "user", "content": "Timer"}]});
         let key = request_key(body.to_string().as_bytes()).unwrap();
-        assert_eq!(key, json!({"tools": ["load_module", "timer_set"], "messages": [{"role": "user", "content": "Timer"}]}));
-        let other = json!({"tools": ["load_module", "timer_set"], "messages": [{"role": "user", "content": "Wecker"}]});
-        assert!(difference(&key, &other).starts_with("message 1 differs"));
+        assert_eq!(key, json!({"tools": ["load_module", "timer_set"], "messages": [{"role": "system", "content": "Heute ist Mittwoch"}, {"role": "user", "content": "Timer"}]}));
+        let other = json!({"tools": ["load_module", "timer_set"], "messages": [{"role": "system", "content": "Heute ist Mittwoch"}, {"role": "user", "content": "Wecker"}]});
+        assert!(difference(&key, &other).starts_with("message 2 differs"));
+        let memory = json!({"tools": ["load_module", "timer_set"], "messages": [{"role": "system", "content": "Heute ist Mittwoch. Was du über den Nutzer weißt: ..."}, {"role": "user", "content": "Timer"}]});
+        assert!(difference(&key, &memory).starts_with("message 1 differs"), "a changed instruction shows");
         assert!(difference(&key, &json!({"tools": [], "messages": []})).starts_with("other tools"));
     }
 

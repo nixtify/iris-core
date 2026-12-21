@@ -72,7 +72,7 @@ fn settings(args: &mut Vec<String>) -> Result<Settings, String> {
     take(args, "--replay");
     let mode = if record {
         let model = model.ok_or("--record needs --model <id> (a Venice model id)")?;
-        let key = std::env::var("VENICE_API_KEY").ok().filter(|k| !k.trim().is_empty()).ok_or("--record needs VENICE_API_KEY in the environment")?;
+        let key = std::env::var("VENICE_API_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).ok_or("--record needs VENICE_API_KEY in the environment")?;
         let upstream = upstream()?;
         let price = match super::price::fetch(upstream.as_ref(), &key, &model) {
             Ok(Some(p)) => Some(p),

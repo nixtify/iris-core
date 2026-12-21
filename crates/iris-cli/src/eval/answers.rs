@@ -49,12 +49,14 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
         }
         "calendar.show" => {
             let range: Vec<String> = span(date("date"), int("days", 1)).map(|d| d.to_string()).collect();
-            let events: Vec<&super::case::Event> = w.events.iter().filter(|e| range.contains(&e.date)).collect();
+            let all = calendar(s);
+            let events: Vec<&super::case::Event> = all.iter().filter(|e| range.contains(&e.date)).collect();
             json!({"ok": true, "events": sorted(events, |e| format!("{}T{}", e.date, e.start))})
         }
         "calendar.next" => {
             let now = s.local(s.now_ms);
-            let mut later: Vec<&super::case::Event> = w.events.iter().filter(|e| format!("{}T{}", e.date, e.start) > now).collect();
+            let all = calendar(s);
+            let mut later: Vec<&super::case::Event> = all.iter().filter(|e| format!("{}T{}", e.date, e.start) > now).collect();
             later.sort_by_key(|e| format!("{}T{}", e.date, e.start));
             json!({"ok": true, "event": later.first()})
         }
@@ -109,6 +111,16 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
         }
         other => w.answers.get(other).cloned().unwrap_or_else(|| json!({"ok": false, "error": "unavailable"})),
     }
+}
+
+/// The calendar as the phone reads it: the world's events and the ones the core wrote during the case.
+fn calendar(s: &State) -> Vec<super::case::Event> {
+    let written = s.events.iter().map(|e| {
+        let (start, end) = (s.local(e.start_at), s.local(e.start_at + i64::from(e.minutes) * 60_000));
+        let time = |t: &str| t.get(11..).unwrap_or_default().to_string();
+        super::case::Event { date: start.chars().take(10).collect(), start: time(&start), end: time(&end), title: e.title.clone(), all_day: false }
+    });
+    s.world.events.iter().cloned().chain(written).collect()
 }
 
 fn today(s: &State) -> Date {
@@ -193,6 +205,17 @@ text = "Vokabeln"
         let a = answer(&mut s, "weather.hourly", &json!({"hours": 2}));
         assert_eq!(a["hours"], json!([{"time": "14:00", "temperature": 8.0, "condition": "rain", "rain_chance": 80}]));
         assert_eq!(answer(&mut s, "weather.hourly", &json!({"hours": 24}))["hours"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_calendar_shows_what_the_core_wrote_into_it() {
+        let mut s = state("[[world.events]]\ndate = \"2026-11-20\"\nstart = \"10:00\"\nend = \"11:00\"\ntitle = \"Zahnarzt\"");
+        let at = crate::eval::world::local_ms("2026-11-20T09:00", "Europe/Berlin").unwrap();
+        s.events.push(iris_core::ExternalEvent { title: "Zähne putzen".into(), start_at: at, minutes: 15, repeat: String::new() });
+        let a = answer(&mut s, "calendar.show", &json!({"date": "2026-11-20"}));
+        assert_eq!(a["events"][0], json!({"date": "2026-11-20", "start": "09:00", "end": "09:15", "title": "Zähne putzen", "all_day": false}));
+        assert_eq!(a["events"][1]["title"], "Zahnarzt");
+        assert_eq!(answer(&mut s, "calendar.next", &json!({}))["event"]["title"], "Zähne putzen");
     }
 
     #[test]
