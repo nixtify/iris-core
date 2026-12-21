@@ -34,7 +34,7 @@ impl Skill for Notes {
                         Reply::done(cx.msg("edited", &[("text", &text)]))
                     }
                     Err(crate::Miss::None) => Reply::failed(cx.msg("not_found", &[])),
-                    Err(crate::Miss::Several) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+                    Err(crate::Miss::Several(_)) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
                 }
             }
             // the agent only gets here after the user confirmed
@@ -57,7 +57,7 @@ impl Skill for Notes {
                         Reply::done(cx.msg("removed", &[("title", &note.title)]))
                     }
                     Err(crate::Miss::None) => Reply::failed(cx.msg("not_found", &[])),
-                    Err(crate::Miss::Several) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+                    Err(crate::Miss::Several(_)) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
                 }
             }
             _ => return None,

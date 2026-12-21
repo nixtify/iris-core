@@ -8,6 +8,7 @@
 mod alarm;
 mod clock;
 mod convert;
+mod data;
 mod device;
 mod help;
 mod lists;
@@ -116,8 +117,8 @@ pub(crate) fn named<'a>(items: &'a [iris_core::Entry], said: &str) -> Option<&'a
 pub(crate) enum Miss {
     /// No entry has that title.
     None,
-    /// Several entries fit: nothing is changed.
-    Several,
+    /// These entries fit: nothing is changed.
+    Several(Vec<iris_core::Entry>),
 }
 
 /// The entry an action names by title: the one whose title is exactly `title` (any case), otherwise the only one that
@@ -129,6 +130,6 @@ pub(crate) fn by_title<'a>(items: &'a [iris_core::Entry], title: &str) -> Result
     match pool.as_slice() {
         [] => Err(Miss::None),
         [one] => Ok(one),
-        _ => Err(Miss::Several),
+        several => Err(Miss::Several(several.iter().map(|e| (*e).clone()).collect())),
     }
 }

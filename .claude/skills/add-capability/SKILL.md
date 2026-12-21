@@ -10,7 +10,9 @@ capabilities fit.
 1. **Decide who carries it out.**
    - Pure logic on the user's own data (timers, lists, notes, conversions): a core skill, `exec = "skill:<skill id>"`.
      Its `act` in `crates/iris-skills/src/<skill>.rs` gets the checked arguments; it matches the action id and returns
-     a `Reply`. Words it says are messages in the skill's language data, never Rust strings.
+     a `Reply`. Words it says are messages in the skill's language data, never Rust strings. The model gets only the
+     reply's data (`with_data`, `with_error`): facts and codes, no sentence; add them to "What the core's skills
+     return" in `docs/AI_INTEGRATION.md` and to `crates/iris-cli/tests/tool_results.rs`.
    - Anything only the device can do (contacts, calendar, sensors, other apps, the school server): `exec = "host"`.
      The core validates and then calls `Phone::call(action, json)`; the app answers with one JSON object.
    - An existing module when the action belongs to that feature (`timer.extend` into `modules/timer`), else a new

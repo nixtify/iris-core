@@ -357,12 +357,12 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"text\":\"„Englisch Vokabeln Unit 4 lernen“ steht heute in deiner Aufgabenliste Schule.\"}"
+            "content": "{\"ok\":true,\"title\":\"Englisch Vokabeln Unit 4 lernen\",\"date\":\"2026-11-18\",\"list\":\"Schule\"}"
           },
           {
             "role": "tool",
             "tool_call_id": "call_1",
-            "content": "{\"ok\":true,\"text\":\"„Geschichte Text Seite 88 lesen“ steht heute in deiner Aufgabenliste Schule.\"}"
+            "content": "{\"ok\":true,\"title\":\"Geschichte Text Seite 88 lesen\",\"date\":\"2026-11-18\",\"list\":\"Schule\"}"
           }
         ]
       },

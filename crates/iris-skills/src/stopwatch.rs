@@ -2,6 +2,7 @@
 //! state is two values the host keeps across restarts.
 
 use iris_core::{Cx, Reply, Skill};
+use serde_json::json;
 
 pub struct Stopwatch;
 
@@ -60,6 +61,6 @@ impl Skill for Stopwatch {
         let secs = (elapsed + started.map(|t| now - t).unwrap_or(0)) / 1000;
         let shown = format!("{:02}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60);
         let key = if started.is_some() { "running" } else { "stopped" };
-        Some(Reply::done(cx.msg(key, &[("time", &shown)])))
+        Some(Reply::done(cx.msg(key, &[("time", &shown)])).with_data(json!({"seconds": secs, "running": started.is_some()})))
     }
 }

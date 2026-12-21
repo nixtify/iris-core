@@ -193,12 +193,7 @@ impl Executor for Run<'_> {
             }
             reply
         };
-        let result = match reply.kind {
-            ReplyKind::Done => json!({"ok": true, "text": reply.text}),
-            ReplyKind::Question => json!({"ok": false, "error": "needs_answer", "question": reply.text}),
-            ReplyKind::Failed => json!({"ok": false, "error": "failed", "text": reply.text}),
-            ReplyKind::Unhandled => json!({"ok": false, "error": "unavailable"}),
-        };
+        let result = reply.tool_result();
         if reply.kind == ReplyKind::Done {
             self.replies.borrow_mut().push(reply);
         }
