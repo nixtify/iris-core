@@ -1,0 +1,19 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Mach lauter"
+calls = [{ tool = "device_volume", args = { change = "up" } }]
+
+[[case]]
+text = "Helligkeit auf die Hälfte"
+calls = [{ tool = "device_brightness", args = { change = "set", percent = 50 } }]
+
+[[case]]
+text = "Handy auf lautlos"
+calls = [{ tool = "device_sound_mode", args = { mode = "silent" } }]
+
+[[case]]
+text = "Turn on do not disturb"
+lang = "en"
+calls = [{ tool = "device_dnd", args = { on = true } }]

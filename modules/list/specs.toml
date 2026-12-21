@@ -1,0 +1,39 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Wir brauchen für morgen noch Milch, Eier und Brot"
+calls = [{ tool = "list_add", args = { list = "Einkauf", items = ["Milch", "Eier", "Brot"] } }]
+
+[[case]]
+text = "Was steht auf der Einkaufsliste?"
+calls = [{ tool = "list_show", args = { list = "Einkauf" } }]
+
+[[case]]
+text = "Hak die Milch ab"
+calls = [{ tool = "list_check", args = { item = "Milch" } }]
+
+[[case]]
+text = "Nimm das Brot von der Liste"
+calls = [{ tool = "list_remove", args = { item = "Brot" } }]
+
+[[case]]
+text = "Tick off everything on the shopping list"
+lang = "en"
+calls = [{ tool = "list_check_all", args = { list = "Shopping" } }]
+
+[[case]]
+text = "Hake auf der Einkaufsliste ab, was schon auf der Vorratsliste steht"
+calls = [{ tool = "list_check_common", args = { list = "Einkauf", other = "Vorrat" } }]
+
+[[case]]
+text = "Die Zahnpasta gehört auf die Drogerieliste"
+calls = [{ tool = "list_move", args = { item = "Zahnpasta", list = "Einkauf", to = "Drogerie" } }]
+
+[[case]]
+text = "Mach aus Milch auf der Einkaufsliste Hafermilch"
+calls = [{ tool = "list_rename", args = { item = "Milch", list = "Einkauf", new_text = "Hafermilch" } }]
+
+[[case]]
+text = "Leere die Einkaufsliste"
+calls = [{ tool = "list_clear", args = { list = "Einkauf" } }]

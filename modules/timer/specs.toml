@@ -1,0 +1,28 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Stell einen Timer auf zehn Minuten für die Nudeln"
+calls = [{ tool = "timer_set", args = { seconds = 600, label = "Nudeln" } }]
+
+[[case]]
+text = "Cancel all timers"
+lang = "en"
+calls = [{ tool = "timer_cancel", args = { all = true } }]
+
+[[case]]
+text = "Halte den Timer an"
+calls = [{ tool = "timer_pause", args = {} }]
+
+[[case]]
+text = "Lass den Timer weiterlaufen"
+calls = [{ tool = "timer_resume", args = {} }]
+
+[[case]]
+text = "Add five minutes to the pasta timer"
+lang = "en"
+calls = [{ tool = "timer_extend", args = { seconds = 300, label = "pasta" } }]
+
+[[case]]
+text = "Wie lange läuft der Timer noch?"
+calls = [{ tool = "timer_show", args = {} }]

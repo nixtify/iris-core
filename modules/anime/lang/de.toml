@@ -1,0 +1,28 @@
+[tools]
+"anime.airing" = "Nachsehen, welche Anime-Folgen an einem Tag oder in einem Zeitraum erscheinen; ohne all nur die Serien des Nutzers."
+"anime.next" = "Nachsehen, wann die nächste Folge der Serien des Nutzers erscheint."
+"anime.behind" = "Nachsehen, bei welchen Serien der Nutzer Folgen nachzuholen hat."
+"anime.changes" = "Nachsehen, was sich zuletzt an den Erscheinungszeiten geändert hat."
+"anime.info" = "Eine Serie in der Liste des Nutzers nachsehen: Fortschritt, Status, nächste Folge."
+"anime.progress" = "Den Fortschritt einer Serie auf eine Folge setzen. Iris fragt vorher nach. Rechne „eine Folge weiter“ mit anime_info selbst aus."
+"anime.status" = "Den Status einer Serie in der Liste setzen. Iris fragt vorher nach."
+"anime.refresh" = "Die Tracker-App bitten, ihre Listen zu aktualisieren. Iris fragt vorher nach."
+
+[args]
+"anime.airing.date" = "Erster Tag; Standard heute."
+"anime.airing.days" = "Wie viele Tage ab date; Standard eins."
+"anime.airing.all" = "true für alle Serien, nicht nur die des Nutzers."
+"anime.info.title" = "Titel der Serie, wie der Nutzer ihn sagt."
+"anime.progress.title" = "Titel der Serie, wie der Nutzer ihn sagt."
+"anime.progress.episode" = "Die zuletzt gesehene Folge."
+"anime.status.title" = "Titel der Serie, wie der Nutzer ihn sagt."
+
+[labels]
+anime_airing = { title = "Anime-Folgen", name = "Anime heute" }
+anime_behind = { title = "Anime im Rückstand", name = "Anime, bei denen du hinterher bist" }
+anime_changes = { title = "Verschobene Anime-Folgen", name = "verschobene Anime-Folgen" }
+anime_next = { title = "Nächste Anime-Folge", name = "deine nächste Anime-Folge" }
+anime_progress = { title = "Anime-Fortschritt eintragen", name = "deinen Anime-Fortschritt eintragen" }
+anime_refresh = { title = "Anime-Tracker aktualisieren", name = "den Anime-Tracker aktualisieren" }
+anime_status = { title = "Anime-Status ändern", name = "einen Anime-Status ändern" }
+anime_title = { title = "Anime suchen", name = "einen Anime" }

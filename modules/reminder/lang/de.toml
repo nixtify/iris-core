@@ -1,0 +1,18 @@
+[tools]
+"reminder.create" = "Eine Erinnerung anlegen, die zu einem Datum und einer Uhrzeit Bescheid gibt."
+"reminder.show" = "Die offenen Erinnerungen zeigen."
+"reminder.delete" = "Eine vorhandene Erinnerung löschen. Iris fragt vorher nach."
+"reminder.move" = "Eine vorhandene Erinnerung auf ein anderes Datum und eine andere Uhrzeit verschieben."
+"reminder.snooze" = "An die zuletzt klingelnde Erinnerung später nochmal erinnern."
+"reminder.rename" = "Eine vorhandene Erinnerung umbenennen; Zeitpunkt und Wiederholung bleiben."
+"reminder.clear" = "Alle offenen Erinnerungen löschen. Iris fragt vorher nach."
+
+[args]
+"reminder.create.title" = "Woran erinnert wird, als kurze Hauptwort-Gruppe ohne Verb."
+"reminder.delete.title" = "Der Titel der vorhandenen Erinnerung."
+"reminder.move.title" = "Der Titel der vorhandenen Erinnerung."
+"reminder.snooze.seconds" = "Nach wie langer Zeit; Standard zehn Minuten."
+"reminder.create.repeat" = "Wiederholung; für bestimmte Wochentage stattdessen days."
+"reminder.create.days" = "Nur für eine Wiederholung an bestimmten Wochentagen; date ist der erste dieser Tage."
+"reminder.rename.title" = "Der Titel der vorhandenen Erinnerung."
+"reminder.rename.new_title" = "Der neue Titel, als kurze Hauptwort-Gruppe."

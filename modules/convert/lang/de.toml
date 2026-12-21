@@ -1,0 +1,6 @@
+[tools]
+"convert.units" = "Einen Wert in eine andere Einheit umrechnen."
+
+[args]
+"convert.units.from" = "Einheit als Wort in der Sprache des Nutzers."
+"convert.units.to" = "Einheit als Wort in der Sprache des Nutzers."

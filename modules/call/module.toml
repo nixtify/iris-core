@@ -1,0 +1,13 @@
+[module]
+id = "call"
+profiles = ["mobile"]
+
+[labels]
+call = { context = "call" }
+
+[[action]]
+id = "call.start"
+risk = "send"
+exec = "host"
+need = ["contacts"]
+args = [{ name = "contact", kind = "text", required = true, max = 60 }]

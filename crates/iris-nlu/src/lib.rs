@@ -18,5 +18,6 @@ pub mod re;
 pub mod router;
 pub mod slots;
 pub mod time;
+pub mod words;
 
 pub use normalize::normalize;

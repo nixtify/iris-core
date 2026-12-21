@@ -1,0 +1,6 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Was steht morgen an?"
+calls = [{ tool = "day_overview", args = { tomorrow = true } }]

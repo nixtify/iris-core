@@ -44,6 +44,7 @@ all = ["alle", "alles", "sämtliche"]
 next = ["nächste", "nächstes", "als nächstes"]
 
 [messages]
+renamed = "Okay, aus „{old}“ wird „{title}“."
 today_reminders = "Heute: {items}."
 today_at = "{title} um {time}"
 "today_open.one" = "Auf deinen Listen steht noch ein Eintrag offen."

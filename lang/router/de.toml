@@ -1,0 +1,17 @@
+# Deutsche Wörter des Routers: woran er erkennt, dass eine Bitte mehr ist als ein einfacher Befehl.
+# Entschieden wird nach Schwierigkeit, nicht nach Thema.
+code = "de"
+# eine Frage zu dem, was vorher gesagt oder getan wurde
+reference = '(?iu)\b(warum|wieso|weshalb|weswegen|wann wollte ich|was (?:habe|hab) ich (?:gesagt|gemeint|gewollt)|was meinst du|wie kommt es|erkl[äa]r\w*)\b'
+# mehrere Bitten in einem Satz
+multi = [
+  '(?iu)\b(und danach|und dann|danach|dann noch|au[ßs]erdem|und noch)\b',
+  '(?iu)\bund\s+(?:auch\s+)?(?:stell|mach|setz|schreib|schick|ruf|erinner|zeig|spiel|[öo]ffne|l[öo]sch|sag|trag|leg|wecke?|starte?)\w*\b',
+  '(?iu)\bund\s+(?:ob|wie|wann|wo|was|welche\w*)\b',
+]
+# Daten nachsehen und zusammenführen statt eines einzelnen Nachschlagens
+combine = [
+  '(?iu)\b(?:f[üu]r|in|[üu]ber)\s+die\s+(?:ganze\s+|n[äa]chste\s+|kommende\s+)?woche\b',
+  '(?iu)\b(?:diese|n[äa]chste|kommende)\s+woche\b',
+  '(?iu)\b(?:ob ich|ob es|ob wir|ob da|wie viele|wie oft|insgesamt|vergleich\w*|zusammenfass\w*|plan\w* mir|organisier\w*)\b',
+]

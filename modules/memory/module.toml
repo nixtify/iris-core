@@ -1,0 +1,29 @@
+[module]
+id = "memory"
+base = true
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+memory_recall = {}
+memory_remember = {}
+
+[[action]]
+id = "memory.remember"
+exec = "host"
+risk = "act"
+need = ["memory"]
+args = [{ name = "fact", kind = "text", required = true, max = 200 }]
+
+[[action]]
+id = "memory.recall"
+exec = "host"
+risk = "read"
+need = ["memory"]
+args = [{ name = "about", kind = "text", max = 80 }]
+
+[[action]]
+id = "memory.forget"
+exec = "host"
+risk = "delete"
+need = ["memory"]
+args = [{ name = "fact", kind = "text", required = true, max = 200 }]

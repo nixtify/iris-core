@@ -1,0 +1,14 @@
+[tools]
+"alarm.set" = "Set an alarm in the clock app. If the user gives an arrival time and a travel or lead time, work out the wake-up time yourself."
+"alarm.next" = "Say when the next alarm rings."
+"alarm.show" = "Open the alarm list of the clock app."
+"alarm.dismiss" = "Turn off an alarm. The user is asked first."
+
+[args]
+"alarm.set.date" = "Only when the alarm is not for the next time this hour comes."
+"alarm.dismiss.time" = "Which alarm; without it the next one."
+
+[labels]
+alarm_list = { title = "My alarms", name = "your alarms" }
+alarm_next = { title = "Next alarm", name = "your next alarm" }
+alarm_set = { title = "Set an alarm …", name = "setting an alarm" }

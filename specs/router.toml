@@ -1,0 +1,71 @@
+# Example sentences of the router (crates/iris-agent/tests/router_spec.rs), read with the shipped network.
+# difficulty: easy, normal or hard (by difficulty, not by topic).
+# local: the modes in which the sentence stays with the local brain (online, every tier has a model).
+# Local mode keeps everything local and is not listed; AI first and Only AI send everything to the model.
+
+[[case]]
+text = "Zeige mir, wo ich als Nächstes hin muss"
+lang = "de"
+difficulty = "easy"
+local = ["balanced", "mostly_ai"]
+
+[[case]]
+text = "Zeig mir den Stundenplan für die Woche und ob ich Hausaufgaben habe"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+# the shopping sentence that the old JSON plan once turned into an odd reminder: in AI first it goes to the model
+text = "Wir brauchen für morgen noch Milch, Eier und Brot"
+lang = "de"
+difficulty = "normal"
+local = ["balanced"]
+
+[[case]]
+text = "Taschenlampe an"
+lang = "de"
+difficulty = "easy"
+local = ["balanced", "mostly_ai"]
+
+[[case]]
+text = "Stell einen Timer auf 10 Minuten"
+lang = "de"
+difficulty = "easy"
+local = ["balanced", "mostly_ai"]
+
+[[case]]
+text = "Mach das Licht an und stell einen Timer auf fünf Minuten"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+text = "Schreib Alex, dass ich später komme"
+lang = "de"
+difficulty = "normal"
+local = ["balanced"]
+
+[[case]]
+text = "Wer hat die Relativitätstheorie erfunden"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+text = "Welche Hausaufgaben habe ich auf"
+lang = "de"
+difficulty = "easy"
+local = ["balanced", "mostly_ai"]
+
+[[case]]
+text = "Wann habe ich morgen Schluss"
+lang = "de"
+difficulty = "normal"
+local = ["balanced"]
+
+[[case]]
+text = "Hallo"
+lang = "de"
+difficulty = "hard"
+local = []

@@ -1,0 +1,8 @@
+[tools]
+"lyrics.show" = "Find the lyrics of a song and show them to the user (genius.com). You do not get the lyrics, only whether they were found."
+
+[args]
+"lyrics.show.song" = "Title and, if known, artist."
+
+[labels]
+lyrics = { title = "Song lyrics", name = "song lyrics" }

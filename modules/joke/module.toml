@@ -1,0 +1,12 @@
+[module]
+id = "joke"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+joke = { context = "joke" }
+
+[[action]]
+id = "joke.tell"
+risk = "read"
+exec = "host"
+args = []

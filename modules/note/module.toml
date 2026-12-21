@@ -1,0 +1,37 @@
+[module]
+id = "note"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+note_add = {}
+note_read = {}
+
+[[action]]
+id = "note.add"
+risk = "act"
+exec = "skill:notes"
+args = [{ name = "text", kind = "text", required = true, max = 200 }]
+
+[[action]]
+id = "note.show"
+risk = "read"
+exec = "skill:notes"
+args = []
+
+[[action]]
+id = "note.remove"
+risk = "delete"
+exec = "skill:notes"
+args = [{ name = "text", kind = "text", required = true, max = 200 }]
+
+[[action]]
+id = "note.edit"
+risk = "act"
+exec = "skill:notes"
+args = [{ name = "text", kind = "text", required = true, max = 200 }, { name = "new_text", kind = "text", required = true, max = 200 }]
+
+[[action]]
+id = "note.clear"
+risk = "delete"
+exec = "skill:notes"
+args = []

@@ -1,0 +1,73 @@
+[module]
+id = "anime"
+group = "anime"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+anime_airing = { context = "anime calendar" }
+anime_behind = { context = "anime behind" }
+anime_changes = {}
+anime_next = { context = "next anime" }
+anime_progress = {}
+anime_refresh = {}
+anime_status = {}
+anime_title = {}
+
+[[action]]
+id = "anime.airing"
+exec = "host"
+risk = "read"
+need = ["tracker"]
+args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 7 }, { name = "all", kind = "bool" }]
+
+[[action]]
+id = "anime.next"
+exec = "host"
+risk = "read"
+need = ["tracker"]
+args = []
+
+[[action]]
+id = "anime.behind"
+exec = "host"
+risk = "read"
+need = ["tracker"]
+args = []
+
+[[action]]
+id = "anime.changes"
+exec = "host"
+risk = "read"
+need = ["tracker"]
+args = []
+
+[[action]]
+id = "anime.info"
+exec = "host"
+risk = "read"
+need = ["tracker"]
+args = [{ name = "title", kind = "text", required = true, max = 80 }]
+
+[[action]]
+id = "anime.progress"
+exec = "host"
+risk = "act"
+confirm = true
+need = ["tracker"]
+args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "episode", kind = "int", required = true, min = 0, max = 5000 }]
+
+[[action]]
+id = "anime.status"
+exec = "host"
+risk = "act"
+confirm = true
+need = ["tracker"]
+args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "status", kind = "enum", required = true, values = ["watching", "planning", "completed", "paused", "dropped"] }]
+
+[[action]]
+id = "anime.refresh"
+exec = "host"
+risk = "act"
+confirm = true
+need = ["tracker"]
+args = []

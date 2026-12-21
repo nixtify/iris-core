@@ -1,0 +1,12 @@
+[tools]
+"task.create" = "Eine Aufgabe in der Aufgaben-App des Nutzers anlegen."
+"task.show" = "Die Aufgaben aus der Aufgaben-App des Nutzers nachsehen."
+
+[args]
+"task.create.date" = "Wann sie fällig ist."
+"task.show.date" = "Nur ab diesem Tag; ohne Angabe die offenen Aufgaben."
+"task.show.days" = "Wie viele Tage ab date."
+
+[labels]
+tasks_create = { title = "Aufgabe anlegen", name = "eine Aufgabe anlegen" }
+tasks_list = { title = "Aufgaben", name = "deine Aufgaben" }

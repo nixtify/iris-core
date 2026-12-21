@@ -1,0 +1,22 @@
+[tools]
+"timer.set" = "Einen Timer (Countdown) starten."
+"timer.cancel" = "Einen laufenden Timer abbrechen. Nur wenn der Nutzer das will."
+"timer.pause" = "Einen laufenden Timer anhalten."
+"timer.resume" = "Einen angehaltenen Timer weiterlaufen lassen."
+"timer.extend" = "Einen laufenden Timer verlängern."
+"timer.show" = "Sagen, wie lange die laufenden Timer noch laufen."
+
+[args]
+"timer.set.label" = "Wofür der Timer ist, etwa Nudeln."
+"timer.cancel.label" = "Welcher Timer; ohne Angabe der einzige oder letzte."
+"timer.cancel.all" = "true, um alle Timer abzubrechen."
+"timer.pause.label" = "Welcher Timer."
+"timer.resume.label" = "Welcher Timer."
+"timer.extend.label" = "Welcher Timer."
+"timer.extend.seconds" = "Um wie viel länger."
+"timer.show.label" = "Welcher Timer."
+
+[labels]
+timer_cancel = { title = "Timer beenden", name = "den Timer abbrechen" }
+timer_query = { title = "Restzeit des Timers", name = "die Restzeit des Timers" }
+timer_set = { title = "Timer stellen …", name = "einen Timer stellen" }

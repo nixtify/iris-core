@@ -1,0 +1,11 @@
+[tools]
+"note.add" = "Write a note."
+"note.show" = "Read the notes out."
+"note.remove" = "Delete a note. The user is asked first."
+"note.edit" = "Replace an existing note with a new text."
+"note.clear" = "Delete every note. The user is asked first."
+
+[args]
+"note.remove.text" = "Part of the existing note."
+"note.edit.text" = "Part of the existing note."
+"note.edit.new_text" = "The new text of the note."

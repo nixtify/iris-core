@@ -1,0 +1,8 @@
+[tools]
+"call.start" = "Einen Kontakt anrufen. Iris fragt vorher nach."
+
+[args]
+"call.start.contact" = "Name des Kontakts."
+
+[labels]
+call = { title = "Anrufen …", name = "jemanden anrufen" }

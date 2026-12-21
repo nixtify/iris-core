@@ -1,0 +1,20 @@
+[module]
+id = "settings"
+profiles = ["mobile"]
+
+[labels]
+system_settings = {}
+
+[[action]]
+id = "settings.open"
+exec = "host"
+risk = "act"
+need = ["device"]
+args = [{ name = "panel", kind = "enum", required = true, values = ["wifi", "internet", "mobile_data", "airplane", "bluetooth", "sound", "location", "nfc", "battery_saver", "display"] }]
+
+[[action]]
+id = "settings.state"
+exec = "host"
+risk = "read"
+need = ["device"]
+args = [{ name = "panel", kind = "enum", required = true, values = ["wifi", "airplane", "location"] }]

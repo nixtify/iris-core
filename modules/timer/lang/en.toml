@@ -1,0 +1,22 @@
+[tools]
+"timer.set" = "Start a countdown timer."
+"timer.cancel" = "Cancel a running timer. Only when the user asks for it."
+"timer.pause" = "Pause a running timer."
+"timer.resume" = "Resume a paused timer."
+"timer.extend" = "Let a running timer run longer."
+"timer.show" = "Say how long the running timers have left."
+
+[args]
+"timer.set.label" = "What the timer is for, such as pasta."
+"timer.cancel.label" = "Which timer; without it the only or most recent one."
+"timer.cancel.all" = "True to cancel all timers."
+"timer.pause.label" = "Which timer."
+"timer.resume.label" = "Which timer."
+"timer.extend.label" = "Which timer."
+"timer.extend.seconds" = "How much longer."
+"timer.show.label" = "Which timer."
+
+[labels]
+timer_cancel = { title = "Stop the timer", name = "cancelling the timer" }
+timer_query = { title = "Time left on the timer", name = "the time left on the timer" }
+timer_set = { title = "Set a timer …", name = "setting a timer" }

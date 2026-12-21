@@ -1,0 +1,7 @@
+[tools]
+"clock.time" = "Say the time."
+"clock.date" = "Say today's date."
+
+[labels]
+date = { title = "Date", name = "the date" }
+time = { title = "Time", name = "the time" }

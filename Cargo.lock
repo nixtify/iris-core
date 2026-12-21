@@ -1675,6 +1675,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "iris-agent"
+version = "0.1.0"
+dependencies = [
+ "iris-brain",
+ "iris-cloud",
+ "iris-core",
+ "jiff",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "toml 0.8.23",
+ "url",
+]
+
+[[package]]
 name = "iris-brain"
 version = "0.1.0"
 dependencies = [
@@ -1734,6 +1750,7 @@ dependencies = [
 name = "iris-ffi"
 version = "0.1.0"
 dependencies = [
+ "iris-agent",
  "iris-brain",
  "iris-cloud",
  "iris-core",
@@ -1743,6 +1760,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "toml 0.8.23",
  "uniffi",
 ]
 
@@ -1752,6 +1770,7 @@ version = "0.1.0"
 dependencies = [
  "fancy-regex",
  "flate2",
+ "iris-core",
  "jiff",
  "serde",
  "serde_json",

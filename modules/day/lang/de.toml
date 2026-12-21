@@ -1,0 +1,8 @@
+[tools]
+"day.overview" = "Einen Überblick über den Tag geben: Wetter und Termine."
+
+[args]
+"day.overview.tomorrow" = "true für morgen."
+
+[labels]
+day_overview = { title = "Tagesübersicht", name = "deine Tagesübersicht" }

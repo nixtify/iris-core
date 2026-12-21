@@ -1,0 +1,12 @@
+[module]
+id = "battery"
+profiles = ["mobile"]
+
+[labels]
+battery = { context = "battery" }
+
+[[action]]
+id = "battery.show"
+risk = "read"
+exec = "host"
+args = []

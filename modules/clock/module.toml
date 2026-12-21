@@ -1,0 +1,20 @@
+[module]
+id = "clock"
+group = "clock"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+date = {}
+time = { context = "time" }
+
+[[action]]
+id = "clock.time"
+risk = "read"
+exec = "skill:clock"
+args = []
+
+[[action]]
+id = "clock.date"
+risk = "read"
+exec = "skill:clock"
+args = []

@@ -72,7 +72,19 @@ pub struct HttpResponse {
 /// disable redirects, bound response reads, retain TLS validation and implement cancellation.
 pub trait Transport: Send + Sync {
     fn execute(&self, request: HttpRequest) -> Result<HttpResponse>;
+
+    /// The same request, its body handed to `on_chunk` piece by piece as it arrives; the returned response carries
+    /// the status and headers and an empty body. `on_chunk` returns `false` when reading should stop. A transport
+    /// that cannot stream hands over the whole body at once.
+    fn stream(&self, request: HttpRequest, on_chunk: Chunks) -> Result<HttpResponse> {
+        let response = self.execute(request)?;
+        on_chunk(&response.body);
+        Ok(HttpResponse { body: Vec::new(), ..response })
+    }
 }
+
+/// Takes the pieces of a streamed body ([`Transport::stream`]).
+pub type Chunks = std::sync::Arc<dyn Fn(&[u8]) -> bool + Send + Sync>;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Model {

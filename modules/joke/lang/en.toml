@@ -1,0 +1,5 @@
+[tools]
+"joke.tell" = "Tell a joke."
+
+[labels]
+joke = { title = "Tell a joke", name = "a joke" }

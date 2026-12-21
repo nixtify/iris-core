@@ -1,0 +1,13 @@
+[labels]
+smalltalk = { name = "a little chat" }
+smalltalk_compliment = { name = "a compliment" }
+smalltalk_farewell = { name = "a goodbye" }
+smalltalk_feeling_bad = { name = "that you feel bad" }
+smalltalk_feeling_good = { name = "that you feel good" }
+smalltalk_greeting = { name = "a greeting" }
+smalltalk_help = { name = "what I can do" }
+smalltalk_howareyou = { name = "how I am" }
+smalltalk_identity = { name = "who I am" }
+smalltalk_insult = { name = "an insult" }
+smalltalk_love = { name = "a declaration of love" }
+smalltalk_thanks = { name = "a thank you" }

@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 # The patterns came from the app and use lookaround, which the regex crate does not have.
 fancy-regex = "0.20"
+# Labels and words come from the modules and language packs.
+iris-core.workspace = true
 jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -1,0 +1,31 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Zeige mir, wo ich als Nächstes hin muss"
+calls = [{ tool = "school_next_lesson", args = {} }]
+
+[[case]]
+text = "In welchem Raum habe ich Mathe?"
+calls = [{ tool = "school_next_lesson", args = { subject = "Mathe" } }]
+
+[[case]]
+text = "Stundenplan für die Woche und ob ich Hausaufgaben habe"
+calls = [{ tool = "school_timetable", args = { date = "2026-11-18", days = 5 } }, { tool = "school_homework", args = { days = 7 } }]
+
+[[case]]
+text = "Was muss ich in Englisch bis nächste Woche machen?"
+calls = [{ tool = "school_homework", args = { days = 7, subject = "Englisch" } }]
+
+[[case]]
+text = "When is my next maths exam?"
+lang = "en"
+calls = [{ tool = "school_exams", args = { days = 60, subject = "Maths" } }]
+
+[[case]]
+text = "Fällt morgen etwas aus?"
+calls = [{ tool = "school_cancelled", args = { date = "2026-11-19", days = 1 } }]
+
+[[case]]
+text = "Gibt es neue Mitteilungen von der Schule?"
+calls = [{ tool = "school_messages", args = {} }]

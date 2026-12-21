@@ -75,6 +75,8 @@ today = ["today", "from today", "today's"]
 verbs = ["delete", "remove", "take", "check", "tick", "cross", "off", "is done", "are done", "from", "the", "my"]
 
 [messages]
+moved = "{item} is now on the list {list} instead of {from}."
+renamed = "The list {list} now says {item} instead of {old}."
 school_items = "Homework comes from the school's timetable, I cannot tick it off."
 card_title = "Lists"
 read_all_line = "{list}: {items}."
