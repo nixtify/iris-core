@@ -38,10 +38,28 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `exec`: `skill:<id>` is that core skill's `act`; `core` is the engine itself (undo); `host` means the app carries it
   out (`Phone::call` with the action id, return format in docs/AI_INTEGRATION.md).
 - `need`: capabilities the host must have, or the action is neither offered nor accepted.
-- `args`: `name`, `kind` (text, texts, message, seconds, int, number, expression, date, time, enum, weekdays, bool),
-  `required`; text and message: `max`; seconds, int and number: `min`, `max`; texts: `max`, `count`; enum: `values`.
-  `text` is a plain phrase that may reach a parser (no sentence punctuation inside); `message` is free text for a
-  person or a service.
+- `args`: `name`, `kind` (text, texts, message, seconds, int, number, expression, date, time, enum, weekdays, bool,
+  objects), `required`; text and message: `max`; seconds, int and number: `min`, `max`; texts: `max`, `count`; enum:
+  `values`; objects: `fields`, `count`. `text` is a plain phrase that may reach a parser (no sentence punctuation
+  inside); `message` is free text for a person or a service. texts and objects take one to `count` entries (20 when
+  `count` is not given).
+- `objects`: many structured entries in one call. `fields` are declared like arguments, with any other kind and its
+  limits; a field is never `objects` itself (one level only, the loader refuses more). Each entry is checked by its
+  fields' rules, and one entry that does not fit rejects the whole call; nothing is dropped. The executor reads the
+  entries with `Args::objects`. The whole call is at most 8 KiB (`tool::MAX_ARGUMENTS_BYTES`), so keep `count` and
+  the fields' `max` within that.
+
+  ```toml
+  args = [{ name = "items", kind = "objects", required = true, count = 50, fields = [
+    { name = "text", kind = "text", required = true, max = 80 },
+    { name = "quantity", kind = "number", min = 0, max = 10000 },
+    { name = "unit", kind = "enum", values = ["piece", "g", "kg", "l"] },
+  ] }]
+  ```
+- A call that does not fit is refused with a reason the model reads (`{"ok":false,"error":"<code>"}`), the same for
+  an argument and for a field of an entry: `unknown_field`, `missing_field` (also for `null`), `count` (a list empty
+  or too long), `malformed` (wrong type), or the kind's own (`text`, `number`, `choice`, `date`, `time`, `past`,
+  `duration`).
 - `moment`: `[date argument, time argument, date optional]`. The pair is one point in time on the turn's clock, which
   must lie more than a minute ahead; the core hands the executor its `at_ms`.
 - `confirm`: the user confirms before it is carried out, whatever its risk.
@@ -57,6 +75,7 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 
 [args]
 "timer.set.label" = "What the timer is for, such as pasta."
+"shop.order.items.unit" = "Unit of the quantity."   # a field of an objects argument: <action>.<argument>.<field>
 
 [labels]
 timer_set = { title = "Set a timer …", name = "setting a timer" }
