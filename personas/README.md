@@ -37,8 +37,9 @@ without its text, a text not named in `languages`, an empty text and a text over
 pack, the file and the field.
 
 `address`, `self_will`, the disposition, `voice` and `avatar` are read and checked but change nothing yet: self-will
-comes with package 1.13, the disposition with C4, the choice in the app with C6. Until then the text itself says how
-she addresses the user.
+comes with package 1.13, the disposition with C4, the choice in the app with C6. The standard text does not say how
+she addresses the user either, so for now the model decides; package 1.12 writes it into the text or gives the field
+its effect.
 
 ## persona.\<code\>.md
 
