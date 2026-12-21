@@ -21,6 +21,18 @@ struct Call {
     arguments: String,
 }
 
+impl Call {
+    /// Whether the arguments are whole: a JSON object.
+    fn complete(&self) -> bool {
+        serde_json::from_str::<Value>(&self.arguments).is_ok_and(|v| v.is_object())
+    }
+
+    /// Whether a piece says this whole call once more: its id, its function and all of its arguments.
+    fn repeated_by(&self, id: &str, name: &str, arguments: &str) -> bool {
+        !id.is_empty() && id == self.id && name == self.name && arguments == self.arguments && self.complete()
+    }
+}
+
 pub struct Assembler {
     on_text: TextSink,
     pending: Vec<u8>,
@@ -129,24 +141,38 @@ impl Assembler {
         }
     }
 
-    /// Whether a piece without an index begins a new call: it brings a new id, or it names a function although the last
-    /// call is complete or calls another one (two whole calls with the same id, or without any).
-    fn starts_call(&self, id: &str, name: &str) -> bool {
+    /// Whether a piece without an index begins a new call: it brings a new id, it names another function than the last
+    /// call, or it names the same one with arguments of its own although the last call is complete (two whole calls with
+    /// the same id, or without any). A last piece with the name but without arguments begins none: the action would run
+    /// twice.
+    fn starts_call(&self, id: &str, name: &str, arguments: &str) -> bool {
         let Some(last) = self.calls.last() else { return true };
         if !id.is_empty() && !self.calls.iter().any(|c| c.id == id) {
             return true;
         }
-        let complete = || serde_json::from_str::<Value>(&last.arguments).is_ok_and(|v| v.is_object());
-        !name.is_empty() && !last.name.is_empty() && (name != last.name || complete())
+        if name.is_empty() || last.name.is_empty() {
+            return false;
+        }
+        name != last.name || (!arguments.trim().is_empty() && last.complete())
     }
 
     fn call(&mut self, call: &Value) {
         let id = call.get("id").and_then(Value::as_str).unwrap_or_default();
         let name = call.pointer("/function/name").and_then(Value::as_str).unwrap_or_default();
+        let arguments = match call.pointer("/function/arguments") {
+            Some(Value::String(s)) => s.clone(),
+            Some(Value::Object(o)) => Value::Object(o.clone()).to_string(),
+            _ => String::new(),
+        };
+        let index = call.get("index").and_then(Value::as_u64);
+        // a server without an index that closes the call by sending all of it again: nothing new
+        if index.is_none() && self.calls.last().is_some_and(|last| last.repeated_by(id, name, &arguments)) {
+            return;
+        }
         // the index says which call a piece belongs to; a server without it sends each call whole
-        let index = match call.get("index").and_then(Value::as_u64) {
+        let index = match index {
             Some(i) => i as usize,
-            None if self.starts_call(id, name) => self.calls.len(),
+            None if self.starts_call(id, name, &arguments) => self.calls.len(),
             None => self.calls.len().saturating_sub(1),
         };
         if index >= MAX_REPLY_CALLS {
@@ -160,17 +186,11 @@ impl Assembler {
         if !id.is_empty() {
             c.id = id.to_string();
         }
-        if let Some(f) = call.get("function") {
-            // the name comes whole with the call's first piece; a server that repeats it must not double it
-            if c.name.is_empty() {
-                c.name = name.to_string();
-            }
-            match f.get("arguments") {
-                Some(Value::String(s)) => c.arguments.push_str(s),
-                Some(Value::Object(o)) => c.arguments.push_str(&Value::Object(o.clone()).to_string()),
-                _ => {}
-            }
+        // the name comes whole with the call's first piece; a server that repeats it must not double it
+        if c.name.is_empty() {
+            c.name = name.to_string();
         }
+        c.arguments.push_str(&arguments);
         if c.name.len() > 200 || c.arguments.len() > MAX_REPLY_BYTES {
             self.over = true;
         }
@@ -307,9 +327,24 @@ mod tests {
             let got = read([piece(id, "weather_show", "{\"date\":\"2026-11-19\"}"), piece(id, "weather_show", "{\"date\":\"2026-11-20\"}"), piece(id, "clock_time", "")].concat());
             assert_eq!(got, [call(first, "weather_show", "{\"date\":\"2026-11-19\"}"), call("call_1", "weather_show", "{\"date\":\"2026-11-20\"}"), call("call_2", "clock_time", "")]);
         }
+        let got = read([piece("a", "clock_time", "{}"), piece("a", "clock_date", "{}")].concat());
+        assert_eq!(got, [call("a", "clock_time", "{}"), call("call_1", "clock_date", "{}")]);
         // a server that repeats the name with every piece still sends one call
         let got = read([piece("a", "timer_set", ""), piece("a", "timer_set", "{\"seconds\":"), piece("", "timer_set", " 60}")].concat());
         assert_eq!(got, [call("a", "timer_set", "{\"seconds\": 60}")]);
+    }
+
+    #[test]
+    fn a_last_piece_that_brings_nothing_new_is_no_second_call() {
+        // without an index; a second `entry_undo` would take back a change nobody wanted taken back
+        for (name, args) in [("school_timetable", "{\"days\":2}"), ("entry_undo", "{}")] {
+            let piece = |id: &str, args: Value| delta(json!({"tool_calls": [{"id": id, "function": {"name": name, "arguments": args}}]}));
+            for last in [piece("a", json!("")), piece("", json!("")), piece("a", json!(" \n")), piece("a", Value::Null), piece("a", json!(args))] {
+                let calls = run(&[piece("a", json!(args)), last.clone()].concat(), 6).0.unwrap().tool_calls;
+                let got: Vec<(&str, &str)> = calls.iter().map(|c| (c.id.as_str(), c.function.arguments.trim())).collect();
+                assert_eq!(got, [("a", args)], "{name}, last piece {last}");
+            }
+        }
     }
 
     #[test]
