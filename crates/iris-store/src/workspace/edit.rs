@@ -1,7 +1,7 @@
 //! Changing rows inside a step.
 
 use super::order::{self, Slot};
-use super::write::{Cause, Writer};
+use super::write::Writer;
 use super::{Error, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
 use serde_json::Value;
@@ -25,7 +25,7 @@ impl<'a> Deref for Edit<'a> {
 
 impl<'a> Edit<'a> {
     pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64) -> Self {
-        Self { conn, reader: Reader::new(conn), writer: Writer::new(conn, Cause::Step(step)), now }
+        Self { conn, reader: Reader::new(conn), writer: Writer::new(conn, step), now }
     }
 
     pub(super) fn finish(self) -> Result<()> {
@@ -54,12 +54,11 @@ impl<'a> Edit<'a> {
         if self.get(table, &id)?.is_some() {
             return Err(Error::Exists { table, id });
         }
-        let ordered = table.has("position");
-        if ordered {
+        if table.has("position") {
             let position = self.writer.make_room(table, &row, Slot::Last)?;
             row.insert("position".into(), position.into());
         }
-        self.writer.write(table, &id, Some(&row), ordered)?;
+        self.writer.write(table, &id, Some(&row))?;
         Ok(id)
     }
 
@@ -77,12 +76,11 @@ impl<'a> Edit<'a> {
         let mut row = old.clone();
         row.extend(changes);
         row.insert("modified_at".into(), self.now.into());
-        let moved = !order::same_group(table, &old, &row);
-        if moved {
+        if !order::same_group(table, &old, &row) {
             let position = self.writer.make_room(table, &row, Slot::Last)?;
             row.insert("position".into(), position.into());
         }
-        self.writer.write(table, id, Some(&row), moved)
+        self.writer.write(table, id, Some(&row))
     }
 
     /// Puts a row at another place among its siblings. That is no change of its content: `modified_at` stays.
@@ -96,7 +94,7 @@ impl<'a> Edit<'a> {
         }
         let position = self.writer.make_room(table, &row, slot)?;
         let row = Row::from_iter([("position".to_string(), position.into())]);
-        self.writer.write(table, id, Some(&row), true)
+        self.writer.write(table, id, Some(&row))
     }
 
     /// Deletes a row together with its tag links. Any other row that points at it (a note in the folder, an item of
@@ -106,11 +104,11 @@ impl<'a> Edit<'a> {
         for link in table.shape().links {
             for (column, _) in link.shape().references.iter().filter(|(_, to)| *to == table) {
                 for link_id in self.ids_where(*link, column, id)? {
-                    self.writer.write(*link, &link_id, None, false)?;
+                    self.writer.write(*link, &link_id, None)?;
                 }
             }
         }
-        self.writer.write(table, id, None, table.has("position"))
+        self.writer.write(table, id, None)
     }
 
     /// Notes a small fact about the workspace itself, such as the id of the folder for offline notes. It is not part of

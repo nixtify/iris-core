@@ -65,7 +65,41 @@ fn effects_outside_are_kept_and_returned_by_undo() {
     f.set_effects(&step, &effects).unwrap();
     assert!(f.end_step(&step).unwrap(), "effects alone are something to undo");
     let f = f.reopen();
-    assert_eq!(f.undo(&step).unwrap().effects, effects);
+    assert_eq!(f.undo(&step).unwrap().step.effects, effects);
+}
+
+#[test]
+fn finds_the_latest_step_that_can_be_taken_back() {
+    let f = fixture();
+    let latest = |since: i64| f.latest_step(Origin::Agent, since).unwrap().map(|step| step.id);
+    assert_eq!(latest(0), None);
+    let (first, _) = f.agent(|e| note(e, "a", None));
+    f.pass(1_000);
+    let (second, _) = f.agent(|e| set(e, Table::Note, "a", json!({"title": "b"})));
+    f.user(|e| note(e, "von Hand", None));
+    // the request that asks has a step too, but nothing in it yet
+    let asking = f.begin_step(Origin::Agent, None, "").unwrap();
+    assert_eq!(latest(0), Some(second.clone()));
+    assert_eq!(latest(START + 1_000), Some(second.clone()));
+    assert_eq!(latest(START + 1_001), None);
+    let undo = f.undo(&second).unwrap().by;
+    assert_eq!(latest(0), Some(first), "neither the undo nor what it took back");
+    f.undo(&undo).unwrap();
+    assert_eq!(latest(0), Some(second), "it stands again");
+    f.set_effects(&asking, &json!(["volume:7"])).unwrap();
+    assert_eq!(latest(0), Some(asking), "effects alone are something to undo");
+}
+
+#[test]
+fn finds_the_open_steps_after_a_restart() {
+    let f = fixture();
+    let [one, two] = [Origin::Agent, Origin::User].map(|origin| f.begin_step(origin, None, "").unwrap());
+    f.agent(|e| note(e, "a", None));
+    let f = f.reopen();
+    let open = |f: &Fixture| f.open_steps().unwrap().into_iter().map(|step| step.id).collect::<Vec<_>>();
+    assert_eq!(open(&f), [one.clone(), two.clone()]);
+    f.end_step(&one).unwrap();
+    assert_eq!(open(&f), [two]);
 }
 
 fn count(f: &Fixture, table: &str) -> i64 {

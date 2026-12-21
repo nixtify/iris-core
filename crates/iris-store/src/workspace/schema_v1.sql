@@ -167,7 +167,9 @@ CREATE TRIGGER task_fts_update AFTER UPDATE OF title, description, remark ON tas
 END;
 
 -- Undo. `n` gives the steps an order that a changed clock cannot turn around. `effects` is JSON for what a step did
--- outside this file (entries of the host, restore tokens of the device).
+-- outside this file (entries of the host, restore tokens of the device); it goes over to the undo that takes it back.
+-- `undoes` is the step that an undo took back. No foreign key: that step is older and is dropped first, and what is
+-- left must still say that it is an undo.
 CREATE TABLE step(
     n INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT UNIQUE NOT NULL,
@@ -177,14 +179,17 @@ CREATE TABLE step(
     at INTEGER NOT NULL,
     state TEXT NOT NULL,
     effects TEXT,
+    undoes TEXT,
     CONSTRAINT step_origin CHECK (origin IN ('agent', 'user', 'import', 'system')),
     CONSTRAINT step_state CHECK (state IN ('open', 'kept', 'undone')),
     CONSTRAINT step_effects CHECK (effects IS NULL OR json_valid(effects))
 ) STRICT;
+CREATE INDEX step_undoes ON step(undoes);
 
--- One row per changed row. `before` and `after` are the whole row as JSON, NULL where there was none. `moved` marks a
--- change of place in the manual order, and `old_prev` is the sibling the row stood behind until then (NULL: it was
--- first). Renumbering changes `position` but no place, so it is not marked.
+-- One row per changed row. `before` and `after` are JSON, NULL where there was no row: the whole row when it came or
+-- went, otherwise the columns that changed, with `modified_at` beside them. `moved` marks a change of place in the manual order.
+-- `old_group` says among which siblings the row stood until then (the values it shares with them, as a JSON list) and
+-- `old_prev` behind which of them (NULL: it was first). Renumbering changes `position` but no place, so it is not marked.
 CREATE TABLE journal(
     step_id TEXT NOT NULL REFERENCES step(id) ON DELETE CASCADE,
     seq INTEGER NOT NULL,
@@ -193,6 +198,7 @@ CREATE TABLE journal(
     before TEXT,
     after TEXT,
     moved INTEGER NOT NULL DEFAULT 0,
+    old_group TEXT,
     old_prev TEXT,
     PRIMARY KEY (step_id, seq)
 ) STRICT;
