@@ -8,6 +8,10 @@ counterpart of a feature is deleted only after its sentences pass in the core.
 Direction from here: [`adr/0007`](adr/0007-tools-modules-skills.md) (actions become typed tools the LLM calls
 natively, features become modules, procedures become Agent Skills, an `iris-agent` harness).
 
+The plan for the whole assistant, with phases and status, is the roadmap in iris-android:
+[`docs/ROADMAP.md`](https://github.com/nixtify/iris-android/blob/main/docs/ROADMAP.md); the decisions behind it are
+[`adr/0008`](adr/0008-agent-workspace-memory-mcp.md).
+
 ## Done
 
 - `iris-core`: pipeline with four tiers, language packs (de, en), time expressions, `Skill` /
