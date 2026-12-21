@@ -13,6 +13,8 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+mod reads;
+
 #[derive(uniffi::Record)]
 pub struct HttpHeader {
     pub name: String,
@@ -168,12 +170,17 @@ struct Run<'a> {
     replies: RefCell<Vec<Reply>>,
 }
 
+/// Hands one of the phone's own actions to it. An answer that is no JSON object: `failed`.
+fn call(phone: &dyn Phone, action: &Checked) -> Value {
+    let answer = phone.call(action.id.clone(), Value::Object(action.args.clone()).to_string());
+    serde_json::from_str::<Value>(&answer).ok().filter(Value::is_object).unwrap_or_else(|| json!({"ok": false, "error": "failed"}))
+}
+
 impl Executor for Run<'_> {
     fn execute(&self, action: &Checked) -> Value {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
         if def.exec == "host" {
-            let answer = self.phone.call(action.id.clone(), Value::Object(action.args.clone()).to_string());
-            return serde_json::from_str::<Value>(&answer).ok().filter(Value::is_object).unwrap_or_else(|| json!({"ok": false, "error": "failed"}));
+            return call(self.phone, action);
         }
         // the tool loop carries out an action that needs confirmation only after the user said yes: the skill does
         // not ask a second time
@@ -196,6 +203,10 @@ impl Executor for Run<'_> {
             self.replies.borrow_mut().push(reply);
         }
         result
+    }
+
+    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
+        reads::together(self.phone, actions)
     }
 
     fn asks_first(&self, action: &Checked) -> bool {

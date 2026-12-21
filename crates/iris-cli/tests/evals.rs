@@ -67,6 +67,22 @@ fn a_wrong_result_fails_the_case() {
 }
 
 #[test]
+fn more_model_rounds_than_the_case_allows_fail_it() {
+    let case = copy(&termin(), "rounds");
+    let source = std::fs::read_to_string(&case).unwrap();
+    let allowing = |n: usize| {
+        std::fs::write(&case, source.replace("[expect]\n", &format!("[expect]\nmax_rounds = {n}\n"))).unwrap();
+        run("rounds", &case, &replay())
+    };
+    // its cassette takes three rounds: look at the calendar, enter the event, answer
+    let r = allowing(3);
+    assert_eq!((r.status, r.rounds, r.met), (Status::Passed, 3, r.checks), "{:?}", r.failures);
+    let r = allowing(2);
+    assert_eq!((r.status, r.met), (Status::Failed, r.checks - 1));
+    assert_eq!(r.failures, ["3 model rounds, expected at most 2"]);
+}
+
+#[test]
 fn a_missing_or_stale_cassette_is_an_error_not_a_pass() {
     let case = copy(&termin(), "stale");
     let cassette: Value = serde_json::from_str(&std::fs::read_to_string(cassette_path(&case)).unwrap()).unwrap();

@@ -69,6 +69,8 @@ rain_chance = 75
 say = "Brauche ich morgen auf dem Schulweg eine Jacke?"
 
 [expect]
+# Modul laden, dann Stundenplan und Wetter zusammen, dann die Antwort
+max_rounds = 3
 answer = ["Jacke"]
 
 [[expect.call]]

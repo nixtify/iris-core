@@ -44,6 +44,15 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
 }
 
 impl Checked {
+    /// Checks that the case took no more model rounds than `max`, when it sets a limit.
+    pub fn rounds(&mut self, max: Option<usize>, rounds: usize) {
+        let Some(max) = max else { return };
+        self.total += 1;
+        if rounds > max {
+            self.failures.push(format!("{rounds} model rounds, expected at most {max}"));
+        }
+    }
+
     /// Checks that `answer` contains each of `must` and none of `lacks`, case aside. `which` names the answer.
     pub fn words(&mut self, which: &str, answer: &str, must: &[String], lacks: &[String]) {
         let lower = answer.to_lowercase();
