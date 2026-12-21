@@ -1,6 +1,6 @@
 [package]
 name = "iris-store"
-description = "A SQLite Store for the Iris core: for desktops, stations and watches. Android uses the app's own database."
+description = "The core's own data in SQLite: the workspace (notes and task lists, with undo), and the entries store of the desktop."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,3 +8,10 @@ license.workspace = true
 [dependencies]
 iris-core.workspace = true
 rusqlite = { version = "0.32", features = ["bundled"] }
+# undo compares a row with its JSON image: without float_roundtrip a quantity can come back one bit off
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"

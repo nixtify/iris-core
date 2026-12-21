@@ -1,0 +1,79 @@
+//! Why a change was refused. These texts are for logs; what the person reads comes from the language data.
+
+use super::Table;
+use rusqlite::ffi;
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("workspace file has version {found}, this build knows {known}")]
+    UnknownVersion { found: i64, known: i64 },
+    /// A value breaks a rule of the schema. `rule` is the constraint's name there (`task_priority`), or the column.
+    #[error("refused by {rule}")]
+    Invalid { rule: String },
+    /// The change does not fit the other rows. Nothing of it was kept.
+    #[error("refused: {0:?}")]
+    Refused(Vec<Problem>),
+    #[error("no {} {id}", table.name())]
+    NoRow { table: Table, id: String },
+    #[error("{} {id} exists", table.name())]
+    Exists { table: Table, id: String },
+    /// A column that does not exist or that only the store itself writes.
+    #[error("{}.{column} cannot be set", table.name())]
+    Column { table: Table, column: String },
+    #[error("no step {0}")]
+    NoStep(String),
+    /// The step has ended or was undone.
+    #[error("step {0} is closed")]
+    StepClosed(String),
+    #[error("step {0} is undone already")]
+    Undone(String),
+    #[error("a read tried to write: {0}")]
+    NotARead(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Sqlite(rusqlite::Error),
+}
+
+/// One row that stands in the way, with the name the person knows it by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub table: Table,
+    pub id: String,
+    /// Title or name; empty for a tag link.
+    pub name: String,
+    pub reason: Reason,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reason {
+    /// Undo: the row is no longer what the step left behind.
+    Changed,
+    /// The row `column` points at does not exist.
+    Missing { column: &'static str },
+    /// The row cannot go, because row `id` of `table` still points at it.
+    UsedBy { table: Table, id: String },
+    /// A sibling has the same name, upper and lower case aside.
+    NameTaken,
+    /// The row would lie inside itself.
+    Cycle,
+    /// The row that `column` points at belongs to another list.
+    OtherList { column: &'static str },
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(e: rusqlite::Error) -> Self {
+        const RULES: [i32; 3] = [ffi::SQLITE_CONSTRAINT_CHECK, ffi::SQLITE_CONSTRAINT_NOTNULL, ffi::SQLITE_CONSTRAINT_DATATYPE];
+        match &e {
+            // "CHECK constraint failed: task_priority", "NOT NULL constraint failed: task.title"
+            rusqlite::Error::SqliteFailure(code, Some(message)) if RULES.contains(&code.extended_code) => {
+                Error::Invalid { rule: message.rsplit(": ").next().unwrap_or(message).to_string() }
+            }
+            _ => Error::Sqlite(e),
+        }
+    }
+}

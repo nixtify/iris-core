@@ -1,0 +1,127 @@
+//! Changing rows inside a step.
+
+use super::order::{self, Slot};
+use super::write::{Cause, Writer};
+use super::{Error, Reader, Result, Row, Table};
+use rusqlite::{params, Connection};
+use serde_json::Value;
+use std::ops::Deref;
+
+/// One change of a step (see [`super::Workspace::edit`]). It reads like a [`Reader`].
+pub struct Edit<'a> {
+    conn: &'a Connection,
+    reader: Reader<'a>,
+    writer: Writer<'a>,
+    now: i64,
+}
+
+impl<'a> Deref for Edit<'a> {
+    type Target = Reader<'a>;
+
+    fn deref(&self) -> &Reader<'a> {
+        &self.reader
+    }
+}
+
+impl<'a> Edit<'a> {
+    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64) -> Self {
+        Self { conn, reader: Reader::new(conn), writer: Writer::new(conn, Cause::Step(step)), now }
+    }
+
+    pub(super) fn finish(self) -> Result<()> {
+        self.writer.settle()
+    }
+
+    /// Adds a row behind its siblings and returns its id. `id`, `created_at` and `modified_at` are filled in when
+    /// missing (an import brings its own); columns left out get the schema's default.
+    pub fn insert(&mut self, table: Table, mut row: Row) -> Result<String> {
+        if let Some(column) = row.keys().find(|c| !table.has(c) || *c == "position") {
+            return Err(Error::Column { table, column: column.clone() });
+        }
+        if table.has("id") && !row.contains_key("id") {
+            row.insert("id".into(), uuid::Uuid::new_v4().to_string().into());
+        }
+        for column in ["created_at", "modified_at"] {
+            if table.has(column) && !row.contains_key(column) {
+                row.insert(column.into(), self.now.into());
+            }
+        }
+        // STRICT would turn a number into a text, and the journal would look for the row under another id
+        if let Some(column) = table.shape().key.iter().find(|c| row.get(**c).and_then(Value::as_str).is_none_or(str::is_empty)) {
+            return Err(Error::Invalid { rule: format!("{}.{column}", table.name()) });
+        }
+        let id = table.id_of(&row);
+        if self.get(table, &id)?.is_some() {
+            return Err(Error::Exists { table, id });
+        }
+        let ordered = table.has("position");
+        if ordered {
+            let position = self.writer.make_room(table, &row, Slot::Last)?;
+            row.insert("position".into(), position.into());
+        }
+        self.writer.write(table, &id, Some(&row), ordered)?;
+        Ok(id)
+    }
+
+    /// Changes the columns in `changes`. A row that gets other siblings that way (another folder, list, section or
+    /// parent) goes behind them; [`Edit::reorder`] puts it elsewhere.
+    pub fn update(&mut self, table: Table, id: &str, changes: Row) -> Result<()> {
+        let fixed = |c: &str| table.shape().key.contains(&c) || ["position", "created_at", "modified_at"].contains(&c);
+        if let Some(column) = changes.keys().find(|c| !table.has(c) || fixed(c)) {
+            return Err(Error::Column { table, column: column.clone() });
+        }
+        let old = self.need(table, id)?;
+        if changes.iter().all(|(c, v)| super::table::same(&old[c], v)) {
+            return Ok(());
+        }
+        let mut row = old.clone();
+        row.extend(changes);
+        row.insert("modified_at".into(), self.now.into());
+        let moved = !order::same_group(table, &old, &row);
+        if moved {
+            let position = self.writer.make_room(table, &row, Slot::Last)?;
+            row.insert("position".into(), position.into());
+        }
+        self.writer.write(table, id, Some(&row), moved)
+    }
+
+    /// Puts a row at another place among its siblings. That is no change of its content: `modified_at` stays.
+    pub fn reorder(&mut self, table: Table, id: &str, slot: Slot) -> Result<()> {
+        if !table.has("position") {
+            return Err(Error::Column { table, column: "position".into() });
+        }
+        let row = self.need(table, id)?;
+        if slot == Slot::After(id) || order::is_at(&self.reader, table, &row, slot)? {
+            return Ok(());
+        }
+        let position = self.writer.make_room(table, &row, slot)?;
+        let row = Row::from_iter([("position".to_string(), position.into())]);
+        self.writer.write(table, id, Some(&row), true)
+    }
+
+    /// Deletes a row together with its tag links. Any other row that points at it (a note in the folder, an item of
+    /// the list) refuses the deletion; the caller deletes those first.
+    pub fn delete(&mut self, table: Table, id: &str) -> Result<()> {
+        self.need(table, id)?;
+        for link in table.shape().links {
+            for (column, _) in link.shape().references.iter().filter(|(_, to)| *to == table) {
+                for link_id in self.ids_where(*link, column, id)? {
+                    self.writer.write(*link, &link_id, None, false)?;
+                }
+            }
+        }
+        self.writer.write(table, id, None, table.has("position"))
+    }
+
+    /// Notes a small fact about the workspace itself, such as the id of the folder for offline notes. It is not part of
+    /// the person's data: undo leaves it alone, so whoever reads an id here checks that the row still exists.
+    pub fn set_meta(&mut self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute("INSERT INTO meta(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", params![key, value])?;
+        Ok(())
+    }
+
+    /// The time of this change, in epoch milliseconds.
+    pub fn now(&self) -> i64 {
+        self.now
+    }
+}

@@ -1,5 +1,10 @@
-//! Entries in a SQLite file. The table is the one of the Android app (`entries`, version 3), so a
-//! database written by either side can be read by the other.
+//! The core's own data in SQLite. [`Workspace`] holds notes and task lists, with undo. [`SqliteStore`] is the older
+//! store of entries for the desktop: its table is the one of the Android app (`entries`, version 3), so a database
+//! written by either side can be read by the other.
+
+pub mod workspace;
+
+pub use workspace::Workspace;
 
 use iris_core::{Entry, EntryKind, Store};
 use rusqlite::{params, Connection, OptionalExtension, Row};

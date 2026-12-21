@@ -1,0 +1,90 @@
+//! Steps: what they collect, when they close, how long they are kept.
+
+use super::*;
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+#[test]
+fn a_step_collects_several_changes_and_goes_back_as_one() {
+    let f = fixture();
+    let step = f.begin_step(Origin::Agent, Some("zug-7"), "Notizen ordnen").unwrap();
+    f.edit(&step, |e| folder(e, "Schule", None)).unwrap();
+    f.user(|e| note(e, "dazwischen", None));
+    // the turn waits for a confirmation, the app restarts, the step goes on
+    let f = f.reopen();
+    f.edit(&step, |e| note(e, "Mathe", Some("Schule"))).unwrap();
+    assert!(f.end_step(&step).unwrap());
+    let found = f.step(&step).unwrap();
+    assert_eq!((found.origin, found.turn_id.as_deref(), found.label.as_str(), found.at), (Origin::Agent, Some("zug-7"), "Notizen ordnen", START));
+    assert_eq!(found.state, State::Kept);
+    f.undo(&step).unwrap();
+    let left: Vec<String> = picture(&f).0.into_keys().map(|(_, id)| id).collect();
+    assert_eq!(left, ["dazwischen"]);
+}
+
+#[test]
+fn closed_and_unknown_steps_take_no_changes() {
+    let f = fixture();
+    let (kept, _) = f.agent(|e| note(e, "a", None));
+    let write = |step: &str| f.edit(step, |e| note(e, "b", None));
+    assert!(matches!(write(&kept), Err(Error::StepClosed(_))));
+    assert!(matches!(f.set_effects(&kept, &json!([1])), Err(Error::StepClosed(_))));
+    f.undo(&kept).unwrap();
+    assert!(matches!(write(&kept), Err(Error::StepClosed(_))));
+    assert!(matches!(f.undo(&kept), Err(Error::Undone(_))));
+    assert!(matches!(write("nie"), Err(Error::NoStep(_))));
+    assert!(matches!(f.undo("nie"), Err(Error::NoStep(_))));
+    assert!(matches!(f.end_step("nie"), Err(Error::NoStep(_))));
+}
+
+#[test]
+fn an_open_step_can_be_undone_and_then_stays_closed() {
+    let f = fixture();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&step, |e| note(e, "a", None)).unwrap();
+    f.undo(&step).unwrap();
+    assert!(matches!(f.edit(&step, |e| note(e, "b", None)), Err(Error::StepClosed(_))));
+    assert!(!f.end_step(&step).unwrap(), "nothing left to undo");
+    assert_eq!(f.step(&step).unwrap().state, State::Undone);
+}
+
+#[test]
+fn a_step_without_changes_leaves_no_trace() {
+    let f = fixture();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    assert!(!f.end_step(&step).unwrap());
+    assert!(matches!(f.step(&step), Err(Error::NoStep(_))));
+}
+
+#[test]
+fn effects_outside_are_kept_and_returned_by_undo() {
+    let f = fixture();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    let effects = json!({"entries": [{"id": "timer-1", "before": null}], "tokens": ["volume:7"]});
+    f.set_effects(&step, &json!({"entries": []})).unwrap();
+    f.set_effects(&step, &effects).unwrap();
+    assert!(f.end_step(&step).unwrap(), "effects alone are something to undo");
+    let f = f.reopen();
+    assert_eq!(f.undo(&step).unwrap().effects, effects);
+}
+
+fn count(f: &Fixture, table: &str) -> i64 {
+    f.raw().query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn keeps_30_days_or_100_steps_whichever_is_more() {
+    let f = fixture();
+    let change = |n: i64| f.agent(|e| if n == 0 { note(e, "a", None).map(drop) } else { set(e, Table::Note, "a", json!({"title": format!("a{n}")})) }).0;
+    let old: Vec<String> = (0..120).map(change).collect();
+    assert_eq!(count(&f, "step"), 120, "all within 30 days");
+    f.pass(30 * DAY);
+    change(120);
+    assert_eq!(count(&f, "step"), 121, "exactly 30 days are still kept");
+    f.pass(1);
+    change(121);
+    assert_eq!((count(&f, "step"), count(&f, "journal")), (100, 100));
+    assert!(matches!(f.undo(&old[21]), Err(Error::NoStep(_))));
+    assert!(f.step(&old[22]).is_ok());
+    assert_eq!(f.column(Table::Note, "a", "title"), "a121", "only the way back is gone");
+}
