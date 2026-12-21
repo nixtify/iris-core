@@ -11,6 +11,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 # undo compares a row with its JSON image: without float_roundtrip a quantity can come back one bit off
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror = "2"
+unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

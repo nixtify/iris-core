@@ -38,6 +38,19 @@ fn names_are_unique_among_siblings_whatever_the_case() {
     });
 }
 
+/// How names compare is [`crate::text::fold_name`]'s; this holds that the workspace uses it.
+#[test]
+fn names_that_look_the_same_are_the_same() {
+    let f = fixture();
+    let add = |name: &str| f.try_step(Origin::Agent, |e| e.insert(Table::Folder, row(json!({"id": name, "name": name}))));
+    add("Straße").unwrap();
+    add("Caf\u{e9}").unwrap();
+    for taken in ["STRASSE", "Cafe\u{301}"] {
+        assert_eq!(refused(add(taken)), [problem(Table::Folder, taken, Reason::NameTaken)]);
+    }
+    add("Cafe").unwrap();
+}
+
 #[test]
 fn two_rows_can_swap_names_in_one_change() {
     let f = fixture();

@@ -2,6 +2,7 @@
 //! store of entries for the desktop: its table is the one of the Android app (`entries`, version 3), so a database
 //! written by either side can be read by the other.
 
+pub mod text;
 pub mod workspace;
 
 pub use workspace::Workspace;
