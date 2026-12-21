@@ -88,7 +88,7 @@ milliseconds. Flags are 0/1. Every row has `created_at` and `modified_at`.
 |---|---|---|---|---|
 | `folder` | `id` | TEXT | yes | |
 | | `parent_id` | TEXT → folder | no | NULL is the top level. Any depth; a move into its own subtree is refused |
-| | `name` | TEXT, 1–80 | yes | Unique among siblings, compared case-folded, so a path like `Schule/Mathe` names one folder |
+| | `name` | TEXT, 1–80, no `/` | yes | Unique among siblings, compared case-folded, so a path like `Schule/Mathe` names one folder |
 | | `position` | INTEGER | yes | Manual order among siblings |
 | | `sort`, `sort_desc` | TEXT, 0/1 | yes | How this folder lists its content: `manual`, `name`, `created`, `modified` |
 | `note` | `id` | TEXT | yes | |
@@ -206,79 +206,113 @@ in the same step, and `changed` tells the host to cancel their alarms.
 commits it. A new request, a timeout or a tool result never does.
 
 - **Draft.** A larger change is built in a draft: a separate SQLite file with the same schema and a copy of the
-  workspace's data tables. The agent's tools work on it for the rest of the step, so reads, search and the tree show
-  the draft exactly as the tools left it. The main file stays unchanged, and the screens keep showing it. A draft
-  starts in three ways:
+  workspace's data. The agent's tools work on it for the rest of the step, so reads, search and the tree show the draft
+  exactly as the tools left it. The main file stays unchanged, and the screens keep showing it. A draft starts in three
+  ways:
   - with the tool `entry.draft`, which the notes and lists skills (A4) tell the model to call before a rebuild of
     several notes or items ("ordne meine Notizen", "mach daraus eine saubere Notiz");
-  - by itself on the first call of a tool marked `preview = true` in `module.toml`: every workspace tool with risk
-    `delete`, `note.rewrite` and `note.merge`. Destructive changes therefore always pass the preview, whatever the model
-    decides;
-  - by itself when one step of the agent has changed or deleted more than 3 existing rows directly [proposal, tuned by
-    the eval]. The core then takes the step's direct changes back from the main file with the step's journal, makes the
-    draft and replays them there, so the preview shows the whole step. "Ordne meine Notizen" is mostly moves and new
-    folders; with this rule it gets a preview even when the model forgets `entry.draft`. New rows (notes, items,
-    folders) do not count, ticks do not count.
-- **Other effects in the same step.** While a step has an open draft, every tool with an effect outside
-  `workspace.db` (timer, alarm, calendar, Tasks.org, device, messages; anything that is not `read`) is refused with the
-  code `draft_open` and runs nothing, so the preview is all the step does. What the step did before its draft started
-  has already happened; the preview lists it as done, and `entry.undo` takes the step back as a whole. The skills tell
-  the model to do such things before the draft or after the decision.
+  - by itself on a call of a tool marked `preview = true` in `module.toml`: every workspace tool with risk `delete`,
+    `note.rewrite`, `note.merge`, and `note.edit` when its old passage is longer than 1,024 bytes or more than half of
+    the note's body [proposal]. Removing a row, or replacing a large part of a note's text, therefore always passes the
+    preview, whatever the model decides. A smaller passage edit goes straight in and can be undone;
+  - by itself when the step's direct changes would exceed the threshold (next point).
+- **Threshold.** The core counts the existing rows whose content a step of the agent changes directly: title, text,
+  folder, list, section, parent, tags, pin, fields of an item. `note.edit` and `note.append` count, as they change an
+  existing note. Not counted: new rows, ticks (`list.check`), and changes of `position` alone, because renumbering
+  siblings can rewrite 40 rows for one move. Before each call the core works out which rows the call would change. If
+  the count would then exceed 3 [proposal, tuned by the eval], the draft starts before that call, not after it:
+  1. the draft is built from the main file, which already holds the step's earlier direct changes, and the step's
+     journal so far is copied into the draft's journal;
+  2. in one transaction on the main file the step's direct changes are taken back with that journal, and the `draft`
+     row (below) is written;
+  3. `changed` is reported, so the app re-plans any alarm the step had changed;
+  4. the call runs in the draft, and the preview shows the whole step.
+  If step 2 fails because the user changed one of those rows in the seconds in between, the draft file is deleted,
+  the earlier changes stay in the main file as a step that can be undone, and the call returns `draft_failed` without
+  running; the model tells the user what was done and what was not. A crash between 1 and 2 leaves a draft file without
+  a row, which the next start deletes; the main file keeps the earlier changes. Nothing is lost either way.
+  With the threshold, "ordne meine Notizen" (mostly moves and new folders) gets a preview even when the model forgets
+  `entry.draft`.
+- **Other effects in the step that builds the draft.** Time-critical and undoable actions are never held back: a tool
+  outside `workspace.db` with risk `act` (timer, alarm, a calendar entry, a Tasks.org task, volume) runs at once, also
+  after the draft started, and the preview lists it as done; `entry.undo` takes the whole step back. A tool outside
+  that needs its own confirmation (`send`, `delete`, `pay`) is refused with `draft_confirming`, because only one
+  confirmation can be open at a time (0.5a, rule 1); the model asks for it after the preview is decided. This applies
+  only to the step that builds the draft. Later requests run normally while the preview is open, and "stell den Wecker
+  auf 7" works with a preview from the afternoon still waiting.
+- **One per-call confirmation less.** Today a `delete` tool stops the loop for a confirmation of its own
+  (`Risk::needs_confirmation`, `Outcome::Confirm`). A tool marked `preview` does not: it runs into the draft, and the
+  preview is its confirmation, so four deletions in one rebuild need one yes, not four. `modules/README.md` states this
+  with 2.2.
 - **Preview.** When the step's model round ends, the draft's journal becomes the preview (J7): added green with plus,
   removed red with minus, never by colour alone, moved items marked. The core opens it as a confirmation of 0.5a with
   its own `id`, and the draft is frozen at that revision.
 - **Decision** (0.5a, rules 1 to 6, and its rule per risk class): voice alone always works, the tick is never
-  required. A draft that removes no row counts as `act`: a clear yes ("sieht gut aus", "ja, mach") commits it. A draft
-  whose journal removes a row counts as `delete`: only a yes that names the deletion ("ja, löschen") or the tick
-  commits it; after a plain "sieht gut aus" Iris asks again and says how to confirm. The core checks `named` against
-  the draft as 0.5a describes; the words are in the language data. `yes` commits exactly the frozen revision, never
-  anything the model adds at that moment. `no` deletes the draft; discarding cannot fail. `change` closes the
-  confirmation without committing; the model goes on working in the same draft ("lass den Schulordner in Ruhe"), and
-  the next preview is a new confirmation with a new `id`.
+  required. A draft counts as `delete` when it removes a row that is not merged; otherwise it counts as `act`. A row
+  counts as merged when the note it was is removed by `note.merge` and, in the frozen draft, its title and its body
+  still stand word for word in another note; the core checks that, not the model. A draft of class `act` is committed
+  by a clear yes ("sieht gut aus", "ja, mach"). A draft of class `delete` needs a yes that names the deletion ("ja,
+  löschen") or the tick; after a plain "sieht gut aus" Iris asks again and says how to confirm. The core checks
+  `named` against the draft as 0.5a describes; the words are in the language data. `yes` commits exactly the frozen
+  revision, never anything the model adds at that moment. `no` deletes the draft; discarding cannot fail. `change`
+  closes the confirmation without committing; the model goes on working in the same draft ("lass den Schulordner in
+  Ruhe"), and the next preview is a new confirmation with a new `id`.
 - **Something else in between.** A message that is not about the preview leaves it open (0.5a rule 5). A request
-  that writes in the meantime works on the main file directly; it cannot start a second draft (below). If it touches
-  what the draft changed, the commit finds out.
+  that writes in the meantime works on the main file directly. It cannot start a second draft: a call that would need
+  one returns `draft_exists` and does not run, and what that request had already changed directly stays (undoable).
+  The model tells the user that the open preview has to be decided first. If the request touches what the draft
+  changed, the commit finds out.
 - **Commit.** In one transaction on the main file:
-  1. every row in the draft's journal must still equal its `before` image, except for system fields (below);
-  2. the journal is replayed;
+  1. every row in the draft's journal must still equal its `before` image, except for system fields and `position`
+     (below);
+  2. the journal is replayed; a moved row is placed after the same neighbour as in the draft, and its siblings are
+     renumbered when no gap is left;
   3. the same rules the tools enforce are checked again on the result: every `folder_id`, `list_id`, `section_id`,
      `parent_id` and every reminder's `target_id` points at an existing row; a section belongs to the task's list; a
-     subtask is in its parent's list; names are unique where decision 2 and 3 say so; the folder tree and the subtask
-     tree have no cycle. Structural references are foreign keys with `ON DELETE RESTRICT`, so a row the user added
-     meanwhile under a folder or list that the draft deletes stops the replay instead of vanishing; `target_id` points
-     at three tables and is checked by the store layer.
+     subtask is in its parent's list; names are unique where decisions 2 and 3 say so; the folder tree and the subtask
+     tree have no cycle. Structural references are foreign keys with `ON DELETE RESTRICT` (the bundled SQLite turns
+     foreign keys on by default; a test keeps it so), so a row the user added meanwhile under a folder or list that the
+     draft deletes stops the replay instead of vanishing; `target_id` points at three tables and is checked by the
+     store layer;
+  4. the `draft` row is deleted.
   If any check fails, the transaction is rolled back and nothing is committed. The preview names the rows and why
   ("Ordner Schule enthält eine neue Notiz"), and the user can let Iris redo the step on the current data, which is a new
-  draft, or discard it.
-- **System fields** are written by the system, not by the user: a reminder's `pending`, `snoozed_until` and its next
-  time after ringing (2.6). A difference only in system fields is no conflict. If the draft deletes the reminder, the
-  deletion wins and its alarm is cancelled. If the draft changes the reminder's other fields, they are combined with
-  the main file's system fields. Undo uses the same rule.
-- **Small changes go straight in:** adding notes or items, appending, ticking, a rename or a move of up to 3 existing
-  rows. They are one step each and can be undone.
+  draft, or discard it. The draft file is deleted after the commit; a crash before that leaves a file without a row.
+- **System fields and order.** System fields are written by the system, not by the user: a reminder's `pending`,
+  `snoozed_until` and its next time after ringing (2.6). A difference only in system fields is no conflict. If the
+  draft deletes the reminder, the deletion wins and its alarm is cancelled. If the draft changes the reminder's other
+  fields, they are combined with the main file's system fields. A difference only in `position` is no conflict either:
+  order is placed again by neighbour (point 2 above). Undo uses the same rules.
+- **Small changes go straight in:** adding notes or items, ticking, and changes to up to 3 existing rows in a step.
+  They are one step each and can be undone.
 - Scenario 5 of the roadmap reads accordingly: Iris builds the proposed order in a draft and reports per section; the
   preview is the proposal, and the yes commits it.
 
 **The draft file.**
 
 - It lives in `filesDir/core/drafts/<draft id>.db` (beside the core's files, never shared with the host). At most one
-  draft is open at a time. A request that would need a second one gets `draft_open`, and Iris asks the user to decide
-  on the open preview first.
+  draft is open at a time (`draft_exists`, above).
 - It is built in a read transaction on the main file, which gives a consistent snapshot: the schema is created by the
-  same code as the main file's, the data tables are copied (`INSERT … SELECT`), the search index is rebuilt. The step
+  same code as the main file's, the data rows are copied (`INSERT … SELECT`), the search index is rebuilt. The step
   and journal tables are not copied, so the cost grows with the data, not with 30 days of edit history.
-- It is written as `<id>.db.tmp`, synced to disk and renamed only when complete, and a row in the main file (`draft`: `id`, `step_id`,
-  `revision`, `schema_version`, `created_at`) records it. On start the core deletes every `.tmp` file, every draft file
-  without a row and every row without a file. A crash in the middle of the copy therefore leaves no damaged draft, only
-  none. If the row survives but the file is gone, the user is told that the preview was lost.
-- It survives a restart of the app, like the open confirmation that shows it (J6). The core reopens the confirmation
-  from the row.
+- **Scope.** If the workspace's data is at most 64 MiB [proposal, not measured], the draft holds all of it. Above
+  that, the draft holds one scope: the folder of the first changed note with its whole subtree, or the list of the
+  first changed item, plus the names and ids of all folders and lists, so moves to another folder still work. A call
+  outside the scope returns `draft_scope`, and Iris works one folder or list after the other, each with its own
+  preview. Only if one scope alone exceeds the limit is no draft made (`too_large`); then deletions and rewrites inside
+  it are left to the app's own editing, which goes straight in and can be undone, and Iris says so.
+- It is written as `<id>.db.tmp`, synced to disk and renamed only when complete. A row in the main file (`draft`:
+  `id`, `step_id`, `state` building or previewing, `revision`, `schema_version`, `scope`, `created_at`) records it.
+- Clean-up runs once per process, under the same lock that creates drafts, so a second `Workspace` opened by a
+  receiver cannot delete a draft being built. It deletes every `.tmp` file, every draft file without a row and every
+  row without a file. A row in state `building` is discarded with its file, because a half-built draft must never be
+  confirmed. If a row in state `previewing` has lost its file, the user is told that the preview was lost.
+- A draft in state `previewing` survives a restart of the app, like the open confirmation that shows it (J6); the core
+  reopens the confirmation from the row.
 - An app update that migrates the main file's schema discards an open draft of the older `schema_version` and tells
   the user. Migrating drafts as well would double the migration code for a rare case; the step can be built again.
 - No space left: the copy fails, the `.tmp` file is deleted, the tool returns `no_space` and nothing has changed.
-- Size: if the data tables are larger than 64 MiB [proposal, not measured], no draft is made: the tool returns
-  `too_large`, and Iris offers to do the rebuild in parts, one folder or list at a time.
-- After `yes` (once committed) or `no`, file and row are deleted.
+- After `no` the row and the file are deleted.
 
 **Undo: a journal of row changes per step.**
 
@@ -295,8 +329,14 @@ commits it. A new request, a timeout or a tool result never does.
   time limit (`undo_ttl_ms`); workspace rows stay undoable for 30 days or the last 100 steps, whichever holds more
   (Q6). The UI's undo buttons call the same path. There is no second undo tool.
 - Undo applies the `before` images in reverse order, but only if every row still equals its `after` image (system
-  fields aside) and the result passes the same checks as a commit (references, uniqueness, no cycles). Otherwise the
-  undo is refused as a whole and names the rows. Half an undo would leave a state nobody made.
+  fields and `position` aside) and the result passes the same checks as a commit (references, uniqueness, no cycles).
+  Otherwise the undo is refused as a whole and names the rows. Half an undo of data would leave a state nobody made.
+  Device changes are not data: if a step's restore token has expired (`undo_ttl_ms`), the data part is still undone,
+  and the answer names the device change that could not be taken back ("die Lautstärke konnte ich nicht
+  zurückstellen").
+- **Which step `entry.undo` takes.** Asked by the model, it takes the latest step of origin `agent` in the current
+  conversation, not a tick the user made in the app in between, not an import and not a system step. The app's undo
+  buttons name their step by id.
 
 Alternatives: applying first and letting the user keep or discard afterwards (the first version of this record) lets a
 change pass by silence and lets a discard fail once a row has changed. Rejected. Holding one transaction open across
@@ -330,8 +370,11 @@ undo with less code, but its changesets are binary, so the preview would have to
 - The old note and list tools are removed, not kept beside the new ones (0008, consequences).
 - **Offline:** the Brain's labels (`note_add`, `note_read`, `list_add`, `list_check`, `list_read`, `list_remove`) keep
   working. Their executors (`skill:notes`, `skill:lists`) are rewritten on the workspace store instead of `Store`:
-  `note_add` creates a note in "Eingang", `list_add` adds items to the named list. Offline writes are small changes and
-  go straight in (decision 5); the replies stay the Brain's template sentences.
+  `note_add` creates a note in "Eingang", `list_add` adds items to the named list. Adding, ticking and removing one
+  named item go straight in and can be undone; emptying a list or removing several items keeps the Brain's own
+  question first (`clear.confirm` in `skill:lists`, dialogue state of 0005). Offline there is no model to judge a
+  named yes and no preview panel, so the Brain's yes or no is the confirmation there. The replies stay the Brain's
+  template sentences.
 
 ### 7. Markdown export and import
 
@@ -339,17 +382,21 @@ The core builds the tree as a list of paths and file contents; the host writes a
 picker (0008 decision 4: export is a host feature; the naming logic needs no Android, so it is in the core).
 
 - The export has two directories, `Notizen/` and `Listen/` (names from the language data), and a hidden `.iris.toml`
-  at its root that marks it as an Iris export.
+  at its root that marks it as an Iris export and records the two directory names, so an import after a change of
+  language still finds them.
 - A folder is a directory, a note is `<title>.md` with YAML front matter: `kind: note`, `id`, `title` (the title as
   written, because the file name is cleaned), `tags`, `pinned`, `position`, `created`, `modified`. Each directory has a
   hidden `.iris.toml` with the folder's `id`, `name`, `sort` and `position`.
 - File names: `/ \ : * ? " < > |` and control characters become `_`; trailing dots and spaces are trimmed; at most 120
   bytes of UTF-8, cut on a character boundary; an empty title gets "Unbenannt" from the language data.
-- Name clashes are found case-insensitively after cleaning, because many targets (FAT and exFAT memory cards, several
+- Name clashes are found case-insensitively after cleaning, and a generated name is checked again against every name
+  in the directory (a note titled "Plan (2)" pushes the second "Plan" to "Plan (3)"), because many targets (FAT and exFAT memory cards, several
   document providers) do not tell `Notiz.md` and `notiz.md` apart. The oldest note keeps the name, the others get
   ` (2)`, ` (3)` in order of creation. Folders the same way. `Schule.md` and `Schule/` do not clash.
 - Import: the title comes from the front matter, the file name is used only when there is none. A file whose front
-  matter has a known `id` updates that note, any other file becomes a new note. Files without front matter are accepted.
+  matter has a known `id` updates that note, any other file becomes a new note. Two files with the same `id`: the
+  first updates the note, the second becomes a new note, and the import says so. Files without front matter are
+  accepted.
   In an Iris export only `Notizen/` is read; any other folder is read whole. One import is one draft (decision 5), so
   the user sees it before it lands.
 - Task lists are exported too, as one `.md` file per list in `Listen/`, front matter `kind: list`: sections as
@@ -396,7 +443,7 @@ folders belong to `note`, sections and items to `list`, and the undo and the dra
 | `note.read` (line range) | read | | `list.show` (one list with sections and items) | read |
 | `note.search` | read | | `list.search` | read |
 | `note.create`, `note.append` | act | | `list.create`, `list.update` (name, colour, sort) | act |
-| `note.edit` (replace a passage that occurs exactly once) | act | | `list.delete` | delete, preview |
+| `note.edit` (replace a passage that occurs exactly once) | act; preview above 1,024 bytes | | `list.delete` | delete, preview |
 | `note.rewrite` (replace a line range, or the whole body if it fits) | act, preview | | `list.add_section`, `list.rename_section`, `list.move_section` | act |
 | `note.move`, `note.rename`, `note.reorder`, `note.pin`, `note.tag` | act | | `list.delete_section` | delete, preview |
 | `note.merge` (into one note; no text is lost) | act, preview | | `list.add` (many items in one call, kind `objects`) | act |
@@ -405,8 +452,10 @@ folders belong to `note`, sections and items to `list`, and the undo and the dra
 | `note.delete_folder` (with content) | delete, preview | | `list.delete_items` | delete, preview |
 | `entry.draft` (start a draft, decision 5) | read | | `entry.undo` (the last step, decision 5) | act |
 
-`preview` marks the tools that always work in a draft; while a draft is open, every tool outside the workspace that is
-not `read` is refused with `draft_open` (decision 5).
+`preview` marks the tools that always work in a draft (`note.edit` by the size of its passage). In the step that
+builds a draft, tools outside the workspace with risk `act` run, those that need their own confirmation return
+`draft_confirming`; later requests are not held back (decision 5). Codes: `draft_confirming`, `draft_exists`,
+`draft_failed`, `draft_scope`, `too_large`, `no_space`.
 
 - **Argument kinds for content.** Today's `text` refuses `. : ; ! ? [ ]` (`actions.rs`, `clean`), so a title like "Was?
   Wann" or any Markdown cannot pass, and `message` joins all lines into one. Package 2.1 adds two kinds, each with its
@@ -429,7 +478,9 @@ not `read` is refused with `draft_open` (decision 5).
   (`modules/task`); one word for two stores would make the model pick at random. Package F5 renames that module to
   `tasksorg`. A new task goes to an Iris list unless the user names Tasks.org or has made it the default in the
   settings (Q2).
-- `note.merge` is `act`, not `delete`: the merged text is kept, and the preview shows what goes where.
+- `note.merge` is `act`, not `delete`: the merged text is kept, and the preview shows what goes where. Its sources
+  count as merged, not removed, only while their text stands word for word in another note of the draft (decision 5);
+  otherwise the draft counts as `delete`.
 - The write layer refuses text that contains an unresolved pseudonym placeholder (the pattern comes with package 2.8),
   so a placeholder can never become a note's or a task's content.
 - Prompt cost: not measured yet. The modules load on demand (`load_module`); packages 2.1 and 2.4 report the tokens of
