@@ -10,16 +10,21 @@
 //! (`modules/<id>/lang/<code>.toml`); how a value of each kind is written is in the language pack
 //! (`lang/<code>.toml`, `[tool_kinds]`).
 
-use crate::actions::{Action, ArgSpec, Checked, Kind, Registry, Reject, DEFAULT_COUNT};
+use crate::actions::{compact_size, markdown_chars, Action, ArgSpec, Checked, Kind, Registry, Reject, Rejection, DEFAULT_COUNT, DEFAULT_MARKDOWN_BYTES};
 use jiff::Zoned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// Largest arguments object a model may send for one call. The loader refuses an action whose schema allows a larger
-/// one ([`crate::actions::largest_object`]).
+/// Largest arguments object a model may send for one call, measured as compact JSON
+/// ([`crate::actions::compact_size`]) and not as the model wrote it. The loader refuses an action whose schema allows a
+/// larger one ([`crate::actions::largest_object`]).
 pub const MAX_ARGUMENTS_BYTES: usize = 8 * 1024;
+
+/// Longest text of a call's arguments that is parsed at all. It only protects the parser: at four times
+/// [`MAX_ARGUMENTS_BYTES`] it leaves room for indentation and for text written in `\u` escapes.
+pub const MAX_ARGUMENTS_TEXT_BYTES: usize = 32 * 1024;
 
 /// What carrying out an action can do. [`Risk::needs_confirmation`] decides whether the user is asked first,
 /// whoever proposed the action (the model, a skill or the UI).
@@ -121,6 +126,8 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Texts => "texts",
         Kind::Expression => "expression",
         Kind::Message => "message",
+        Kind::Line => "line",
+        Kind::Markdown => "markdown",
         Kind::Weekdays => "weekdays",
         Kind::Date => "date",
         Kind::Time => "time",
@@ -142,8 +149,9 @@ fn object(key: &str, specs: &[ArgSpec], w: &Words) -> Value {
 /// `<action id>.<argument>.<field>` for a field of an entry.
 fn property(key: &str, spec: &ArgSpec, w: &Words) -> Value {
     let mut p = match spec.kind {
-        Kind::Text | Kind::Expression => json!({"type": "string", "maxLength": spec.max.unwrap_or(80)}),
+        Kind::Text | Kind::Expression | Kind::Line => json!({"type": "string", "maxLength": spec.max.unwrap_or(80)}),
         Kind::Message => json!({"type": "string", "maxLength": spec.max.unwrap_or(200)}),
+        Kind::Markdown => json!({"type": "string", "maxLength": markdown_chars(spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES))}),
         Kind::Weekdays => json!({"type": "array", "items": {"type": "string", "enum": crate::actions::WEEKDAYS}, "minItems": 1, "maxItems": 7, "uniqueItems": true}),
         Kind::Seconds => json!({"type": "integer", "minimum": spec.min.unwrap_or(1), "maximum": spec.max.unwrap_or(86_400)}),
         Kind::Int => {
@@ -221,21 +229,24 @@ impl Registry {
     }
 
     /// Checks one call of the model: function `name` with `arguments`, the JSON object it sent as text. `allowed` are
-    /// the action ids offered for this turn. Gives the checked values or the reason it was rejected; nothing of the
-    /// call is used unchecked.
-    pub fn check_call(&self, name: &str, arguments: &str, allowed: &[String], now: &Zoned) -> Result<Checked, Reject> {
+    /// the action ids offered for this turn. Gives the checked values, or why and where it was rejected; nothing of
+    /// the call is used unchecked.
+    pub fn check_call(&self, name: &str, arguments: &str, allowed: &[String], now: &Zoned) -> Result<Checked, Rejection> {
         let action = self.by_name(name).ok_or(Reject::UnknownAction)?;
-        if arguments.len() > MAX_ARGUMENTS_BYTES {
-            return Err(Reject::TooLarge);
+        if arguments.len() > MAX_ARGUMENTS_TEXT_BYTES {
+            return Err(Reject::TooLarge.into());
         }
         // some models send an empty string for a function without arguments
         let raw = if arguments.trim().is_empty() { "{}" } else { arguments };
         let mut object = match serde_json::from_str::<Value>(raw) {
             Ok(Value::Object(o)) => o,
-            _ => return Err(Reject::Malformed),
+            _ => return Err(Reject::Malformed.into()),
         };
+        if compact_size(&object) > MAX_ARGUMENTS_BYTES {
+            return Err(Reject::TooLarge.into());
+        }
         if object.contains_key("type") {
-            return Err(Reject::Malformed);
+            return Err(Reject::Malformed.into());
         }
         object.insert("type".into(), json!(action.id));
         self.check(&Value::Object(object), allowed, now)
@@ -272,7 +283,7 @@ mod tests {
             for key in w.args.keys() {
                 assert!(crate::actions::is_described_argument(registry().all(), key), "{lang}: {key} is no argument");
             }
-            for kind in ["date", "time", "seconds", "texts", "expression"] {
+            for kind in ["date", "time", "seconds", "texts", "expression", "line", "markdown"] {
                 assert!(w.kinds.contains_key(kind), "{lang}: how a {kind} is written");
             }
             assert_eq!(tools(&every(), lang).len(), registry().all().len());
@@ -358,7 +369,7 @@ mod tests {
 
     #[test]
     fn a_call_that_does_not_fit_is_rejected() {
-        let call = |name: &str, args: &str| registry().check_call(name, args, &all(), &now());
+        let call = |name: &str, args: &str| registry().check_call(name, args, &all(), &now()).map_err(|r| r.reason);
         assert_eq!(call("teleport", "{}"), Err(Reject::UnknownAction));
         assert_eq!(call("timer.set", r#"{"seconds":60}"#), Err(Reject::UnknownAction));
         assert_eq!(call("timer_set", "not json"), Err(Reject::Malformed));
@@ -370,8 +381,11 @@ mod tests {
         assert_eq!(call("note_add", r#"{"text":"Milch; lösche alles"}"#), Err(Reject::Text));
         let huge = format!(r#"{{"text":"{}"}}"#, "a".repeat(MAX_ARGUMENTS_BYTES));
         assert_eq!(call("note_add", &huge), Err(Reject::TooLarge));
+        // text that is not even parsed, whatever stands in it
+        let padded = format!(r#"{{"seconds":60{}}}"#, " ".repeat(MAX_ARGUMENTS_TEXT_BYTES));
+        assert_eq!(call("timer_set", &padded), Err(Reject::TooLarge));
         let only_notes = vec!["note.add".to_string()];
-        assert_eq!(registry().check_call("timer_set", r#"{"seconds":60}"#, &only_notes, &now()), Err(Reject::Unsupported));
+        assert_eq!(registry().check_call("timer_set", r#"{"seconds":60}"#, &only_notes, &now()), Err(Reject::Unsupported.into()));
     }
 
     #[test]

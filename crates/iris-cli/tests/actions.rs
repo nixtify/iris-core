@@ -193,7 +193,7 @@ fn without_a_clock_app_no_alarm_tool_is_offered() {
     assert!(tools.iter().all(|t| t.name != "alarm_set") && tools.iter().any(|t| t.name == "timer_set"));
     let allowed: Vec<String> = tools.iter().map(|t| t.id.clone()).collect();
     let call = registry().check_call("alarm_set", r#"{"time":"15:40","date":"2026-11-19"}"#, &allowed, &zoned());
-    assert!(matches!(call, Err(Reject::Unsupported)), "{call:?}");
+    assert_eq!(call, Err(Reject::Unsupported.into()));
 }
 
 // ---- reminders --------------------------------------------------------------------------------------------
