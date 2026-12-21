@@ -14,8 +14,13 @@ pub type OnCall = Arc<dyn Fn(&str, &Value) -> Value + Send + Sync>;
 
 #[derive(Default)]
 pub struct World {
-    /// Every capability is there (the tool examples); otherwise only schedule, notifications and school.
+    /// Every capability is there (the tool examples); otherwise only schedule (alerts ring, on time), notifications
+    /// and school.
     pub every_capability: bool,
+    /// Capabilities the phone says it lacks, whatever else holds.
+    pub missing: Vec<&'static str>,
+    /// The phone plans no alert: `schedule` answers false.
+    pub refuses_alerts: bool,
     pub entries: Vec<Value>,
     pub calls: Vec<(String, Value)>,
     pub on_call: Option<OnCall>,
@@ -69,14 +74,17 @@ impl Phone for Fake {
         None
     }
     fn schedule(&self, _entry: String) -> bool {
-        true
+        !self.0.lock().unwrap().refuses_alerts
     }
     fn unschedule(&self, _id: String) {}
     fn agent_text(&self, text: String) {
         self.0.lock().unwrap().shown.push(text);
     }
     fn has_capability(&self, name: String) -> bool {
-        self.can() || matches!(name.as_str(), "schedule" | "notifications" | "school")
+        if self.0.lock().unwrap().missing.contains(&name.as_str()) {
+            return false;
+        }
+        self.can() || matches!(name.as_str(), "schedule" | "ring" | "ring_exact" | "notifications" | "school")
     }
     fn asks_first(&self, action: String, _args: String) -> bool {
         action == "favorite.run"

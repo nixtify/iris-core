@@ -29,7 +29,7 @@ now = "2026-11-18T14:00"               # default: Wednesday 2026-11-18 14:00
 zone = "Europe/Berlin"                 # default
 lang = "de"                            # default
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
-missing = ["tasks"]                    # capabilities the phone lacks; every other one is there
+missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring": it plans no alert
 task_lists = ["Schule", "Privat"]      # the task app's lists; a new task goes to the first one
 
 [[world.entries]]                      # what the core keeps: kind reminder, note, list_item or timer

@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 pub enum Capability {
     /// Wake the app at an entry's due time (alarms, notifications).
     Schedule,
+    /// Alert the user when an entry is due: the app may show its notifications. A phone can plan an alarm without it,
+    /// and then nobody hears it.
+    Ring,
+    /// Alert at the minute. Without it Android may put an alarm off.
+    RingExact,
     /// The user's task app (Tasks.org, jtx Board, OpenTasks, CalDAV).
     Tasks,
     /// The device calendar.
@@ -184,7 +189,8 @@ pub trait Host: Send + Sync {
     fn setting(&self, _key: &str) -> Option<String> {
         None
     }
-    /// Arrange for the user to be alerted when `entry` is due. Replaces an earlier plan for the same id.
+    /// Arrange for the user to be alerted when `entry` is due. Replaces an earlier plan for the same id. An error means
+    /// that the user will not notice it: `Denied` for want of the permission. Skills plan through [`crate::ring::plan`].
     fn schedule(&self, _entry: &Entry) -> Result<(), HostError> {
         Err(HostError::Unavailable)
     }

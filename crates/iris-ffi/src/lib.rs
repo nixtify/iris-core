@@ -25,7 +25,10 @@ pub trait Phone: Send + Sync {
     fn zone(&self) -> String;
     fn setting(&self, key: String) -> Option<String>;
 
-    /// Plan an alert for the entry (JSON of an entry). False when it could not be planned.
+    /// Plan an alert for the entry (JSON of an entry). False when the user will not notice it: it could not be planned,
+    /// or Iris may not show its notifications. The core then asks `has_capability("ring")` for the reason and never
+    /// reports the entry as one that rings. A timer that cannot be set is taken back (`unschedule`); a reminder stays
+    /// stored, and the app plans it again once the permission is there.
     fn schedule(&self, entry: String) -> bool;
     fn unschedule(&self, id: String);
 
@@ -33,6 +36,10 @@ pub trait Phone: Send + Sync {
     /// `notifications`, `http`, `location`, `school`, `research`, `tracker`, `lookups`, `memory`, `favorites` (and the
     /// others of `Capability`, in snake case). The model is offered only the actions the phone can
     /// carry out.
+    ///
+    /// Two names say how alerts arrive and take no action away: `ring`, Iris may show the notifications of timers and
+    /// reminders (asked after `schedule` answered false); `ring_exact`, Iris may set exact alarms. Without `ring_exact`
+    /// a timer or reminder is reported as one that may ring late.
     fn has_capability(&self, name: String) -> bool;
 
     /// Carries out one of the phone's own actions (`exec = "host"` in `modules/<id>/module.toml`, e.g. `school.timetable`) that the
@@ -110,7 +117,10 @@ impl Host for Bridge {
     }
     fn schedule(&self, entry: &Entry) -> Result<(), HostError> {
         let json = serde_json::to_string(entry).map_err(|e| HostError::Failed(e.to_string()))?;
-        self.0.schedule(json).then_some(()).ok_or(HostError::Denied)
+        if self.0.schedule(json) {
+            return Ok(());
+        }
+        Err(if self.has(Capability::Ring) { HostError::Failed("not planned".into()) } else { HostError::Denied })
     }
     fn unschedule(&self, id: &str) {
         self.0.unschedule(id.to_string());

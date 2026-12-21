@@ -258,21 +258,39 @@ Times are local, `YYYY-MM-DDTHH:MM`, or `HH:MM` where no day belongs to them; we
 (`mon`). `confirmed: false`: handed to another app that does not say whether it did it. A skill that gives no data still
 sends its sentence as `text`; those are `list.*` and `note.*`, until their new stores (roadmap 2.1d and 2.4b).
 
+`permission` names a permission that is missing for certain; it stands beside `denied` or `will_ring: false`.
+`may_need_permission` names one that may be the cause: the phone cannot tell a missing permission from another reason.
+`notifications` means Iris' own notifications for timers and reminders, and access to those of other apps for
+`notification.*` and `music.playing`.
+
+**Whether it will ring.** The phone can refuse an alert, or take one that nobody would hear (`Phone::schedule` answers
+false). The core then asks `has_capability("ring")`: false means the permission is missing, true that something else
+went wrong. No result claims an alert that will not come:
+
+| What happened | What is kept | Result |
+|---|---|---|
+| a new timer will not ring | nothing, also no step for undo | `ok: false`, `denied` with `permission: "notifications"`, or `failed` |
+| a timer that runs or is paused was changed, a reminder made, moved, renamed or snoozed, and it will not ring | the entry with its change; the app plans a reminder again once it may | `ok: true` with the data and `will_ring: false`, and `permission: "notifications"` when it is missing |
+| undo brought back an entry that will not ring | the entry | the same fields on that entry in `undone`; it is named before the others |
+| planned, but `has_capability("ring_exact")` is false | as usual | `may_ring_late: true`, on the entry in `undone` after an undo |
+
+A reminder that went to the task app or the calendar has none of these fields: that app reminds of it.
+
 | Action | `ok: true` carries | Errors besides `unavailable`, `denied`, `failed` |
 |---|---|---|
-| `timer.set` | `label?, seconds, ends_at` | |
+| `timer.set` | `label?, seconds, ends_at, may_ring_late?` | `denied` names the `permission` |
 | `timer.show` | `timers`: `[{label?, left_seconds, ends_at}]`, a paused one with `paused: true` in place of `ends_at` | `not_found` with the `timers` there are |
-| `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
+| `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above | the same |
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
 | `alarm.next` | `next`: a time or null | |
 | `alarm.show` | `opened: "clock_app"`, `next` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | |
-| `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it | |
+| `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
-| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title | `not_found`, `ambiguous` with `choices` (reminders) |
+| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found`, `ambiguous` with `choices` (reminders) |
 | `reminder.delete` | the deleted reminder | the same |
-| `reminder.snooze` | the reminder, `seconds` | `not_found` |
+| `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
 | `task.create` | `title, date?, list` | |
 | `calendar.event` | `title, at, minutes, calendar` | |
@@ -282,10 +300,10 @@ sends its sentence as `text`; those are `list.*` and `note.*`, until their new s
 | `device.volume`, `device.brightness` | `change`, `percent` as the phone reports it; `volume`: `media` or `ring` | `missing_field`; `denied` names the `permission`, whose screen is open (`opened`) |
 | `device.sound_mode`, `device.dnd` | `mode`; `on` | |
 | `search.web` | `query`, `opened: "browser"` | |
-| `music.playing` | `title, artist?` | `no_title` |
+| `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
 | `notification.reply` | `to`, `confirmed: false` | `not_found`, `ambiguous` with `choices` (names) |
-| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored` |
+| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 

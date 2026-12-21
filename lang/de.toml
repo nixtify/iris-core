@@ -161,6 +161,10 @@ list_and = "und"
 [messages]
 undone = "Okay, rückgängig gemacht."
 undo_failed = "Das Rückgängigmachen ist fehlgeschlagen."
+# added when a timer or reminder is back, but the phone will not ring for it, or not on time
+ring_denied = "Erlaube Iris Benachrichtigungen, sonst wird nichts klingeln."
+ring_failed = "Das Telefon hat den Alarm aber nicht angenommen, es wird nicht klingeln."
+ring_late = "Es kann etwas später klingeln, weil Iris keine genauen Alarme stellen darf."
 nothing_to_undo = "Es gibt nichts zum Rückgängigmachen."
 cancelled = "Okay, abgebrochen."
 not_understood = "Das habe ich nicht verstanden."

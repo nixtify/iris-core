@@ -9,9 +9,11 @@
 //! @setting reminder.destination tasks
 //! @item "Milch" Einkauf          an entry that is already on a list
 //! @tasklist Arbeit               the task app has this list
-//! @tasks down                    the task app cannot be reached
+//! @tasks down                    the task app cannot be reached (@calendar down: the calendar)
 //! @clock missing                 no clock app / @alarms unconfirmed: the clock app gives no receipt
 //! @advance 90s                   time passes (s, m, h)
+//! @ring denied                   timers and reminders cannot ring for want of a permission (or: failed; late: only
+//!                                roughly on time; ok)
 //! @device denied                 the phone refuses changes for want of a permission (or: failed, missing)
 //! @playing "Title" Artist        what the media player plays (@playing none: no player)
 //! @notice "App" "Title" "Text" reply   a notification of another app; "reply": it can be answered
@@ -27,6 +29,8 @@
 //! = alarm 2026-11-11T07:00
 //! = item "Milch" list=Einkauf done      (or: open)
 //! = count reminder 1
+//! = planned 1                    how many entries the phone will ring for
+//! = card none                    the reply draws nothing
 //! = kind question                done, question, failed or unhandled
 //! = device volume                the last change to the phone contains this (JSON text, e.g. "percent":40)
 //! = devices 0                    how many changes reached the phone
@@ -55,6 +59,8 @@ pub struct FakeState {
     pub tasks: Vec<(ExternalTask, String)>,
     pub events: Vec<ExternalEvent>,
     pub scheduled: Vec<String>,
+    /// "denied", "failed" (nothing is planned), "late" (no exact alarms) or "" (rings on time).
+    pub ring_mode: String,
     pub alarms: Vec<iris_core::AlarmRequest>,
     pub alarms_unconfirmed: bool,
     pub clock_missing: bool,
@@ -84,14 +90,26 @@ impl Host for FakeHost {
         self.0.lock().unwrap().zone.clone()
     }
     fn has(&self, capability: Capability) -> bool {
-        // without a clock app there is no alarm capability
-        !(capability == Capability::Alarm && self.0.lock().unwrap().clock_missing)
+        let s = self.0.lock().unwrap();
+        match capability {
+            // without a clock app there is no alarm capability
+            Capability::Alarm => !s.clock_missing,
+            Capability::Ring => s.ring_mode != "denied",
+            Capability::RingExact => s.ring_mode != "late",
+            _ => true,
+        }
     }
     fn setting(&self, key: &str) -> Option<String> {
         self.0.lock().unwrap().settings.get(key).cloned()
     }
     fn schedule(&self, entry: &Entry) -> Result<(), HostError> {
-        self.0.lock().unwrap().scheduled.push(entry.id.clone());
+        let mut s = self.0.lock().unwrap();
+        match s.ring_mode.as_str() {
+            "denied" => return Err(HostError::Denied),
+            "failed" => return Err(HostError::Failed("refused".into())),
+            _ => {}
+        }
+        s.scheduled.push(entry.id.clone());
         Ok(())
     }
     fn unschedule(&self, id: &str) {
@@ -264,6 +282,12 @@ pub fn run_spec(source: &str) -> (usize, Vec<Failure>) {
                     host.lists.push(ExternalList { id, name: value.to_string() });
                 }
                 "tasks" => host.tasks_down = value == "down",
+                "calendar" => host.calendar_down = value == "down",
+                "ring" => match value {
+                    "denied" | "failed" | "late" => host.ring_mode = value.to_string(),
+                    "ok" => host.ring_mode.clear(),
+                    _ => fail(format!("bad @ring {value:?}")),
+                },
                 "clock" => host.clock_missing = value == "missing",
                 "alarms" => host.alarms_unconfirmed = value == "unconfirmed",
                 "device" => host.device_mode = value.to_string(),
@@ -406,6 +430,14 @@ fn verify(check: &str, session: &Session, last: Option<&Reply>) -> Result<(), St
         "alarms" => {
             let n: usize = rest.trim().parse().map_err(|_| "alarms needs a number")?;
             (host.alarms.len() == n).then_some(()).ok_or(format!("expected {n} alarms, found {}", host.alarms.len()))
+        }
+        "planned" => {
+            let n: usize = rest.trim().parse().map_err(|_| "planned needs a number")?;
+            (host.scheduled.len() == n).then_some(()).ok_or(format!("expected {n} planned entries, found {:?}", host.scheduled))
+        }
+        "card" => {
+            let card = last.and_then(|r| r.card.as_ref());
+            (rest.trim() == "none" && card.is_none()).then_some(()).ok_or(format!("expected card {rest:?}, got {card:?}"))
         }
         "count" => {
             let (kind, n) = rest.split_once(' ').ok_or("count needs a kind and a number")?;

@@ -64,7 +64,16 @@ created_repeat = "Ich erinnere dich {repeat} an „{title}“, zum ersten Mal {w
 created_tasks = "„{title}“ steht {when} in deiner Aufgabenliste {list}."
 created_calendar = "„{title}“ steht {when} im Kalender {calendar}."
 created_both = "„{title}“ steht {when} in deiner Aufgabenliste {list} und im Kalender {calendar}."
-fallback_local = "Deine Aufgaben-App war nicht erreichbar. Ich erinnere dich selbst {when} an „{title}“."
+# the task app or the calendar did not take it: which one, then what Iris does instead
+"unreachable.tasks" = "Deine Aufgaben-App war nicht erreichbar."
+"unreachable.calendar" = "Der Kalender war nicht erreichbar."
+created_instead = "Ich erinnere dich selbst {when} an „{title}“."
+# kept, but it will not ring: one of the ring_ sentences follows
+saved = "Gespeichert: „{title}“, {when}."
+saved_repeat = "Gespeichert: „{title}“, {repeat}, zum ersten Mal {when}."
+ring_denied = "Erlaube Iris Benachrichtigungen, sonst kann ich dich nicht daran erinnern."
+ring_failed = "Das Telefon hat den Alarm aber nicht angenommen, ich kann dich nicht daran erinnern."
+ring_late = "Es kann etwas später werden, weil Iris keine genauen Alarme stellen darf."
 none = "Du hast keine offenen Erinnerungen."
 "list.one" = "Du hast eine Erinnerung: {items}."
 "list.other" = "Du hast {n} Erinnerungen: {items}."

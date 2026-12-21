@@ -127,8 +127,9 @@ impl Phone for EvalPhone {
     fn setting(&self, key: String) -> Option<String> {
         self.0.lock().unwrap().world.settings.get(&key).cloned()
     }
+    /// Refused when the case takes `ring` away: nothing the core plans would be noticed.
     fn schedule(&self, _entry: String) -> bool {
-        true
+        self.has_capability("ring".into())
     }
     fn unschedule(&self, _id: String) {}
     fn has_capability(&self, name: String) -> bool {
