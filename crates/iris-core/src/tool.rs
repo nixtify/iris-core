@@ -10,7 +10,7 @@
 //! (`modules/<id>/lang/<code>.toml`); how a value of each kind is written is in the language pack
 //! (`lang/<code>.toml`, `[tool_kinds]`).
 
-use crate::actions::{Action, ArgSpec, Checked, Kind, Registry, Reject};
+use crate::actions::{Action, ArgSpec, Checked, Kind, Registry, Reject, DEFAULT_COUNT};
 use jiff::Zoned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -125,10 +125,21 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Time => "time",
         Kind::Enum => "enum",
         Kind::Bool => "bool",
+        Kind::Objects => "objects",
     }
 }
 
-fn property(action: &Action, spec: &ArgSpec, w: &Words) -> Value {
+/// The schema of an object with the arguments `specs` as its properties. `key` names it in the words: the action id
+/// for the arguments themselves, `<action id>.<argument>` for the entries of an objects argument.
+fn object(key: &str, specs: &[ArgSpec], w: &Words) -> Value {
+    let properties: Map<String, Value> = specs.iter().map(|spec| (spec.name.clone(), property(&format!("{key}.{}", spec.name), spec, w))).collect();
+    let required: Vec<&str> = specs.iter().filter(|a| a.required).map(|a| a.name.as_str()).collect();
+    json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
+}
+
+/// The schema of one argument. `key` finds its meaning in the words: `<action id>.<argument>`, and
+/// `<action id>.<argument>.<field>` for a field of an entry.
+fn property(key: &str, spec: &ArgSpec, w: &Words) -> Value {
     let mut p = match spec.kind {
         Kind::Text | Kind::Expression => json!({"type": "string", "maxLength": spec.max.unwrap_or(80)}),
         Kind::Message => json!({"type": "string", "maxLength": spec.max.unwrap_or(200)}),
@@ -145,13 +156,14 @@ fn property(action: &Action, spec: &ArgSpec, w: &Words) -> Value {
             p
         }
         Kind::Number => json!({"type": "number", "minimum": spec.min.unwrap_or(-1_000_000_000), "maximum": spec.max.unwrap_or(1_000_000_000)}),
-        Kind::Texts => json!({"type": "array", "items": {"type": "string", "maxLength": spec.max.unwrap_or(80)}, "minItems": 1, "maxItems": spec.count.unwrap_or(20)}),
+        Kind::Texts => json!({"type": "array", "items": {"type": "string", "maxLength": spec.max.unwrap_or(80)}, "minItems": 1, "maxItems": spec.count.unwrap_or(DEFAULT_COUNT)}),
+        Kind::Objects => json!({"type": "array", "items": object(key, &spec.fields, w), "minItems": 1, "maxItems": spec.count.unwrap_or(DEFAULT_COUNT)}),
         Kind::Date => json!({"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}),
         Kind::Time => json!({"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"}),
         Kind::Enum => json!({"type": "string", "enum": spec.values}),
         Kind::Bool => json!({"type": "boolean"}),
     };
-    let meaning = w.args.get(&format!("{}.{}", action.id, spec.name));
+    let meaning = w.args.get(key);
     let format = w.kinds.get(kind_name(spec.kind));
     let description = match (meaning, format) {
         (Some(m), Some(f)) => Some(format!("{m} {f}")),
@@ -168,9 +180,17 @@ fn property(action: &Action, spec: &ArgSpec, w: &Words) -> Value {
 /// The JSON schema of the action's arguments, described in `lang`.
 pub fn schema(action: &Action, lang: &str) -> Value {
     let w = words(lang).or_else(|| words("en")).expect("English tool words exist");
-    let properties: Map<String, Value> = action.args.iter().map(|spec| (spec.name.clone(), property(action, spec, w))).collect();
-    let required: Vec<&str> = action.args.iter().filter(|a| a.required).map(|a| a.name.as_str()).collect();
-    json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
+    object(&action.id, &action.args, w)
+}
+
+/// The schema of an action of `module`, which need not be compiled in, described by the module's own words in
+/// `lang` and the language pack's formats. For tests of modules that only a test declares.
+#[cfg(test)]
+pub(crate) fn schema_in_module(action: &Action, module: &crate::modules::Module, lang: &str) -> Value {
+    let pack = crate::lang::SOURCES.iter().find(|(code, _)| *code == lang).map(|(_, pack)| *pack).expect("a shipped language");
+    let kinds = toml::from_str::<Pack>(pack).expect("the language pack parses").tool_kinds;
+    let args = module.words.get(lang).map(|m| m.args.clone()).unwrap_or_default();
+    object(&action.id, &action.args, &Words { args, kinds, ..Words::default() })
 }
 
 /// The action as a tool, described in `lang` (English when `lang` has no tool words). `None` when the action has no
@@ -249,8 +269,7 @@ mod tests {
                 assert!(registry().get(key).is_some(), "{lang}: {key} is described but no action");
             }
             for key in w.args.keys() {
-                let (id, arg) = key.rsplit_once('.').unwrap();
-                assert!(registry().get(id).is_some_and(|a| a.args.iter().any(|x| x.name == arg)), "{lang}: {key} is no argument");
+                assert!(crate::actions::is_described_argument(registry().all(), key), "{lang}: {key} is no argument");
             }
             for kind in ["date", "time", "seconds", "texts", "expression"] {
                 assert!(w.kinds.contains_key(kind), "{lang}: how a {kind} is written");

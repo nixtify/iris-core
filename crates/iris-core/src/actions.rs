@@ -7,6 +7,10 @@
 //!
 //! Which words describe an action to the assistant are the module's language data (`modules/<id>/lang/<code>.toml`).
 
+mod objects;
+
+pub use objects::is_described_argument;
+
 use crate::host::{Capability, Host};
 use jiff::civil::{Date, Time};
 use jiff::{ToSpan, Zoned};
@@ -15,6 +19,8 @@ use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
 
 const MAX_DAYS_AHEAD: i64 = 366;
+/// How many entries a [`Kind::Texts`] or [`Kind::Objects`] list may have when its `count` does not say.
+pub const DEFAULT_COUNT: usize = 20;
 /// The values of [`Kind::Weekdays`], Monday first (ISO order).
 pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /// A moment must lie further ahead than this: the call is checked against the turn's clock and carried out a few
@@ -34,6 +40,12 @@ pub enum Reject {
     Number,
     Choice,
     Unsupported,
+    /// An argument the action does not have, or a field an entry of a [`Kind::Objects`] list does not have.
+    UnknownField,
+    /// A required argument, or a required field of an entry, is missing (or `null`).
+    MissingField,
+    /// A list ([`Kind::Texts`], [`Kind::Objects`]) is empty or has more entries than its `count`.
+    Count,
 }
 
 impl Reject {
@@ -49,6 +61,9 @@ impl Reject {
             Reject::Number => "number",
             Reject::Choice => "choice",
             Reject::Unsupported => "unsupported",
+            Reject::UnknownField => "unknown_field",
+            Reject::MissingField => "missing_field",
+            Reject::Count => "count",
         }
     }
 }
@@ -74,6 +89,9 @@ pub enum Kind {
     Time,
     Enum,
     Bool,
+    /// A list of entries, each an object of the argument's `fields` (at most `count` of them, at least one). A field
+    /// has any other kind and is checked by that kind's rules; one level only, so a field is never `Objects`.
+    Objects,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -88,9 +106,12 @@ pub struct ArgSpec {
     pub min: Option<i64>,
     #[serde(default)]
     pub values: Vec<String>,
-    /// `Texts`: how many phrases at most.
+    /// `Texts` and `Objects`: how many entries at most.
     #[serde(default)]
     pub count: Option<usize>,
+    /// `Objects`: the fields of one entry.
+    #[serde(default)]
+    pub fields: Vec<ArgSpec>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -198,19 +219,7 @@ impl Registry {
         if !allowed.iter().any(|a| a == id) {
             return Err(Reject::Unsupported);
         }
-        if object.keys().any(|k| k != "type" && !action.args.iter().any(|a| a.name == *k)) {
-            return Err(Reject::Malformed);
-        }
-        let mut args = Map::new();
-        for spec in &action.args {
-            match object.get(&spec.name) {
-                None | Some(Value::Null) if spec.required => return Err(Reject::Malformed),
-                None | Some(Value::Null) => {}
-                Some(raw) => {
-                    args.insert(spec.name.clone(), check_value(spec, raw, now)?);
-                }
-            }
-        }
+        let mut args = check_fields(&action.args, object, &["type"], now)?;
         if let Some((date_name, time_name, date_optional)) = &action.moment {
             let time = args.get(time_name).and_then(Value::as_str).and_then(|t| t.parse::<Time>().ok()).ok_or(Reject::Time)?;
             let date = args.get(date_name).and_then(Value::as_str).and_then(|d| d.parse::<Date>().ok());
@@ -229,6 +238,26 @@ impl Registry {
         }
         Ok(Checked { id: id.to_string(), args })
     }
+}
+
+/// Checks the values of `object` against `specs`: the arguments of an action, or the fields of one entry of a
+/// [`Kind::Objects`] list. A key that is neither a spec nor in `ignore` is [`Reject::UnknownField`], a missing required
+/// one [`Reject::MissingField`]; `null` counts as missing. Gives back the declared values only, each checked by its kind.
+fn check_fields(specs: &[ArgSpec], object: &Map<String, Value>, ignore: &[&str], now: &Zoned) -> Result<Map<String, Value>, Reject> {
+    if object.keys().any(|k| !ignore.contains(&k.as_str()) && !specs.iter().any(|s| s.name == *k)) {
+        return Err(Reject::UnknownField);
+    }
+    let mut values = Map::new();
+    for spec in specs {
+        match object.get(&spec.name) {
+            None | Some(Value::Null) if spec.required => return Err(Reject::MissingField),
+            None | Some(Value::Null) => {}
+            Some(raw) => {
+                values.insert(spec.name.clone(), check_value(spec, raw, now)?);
+            }
+        }
+    }
+    Ok(values)
 }
 
 /// Text from the assistant that reaches a skill. It must be a plain phrase: no control characters and no sentence
@@ -267,8 +296,8 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
         }
         Kind::Texts => {
             let list = raw.as_array().ok_or(Reject::Malformed)?;
-            if list.is_empty() || list.len() > spec.count.unwrap_or(20) {
-                return Err(Reject::Malformed);
+            if list.is_empty() || list.len() > spec.count.unwrap_or(DEFAULT_COUNT) {
+                return Err(Reject::Count);
             }
             let mut out = Vec::with_capacity(list.len());
             for item in list {
@@ -319,6 +348,7 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
             Ok(json!(n))
         }
         Kind::Bool => Ok(json!(raw.as_bool().ok_or(Reject::Malformed)?)),
+        Kind::Objects => objects::check(spec, raw, now),
         Kind::Enum => {
             let s = raw.as_str().ok_or(Reject::Malformed)?;
             if spec.values.iter().any(|v| v == s) {
@@ -399,8 +429,10 @@ mod tests {
         let past = json!({"type":"reminder.create","title":"x","date":"2026-11-18","time":"14:00"});
         assert_eq!(check(past), Err(Reject::Past));
         assert_eq!(check(json!({"type":"timer.set","seconds":0})), Err(Reject::Duration));
-        assert_eq!(check(json!({"type":"timer.set","seconds":600,"extra":1})), Err(Reject::Malformed));
-        assert_eq!(check(json!({"type":"timer.set"})), Err(Reject::Malformed));
+        assert_eq!(check(json!({"type":"timer.set","seconds":600,"extra":1})), Err(Reject::UnknownField));
+        assert_eq!(check(json!({"type":"timer.set"})), Err(Reject::MissingField));
+        assert_eq!(check(json!({"type":"timer.set","seconds":null})), Err(Reject::MissingField));
+        assert_eq!(check(json!({"type":"list.add","list":"Einkauf","items":[]})), Err(Reject::Count));
         assert_eq!(check(json!({"type":"teleport"})), Err(Reject::UnknownAction));
         assert_eq!(check(json!({"type":"device.volume","change":"loud"})), Err(Reject::Choice));
         assert_eq!(check(json!({"type":"device.volume","change":"set","percent":101})), Err(Reject::Number));
