@@ -62,6 +62,21 @@ impl Interaction {
         }
     }
 
+    /// Why this response is the provider failing rather than the model answering: a status other than 2xx (a level
+    /// the model does not know, a server error), or an error object in place of the answer, as some providers send
+    /// with a 200. `None` for an answer of the model, however wrong.
+    pub fn provider_failure(&self) -> Option<String> {
+        if !(200..=299).contains(&self.status) {
+            return Some(format!("the provider answered HTTP {}", self.status));
+        }
+        let error = |v: &Value| v.get("error").is_some_and(|e| !e.is_null());
+        let failed = match &self.body {
+            Value::String(text) => text.lines().filter_map(|l| l.strip_prefix("data:")).filter_map(|d| serde_json::from_str::<Value>(d.trim()).ok()).any(|v| error(&v)),
+            other => error(other),
+        };
+        failed.then(|| "the provider answered with an error".to_string())
+    }
+
     /// Input and output tokens from the response's `usage`, if it has one (a stream has it in a late event).
     pub fn usage(&self) -> Option<(u64, u64)> {
         let read = |v: &Value| Some((v.pointer("/usage/prompt_tokens")?.as_u64()?, v.pointer("/usage/completion_tokens")?.as_u64()?));
@@ -354,5 +369,19 @@ mod tests {
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n";
         assert_eq!(i(Value::String(sse.into())).usage(), Some((7, 2)));
         assert_eq!(i(json!({"choices": []})).usage(), None);
+    }
+
+    #[test]
+    fn a_provider_failure_is_told_from_an_answer_of_the_model() {
+        let i = |status: u16, body: Value| Interaction { request: Value::Null, status, body };
+        assert_eq!(i(400, json!({"error": {"message": "unknown reasoning level"}})).provider_failure(), Some("the provider answered HTTP 400".into()));
+        assert_eq!(i(500, Value::Null).provider_failure(), Some("the provider answered HTTP 500".into()));
+        let failed = Some("the provider answered with an error".to_string());
+        assert_eq!(i(200, json!({"error": {"code": 500, "message": "upstream"}})).provider_failure(), failed);
+        assert_eq!(i(200, Value::String("data: {\"error\":{\"message\":\"overloaded\"}}\n\n".into())).provider_failure(), failed);
+        // an answer, however useless, is the model's
+        assert_eq!(i(200, json!({"choices": [{"message": {"content": "  "}}], "error": null})).provider_failure(), None);
+        let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"error\"}}]}\n\ndata: [DONE]\n\n";
+        assert_eq!(i(200, Value::String(sse.into())).provider_failure(), None);
     }
 }

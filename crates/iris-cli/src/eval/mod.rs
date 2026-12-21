@@ -175,8 +175,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         },
         Host::Record(r, rec) => {
             let interactions = r.interactions();
-            // a broken run (a refused key, an unknown model, a request that failed) must not replace a good cassette
-            if let Some(why) = turns.broken.clone().or_else(|| interactions.is_empty().then(|| "the model was never asked".to_string())) {
+            // a broken run (a refused key, an unknown model, a request that failed, a provider's error that the agent
+            // can only call `protocol`) must not replace a good cassette
+            let provider = || interactions.iter().enumerate().find_map(|(i, x)| x.provider_failure().map(|why| format!("round {}: {why}", i + 1)));
+            if let Some(why) = turns.broken.clone().or_else(provider).or_else(|| interactions.is_empty().then(|| "the model was never asked".to_string())) {
                 return CaseResult::error(name, format!("nothing recorded, the cassette stays as it was: {why}"));
             }
             let recorded = Cassette { source: Source::Recorded, note: String::new(), model: model.clone(), level: level.clone(), price, recorded: Some(jiff::Timestamp::now().to_string()), interactions: interactions.clone() };

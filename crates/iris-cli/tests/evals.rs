@@ -229,6 +229,25 @@ fn a_broken_recording_keeps_the_cassette() {
 }
 
 #[test]
+fn a_provider_error_keeps_the_cassette_although_the_agent_calls_it_protocol() {
+    // a level the model does not know (400), a server error (500): the agent can only say `protocol`, but nothing was
+    // measured, so the good cassette stays
+    for status in [400, 500] {
+        let case = copy(&termin(), &format!("status{status}"));
+        let before = std::fs::read_to_string(cassette_path(&case)).unwrap();
+        let r = run("status", &case, &recording(FakeVenice::new(status, vec![json!("{\"error\":{\"message\":\"bad request\"}}")])));
+        assert_eq!(r.status, Status::Error(format!("nothing recorded, the cassette stays as it was: round 1: the provider answered HTTP {status}")));
+        assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
+    }
+    // the same with a 200 that carries an error object in place of the answer
+    let case = copy(&termin(), "error200");
+    let before = std::fs::read_to_string(cassette_path(&case)).unwrap();
+    let r = run("error200", &case, &recording(FakeVenice::new(200, vec![json!("data: {\"error\":{\"message\":\"overloaded\"}}\n\n")])));
+    assert_eq!(r.status, Status::Error("nothing recorded, the cassette stays as it was: round 1: the provider answered with an error".into()));
+    assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
+}
+
+#[test]
 fn a_model_that_only_calls_tools_is_recorded_and_fails() {
     let case = copy(&termin(), "loop");
     // a model that looks the calendar up again and again and never answers: the loop stops it after its last round

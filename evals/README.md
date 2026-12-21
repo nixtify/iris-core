@@ -129,9 +129,11 @@ VENICE_API_KEY=... cargo run -p iris-cli --features record -- eval all --record 
 
 `--record` sends every request of the chosen cases to Venice and writes their cassettes (replacing the ones there).
 A case the technique broke off (a refused key, no credit, the network, an unknown model or provider) writes nothing
-and is reported as an error: a broken run never replaces a cassette. A failure of the model itself (it keeps calling
-tools until the loop stops it, answers nothing usable, writes too much: `steps`, `protocol`, `limit`) is a result:
-it is recorded and counts as failed in the hit rate. Streamed requests to Venice ask
+and is reported as an error: a broken run never replaces a cassette. So does any response the provider answered with
+a status other than 2xx (a level the model does not know, a server error) or with an error object in place of the
+answer, although the agent reports those as `protocol`. A failure of the model itself in a 2xx answer (it keeps
+calling tools until the loop stops it, answers nothing usable, writes too much: `steps`, `protocol`, `limit`) is a
+result: it is recorded and counts as failed in the hit rate. Streamed requests to Venice ask
 for the tokens used (`stream_options.include_usage`, documented by Venice).
 **Each run costs money. Agree with the project owner on the cases, the model, the levels and the expected cost
 before a run.** Recordings are never made in CI.
