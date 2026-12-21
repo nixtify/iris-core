@@ -2,8 +2,8 @@
 
 Status: accepted (2026-12-21). Builds on 0008 (decisions 4, 5, 11, 13 and 16). It replaces the storage
 half of 0006 ("on Android the host owns storage"); the narrow JSON boundary of 0006 stays. Package 2.0 of the plan in
-iris-android `docs/ROADMAP.md`. No code: this record fixes tables, fields and rules for packages 2.1, 2.4, 2.6, 2.7 and
-the history package.
+iris-android `docs/ROADMAP.md`. No code: this record fixes tables, fields and rules for packages 2.1, 2.2, 2.4, 2.6,
+2.7, J6a and J6b. Its previews follow the open confirmation of package 0.5a (J7).
 
 ## Context
 
@@ -42,12 +42,16 @@ can be continued with its context.
    backup keeps excluding it (today's `data_extraction_rules.xml` sends only shared preferences); device transfer
    includes the `file` domain and therefore the files.
 2. Why this is safe: SQLite's "How To Corrupt An SQLite Database File" explains the danger of two SQLite copies in one
-   process. POSIX `close()` drops every advisory lock the process holds on that file (section 2.2), and each copy keeps
-   its own list of open files, so neither can work around it (section 2.3). The mechanism is per file. A file opened by
-   exactly one library is not affected. That last step is our reading of section 2.2; the page does not state it in
-   those words. So 0006's rule (one writer library per file) stays, applied per file instead of per platform. The host
-   never opens a core file, and the core never opens `iris-local.db` on Android, not even for the migration
-   (decision 6).
+   process. Section 2.2: `close()` cancels the POSIX advisory locks "on the same file" for all threads and file
+   descriptors of the process; POSIX `fcntl` says the same (locks are removed "when a file descriptor for that file is
+   closed"). Section 2.3: each copy of SQLite keeps its own list of open files, so neither can work around that. The
+   mechanism is per file, so a file opened by exactly one library is not affected. 0006's rule (one writer library per
+   file) stays, applied per file instead of per platform. The host never opens a core file, and the core never opens
+   `iris-local.db` on Android, not even for the migration (decision 6).
+   The remaining risk is discipline: nothing stops later Kotlin code from opening a core file. Package 2.1 therefore
+   adds a test in iris-android that fails when code outside the `Workspace` bridge refers to the core's directory or
+   file names, and it checks once on a phone that `Workspace` reports SQLite 3.46.0 (`sqlite_version()`), that is the
+   core's own copy and not the platform's.
 3. The host reaches the data through one more FFI object, `Workspace`, separate from the engine so that a
    `BroadcastReceiver` can open it without starting the agent. Its calls are JSON in and out like the rest of the
    boundary: `query`, `apply` (an edit made in the UI, journaled as a user step), `undo`, `export`, `import`,
@@ -110,8 +114,10 @@ milliseconds. Flags are 0/1. Every row has `created_at` and `modified_at`.
 - **Search**: an FTS5 table `note_fts` over `title` and `body`, external content, kept in step by triggers, so undo
   and import update it too. Tokenizer `trigram` with `remove_diacritics 1`. Tasks.org uses the same tokenizer and
   option for its task search (`SearchIndexEntities.kt`). Trigram finds parts of words, which German compounds need
-  ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation), so those
-  fall back to `LIKE`. The trigram index is larger than a word index; by how much on our data is not measured.
+  ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation). Those
+  are matched in Rust against titles only, after the same folding as the index (case and diacritics), not with SQL
+  `LIKE`, which folds only ASCII letters and would miss "Ä" for "ä". The trigram index is larger than a word index; by
+  how much on our data is not measured.
 
 ### 3. Task lists, after the model of Tasks.org
 
@@ -193,30 +199,66 @@ The reminder points at the task, not the task at the reminder, so a task can hav
 a field, not a type; random and location reminders are not taken. Deleting a task, list or note deletes its reminders
 in the same step, and `changed` tells the host to cancel their alarms.
 
-### 5. Undo: a journal of row changes per step
+### 5. Changes by the agent: draft, preview, confirmation, undo
 
-- Two tables: `step` (`id`, `origin` agent, user or import, `turn_id`, `label`, `at`, `state` open, kept or undone) and
-  `journal` (`step_id`, `seq`, `table`, `row_id`, `before` JSON or NULL, `after` JSON or NULL).
+**Nothing the user has to confirm is ever confirmed by silence.** A preview follows the rules of the open confirmation
+(package 0.5a, J7): it stays open across new messages, and only the tick or a clear yes in a message of the user
+commits it. A new request, a timeout or a tool result never does.
+
+- **Draft.** A larger change is built in a draft: a copy of `workspace.db` (`VACUUM INTO`) that the agent's tools work
+  on for the rest of the step, so reads, search and the tree show the draft exactly as the tools left it. The main file
+  stays unchanged, and the screens keep showing it. A draft starts in two ways:
+  - with the tool `entry.draft`, which the notes and lists skills (A4) tell the model to call before a rebuild of
+    several notes or items ("ordne meine Notizen", "mach daraus eine saubere Notiz");
+  - by itself on the first call of a tool marked `preview = true` in `module.toml`: every workspace tool with risk
+    `delete`, `note.rewrite` and `note.merge`. Destructive changes therefore always pass the preview, whatever the model
+    decides.
+- **Preview.** When the step's model round ends, the draft's journal becomes the preview (J7): added green with plus,
+  removed red with minus, never by colour alone, moved items marked. The core opens it as a confirmation of 0.5a with
+  its own `id`, and the draft is frozen at that revision.
+- **Decision** (0.5a, rules 1 to 6): `yes` commits exactly the frozen revision, never anything the model adds at that
+  moment. `no` deletes the draft; discarding cannot fail. `change` closes the confirmation without committing; the
+  model goes on working in the same draft ("lass den Schulordner in Ruhe"), and the next preview is a new confirmation
+  with a new `id`. Whether a sentence may confirm a draft that deletes something, or only the tick, follows 0.5a's open
+  question for risk `delete`; a draft counts as `delete` when its journal removes a row.
+- **Something else in between.** A message that is not about the preview leaves it open (0.5a rule 5). A request
+  that writes in the meantime works on the main file directly. If it touches a row the draft also changed, the commit
+  finds out (next point).
+- **Commit.** The draft's journal is replayed onto the main file in one transaction, row by row, and only if every
+  row of the main file still equals the draft's `before` image. If one differs (the user changed it in the meantime),
+  nothing is committed; the preview names the rows, and the user can let Iris redo them on the current data, which is
+  a new draft, or discard.
+- **Small changes go straight in:** adding notes or items, appending, ticking, a rename or a move of one note. They are
+  one step each and can be undone.
+- Scenario 5 of the roadmap reads accordingly: Iris builds the proposed order in a draft and reports per section; the
+  preview is the proposal, and the yes commits it.
+- Cost: one copy of `workspace.db` per draft. How long that takes on a phone for a large workspace is not measured;
+  package 2.2 measures it.
+
+**Undo: a journal of row changes per step.**
+
+- Two tables: `step` (`id`, `origin` agent, user, import or system, `turn_id`, `label`, `at`, `state` kept or undone)
+  and `journal` (`step_id`, `seq`, `table`, `row_id`, `before` JSON or NULL, `after` JSON or NULL).
 - The store layer writes the journal in the same transaction as the change. Tools never write it, so no tool can
   forget it.
-- A step is one request of the user to the agent, from the first tool call to `done`, including a confirmation and
-  anything said in between (0008 decision 11). In the UI a step is one edit: a tick, a move, or one editing session of
-  a note. "Ordne meine Notizen" is therefore one step, however many tools it calls.
+- A step is one request of the user to the agent, from the first tool call to `done`, or one committed draft. In the
+  UI a step is one edit: a tick, a move, or one editing session of a note.
+- **One undo for everything.** `entry.undo` (module `entry`, executed by the engine) already takes back the last
+  turn's changes to the host's entries and device changes with restore tokens (`Engine::take_back`). It becomes the
+  only undo: a step also holds the before images of host entries (timers) and the restore tokens, so a request that
+  set a timer, wrote a reminder and added items is taken back as a whole. Device restore tokens keep the engine's
+  time limit (`undo_ttl_ms`); workspace rows stay undoable for 30 days or the last 100 steps, whichever holds more
+  (Q6). The UI's undo buttons call the same path. There is no second undo tool.
 - Undo applies the `before` images in reverse order, but only if every row still equals its `after` image. If the user
   changed one of the rows since, the undo is refused as a whole and names the rows. Half an undo would leave a state
   nobody made.
-- **Preview and confirmation** (the user's decision 8 of 2026-12-21): the agent's changes are applied and the step stays `open`.
-  The chat shows the step's journal as a diff (added green with plus, removed red with minus, moved items marked) with
-  a tick to keep and a cross to discard; discarding is undo. Saying "sieht gut aus" keeps it too. Delete tools still
-  ask before they run (risk `delete`); for them the core runs the call inside a savepoint, collects the journal it
-  would write, rolls back, and the confirmation card shows that diff. An open step is kept when the next request
-  starts.
-- Kept: 30 days or the last 100 steps, whichever holds more (Q6).
 
-Alternatives: SQLite's session extension (exact invertible changesets, `rusqlite` feature `session`) gives undo with
-less code, but its changesets are binary, so the diff preview would have to decode them anyway. A copy of the database
-per step (`VACUUM INTO`) is simple, but copies everything each time and an undo would also throw away later,
-unrelated changes. Holding one transaction open across the model's round trips would block the UI for minutes.
+Alternatives: applying first and letting the user keep or discard afterwards (the first version of this record) lets a
+change pass by silence and lets a discard fail once a row has changed. Rejected. Holding one transaction open across
+the model's round trips would block the UI's writes for minutes, and on one shared connection they would even land in
+the agent's transaction. An overlay of draft rows in the main file avoids the copy, but every query and the search
+would have to merge it. SQLite's session extension (invertible changesets, `rusqlite` feature `session`) would give
+undo with less code, but its changesets are binary, so the preview would have to decode them anyway.
 
 ### 6. Migration
 
@@ -239,23 +281,33 @@ unrelated changes. Holding one transaction open across the model's round trips w
   (the fixture of `reads_what_the_android_app_wrote`) → migrated; on Android, old rows are deleted only after a
   successful import.
 - The old note and list tools are removed, not kept beside the new ones (0008, consequences).
+- **Offline:** the Brain's labels (`note_add`, `note_read`, `list_add`, `list_check`, `list_read`, `list_remove`) keep
+  working. Their executors (`skill:notes`, `skill:lists`) are rewritten on the workspace store instead of `Store`:
+  `note_add` creates a note in "Eingang", `list_add` adds items to the named list. Offline writes are small changes and
+  go straight in (decision 5); the replies stay the Brain's template sentences.
 
 ### 7. Markdown export and import
 
 The core builds the tree as a list of paths and file contents; the host writes and reads them through the Android file
 picker (0008 decision 4: export is a host feature; the naming logic needs no Android, so it is in the core).
 
-- A folder is a directory, a note is `<title>.md` with YAML front matter: `id`, `tags`, `pinned`, `position`,
-  `created`, `modified`. Each directory has a hidden `.iris.toml` with the folder's `id`, `sort` and `position`.
+- The export has two directories, `Notizen/` and `Listen/` (names from the language data), and a hidden `.iris.toml`
+  at its root that marks it as an Iris export.
+- A folder is a directory, a note is `<title>.md` with YAML front matter: `kind: note`, `id`, `title` (the title as
+  written, because the file name is cleaned), `tags`, `pinned`, `position`, `created`, `modified`. Each directory has a
+  hidden `.iris.toml` with the folder's `id`, `name`, `sort` and `position`.
 - File names: `/ \ : * ? " < > |` and control characters become `_`; trailing dots and spaces are trimmed; at most 120
   bytes of UTF-8, cut on a character boundary; an empty title gets "Unbenannt" from the language data.
 - Name clashes are found case-insensitively after cleaning, because many targets (FAT and exFAT memory cards, several
   document providers) do not tell `Notiz.md` and `notiz.md` apart. The oldest note keeps the name, the others get
   ` (2)`, ` (3)` in order of creation. Folders the same way. `Schule.md` and `Schule/` do not clash.
-- Import: a file whose front matter has a known `id` updates that note, any other file becomes a new note. Files
-  without front matter are accepted (title = file name). One import is one undo step.
-- Task lists are exported too, as one `.md` file per list: sections as headings, items as `- [ ]` or `- [x]` with
-  quantity, unit and remark in the line. Export only; they are not imported (Q8).
+- Import: the title comes from the front matter, the file name is used only when there is none. A file whose front
+  matter has a known `id` updates that note, any other file becomes a new note. Files without front matter are accepted.
+  In an Iris export only `Notizen/` is read; any other folder is read whole. One import is one draft (decision 5), so
+  the user sees it before it lands.
+- Task lists are exported too, as one `.md` file per list in `Listen/`, front matter `kind: list`: sections as
+  headings, items as `- [ ]` or `- [x]` with quantity, unit and remark in the line. Export only (Q8): a file with
+  `kind: list` is skipped by the import wherever it lies, and the import says how many it skipped.
 - Package 2.7 tests that export followed by import gives the same tree.
 
 ### 8. Conversations, kept and grouped by topic
@@ -283,32 +335,49 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - Everything stays on the device. Topic, conversation or everything can be deleted; deleting after a set time is a
   setting (E5), off by default.
 - This replaces `SharedTurns` and the `history` the host builds for each turn: the core reads it from `history.db`.
-  Whether the opt-in debug log `ConversationLog` stays is decided in the history package.
+  Whether the opt-in debug log `ConversationLog` stays is decided in J6a.
 - Memory files (profile, topic files, diary; 0008 decision 5) are not part of this record.
 
 ### 9. Tools for notes (D1) and task lists (D2)
 
-Names and risk only; schemas come with the packages. Every write goes through the journal, so `act` is undoable.
+Names and risk only; schemas come with the packages. Every action id is `<module>.<verb>` (`modules.rs`, `parse`), so
+folders belong to `note`, sections and items to `list`, and the undo and the draft to the base module `entry`.
 
 | Tool | Risk | | Tool | Risk |
 |---|---|---|---|---|
 | `note.tree` (folders and titles, depth limit) | read | | `list.lists` | read |
 | `note.read` (line range) | read | | `list.show` (one list with sections and items) | read |
 | `note.search` | read | | `list.search` | read |
-| `note.create` | act | | `list.create`, `list.update` (name, colour, sort) | act |
-| `note.edit` (replace a passage that occurs exactly once) | act | | `list.delete` | delete |
-| `note.append` | act | | `section.create`, `section.rename`, `section.move` | act |
-| `note.rewrite` (whole body, for "make it clean Markdown") | act | | `section.delete` | delete |
-| `note.move`, `note.rename`, `note.reorder`, `note.pin`, `note.tag` | act | | `item.add` (many in one call, A3: title, section, quantity, unit, remark, due, priority, tags, parent) | act |
-| `note.merge` (into one note; no text is lost) | act | | `item.update`, `item.move` (section, list, parent, position) | act |
-| `note.delete` | delete | | `item.check` (done or open again) | act |
-| `folder.create`, `folder.rename`, `folder.move`, `folder.sort` | act | | `item.delete` | delete |
-| `folder.delete` (with content) | delete | | `workspace.undo` (one step) | act |
+| `note.create`, `note.append` | act | | `list.create`, `list.update` (name, colour, sort) | act |
+| `note.edit` (replace a passage that occurs exactly once) | act | | `list.delete` | delete, preview |
+| `note.rewrite` (replace a line range, or the whole body if it fits) | act, preview | | `list.add_section`, `list.rename_section`, `list.move_section` | act |
+| `note.move`, `note.rename`, `note.reorder`, `note.pin`, `note.tag` | act | | `list.delete_section` | delete, preview |
+| `note.merge` (into one note; no text is lost) | act, preview | | `list.add` (many items in one call, kind `objects`) | act |
+| `note.delete` | delete, preview | | `list.update_item`, `list.move_item` (section, list, parent, position) | act |
+| `note.create_folder`, `note.rename_folder`, `note.move_folder`, `note.sort_folder` | act | | `list.check` (done or open again) | act |
+| `note.delete_folder` (with content) | delete, preview | | `list.delete_items` | delete, preview |
+| `entry.draft` (start a draft, decision 5) | read | | `entry.undo` (the last step, decision 5) | act |
 
-- A task of an Iris list is called an **item** in tool names. `task.*` today means Tasks.org (`modules/task`); one word
-  for two stores would make the model pick at random. Package F5 renames that module to `tasksorg`. A new task goes to
-  an Iris list unless the user names Tasks.org or has made it the default in the settings (Q2).
-- `note.merge` is `act`, not `delete`: the merged text is kept and the journal can bring the old notes back.
+- **Argument kinds for content.** Today's `text` refuses `. : ; ! ? [ ]` (`actions.rs`, `clean`), so a title like "Was?
+  Wann" or any Markdown cannot pass, and `message` joins all lines into one. Package 2.1 adds two kinds, each with its
+  own tests:
+  - `line`: one line, any printable character, no control characters, length in characters (`max`). For titles and
+    names.
+  - `markdown`: several lines; `\r\n` becomes `\n`; tabs and newlines allowed, other control characters refused;
+    nothing else is changed. Its limit `max_bytes` counts the bytes of the JSON-encoded string, because escaping can
+    double a character.
+  The content is stored and shown, never parsed as a command, so punctuation is no risk here. It reaches the model
+  again only as a tool result, which is data.
+- **Size.** One call stays within `MAX_ARGUMENTS_BYTES` (8 KiB, `tool.rs`), and the loader refuses a schema whose
+  largest call exceeds it (core PR 18). `markdown` arguments get `max_bytes = 6144` [proposal], which leaves room for
+  the other arguments. Longer notes are written in parts: `note.create` with the first part and `note.append` for the
+  rest; `note.rewrite` replaces one line range at a time, so "mach daraus eine saubere Notiz" on a long note is several
+  calls inside one draft and one preview.
+- In tool names the tasks of an Iris list are **items** of the module `list`. `task.*` today means Tasks.org
+  (`modules/task`); one word for two stores would make the model pick at random. Package F5 renames that module to
+  `tasksorg`. A new task goes to an Iris list unless the user names Tasks.org or has made it the default in the
+  settings (Q2).
+- `note.merge` is `act`, not `delete`: the merged text is kept, and the preview shows what goes where.
 - The write layer refuses text that contains an unresolved pseudonym placeholder (the pattern comes with package 2.8),
   so a placeholder can never become a note's or a task's content.
 - Prompt cost: not measured yet. The modules load on demand (`load_module`); packages 2.1 and 2.4 report the tokens of
@@ -320,8 +389,11 @@ Names and risk only; schemas come with the packages. Every write goes through th
   uses the app's own database") changes with 2.1.
 - `iris-ffi` gets the `Workspace` object. Each change ships with a matching iris-android PR.
 - On Android, `LocalStore` shrinks to timers; the library screens read through `Workspace`.
-- Packages: 2.1 notes (decisions 2, 5, 6, 9), 2.4 task lists (3, 5, 6, 9), 2.6 reminders (1.4, 4), 2.7 export (7).
-  The history (decision 8) needs a package of its own after 1.8 (core and Android FFI); it is not in the plan yet.
+- `module.toml` gets the flag `preview` and the argument kinds `line` and `markdown`.
+- Packages: 2.1 notes (decisions 2, 5, 6, 9), 2.2 drafts and preview for the AI's rebuilds (5), 2.4 task lists (3, 5,
+  6, 9), 2.6 reminders (1.4, 4), 2.7 export (7), J6a history in the core and J6b in the app (8). Their prerequisites
+  from the review of this record are in the project's specs (`plan/specs/2.4-…`, `plan/specs/2.6-…`).
+- The draft's preview is a confirmation of package 0.5a; 2.2 builds on it.
 - 0006 points here for its storage half.
 
 ## Questions answered by the user
