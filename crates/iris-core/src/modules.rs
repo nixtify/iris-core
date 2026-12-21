@@ -4,7 +4,7 @@
 //! `build.rs` compiles every such directory in; [`load_dir`] reads a directory the same way at run time (for tests and
 //! tools). The format is described in modules/README.md.
 
-use crate::actions::Action;
+use crate::actions::{is_described_argument, Action, ArgSpec};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -123,6 +123,9 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
         if a.family() != id || !a.id.contains('.') {
             return Err(format!("modules/{dir}/module.toml: action {:?} is not {id}.<verb>", a.id));
         }
+        if let Some(problem) = a.args.iter().find_map(ArgSpec::problem) {
+            return Err(format!("modules/{dir}/module.toml: action {}: {problem}", a.id));
+        }
         a.profiles = file.module.profiles.clone();
     }
     let mut words = HashMap::new();
@@ -134,8 +137,7 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
             }
         }
         for key in w.args.keys() {
-            let known = key.rsplit_once('.').is_some_and(|(action, arg)| actions.iter().any(|a| a.id == action && a.args.iter().any(|x| x.name == arg)));
-            if !known {
+            if !is_described_argument(&actions, key) {
                 return Err(format!("modules/{dir}/lang/{code}.toml: {key} is no argument of the module"));
             }
         }
