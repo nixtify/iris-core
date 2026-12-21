@@ -227,3 +227,39 @@ fn a_broken_recording_keeps_the_cassette() {
     assert_eq!(r.status, Status::Error("nothing recorded, the cassette stays as it was: turn 1 failed: authentication".into()));
     assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
 }
+
+#[test]
+fn a_model_that_only_calls_tools_is_recorded_and_fails() {
+    let case = copy(&termin(), "loop");
+    // a model that looks the calendar up again and again and never answers: the loop stops it after its last round
+    let look = json!({"choices": [{"message": {"role": "assistant", "content": null, "tool_calls": [{"id": "c", "type": "function", "function": {"name": "calendar_show", "arguments": "{\"date\":\"2026-11-20\"}"}}]}, "finish_reason": "tool_calls"}]});
+    let r = run("loop", &case, &recording(FakeVenice::new(200, vec![look; 6])));
+    assert_eq!(r.status, Status::Failed, "the model's own failure is a result, not a broken run: {:?}", r.failures);
+    assert!(r.failures.contains(&"turn 1 failed: steps".to_string()), "{:?}", r.failures);
+    let recorded = Cassette::load(&cassette_path(&case)).unwrap();
+    assert_eq!((recorded.source, recorded.interactions.len()), (Source::Recorded, 6));
+    let text = report::render(std::slice::from_ref(&r), true);
+    assert!(text.contains("hit rate of the model: 0/1 (0%)"), "{text}");
+    // and it plays back to the same failure
+    assert_eq!(run("loop", &case, &replay()).status, Status::Failed);
+}
+
+#[test]
+fn a_hand_built_cassette_is_rebuilt_without_a_model_and_a_recorded_one_is_not() {
+    let case = copy(&termin(), "rebuild");
+    let mut cassette: Value = serde_json::from_str(&std::fs::read_to_string(cassette_path(&case)).unwrap()).unwrap();
+    // as after a change to the system instruction: every stored request is outdated
+    for i in cassette["interactions"].as_array_mut().unwrap() {
+        i["request"]["messages"][0]["content"] = json!("eine alte Anweisung");
+    }
+    std::fs::write(cassette_path(&case), cassette.to_string()).unwrap();
+    assert!(matches!(run("rebuild", &case, &replay()).status, Status::Error(_)));
+    let r = run("rebuild", &case, &settings(Mode::Rebuild, None));
+    assert_eq!(r.status, Status::Passed, "{:?}", r.failures);
+    assert_eq!(run("rebuild", &case, &replay()).status, Status::Passed, "the requests are the ones of today");
+    assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), std::fs::read_to_string(cassette_path(&termin())).unwrap());
+
+    cassette["source"] = json!("recorded");
+    std::fs::write(cassette_path(&case), cassette.to_string()).unwrap();
+    assert!(matches!(run("rebuild", &case, &settings(Mode::Rebuild, None)).status, Status::Error(e) if e.starts_with("only a hand-built cassette")));
+}

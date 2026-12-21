@@ -32,6 +32,8 @@ pub const VENICE_HOST: &str = "api.venice.ai";
 pub enum Mode {
     /// From the cassette; no network.
     Replay,
+    /// From a hand-built cassette, in order, writing its requests anew as they are now; no network.
+    Rebuild,
     /// From a real model, written to the cassette.
     Record(Recording),
 }
@@ -123,6 +125,11 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
             Ok(c) => Host::Replay(Replay::new(c)),
             Err(e) => return CaseResult::error(name, format!("{e}; record one with --record (costs money, agree first) or build one by hand (evals/README.md)")),
         },
+        Mode::Rebuild => match Cassette::load(&cassette) {
+            Ok(c) if c.source == Source::HandBuilt => Host::Replay(Replay::rebuilding(c)),
+            Ok(_) => return CaseResult::error(name, "only a hand-built cassette is rebuilt: a recorded one holds a model's answers to exactly its requests, record it again".into()),
+            Err(e) => return CaseResult::error(name, e),
+        },
         Mode::Record(rec) => Host::Record(Recorder::new(rec.upstream.clone(), rec.key.clone(), VENICE_HOST), rec),
     };
     let (model, level, source, price) = match &host {
@@ -158,6 +165,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         Err(e) => return CaseResult::error(name, e),
     };
     let interactions = match &host {
+        Host::Replay(r) if matches!(settings.mode, Mode::Rebuild) => match r.rebuilt().and_then(|c| c.save(&cassette, "").map(|()| c)) {
+            Ok(c) => c.interactions,
+            Err(e) => return CaseResult::error(name, e),
+        },
         Host::Replay(r) => match r.finish() {
             Ok(()) => r.cassette().interactions.clone(),
             Err(e) => return CaseResult::error(name, e),
@@ -202,9 +213,18 @@ struct Turns {
     /// Every tool carried out, `{"id", "args", "result"}`.
     done: Vec<Value>,
     failures: Vec<String>,
-    /// The first turn that ended without the model answering (failed, or sent to the local brain).
+    /// The first turn the technique broke off (a refused key, no credit, the network, an unknown model, the local brain
+    /// instead of the model). A failure of the model itself is not one: it is a result.
     broken: Option<String>,
     first_text: Vec<Option<Duration>>,
+}
+
+/// Whether a turn's error code is the model's own failure (it kept calling tools, answered nothing usable, wrote too
+/// much): a result the eval counts and records. Every other code is the technique failing (key, credit, network,
+/// model id, provider), which measures nothing.
+fn model_failure(code: &str) -> bool {
+    use iris_agent::Error;
+    matches!(Error::from_code(code), Some(Error::Steps | Error::Protocol | Error::Limit))
 }
 
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
@@ -246,8 +266,11 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
                     break;
                 }
                 Some("failed") => {
-                    let why = format!("turn {n} failed: {}", r["error"].as_str().unwrap_or("?"));
-                    out.broken.get_or_insert(why.clone());
+                    let code = r["error"].as_str().unwrap_or("?");
+                    let why = format!("turn {n} failed: {code}");
+                    if !model_failure(code) {
+                        out.broken.get_or_insert(why.clone());
+                    }
                     out.failures.push(why);
                     out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
                     break;

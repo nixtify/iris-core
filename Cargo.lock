@@ -1704,6 +1704,7 @@ dependencies = [
 name = "iris-cli"
 version = "0.1.0"
 dependencies = [
+ "iris-agent",
  "iris-brain",
  "iris-cloud",
  "iris-core",

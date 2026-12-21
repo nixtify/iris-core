@@ -3,8 +3,10 @@
 use super::{report, run, Mode, Recording, Settings};
 use std::path::{Path, PathBuf};
 
-const USAGE: &str = "usage: iris eval <name|all|path.toml>... [--replay | --record --model <id>] [--level <level>] [--brain <dir>]
+const USAGE: &str = "usage: iris eval <name|all|path.toml>... [--replay | --rebuild | --record --model <id>] [--level <level>] [--brain <dir>]
   --replay   play the cassettes back (the default; no network)
+  --rebuild  play hand-built cassettes back in order and write their requests as they are now (after a change to the
+             system instruction or to what a tool returns); no network, recorded cassettes are refused
   --record   ask Venice for real and write the cassettes: costs money, agree on scope and cost first (evals/README.md).
              Needs VENICE_API_KEY and a build with --features record.
   --level    reasoning level: off, or a Venice effort level (none, minimal, low, medium, high, xhigh, max)
@@ -69,7 +71,11 @@ fn settings(args: &mut Vec<String>) -> Result<Settings, String> {
     let model = value(args, "--model")?;
     let brain = value(args, "--brain")?.or_else(|| std::env::var("IRIS_BRAIN_DIR").ok()).map_or_else(|| root().join("models/brain"), PathBuf::from);
     let record = take(args, "--record");
+    let rebuild = take(args, "--rebuild");
     take(args, "--replay");
+    if record && rebuild {
+        return Err("--record and --rebuild do not go together".into());
+    }
     let mode = if record {
         let model = model.ok_or("--record needs --model <id> (a Venice model id)")?;
         let key = std::env::var("VENICE_API_KEY").ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()).ok_or("--record needs VENICE_API_KEY in the environment")?;
@@ -88,6 +94,8 @@ fn settings(args: &mut Vec<String>) -> Result<Settings, String> {
         Mode::Record(Recording { upstream, key, model, price })
     } else if model.is_some() {
         return Err("--model only goes with --record: playing back, the model is the cassette's".into());
+    } else if rebuild {
+        Mode::Rebuild
     } else {
         Mode::Replay
     };

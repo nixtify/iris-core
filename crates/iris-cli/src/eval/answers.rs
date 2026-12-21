@@ -82,8 +82,13 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
             json!({"ok": true, "place": w.weather.place, "unit": w.weather.unit, "hours": hours})
         }
         "task.show" => {
-            let range: Vec<String> = span(date("date"), int("days", 1)).map(|d| d.to_string()).collect();
-            let tasks: Vec<Value> = w.tasks.iter().filter(|t| t.due.as_ref().is_none_or(|d| range.contains(d))).map(|t| json!({"title": t.title, "due": t.due, "done": t.done})).collect();
+            // as the tool tells the model: from `date` on for `days` days, without a date the open tasks
+            let range: Option<Vec<String>> = args.get("date").is_some().then(|| span(date("date"), int("days", 1)).map(|d| d.to_string()).collect());
+            let shown = |t: &super::case::Task| match &range {
+                Some(days) => t.due.as_ref().is_some_and(|d| days.iter().any(|day| d.starts_with(day.as_str()))),
+                None => !t.done,
+            };
+            let tasks: Vec<Value> = task_app(s).iter().filter(|t| shown(t)).map(|t| json!({"title": t.title, "due": t.due, "done": t.done})).collect();
             json!({"ok": true, "tasks": tasks})
         }
         "memory.recall" => {
@@ -121,6 +126,15 @@ fn calendar(s: &State) -> Vec<super::case::Event> {
         super::case::Event { date: start.chars().take(10).collect(), start: time(&start), end: time(&end), title: e.title.clone(), all_day: false }
     });
     s.world.events.iter().cloned().chain(written).collect()
+}
+
+/// The task app as the phone reads it: the world's tasks and the ones the core gave it during the case.
+fn task_app(s: &State) -> Vec<super::case::Task> {
+    let given = s.tasks.iter().map(|(t, _)| {
+        let due = t.due_at.map(|ms| s.local(ms)).map(|d| if t.date_only { d.chars().take(10).collect() } else { d });
+        super::case::Task { title: t.title.clone(), due, done: false }
+    });
+    s.world.tasks.iter().cloned().chain(given).collect()
 }
 
 fn today(s: &State) -> Date {
@@ -216,6 +230,18 @@ text = "Vokabeln"
         assert_eq!(a["events"][0], json!({"date": "2026-11-20", "start": "09:00", "end": "09:15", "title": "Zähne putzen", "all_day": false}));
         assert_eq!(a["events"][1]["title"], "Zahnarzt");
         assert_eq!(answer(&mut s, "calendar.next", &json!({}))["event"]["title"], "Zähne putzen");
+    }
+
+    #[test]
+    fn the_task_app_shows_open_tasks_and_what_the_core_gave_it() {
+        let mut s = state("[[world.tasks]]\ntitle = \"Steuer\"\ndue = \"2026-11-25\"\n[[world.tasks]]\ntitle = \"Altpapier\"\ndue = \"2026-11-18\"\ndone = true");
+        let at = crate::eval::world::local_ms("2026-11-19T00:00", "Europe/Berlin").unwrap();
+        s.tasks.push((iris_core::ExternalTask { title: "Vokabeln lernen".into(), due_at: Some(at), date_only: true, list_id: None, repeat: String::new() }, "Schule".into()));
+        let open = answer(&mut s, "task.show", &json!({}));
+        assert_eq!(open["tasks"], json!([{"title": "Steuer", "due": "2026-11-25", "done": false}, {"title": "Vokabeln lernen", "due": "2026-11-19", "done": false}]));
+        let day = answer(&mut s, "task.show", &json!({"date": "2026-11-18"}));
+        assert_eq!(day["tasks"], json!([{"title": "Altpapier", "due": "2026-11-18", "done": true}]));
+        assert_eq!(answer(&mut s, "task.show", &json!({"date": "2026-11-18", "days": 2}))["tasks"].as_array().unwrap().len(), 2);
     }
 
     #[test]

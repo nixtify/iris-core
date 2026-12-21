@@ -89,7 +89,7 @@ does, so a model that asks for the wrong day gets that day. A host action the wo
 
 Checks: `entry` (kind, title, list, due, done, repeat), `call` (the phone's own actions: action, args), `tool` (every
 tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
-list, date_only). A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
+list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
 names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). Times are
 local `YYYY-MM-DDTHH:MM`. The wording of an answer is never checked beyond single required words.
 
@@ -114,7 +114,10 @@ the system instruction (`lang/agent/`) or to a case's memory does show, as a mis
 
 - `hand-built`: the answers are written by hand (model `hand-built`). It tests the case, the checks and the core, not a
   model; its hit rate and rounds say nothing about a model. Every cassette in this repository is hand-built for now.
-  To build one, write the answers with `"request": null` and run the case: each error shows the request to put in.
+  To build one, write the answers with `"request": null` and run the case with `--rebuild`: the answers are played
+  back in order and the requests written as they are now. After a change to the system instruction, the memory or
+  what a tool returns, `cargo run -p iris-cli -- eval all --rebuild` brings every hand-built cassette up to date
+  without a model; read the diff and the report, since an answer may no longer fit. Recorded cassettes are refused.
 - `recorded`: answers of a real model, with the model, the reasoning level, its price from the catalog and the time of
   recording.
 
@@ -125,8 +128,10 @@ VENICE_API_KEY=... cargo run -p iris-cli --features record -- eval all --record 
 ```
 
 `--record` sends every request of the chosen cases to Venice and writes their cassettes (replacing the ones there).
-A case whose turn ended without an answer from the model (a refused key, an unknown model, a request that failed)
-writes nothing and is reported as an error: a broken run never replaces a cassette. Streamed requests to Venice ask
+A case the technique broke off (a refused key, no credit, the network, an unknown model or provider) writes nothing
+and is reported as an error: a broken run never replaces a cassette. A failure of the model itself (it keeps calling
+tools until the loop stops it, answers nothing usable, writes too much: `steps`, `protocol`, `limit`) is a result:
+it is recorded and counts as failed in the hit rate. Streamed requests to Venice ask
 for the tokens used (`stream_options.include_usage`, documented by Venice).
 **Each run costs money. Agree with the project owner on the cases, the model, the levels and the expected cost
 before a run.** Recordings are never made in CI.

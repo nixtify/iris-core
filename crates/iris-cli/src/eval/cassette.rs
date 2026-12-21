@@ -124,11 +124,32 @@ pub struct Replay {
 struct ReplayState {
     next: usize,
     problem: Option<String>,
+    /// Rebuilding: the requests as they are now, in order, instead of comparing them.
+    rebuild: Option<Vec<Value>>,
 }
 
 impl Replay {
     pub fn new(cassette: Cassette) -> Self {
         Self { cassette: Arc::new(cassette), state: Arc::default() }
+    }
+
+    /// Plays the answers back in order without comparing the requests, and keeps the requests as they are now
+    /// ([`Replay::rebuilt`]): for hand-built cassettes after a change to the instruction or a tool result.
+    pub fn rebuilding(cassette: Cassette) -> Self {
+        let replay = Self::new(cassette);
+        replay.state.lock().unwrap().rebuild = Some(Vec::new());
+        replay
+    }
+
+    /// The cassette with the requests of the rebuilding run, once every answer was asked for.
+    pub fn rebuilt(&self) -> Result<Cassette, String> {
+        self.finish()?;
+        let requests = self.state.lock().unwrap().rebuild.clone().ok_or("this replay did not rebuild")?;
+        let mut cassette = (*self.cassette).clone();
+        for (interaction, request) in cassette.interactions.iter_mut().zip(requests) {
+            interaction.request = request;
+        }
+        Ok(cassette)
     }
 
     pub fn cassette(&self) -> &Cassette {
@@ -159,8 +180,13 @@ impl Replay {
             return Err(());
         }
         let i = s.next;
+        let rebuild = s.rebuild.is_some();
         let found = request_key(&request.body).and_then(|key| match self.cassette.interactions.get(i) {
             None => Err(format!("request {} is not in the cassette, which has {i} answers; the request is {key}", i + 1)),
+            Some(stored) if rebuild => {
+                s.rebuild.get_or_insert_with(Vec::new).push(key);
+                Ok(stored)
+            }
             Some(stored) if stored.request != key => Err(format!("request {} does not match the cassette: {}; the request is {key}", i + 1, difference(&stored.request, &key))),
             Some(stored) => Ok(stored),
         });
