@@ -3,10 +3,11 @@
 //! A bare hour is taken as said ("um fünf" is 5:00): the user who asks a clock for an alarm at
 //! five means the next five on a 24-hour dial, and the reply names the time in full.
 
+use crate::data;
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
 use iris_core::{AlarmRequest, Cx, HostError, Reply, Skill};
-use serde_json::json;
+use serde_json::{json, Value};
 
 pub struct Alarm;
 
@@ -89,26 +90,51 @@ fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Timestamp>
     Some(at.timestamp())
 }
 
+/// The next alarm as a language model sees it: `next` is null when the phone reports none.
+fn upcoming(cx: &Cx) -> Value {
+    json!({"next": cx.host.next_alarm().and_then(|ms| data::local(cx, ms))})
+}
+
+/// An alarm the clock app was asked for: when it rings, or at what time and how it repeats.
+fn requested(cx: &Cx, request: &AlarmRequest) -> Value {
+    let (repeat, days) = match request.days.as_slice() {
+        [] => return json!({"at": data::local(cx, request.at_ms)}),
+        [1, 2, 3, 4, 5, 6, 7] => ("daily", None),
+        [1, 2, 3, 4, 5] => ("weekdays", None),
+        days => ("weekly", Some(data::weekdays(days))),
+    };
+    data::known(json!({"time": data::clock(request.hour, request.minute), "repeat": repeat, "days": days}))
+}
+
 fn next(cx: &mut Cx) -> Reply {
+    let data = upcoming(cx);
     match cx.host.next_alarm().and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
         Some(at) => Reply::done(cx.msg("next", &[("when", &describe(at, &cx.now, cx.lang, false))])),
         None => Reply::done(cx.msg("none", &[])),
     }
+    .with_data(data)
 }
 
 fn show(cx: &mut Cx) -> Reply {
     match cx.host.show_alarms() {
-        Ok(()) => Reply::done(cx.msg("list_opened", &[])),
-        Err(_) => Reply::failed(cx.msg("no_clock", &[])),
+        // the clock app shows its list; Android tells Iris only the next alarm
+        Ok(()) => Reply::done(cx.msg("list_opened", &[])).with_data(data::with(json!({"opened": "clock_app"}), upcoming(cx))),
+        Err(error) => no_clock(cx, &error),
     }
+}
+
+fn no_clock(cx: &Cx, error: &HostError) -> Reply {
+    Reply::failed(cx.msg("no_clock", &[])).with_error(data::host_error(error), json!({}))
 }
 
 fn dismiss(cx: &mut Cx, hour: Option<u8>, minute: Option<u8>) -> Reply {
     let minute = minute.or(hour.map(|_| 0));
+    // without a time it is the next alarm; the clock app does not say whether it did it
+    let data = data::known(json!({"time": hour.zip(minute).map(|(h, m)| data::clock(h, m)), "confirmed": false}));
     match cx.host.device(&iris_core::DeviceAction::DismissAlarm { hour, minute }) {
-        Ok(_) if hour.is_some() => Reply::done(cx.msg("dismissed_at", &[])),
-        Ok(_) => Reply::done(cx.msg("dismissed", &[])),
-        Err(_) => Reply::failed(cx.msg("no_clock", &[])),
+        Ok(_) if hour.is_some() => Reply::done(cx.msg("dismissed_at", &[])).with_data(data),
+        Ok(_) => Reply::done(cx.msg("dismissed", &[])).with_data(data),
+        Err(error) => no_clock(cx, &error),
     }
 }
 
@@ -126,6 +152,7 @@ fn ask_dismiss(cx: &mut Cx, at: Option<(u8, u8)>) -> Reply {
         }
         None => cx.msg("dismiss_ask", &[]),
     })
+    .with_error("needs_confirmation", data::known(json!({"time": at.map(|(h, m)| data::clock(h, m))})))
 }
 
 fn set(cx: &mut Cx) -> Reply {
@@ -165,9 +192,10 @@ fn set(cx: &mut Cx) -> Reply {
 /// Hands the alarm to the clock app and says what is known: set (confirmed), handed over (no receipt) or not possible.
 fn send(cx: &mut Cx, request: &AlarmRequest, when: &str) -> Reply {
     match cx.host.set_alarm(request) {
-        Ok(true) => Reply::done(cx.msg("set", &[("when", when)])),
-        Ok(false) => Reply::done(cx.msg("handed_over", &[("when", when)])),
-        Err(HostError::Unavailable) | Err(HostError::Denied) => Reply::failed(cx.msg("no_clock", &[])),
-        Err(HostError::Failed(_)) => Reply::failed(cx.msg("no_clock", &[])),
+        Ok(confirmed) => {
+            let text = cx.msg(if confirmed { "set" } else { "handed_over" }, &[("when", when)]);
+            Reply::done(text).with_data(data::with(requested(cx, request), json!({"confirmed": confirmed})))
+        }
+        Err(error) => no_clock(cx, &error),
     }
 }

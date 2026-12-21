@@ -4,8 +4,9 @@
 //! The skill decides what was meant and what to say; the host only turns the knob. A change the
 //! host can take back is handed to the engine, so "rückgängig" restores the old setting.
 
+use crate::data;
 use iris_core::{Cx, DeviceAction, HostError, LevelChange, Notice, Reply, Skill, SoundMode};
-use serde_json::json;
+use serde_json::{json, Value};
 
 pub struct Device;
 
@@ -36,7 +37,7 @@ impl Skill for Device {
                 let change = change(args.text("change")?)?;
                 // "set" needs the level: without it nothing is changed
                 if change == LevelChange::Set && percent.is_none() {
-                    return Some(Reply::failed(cx.lang.messages.get("action_unclear", &[])));
+                    return Some(Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("missing_field", json!({"field": "percent"})));
                 }
                 if action == "device.volume" {
                     let ring = args.flag("ring").unwrap_or(false);
@@ -56,10 +57,7 @@ impl Skill for Device {
             "device.dnd" => change_device(cx, DeviceAction::DoNotDisturb { on: args.flag("on")? }, "dnd"),
             "search.web" => {
                 let query = args.text("query")?.to_string();
-                match cx.host.device(&DeviceAction::WebSearch { query: query.clone() }) {
-                    Ok(_) => Reply::done(cx.msg("searched", &[("query", &query)])),
-                    Err(_) => Reply::failed(cx.msg("no_browser", &[])),
-                }
+                search(cx, query)
             }
             "music.playing" => playing(cx),
             "notification.read" => read_from(cx, args.text("from").unwrap_or_default()),
@@ -97,10 +95,7 @@ impl Skill for Device {
             "web_search" => {
                 // from the raw text: fillers ("mal", "doch") belong to what is searched for
                 let query = raw_tail(cx, "query").unwrap_or_else(|| cx.utt.orig_where(cx.span("query"), |_| true));
-                Some(match cx.host.device(&DeviceAction::WebSearch { query: query.clone() }) {
-                    Ok(_) => Reply::done(cx.msg("searched", &[("query", &query)])),
-                    Err(_) => Reply::failed(cx.msg("no_browser", &[])),
-                })
+                Some(search(cx, query))
             }
             "send_message" => Some(Reply::failed(cx.msg("cannot_send", &[]))),
             "playing" => Some(playing(cx)),
@@ -148,9 +143,29 @@ fn level(cx: &Cx, slot: &str, auto: bool) -> Option<(LevelChange, Option<u8>)> {
     (fine && (0..=100).contains(&value)).then_some((LevelChange::Set, Some(value as u8)))
 }
 
+/// Opens a web search in the browser; Iris does not see what it finds.
+fn search(cx: &mut Cx, query: String) -> Reply {
+    match cx.host.device(&DeviceAction::WebSearch { query: query.clone() }) {
+        Ok(_) => Reply::done(cx.msg("searched", &[("query", &query)])).with_data(json!({"query": query, "opened": "browser"})),
+        Err(error) => Reply::failed(cx.msg("no_browser", &[])).with_error(data::host_error(&error), json!({})),
+    }
+}
+
+/// How the phone is set after `action`. `percent`: the level it reports.
+fn state(action: &DeviceAction, percent: Option<u8>) -> Value {
+    data::known(match action {
+        DeviceAction::Volume { ring, change, .. } => json!({"volume": if *ring { "ring" } else { "media" }, "change": change, "percent": percent}),
+        DeviceAction::Brightness { change, .. } => json!({"change": change, "percent": percent}),
+        DeviceAction::SoundMode { mode } => json!({"mode": mode}),
+        DeviceAction::DoNotDisturb { on } => json!({"on": on}),
+        _ => json!({}),
+    })
+}
+
 fn change_device(cx: &mut Cx, action: DeviceAction, what: &str) -> Reply {
     match cx.host.device(&action) {
         Ok(result) => {
+            let data = state(&action, result.percent);
             if let Some(token) = result.restore {
                 cx.undoable(token);
             }
@@ -161,12 +176,18 @@ fn change_device(cx: &mut Cx, action: DeviceAction, what: &str) -> Reply {
                 _ if result.percent.is_some() => format!("{what}.percent"),
                 _ => format!("{what}.changed"),
             };
-            Reply::done(cx.msg(&key, &[("percent", &result.percent.map(|p| p.to_string()).unwrap_or_default())]))
+            Reply::done(cx.msg(&key, &[("percent", &result.percent.map(|p| p.to_string()).unwrap_or_default())])).with_data(data)
         }
-        // the host opened the screen where the permission is granted
-        Err(HostError::Denied) => Reply::failed(cx.msg(if what == "brightness" { "allow_settings" } else { "allow_dnd" }, &[])),
-        Err(HostError::Unavailable) => Reply::failed(cx.msg("unavailable", &[])),
-        Err(HostError::Failed(_)) => Reply::failed(cx.msg("refused", &[])),
+        Err(error) => {
+            let (key, data) = match &error {
+                // the host opened the screen where the permission is granted
+                HostError::Denied if what == "brightness" => ("allow_settings", json!({"permission": "system_settings", "opened": "permission_screen"})),
+                HostError::Denied => ("allow_dnd", json!({"permission": "do_not_disturb", "opened": "permission_screen"})),
+                HostError::Unavailable => ("unavailable", json!({})),
+                HostError::Failed(_) => ("refused", json!({})),
+            };
+            Reply::failed(cx.msg(key, &[])).with_error(data::host_error(&error), data)
+        }
     }
 }
 
@@ -182,15 +203,16 @@ fn from(cx: &Cx) -> String {
 }
 
 fn notices(cx: &Cx, from: &str) -> Result<Vec<Notice>, Box<Reply>> {
-    cx.host.notifications(from).map_err(|_| Box::new(Reply::failed(cx.msg("allow_notifications", &[]))))
+    cx.host.notifications(from).map_err(|error| Box::new(Reply::failed(cx.msg("allow_notifications", &[])).with_error(data::host_error(&error), json!({"permission": "notifications"}))))
 }
 
 fn playing(cx: &mut Cx) -> Reply {
     match cx.host.now_playing() {
-        Ok(Some(p)) if p.artist.is_empty() => Reply::done(cx.msg("playing", &[("title", &p.title)])),
-        Ok(Some(p)) => Reply::done(cx.msg("playing_by", &[("title", &p.title), ("artist", &p.artist)])),
-        Ok(None) => Reply::failed(cx.msg("playing_untitled", &[])),
-        Err(_) => Reply::failed(cx.msg("no_player", &[])),
+        Ok(Some(p)) if p.artist.is_empty() => Reply::done(cx.msg("playing", &[("title", &p.title)])).with_data(json!({"title": p.title})),
+        Ok(Some(p)) => Reply::done(cx.msg("playing_by", &[("title", &p.title), ("artist", &p.artist)])).with_data(json!({"title": p.title, "artist": p.artist})),
+        Ok(None) => Reply::failed(cx.msg("playing_untitled", &[])).with_error("no_title", json!({})),
+        // no player, or Iris may not see it: the host cannot tell which
+        Err(error) => Reply::failed(cx.msg("no_player", &[])).with_error(data::host_error(&error), json!({"may_need_permission": "notifications"})),
     }
 }
 
@@ -199,16 +221,29 @@ fn read_notifications(cx: &mut Cx) -> Reply {
     read_from(cx, &from)
 }
 
+/// How many notifications are read out at once, and how much of each.
+const READ_MAX: usize = 10;
+const READ_CHARS: usize = 500;
+
+/// Who a notification is from: its title (a person, a chat), or else the app.
+fn sender(notice: &Notice) -> &str {
+    if notice.title.is_empty() { &notice.app } else { &notice.title }
+}
+
 fn read_from(cx: &mut Cx, from: &str) -> Reply {
     let list = match notices(cx, from) {
         Ok(list) => list,
         Err(reply) => return *reply,
     };
+    let cut = |s: &str| s.chars().take(READ_CHARS).collect::<String>();
+    let read: Vec<Value> = list.iter().take(READ_MAX).map(|n| json!({"from": cut(sender(n)), "text": cut(&n.text)})).collect();
+    let more = list.len().saturating_sub(READ_MAX);
+    let data = data::known(json!({"notifications": read, "more": (more > 0).then_some(more)}));
     if list.is_empty() {
-        return Reply::done(cx.msg("no_notifications", &[]));
+        return Reply::done(cx.msg("no_notifications", &[])).with_data(data);
     }
-    let lines: Vec<String> = list.iter().take(10).map(|n| [n.title.as_str(), n.text.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(": ").chars().take(500).collect()).collect();
-    Reply::done(lines.join("\n"))
+    let lines: Vec<String> = list.iter().take(READ_MAX).map(|n| [n.title.as_str(), n.text.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(": ").chars().take(READ_CHARS).collect()).collect();
+    Reply::done(lines.join("\n")).with_data(data)
 }
 
 fn start_reply(cx: &mut Cx) -> Reply {
@@ -227,24 +262,26 @@ fn start_reply_to(cx: &mut Cx, app: &str, message: &str) -> Reply {
         Err(reply) => return *reply,
     };
     match candidates.len() {
-        0 => Reply::failed(cx.msg("no_reply_target", &[])),
+        0 => Reply::failed(cx.msg("no_reply_target", &[])).with_error("not_found", json!({})),
         1 => ask_confirm(cx, &candidates[0], &message),
         _ => {
-            let labels: Vec<String> = candidates.iter().enumerate().map(|(i, n)| format!("{}. {}", i + 1, if n.title.is_empty() { &n.app } else { &n.title })).collect();
+            let labels: Vec<String> = candidates.iter().enumerate().map(|(i, n)| format!("{}. {}", i + 1, sender(n))).collect();
+            let choices: Vec<&str> = candidates.iter().map(sender).collect();
+            let data = json!({ "choices": choices });
             cx.ask("reply.pick", json!({ "message": message, "notices": candidates }));
-            Reply::question(format!("{}\n{}", cx.msg("which_conversation", &[]), labels.join("\n")))
+            Reply::question(format!("{}\n{}", cx.msg("which_conversation", &[]), labels.join("\n"))).with_error("ambiguous", data)
         }
     }
 }
 
 fn ask_confirm(cx: &mut Cx, notice: &Notice, message: &str) -> Reply {
     // the user already confirmed this message before the assistant called the tool
+    let to = sender(notice);
     if cx.confirmed() {
-        return send_reply(cx, &notice.key, message);
+        return send_reply(cx, &notice.key, to, message);
     }
-    let to = if notice.title.is_empty() { notice.app.clone() } else { notice.title.clone() };
-    cx.ask("reply.confirm", json!({ "message": message, "key": notice.key }));
-    Reply::question(cx.msg("confirm_reply", &[("to", &to), ("message", message)]))
+    cx.ask("reply.confirm", json!({ "message": message, "key": notice.key, "to": to }));
+    Reply::question(cx.msg("confirm_reply", &[("to", to), ("message", message)])).with_error("needs_confirmation", json!({ "to": to }))
 }
 
 fn pick(cx: &mut Cx) -> Reply {
@@ -271,14 +308,16 @@ fn confirm(cx: &mut Cx) -> Option<Reply> {
         return None;
     }
     let key = cx.state["key"].as_str().unwrap_or_default().to_string();
+    let to = cx.state["to"].as_str().unwrap_or_default().to_string();
     let message = cx.state["message"].as_str().unwrap_or_default().to_string();
-    Some(send_reply(cx, &key, &message))
+    Some(send_reply(cx, &key, &to, &message))
 }
 
-fn send_reply(cx: &mut Cx, key: &str, message: &str) -> Reply {
+/// Hands `message` to the app of the notification `key` from `to`; whether it arrives, that app alone knows.
+fn send_reply(cx: &mut Cx, key: &str, to: &str, message: &str) -> Reply {
     match cx.host.reply_to(key, message) {
-        Ok(()) => Reply::done(cx.msg("replied", &[])),
-        Err(HostError::Unavailable) => Reply::failed(cx.msg("reply_gone", &[])),
-        Err(_) => Reply::failed(cx.msg("reply_failed", &[])),
+        Ok(()) => Reply::done(cx.msg("replied", &[])).with_data(json!({"to": to, "confirmed": false})),
+        Err(HostError::Unavailable) => Reply::failed(cx.msg("reply_gone", &[])).with_error("not_found", json!({"to": to})),
+        Err(error) => Reply::failed(cx.msg("reply_failed", &[])).with_error(data::host_error(&error), json!({"to": to})),
     }
 }

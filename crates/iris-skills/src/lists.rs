@@ -356,7 +356,7 @@ fn mark_item(cx: &mut Cx, list: Option<String>, item: &str, done: bool) -> Reply
     let entry = match crate::by_title(&items, item) {
         Ok(entry) => entry.clone(),
         Err(crate::Miss::None) => return Reply::failed(cx.msg("not_found", &[])),
-        Err(crate::Miss::Several) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+        Err(crate::Miss::Several(_)) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
     };
     if done {
         cx.store.put(Entry { pending: false, ..entry.clone() });
@@ -373,7 +373,7 @@ fn edit_item(cx: &mut Cx, list: Option<String>, item: &str, change: impl FnOnce(
     let entry = match crate::by_title(&items, item) {
         Ok(entry) => entry.clone(),
         Err(crate::Miss::None) => return Reply::failed(cx.msg("not_found", &[])),
-        Err(crate::Miss::Several) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
+        Err(crate::Miss::Several(_)) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
     };
     let changed = change(entry.clone());
     cx.store.put(changed.clone());

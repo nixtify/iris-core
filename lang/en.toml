@@ -170,6 +170,8 @@ text = "Short text without punctuation inside (no . : ; ! ? and no brackets)."
 texts = "Short phrases without verbs or punctuation."
 expression = "Digits and + - * / ^ ( ) . , % only."
 message = "Free text in full sentences, exactly as it is to be sent."
+line = "One line, punctuation allowed."
+markdown = "Markdown with line breaks: headings, lists, - [ ] for a checkbox, **bold**."
 weekdays = "Days of the week as mon, tue, wed, thu, fri, sat, sun."
 
 # When the network is unsure: how a question or a request for knowledge without a question mark starts (regular expressions).

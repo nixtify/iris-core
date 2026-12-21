@@ -5,11 +5,13 @@
 //! host's scheduler; the others ring in the app they were given to. If that app cannot be
 //! reached the reminder is kept in Iris and the reply says so — a reminder is never dropped.
 
-use crate::{join, strip};
+mod act;
+
+use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
 use iris_core::{Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Skill};
-use serde_json::json;
+use serde_json::{json, Value};
 
 pub struct Reminder;
 
@@ -27,81 +29,7 @@ impl Skill for Reminder {
     }
 
     fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
-        let title = args.text("title").map(str::to_string);
-        let at = args.at_ms().and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok());
-        Some(match action {
-            "reminder.create" => {
-                let draft = Draft { title: title?, ..Draft::default() };
-                let repeat = match args.text("repeat") {
-                    Some("daily") => Some(iris_core::time::Repeat::Daily),
-                    Some("weekdays") => Some(iris_core::time::Repeat::Weekdays),
-                    Some("weekly") => Some(iris_core::time::Repeat::Weekly),
-                    _ => None,
-                };
-                // certain weekdays win over a plain repetition
-                let days = args.weekdays("days");
-                let repeat = if days.is_empty() { repeat } else { Some(iris_core::time::Repeat::Days(days)) };
-                save(cx, &draft, &Resolved { at: at?, date_only: false, assumed_half_day: false, repeat })
-            }
-            "reminder.show" => list(cx),
-            "reminder.snooze" => match snooze_by(cx, args.int("seconds").unwrap_or(600)) {
-                Some(reply) => reply,
-                None => Reply::failed(cx.msg("not_found", &[])),
-            },
-            "reminder.delete" => match picked(cx, &title?) {
-                Ok(entry) => {
-                    cx.host.unschedule(&entry.id);
-                    cx.store.delete(&entry.id);
-                    Reply::done(cx.msg("deleted", &[("title", &entry.title)]))
-                }
-                Err(reply) => *reply,
-            },
-            "reminder.move" => match picked(cx, &title?) {
-                Ok(entry) => relocate(cx, entry, at?),
-                Err(reply) => *reply,
-            },
-            "reminder.rename" => match picked(cx, &title?) {
-                Ok(entry) => rename(cx, entry, args.text("new_title")?),
-                Err(reply) => *reply,
-            },
-            // the agent only gets here after the user confirmed
-            "reminder.clear" => {
-                let items = open(cx);
-                if items.is_empty() {
-                    return Some(Reply::done(cx.msg("none", &[])));
-                }
-                for e in &items {
-                    cx.host.unschedule(&e.id);
-                    cx.store.delete(&e.id);
-                }
-                Reply::done(cx.messages.plural("deleted_all", items.len() as i64, &[]))
-            }
-            "task.create" => {
-                let date = args.text("date").and_then(|d| d.parse::<jiff::civil::Date>().ok());
-                let due = date.and_then(|d| d.at(9, 0, 0, 0).to_zoned(cx.now.time_zone().clone()).ok()).map(|z| z.timestamp());
-                let task = ExternalTask { title: title.clone()?, due_at: due.map(|t| t.as_millisecond()), date_only: date.is_some(), list_id: None, repeat: String::new() };
-                match cx.host.create_task(&task) {
-                    Ok(list) => {
-                        let when = due.map(|t| describe(t, &cx.now, cx.lang, true)).unwrap_or_default();
-                        Reply::done(cx.msg(if due.is_some() { "created_tasks" } else { "created_tasks_undated" }, &[("title", &title?), ("when", &when), ("list", &list)]))
-                    }
-                    Err(_) => Reply::failed(cx.msg("tasks_unreachable", &[])),
-                }
-            }
-            "calendar.event" => {
-                let minutes = args.int("minutes").unwrap_or(30);
-                let when = describe(at?, &cx.now, cx.lang, false);
-                let event = json!({ "title": title.clone()?, "at_ms": args.at_ms()?, "minutes": minutes });
-                // the calendar is written only after the user said yes: here, or before the assistant called the tool
-                if cx.confirmed() {
-                    cx.state = event;
-                    return Some(write_event(cx));
-                }
-                cx.ask("event.confirm", event);
-                Reply::question(cx.msg("ask_event", &[("title", &title?), ("when", &when)]))
-            }
-            _ => return None,
-        })
+        act::act(action, args, cx)
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -208,14 +136,30 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         cx.host.create_task(&ExternalTask { title: title.into(), due_at: Some(due), date_only: at.date_only, list_id, repeat: repeat.clone() })
     };
     let to_calendar = |cx: &Cx| cx.host.create_event(&ExternalEvent { title: title.into(), start_at: due, minutes: 30, repeat: repeat.clone() });
-    let outside = match destination.as_str() {
-        "tasks" => Some(to_tasks(cx).map(|list| cx.msg("created_tasks", &[("title", title), ("when", &when), ("list", &list)]))),
-        "calendar" => Some(to_calendar(cx).map(|cal| cx.msg("created_calendar", &[("title", title), ("when", &when), ("calendar", &cal)]))),
-        "both" => Some(to_tasks(cx).and_then(|list| to_calendar(cx).map(|cal| cx.msg("created_both", &[("title", title), ("when", &when), ("list", &list), ("calendar", &cal)])))),
+    let list = matches!(destination.as_str(), "tasks" | "both").then(|| to_tasks(cx));
+    // "both": the calendar only once the task app has it
+    let calendar = match (destination.as_str(), &list) {
+        ("calendar", _) | ("both", Some(Ok(_))) => Some(to_calendar(cx)),
         _ => None,
     };
-    if let Some(Ok(text)) = outside {
-        return Reply::done(text);
+    let unreachable = match (&list, &calendar) {
+        (Some(Err(_)), _) => Some("tasks"),
+        (_, Some(Err(_))) => Some("calendar"),
+        _ => None,
+    };
+    let (list, calendar) = (list.and_then(Result::ok), calendar.and_then(Result::ok));
+    let places = json!({"list": list, "calendar": calendar, "unreachable": unreachable, "saved_in": unreachable.map(|_| "iris")});
+    let data = data::with(data::scheduled(cx, title, Some(due), &repeat), places);
+    let outside = match (&list, &calendar) {
+        _ if unreachable.is_some() => None,
+        (Some(_), Some(_)) => Some("created_both"),
+        (Some(_), None) => Some("created_tasks"),
+        (None, Some(_)) => Some("created_calendar"),
+        (None, None) => None,
+    };
+    if let Some(key) = outside {
+        let (list, calendar) = (list.unwrap_or_default(), calendar.unwrap_or_default());
+        return Reply::done(cx.msg(key, &[("title", title), ("when", &when), ("list", &list), ("calendar", &calendar)])).with_data(data);
     }
     let now = cx.now_ms();
     let mut entry = Entry::new(cx.new_id(), EntryKind::Reminder, title, now, &cx.host.zone());
@@ -224,7 +168,7 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
     cx.store.put(entry.clone());
     cx.remember("last", &entry.id);
     let _ = cx.host.schedule(&entry);
-    let text = if outside.is_some() {
+    let text = if unreachable.is_some() {
         cx.msg("fallback_local", &[("title", title), ("when", &when)])
     } else if repeat.is_empty() {
         cx.msg("created", &[("title", title), ("when", &when)])
@@ -232,7 +176,7 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         let every = cx.lang.messages.get(&format!("repeat.{}", if repeat.starts_with("days:") { "weekly" } else { repeat.as_str() }), &[]);
         cx.msg("created_repeat", &[("title", title), ("when", &when), ("repeat", &every)])
     };
-    Reply::done(text).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![entry] })
+    Reply::done(text).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![entry] })
 }
 
 fn open(cx: &Cx) -> Vec<Entry> {
@@ -246,6 +190,10 @@ fn spoken(cx: &Cx, entry: &Entry) -> String {
     cx.msg("item", &[("title", &entry.title), ("when", &when)])
 }
 
+fn facts(cx: &Cx, key: &str, items: &[Entry]) -> Value {
+    json!({ key: items.iter().map(|e| data::reminder(cx, e)).collect::<Vec<_>>() })
+}
+
 fn list(cx: &mut Cx) -> Reply {
     let mut items = open(cx);
     let norms = cx.utt.norms();
@@ -254,8 +202,9 @@ fn list(cx: &mut Cx) -> Reply {
         let day = cx.now.date().checked_add(jiff::ToSpan::days(days as i64)).unwrap_or(cx.now.date());
         items.retain(|e| e.due_at.and_then(|d| jiff::Timestamp::from_millisecond(d).ok()).is_some_and(|t| t.to_zoned(cx.now.time_zone().clone()).date() == day));
     }
+    let data = facts(cx, "reminders", &items);
     if items.is_empty() {
-        return Reply::done(cx.msg("none", &[]));
+        return Reply::done(cx.msg("none", &[])).with_data(data);
     }
     let wants_next = cx.list("next").iter().any(|p| cx.utt.norm.contains(p.as_str()));
     if wants_next {
@@ -265,7 +214,7 @@ fn list(cx: &mut Cx) -> Reply {
         return Reply::done(cx.msg("next", &[("title", &first.title), ("when", &when)])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![first] });
     }
     let lines = items.iter().map(|e| spoken(cx, e)).collect::<Vec<_>>().join(", ");
-    Reply::done(cx.messages.plural("list", items.len() as i64, &[("items", &lines)])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items })
+    Reply::done(cx.messages.plural("list", items.len() as i64, &[("items", &lines)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items })
 }
 
 fn delete(cx: &mut Cx, answering: bool) -> Reply {
@@ -292,16 +241,6 @@ fn delete(cx: &mut Cx, answering: bool) -> Reply {
     }
 }
 
-/// The open reminder an action names by title, or the reply that says why there is none.
-fn picked(cx: &Cx, title: &str) -> Result<Entry, Box<Reply>> {
-    let items = open(cx);
-    match crate::by_title(&items, title) {
-        Ok(entry) => Ok(entry.clone()),
-        Err(crate::Miss::None) => Err(Box::new(Reply::failed(cx.msg("not_found", &[])))),
-        Err(crate::Miss::Several) => Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])))),
-    }
-}
-
 /// The user said yes to "write this to the calendar?": the event is created, or the reply says it could not be.
 fn write_event(cx: &mut Cx) -> Reply {
     let title = cx.state["title"].as_str().unwrap_or_default().to_string();
@@ -310,9 +249,10 @@ fn write_event(cx: &mut Cx) -> Reply {
     let when = jiff::Timestamp::from_millisecond(start_at).map(|t| describe(t, &cx.now, cx.lang, false)).unwrap_or_default();
     match cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() }) {
         Ok(calendar) => {
-            Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)]))
+            let data = data::with(data::scheduled(cx, &title, Some(start_at), ""), json!({"minutes": minutes, "calendar": calendar}));
+            Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)])).with_data(data)
         }
-        Err(_) => Reply::failed(cx.msg("calendar_unreachable", &[])),
+        Err(error) => Reply::failed(cx.msg("calendar_unreachable", &[])).with_error(data::host_error(&error), json!({})),
     }
 }
 
@@ -372,7 +312,6 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
     relocate(cx, target, resolved.at)
 }
 
-/// Moves `target` to `at` and says so.
 /// A new title for a reminder; its time and repetition stay. One that is still to come rings with the new title.
 fn rename(cx: &mut Cx, target: Entry, title: &str) -> Reply {
     let old = target.title.clone();
@@ -383,10 +322,13 @@ fn rename(cx: &mut Cx, target: Entry, title: &str) -> Reply {
         let _ = cx.host.schedule(&renamed);
     }
     cx.remember("last", &renamed.id);
-    Reply::done(cx.msg("renamed", &[("old", &old), ("title", &renamed.title)])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![renamed] })
+    let data = data::with(data::reminder(cx, &renamed), json!({"was": old}));
+    Reply::done(cx.msg("renamed", &[("old", &old), ("title", &renamed.title)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![renamed] })
 }
 
+/// Moves `target` to `at` and says so.
 fn relocate(cx: &mut Cx, target: Entry, at: jiff::Timestamp) -> Reply {
+    let was = target.due_at.and_then(|ms| data::local(cx, ms));
     let mut moved = target;
     moved.due_at = Some(at.as_millisecond());
     cx.host.unschedule(&moved.id);
@@ -394,7 +336,8 @@ fn relocate(cx: &mut Cx, target: Entry, at: jiff::Timestamp) -> Reply {
     let _ = cx.host.schedule(&moved);
     cx.remember("last", &moved.id);
     let when = describe(at, &cx.now, cx.lang, false);
-    Reply::done(cx.msg("moved", &[("title", &moved.title), ("when", &when)])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![moved] })
+    let data = data::with(data::reminder(cx, &moved), json!({"was": was}));
+    Reply::done(cx.msg("moved", &[("title", &moved.title), ("when", &when)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![moved] })
 }
 
 /// "Erinnere mich in 10 Minuten nochmal": the reminder that just rang, again later (ten minutes unless said).
@@ -430,7 +373,8 @@ fn snooze_by(cx: &mut Cx, secs: i64) -> Option<Reply> {
     cx.store.put(again.clone());
     let _ = cx.host.schedule(&again);
     let duration = iris_core::time::describe_duration(secs, cx.lang);
-    Some(Reply::done(cx.msg("snoozed", &[("title", &again.title), ("duration", &duration)])))
+    let data = data::with(data::reminder(cx, &again), json!({"seconds": secs}));
+    Some(Reply::done(cx.msg("snoozed", &[("title", &again.title), ("duration", &duration)])).with_data(data))
 }
 
 /// "Was muss ich heute tun?": today's reminders and how much is still open on the lists.

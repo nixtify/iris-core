@@ -20,6 +20,7 @@ pub mod store;
 pub mod text;
 pub mod time;
 pub mod tool;
+mod undo;
 
 pub use engine::{Classifier, ConversationContext, Engine, NoClassifier, Prediction};
 pub use entry::{Entry, EntryKind};

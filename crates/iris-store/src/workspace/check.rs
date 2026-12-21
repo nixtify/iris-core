@@ -3,6 +3,7 @@
 
 use super::read::Param;
 use super::{Problem, Reader, Reason, Result, Row, Table};
+use crate::text::fold_name;
 use rusqlite::params_from_iter;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -40,8 +41,8 @@ fn name_taken(reader: &Reader, table: Table, id: &str, row: &Row) -> Result<bool
         sql += &format!(" AND {column} IS ?{}", params.len());
     }
     let others = reader.rows(&sql, params_from_iter(params.into_iter().map(Param)), |r| r.get::<_, String>(0))?;
-    let name = table.label_of(row).to_lowercase();
-    Ok(others.iter().any(|other| other.to_lowercase() == name))
+    let name = fold_name(&table.label_of(row));
+    Ok(others.iter().any(|other| fold_name(other) == name))
 }
 
 /// Whether the row is among its own ancestors. UNION drops ancestors seen before, so a cycle ends the walk.
