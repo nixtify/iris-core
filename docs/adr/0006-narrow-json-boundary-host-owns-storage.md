@@ -1,5 +1,8 @@
 # 6. A narrow JSON boundary; on Android the host owns storage
 
+> The storage half is replaced by [0009](0009-workspace-data-model.md): the core owns notes, lists, tasks, reminders
+> and history in files of its own; only timers stay in the host's table. The narrow JSON boundary stays.
+
 **Decision.** `iris-ffi` exposes one object (`IrisCore`: `process`, `fired`, `awaits_answer`,
 `languages`) and one callback interface (`Phone`). Structured values cross as JSON in the
 shapes `iris-core` serialises. On Android the `Store` is the app's existing SQLite table,
