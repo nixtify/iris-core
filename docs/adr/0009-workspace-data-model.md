@@ -158,7 +158,7 @@ places and saved filters (`Filter.kt`). Sections are our own extension, for shop
 **Place** (`place`): `id`, `name`, `address`, `lat` and `lon` (optional). Tasks.org: provider `name`, `address`,
 `phone`, `url`, `latitude`, `longitude` (required there), `radius`, `color`, `icon`, `order`. We keep only what a task
 needs to say where; coordinates stay optional, because finding them would need an online service and the user's
-consent.
+consent. A place is masked like any other place when pseudonyms are on (Q4).
 
 Behaviour taken over from Tasks.org ("Update a task" in `CONTENT_PROVIDER.md`): completing a task completes its
 subtasks; reopening a subtask reopens its parents; moving a task to another list takes its subtasks along, and a
@@ -254,6 +254,8 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   ` (2)`, ` (3)` in order of creation. Folders the same way. `Schule.md` and `Schule/` do not clash.
 - Import: a file whose front matter has a known `id` updates that note, any other file becomes a new note. Files
   without front matter are accepted (title = file name). One import is one undo step.
+- Task lists are exported too, as one `.md` file per list: sections as headings, items as `- [ ]` or `- [x]` with
+  quantity, unit and remark in the line. Export only; they are not imported (Q8).
 - Package 2.7 tests that export followed by import gives the same tree.
 
 ### 8. Conversations, kept and grouped by topic
@@ -304,7 +306,8 @@ Names and risk only; schemas come with the packages. Every write goes through th
 | `folder.delete` (with content) | delete | | `workspace.undo` (one step) | act |
 
 - A task of an Iris list is called an **item** in tool names. `task.*` today means Tasks.org (`modules/task`); one word
-  for two stores would make the model pick at random. Package F5 renames that module to `tasksorg`.
+  for two stores would make the model pick at random. Package F5 renames that module to `tasksorg`. A new task goes to
+  an Iris list unless the user names Tasks.org or has made it the default in the settings (Q2).
 - `note.merge` is `act`, not `delete`: the merged text is kept and the journal can bring the old notes back.
 - The write layer refuses text that contains an unresolved pseudonym placeholder (the pattern comes with package 2.8),
   so a placeholder can never become a note's or a task's content.
