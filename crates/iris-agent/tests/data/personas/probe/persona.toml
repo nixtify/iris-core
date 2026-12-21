@@ -1,0 +1,12 @@
+# An invented second pack for the tests: only the persona lines of the instruction may change with it.
+id = "probe"
+name = "Probe"
+address = "formal"
+self_will = 0
+voice = "probe-voice"
+avatar = "probe.png"
+languages = ["en"]
+
+[disposition]
+steps = 1
+sentences = 2

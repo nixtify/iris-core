@@ -7,17 +7,19 @@
 //!
 //! Nothing here talks to the network by itself: the host carries every request ([`Transport`], the same one the
 //! Venice client uses), adds the API key for the provider's own host and keeps TLS. API keys never reach this crate.
-//! No word of a spoken language is written in the code: the system prompt is language data in
-//! `core/lang/agent/<code>.toml`.
+//! No word of a spoken language is written in the code: the system prompt is the persona pack (`core/personas/`,
+//! [`persona`]) followed by the language data in `core/lang/agent/<code>.toml`.
 #![forbid(unsafe_code)]
 
 mod agent;
+pub mod persona;
 pub mod prompt;
 pub mod provider;
 pub mod router;
 pub mod select;
 pub mod stream;
 pub mod tier;
+pub mod tokens;
 
 pub use agent::{Agent, Done, Executor, Outcome, Request};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};

@@ -1,0 +1,10 @@
+# The standard character of Iris (personas/README.md). Who she is and how she speaks is in persona.<code>.md.
+id = "iris"
+name = "Iris"
+# How she addresses the user: "informal" (du, tu) or "formal" (Sie, vous).
+address = "informal"
+# Self-will 0 (matter-of-fact), 1 (says her opinion, does it anyway) or 2 (may decline minor things). No effect yet
+# (roadmap C3, package 1.13).
+self_will = 1
+# The languages with a persona.<code>.md. English is required: every other language falls back to it.
+languages = ["de", "en"]

@@ -1,0 +1,7 @@
+# What holds for every persona pack (personas/README.md), the shipped ones and later imported ones alike.
+
+# The pack the agent speaks as until the app lets the user choose one (roadmap C6).
+standard = "iris"
+# Most tokens of one persona.<code>.md. Counted as one token per three bytes of UTF-8, an upper bound of o200k_base
+# and Qwen2.5 for German and English text (personas/README.md, Budget).
+max_tokens = 800
