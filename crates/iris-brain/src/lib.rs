@@ -191,6 +191,10 @@ impl Brain {
             .map_err(err)?
             .with_intra_op_spinning(false)
             .map_err(err)?
+            // x64 without VNNI multiplies int8 matrices (U8S8) with 16-bit intermediate sums that can overflow, so the
+            // answer depends on the CPU. The exact U8U8 path gives every x64 CPU the same logits; ARM is exact anyway.
+            .with_config_entry("session.x64quantprecision", "1")
+            .map_err(err)?
             .commit_from_file(dir.join("brain.onnx"))
             .map_err(err)?;
         Ok(Self { session: Mutex::new(session), tok, meta })

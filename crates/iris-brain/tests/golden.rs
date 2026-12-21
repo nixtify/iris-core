@@ -29,10 +29,11 @@ fn matches_the_kotlin_runtime() {
         assert_eq!(us, want_us, "utterance start of {text:?}");
         let got = brain.logits(&ids, us).unwrap();
         assert_eq!(got.len(), want.len(), "output size of {text:?}");
-        // The golden values come from ONNX Runtime 1.31. Its int8 kernels round differently from 1.28 (the
-        // version the app ships): up to about 0.6 in single logits on x86, which can tip a head that was a
-        // coin flip at export. What must not change is a clear answer (p >= 0.6 at export): the act and
-        // every head the assistant reads.
+        // The golden values come from ONNX Runtime 1.31 at export; the app ships 1.28, whose int8 kernels round
+        // differently: up to about 0.64 in single logits, the same on every CPU since Brain::load asks for the exact
+        // int8 path (before that, x64 CPUs without VNNI overflowed and gave other answers). Such an offset can tip a
+        // head that was a coin flip at export. What must not change is a clear answer (p >= 0.6 at export): the act
+        // and every head the assistant reads.
         let worst = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
         let (g, w) = (brain.decode(&got), brain.decode(&want));
         assert_eq!(g.acts[0].label, w.acts[0].label, "act of {text:?}");
