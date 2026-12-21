@@ -8,6 +8,7 @@
 mod check;
 mod edit;
 mod error;
+mod journal;
 mod order;
 mod read;
 mod schema;
@@ -22,6 +23,7 @@ pub use order::Slot;
 pub use read::Reader;
 pub use step::{Origin, State, Step};
 pub use table::{link, Row, Table};
+pub use undo::TakenBack;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::path::Path;

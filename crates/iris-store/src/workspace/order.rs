@@ -37,10 +37,15 @@ pub(super) fn group(table: Table, row: &Row) -> Option<&'static [&'static str]> 
     }
 }
 
+/// The siblings a row stands among, as a text to compare and to keep: the values it shares with them.
+pub(super) fn group_id(table: Table, row: &Row) -> Option<String> {
+    let shared = group(table, row)?.iter().map(|c| row.get(*c).cloned().unwrap_or_default());
+    Some(Value::from_iter(shared).to_string())
+}
+
 /// Whether two states of a row stand among the same siblings.
 pub(super) fn same_group(table: Table, a: &Row, b: &Row) -> bool {
-    let (of_a, of_b) = (group(table, a), group(table, b));
-    of_a == of_b && of_a.unwrap_or_default().iter().all(|c| a.get(*c) == b.get(*c))
+    group_id(table, a) == group_id(table, b)
 }
 
 /// Id and position of the siblings of `row`, without the row itself, that `rest` (a condition and an order) selects.

@@ -1,7 +1,7 @@
 //! Steps: what one request of the person changed, and can be taken back as a whole.
 
 use super::{Error, Result, Workspace};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, Params};
 use serde_json::Value;
 
 /// Undo reaches back this far or over this many steps, whichever holds more (ADR 0009, Q6).
@@ -47,28 +47,36 @@ pub struct Step {
     /// When it began, in epoch milliseconds.
     pub at: i64,
     pub state: State,
-    /// What it did outside the workspace; `Null` for nothing. The store keeps it and does not look inside.
+    /// What it did outside the workspace; `Null` for nothing. The store keeps it and does not look inside. An undo
+    /// takes it over from the step it took back, so nobody takes it back twice.
     pub effects: Value,
+    /// The step this one took back; `None` for every step that is not an undo.
+    pub undoes: Option<String>,
+}
+
+/// The steps that `rest` (a condition and an order) selects.
+fn select(conn: &Connection, rest: &str, params: impl Params) -> Result<Vec<Step>> {
+    let mut stmt = conn.prepare_cached(&format!("SELECT id, origin, turn_id, label, at, state, effects, undoes FROM step {rest}"))?;
+    let mut rows = stmt.query(params)?;
+    let mut steps = Vec::new();
+    while let Some(r) = rows.next()? {
+        let name = |i| Ok::<_, rusqlite::Error>(r.get_ref(i)?.as_str()?);
+        steps.push(Step {
+            id: r.get(0)?,
+            origin: value_of(&ORIGINS, name(1)?)?,
+            turn_id: r.get(2)?,
+            label: r.get(3)?,
+            at: r.get(4)?,
+            state: value_of(&STATES, name(5)?)?,
+            effects: r.get::<_, Option<String>>(6)?.map_or(Ok(Value::Null), |e| serde_json::from_str(&e))?,
+            undoes: r.get(7)?,
+        });
+    }
+    Ok(steps)
 }
 
 pub(super) fn load(conn: &Connection, id: &str) -> Result<Step> {
-    let found = conn
-        .prepare_cached("SELECT origin, turn_id, label, at, state, effects FROM step WHERE id = ?1")?
-        .query_row([id], |r| {
-            let step = Step {
-                id: id.to_string(),
-                origin: value_of(&ORIGINS, r.get_ref(0)?.as_str()?)?,
-                turn_id: r.get(1)?,
-                label: r.get(2)?,
-                at: r.get(3)?,
-                state: value_of(&STATES, r.get_ref(4)?.as_str()?)?,
-                effects: Value::Null,
-            };
-            Ok((step, r.get::<_, Option<String>>(5)?))
-        })
-        .optional()?;
-    let (step, effects) = found.ok_or_else(|| Error::NoStep(id.to_string()))?;
-    Ok(Step { effects: effects.map_or(Ok(Value::Null), |e| serde_json::from_str(&e))?, ..step })
+    select(conn, "WHERE id = ?1", [id])?.pop().ok_or_else(|| Error::NoStep(id.to_string()))
 }
 
 pub(super) fn require_open(conn: &Connection, id: &str) -> Result<()> {
@@ -78,8 +86,37 @@ pub(super) fn require_open(conn: &Connection, id: &str) -> Result<()> {
     }
 }
 
-pub(super) fn set_state(conn: &Connection, id: &str, state: State) -> Result<()> {
+fn set_state(conn: &Connection, id: &str, state: State) -> Result<()> {
     conn.execute("UPDATE step SET state = ?2 WHERE id = ?1", params![id, name_of(&STATES, state)])?;
+    Ok(())
+}
+
+/// Adds the step that takes `step` back. It has the origin and the label of `step`; `undoes` is what tells them apart.
+pub(super) fn begin_undo(conn: &Connection, step: &Step, now: i64) -> Result<String> {
+    let id = uuid::Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO step(id, origin, label, at, state, undoes) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![id, name_of(&ORIGINS, step.origin), step.label, now, name_of(&STATES, State::Kept), step.id],
+    )?;
+    // an undo keeps what it took back outside, because its redo does not bring that back
+    if step.undoes.is_none() {
+        conn.execute("UPDATE step SET effects = (SELECT effects FROM step WHERE id = ?2) WHERE id = ?1", [&id, &step.id])?;
+        conn.execute("UPDATE step SET effects = NULL WHERE id = ?1", [&step.id])?;
+    }
+    Ok(id)
+}
+
+/// Marks the step `id` as undone. A step, its undo, the undo of that and so on switch together: every second one stands
+/// for the change and the others for its absence, so taking back any that is kept does the same.
+pub(super) fn switch(conn: &Connection, id: &str) -> Result<()> {
+    conn.execute(
+        "WITH RECURSIVE linked(id, undoes, undone) AS (
+             SELECT id, undoes, 1 FROM step WHERE id = ?1
+             UNION SELECT step.id, step.undoes, 1 - undone FROM step JOIN linked ON step.undoes = linked.id OR step.id = linked.undoes)
+         UPDATE step SET state = CASE (SELECT undone FROM linked WHERE linked.id = step.id) WHEN 1 THEN 'undone' ELSE 'kept' END
+         WHERE id IN (SELECT id FROM linked)",
+        [id],
+    )?;
     Ok(())
 }
 
@@ -124,6 +161,20 @@ impl Workspace {
             tidy(tx, now)?;
             Ok(kept && step.state != State::Undone)
         })
+    }
+
+    /// The latest step of `origin` that began at `since` or later and can still be taken back: not an undo, not undone,
+    /// and not a step that has done nothing so far, such as that of the request which asks.
+    pub fn latest_step(&self, origin: Origin, since: i64) -> Result<Option<Step>> {
+        let rest = "WHERE origin = ?1 AND at >= ?2 AND undoes IS NULL AND state <> 'undone'
+            AND (effects IS NOT NULL OR EXISTS (SELECT 1 FROM journal WHERE step_id = step.id)) ORDER BY n DESC LIMIT 1";
+        Ok(select(&self.lock(), rest, params![name_of(&ORIGINS, origin), since])?.pop())
+    }
+
+    /// The steps nobody has ended, the oldest first. After a restart these are the ones the app died in and those that
+    /// wait for a confirmation.
+    pub fn open_steps(&self) -> Result<Vec<Step>> {
+        select(&self.lock(), "WHERE state = 'open' ORDER BY n", [])
     }
 
     /// Records what an open step did outside the workspace, replacing what was recorded before.
