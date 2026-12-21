@@ -35,6 +35,12 @@ jobs:
           echo "a3e1b79d7bb1bf09696ce675f49e4064e6c81f6202b8225624fff0e93f8d6407  $RUNNER_TEMP/ort.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/onnxruntime-linux-x64-1.28.0/lib" >> "$GITHUB_ENV"
+      # Runners differ in CPU; the network's int8 path is pinned (Brain::load), the log still says which CPU ran.
+      - name: CPU of this runner
+        shell: bash
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          if grep -qwE "avx512_vnni|avx_vnni" /proc/cpuinfo; then echo "int8 VNNI: yes"; else echo "int8 VNNI: no"; fi
       - name: Tests (specs, pipeline, store, network parity)
         run: cargo test --workspace --locked
       - name: Clippy
