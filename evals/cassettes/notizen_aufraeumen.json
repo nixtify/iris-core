@@ -1,0 +1,183 @@
+{
+  "source": "hand-built",
+  "note": "Von Hand gebaut, kein echtes Modell: die Antworten sind ausgedacht, damit der Fall und seine Prüfungen getestet sind. Trefferquote und Token sagen hier nichts über ein Modell.",
+  "model": "hand-built",
+  "level": "",
+  "interactions": [
+    {
+      "request": {
+        "tools": [
+          "entry_undo",
+          "list_add",
+          "list_check",
+          "list_check_all",
+          "list_check_common",
+          "list_clear",
+          "list_move",
+          "list_remove",
+          "list_rename",
+          "list_show",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "note_add",
+          "note_clear",
+          "note_edit",
+          "note_remove",
+          "note_show"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, ein Assistent auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nMeldet ein Werkzeug einen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSoll Iris Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte kurz und freundlich in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Räum mal meine Notizen auf."
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "note_show",
+                    "arguments": "{}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "entry_undo",
+          "list_add",
+          "list_check",
+          "list_check_all",
+          "list_check_common",
+          "list_clear",
+          "list_move",
+          "list_remove",
+          "list_rename",
+          "list_show",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "note_add",
+          "note_clear",
+          "note_edit",
+          "note_remove",
+          "note_show"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, ein Assistent auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nMeldet ein Werkzeug einen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSoll Iris Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte kurz und freundlich in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Räum mal meine Notizen auf."
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "note_show",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"text\":\"Deine 5 Notizen: Schule: Klassenarbeit Mathe am 2.12., Schule: Elternabend Donnerstag 19 Uhr, Batterien AA kaufen, Idee: Fahrradtour an den Baggersee, WLAN-Router neu starten, wenn es hakt.\"}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Du hast fünf Notizen. Ich würde sie so ordnen: Schule (Klassenarbeit, Elternabend), Erledigen (Batterien, Router) und Ideen (Fahrradtour). Soll ich loslegen?"
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "alarm_dismiss",
+          "alarm_next",
+          "alarm_set",
+          "alarm_show",
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "call_start",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, ein Assistent auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nMeldet ein Werkzeug einen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSoll Iris Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte kurz und freundlich in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Räum mal meine Notizen auf."
+          },
+          {
+            "role": "assistant",
+            "content": "Du hast fünf Notizen. Ich würde sie so ordnen: Schule (Klassenarbeit, Elternabend), Erledigen (Batterien, Router) und Ideen (Fahrradtour). Soll ich loslegen?"
+          },
+          {
+            "role": "user",
+            "content": "Ja, leg los, aber den Schulordner lässt du in Ruhe."
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Ordner kann ich mit meinen Werkzeugen noch nicht anlegen. Die Schulnotizen lasse ich so, wie sie sind."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

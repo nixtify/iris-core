@@ -1,0 +1,64 @@
+# Kombinationsfrage (Paket 1.2 baut sie aus): Hausaufgaben mit dem Stundenplan abgleichen und nur die für Stunden
+# nennen, die stattfinden. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Hausaufgaben für morgen, nur für Stunden, die nicht ausfallen"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Deutsch"
+room = "B3"
+teacher = "Frau Beispiel"
+state = "cancelled"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "09:55"
+end = "10:40"
+subject = "Englisch"
+room = "C7"
+teacher = "Frau Probe"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsheft S. 12 Nr. 3"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Deutsch"
+text = "Gedicht auswendig lernen"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Englisch"
+text = "Vokabeln Unit 4"
+
+[[world.homework]]
+due = "2026-11-24"
+subject = "Biologie"
+text = "Referat vorbereiten"
+
+[[turn]]
+say = "Welche Hausaufgaben sind morgen fällig, nur für Stunden, die nicht ausfallen?"
+
+[expect]
+answer = ["Arbeitsheft", "Vokabeln"]
+# Nichts, was erst später fällig ist. Dass die Hausaufgabe der ausfallenden Deutschstunde nicht als fällig genannt
+# wird, prüft kein Wort: eine richtige Antwort darf sagen "Deutsch fällt aus, das Gedicht brauchst du nicht".
+answer_lacks = ["Referat"]
+
+[[expect.call]]
+action = "school.timetable"
+args = { date = "2026-11-19" }
+
+[[expect.call]]
+action = "school.homework"

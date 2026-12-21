@@ -1,0 +1,196 @@
+{
+  "source": "hand-built",
+  "note": "Von Hand gebaut, kein echtes Modell: die Antworten sind ausgedacht, damit der Fall und seine Prüfungen getestet sind. Trefferquote und Token sagen hier nichts über ein Modell.",
+  "model": "hand-built",
+  "level": "",
+  "interactions": [
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, ein Assistent auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nMeldet ein Werkzeug einen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSoll Iris Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte kurz und freundlich in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "calendar_show",
+                    "arguments": "{\"date\": \"2026-11-20\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, ein Assistent auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nMeldet ein Werkzeug einen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSoll Iris Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte kurz und freundlich in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "calendar_show",
+                  "arguments": "{\"date\": \"2026-11-20\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"events\":[{\"date\":\"2026-11-20\",\"start\":\"10:00\",\"end\":\"11:00\",\"title\":\"Zahnarzt Dr. Beispiel\",\"all_day\":false}]}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "calendar_event",
+                    "arguments": "{\"title\": \"Zähne putzen\", \"date\": \"2026-11-20\", \"time\": \"09:00\", \"minutes\": 15}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "calendar_event",
+          "calendar_next",
+          "calendar_show",
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, ein Assistent auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nMeldet ein Werkzeug einen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSoll Iris Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte kurz und freundlich in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "calendar_show",
+                  "arguments": "{\"date\": \"2026-11-20\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"events\":[{\"date\":\"2026-11-20\",\"start\":\"10:00\",\"end\":\"11:00\",\"title\":\"Zahnarzt Dr. Beispiel\",\"all_day\":false}]}"
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "calendar_event",
+                  "arguments": "{\"title\": \"Zähne putzen\", \"date\": \"2026-11-20\", \"time\": \"09:00\", \"minutes\": 15}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"text\":\"„Zähne putzen“ steht am Freitag um 9:00 Uhr im Kalender Calendar.\"}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Ja, am Freitag hast du um 10 Uhr den Zahnarzt Dr. Beispiel. Eine Stunde davor, um 9 Uhr, steht jetzt „Zähne putzen“ im Kalender."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

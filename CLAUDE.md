@@ -3,6 +3,7 @@
 - Lint: `cargo clippy --workspace --all-targets --locked -- -D warnings`
 - One spec file: `cargo run -p iris-cli -- spec specs/<name>.spec`
 - Try a sentence: `cargo run -p iris-cli -- --lang de "Erinnere mich um fünf an den Müll"`
+- Evals against their cassettes, offline: `cargo run -p iris-cli -- eval all` (`evals/README.md`)
 
 # Conventions
 - A feature is a module: one directory `modules/<id>/` with its actions, the words the model sees, example sentences and optional guidance (`modules/README.md`). `build.rs` finds it; nothing else lists it. Adding a capability end to end: `.claude/skills/add-capability`.
@@ -18,6 +19,7 @@
 - Every part of a request has a token budget (persona, profile, conversation, tools, tool results). A change that adds to the prompt says by how much.
 - Updates to the user during work are for phase changes with a concrete result, never one per tool call; keep that rule in the language data, not in code.
 - A changed data shape ships with its migration and a test that opens a database of the previous version.
+- Behaviour that depends on the model's judgement gets an eval scenario (`cargo run -p iris-cli -- eval <name>`, `evals/`); deterministic behaviour gets a spec as before. Cases play back offline from their cassettes; a real run (`--record`) needs a key, costs money, is run by hand after the user agreed on scope and cost, and never in CI.
 
 # Gotchas
 - `cargo test` needs ONNX Runtime 1.28 on `LD_LIBRARY_PATH` (the brain loads it at run time). Without it the brain golden test fails with `dlopen failed`; that is the setup, not the code. CI's download and hash are in `.github/workflows/ci.yml`.

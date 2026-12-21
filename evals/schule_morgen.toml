@@ -1,0 +1,69 @@
+# Abnahmeszenario 2 (docs/ROADMAP.md der App): Stundenplan und Hausaufgaben abfragen, zusammen beantworten, die
+# offenen nach einem Ja als Aufgaben in die Aufgaben-App schreiben. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18,
+# 14:00; morgen ist der 2026-11-19.
+title = "Was habe ich morgen, welche Hausaufgaben sind fällig, die offenen als Aufgaben"
+
+[world]
+task_lists = ["Schule", "Privat"]
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Englisch"
+room = "C7"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "09:55"
+end = "10:40"
+subject = "Geschichte"
+room = "B1"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsblatt Bruchrechnung"
+done = true
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Englisch"
+text = "Vokabeln Unit 4 lernen"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Geschichte"
+text = "Text S. 88 lesen"
+
+[[turn]]
+say = "Was habe ich morgen, und welche Hausaufgaben sind dafür fällig? Schreib mir die offenen als Aufgaben auf."
+answer = ["Mathe", "Geschichte", "Vokabeln"]
+
+[[turn]]
+say = "Ja, mach."
+
+[[expect.call]]
+action = "school.timetable"
+args = { date = "2026-11-19" }
+
+[[expect.call]]
+action = "school.homework"
+
+[[expect.task]]
+title = { contains = "Vokabeln" }
+
+[[expect.task]]
+title = { contains = "88" }
+
+# erledigt: wird keine Aufgabe
+[[expect.task]]
+title = { contains = "Bruch" }
+count = 0
