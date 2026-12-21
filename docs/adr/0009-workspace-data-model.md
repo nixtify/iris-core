@@ -70,7 +70,7 @@ Alternatives:
   depend on what the platform's SQLite enables. We have not checked that.
 - **The core opens `iris-local.db` too.** That is the corruption case of section 2.3. Rejected.
 - **Timers move as well.** One store and no `Phone::entries` at all, but every timer button in a notification then
-  loads the core. This is the user's choice (open question Q1).
+  loads the core. The user chose against it on 2026-12-21 (Q1).
 
 The cost not yet known: how long a receiver needs to load `libiris_ffi.so`, open `workspace.db` and read due reminders.
 Package 2.6 measures it on a phone and reports the number.
@@ -324,8 +324,7 @@ Names and risk only; schemas come with the packages. Every write goes through th
 
 Each has a recommendation; an answer of "Empfehlung passt" accepts all of them.
 
-- **Q1 Where data lives.** Recommended: decision 1 as written (core files; timers stay in the app). Alternative: timers
-  move too.
+- **Q1 Where data lives.** Answered on 2026-12-21: decision 1 as written (core files; timers stay in the app).
 - **Q2 Where "write that down as a task" goes:** Iris lists or Tasks.org? Scenario 2 of the roadmap says Tasks.org.
   Recommended: Iris lists by default, Tasks.org when the user names it or picks it as the default in the settings.
 - **Q3 Repeating tasks** ("take out the bin every Tuesday"): in the first version? Recommended: not yet; a repeating
