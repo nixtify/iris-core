@@ -9,7 +9,7 @@ use iris_cloud::{HttpRequest, Transport};
 use iris_core::tool::Tool;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 pub const OPENROUTER: &str = "https://openrouter.ai/api/v1";
@@ -17,8 +17,11 @@ pub const OPENROUTER: &str = "https://openrouter.ai/api/v1";
 pub const MAX_REQUEST_BYTES: usize = 128 * 1024;
 /// Largest reply text taken from a model.
 pub const MAX_REPLY_BYTES: usize = 128 * 1024;
-/// Most tool calls one reply may hold.
+/// Most tool calls of one reply that are carried out. The model is told `too_many_calls` for each further one and can
+/// make it again in the next round.
 pub const MAX_TOOL_CALLS: usize = 8;
+/// Most tool calls one reply may hold at all; a reply with more is broken.
+pub const MAX_REPLY_CALLS: usize = 32;
 
 /// Who answers. The host adds the key for the provider's own address only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -213,10 +216,10 @@ pub fn parse_value(value: &Value) -> Result<Reply> {
     let mut tool_calls = Vec::new();
     if let Some(calls) = message.get("tool_calls").filter(|v| !v.is_null()) {
         let calls = calls.as_array().ok_or(Error::Protocol)?;
-        if calls.len() > MAX_TOOL_CALLS {
+        if calls.len() > MAX_REPLY_CALLS {
             return Err(Error::Limit);
         }
-        for (i, call) in calls.iter().enumerate() {
+        for (call, id) in calls.iter().zip(call_ids(calls)) {
             let function = call.get("function").ok_or(Error::Protocol)?;
             let name = function.get("name").and_then(Value::as_str).ok_or(Error::Protocol)?;
             // the arguments are a JSON object written as text; a few servers send the object itself
@@ -226,7 +229,6 @@ pub fn parse_value(value: &Value) -> Result<Reply> {
                 None | Some(Value::Null) => String::new(),
                 Some(_) => return Err(Error::Protocol),
             };
-            let id = call.get("id").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 200).map_or_else(|| format!("call_{i}"), str::to_string);
             tool_calls.push(ToolCall { id, kind: "function".into(), function: FunctionCall { name: name.chars().take(64).collect(), arguments } });
         }
     }
@@ -235,6 +237,26 @@ pub fn parse_value(value: &Value) -> Result<Reply> {
     }
     let truncated = choice.get("finish_reason").and_then(Value::as_str) == Some("length");
     Ok(Reply { text, tool_calls, truncated })
+}
+
+/// One id per call, each different: a result names its call by the id alone. The first call with an id keeps it; one
+/// without a usable id, or with the id of an earlier call, gets `call_<n>` with a number no other call uses.
+fn call_ids(calls: &[Value]) -> Vec<String> {
+    let given: Vec<Option<&str>> = calls.iter().map(|c| c.get("id").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 200)).collect();
+    let mut taken: HashSet<String> = given.iter().flatten().map(|s| s.to_string()).collect();
+    let mut kept = HashSet::new();
+    let mut ids = Vec::with_capacity(calls.len());
+    for (i, id) in given.into_iter().enumerate() {
+        ids.push(match id.filter(|id| kept.insert(*id)) {
+            Some(id) => id.to_string(),
+            None => {
+                let new = (i..).map(|n| format!("call_{n}")).find(|c| !taken.contains(c)).expect("some number is free");
+                taken.insert(new.clone());
+                new
+            }
+        });
+    }
+    ids
 }
 
 /// Like [`complete`], streamed: `on_text` gets the answer text so far while the model writes it.
@@ -366,6 +388,19 @@ mod tests {
     }
 
     #[test]
+    fn every_call_of_a_reply_gets_an_id_of_its_own() {
+        let ids = |given: &[Value]| -> Vec<String> {
+            let calls: Vec<Value> = given.iter().map(|id| json!({"id": id, "function": {"name": "clock_time", "arguments": "{}"}})).collect();
+            let r = parse_reply(json!({"choices": [{"message": {"tool_calls": calls}}]}).to_string().as_bytes()).unwrap();
+            r.tool_calls.into_iter().map(|c| c.id).collect()
+        };
+        assert_eq!(ids(&[json!("a"), json!("a"), json!("b")]), ["a", "call_1", "b"]);
+        assert_eq!(ids(&[json!(""), json!(null), json!("x".repeat(201))]), ["call_0", "call_1", "call_2"]);
+        // a new id never takes one that another call brought, before or after it
+        assert_eq!(ids(&[json!("call_1"), json!(""), json!("call_2"), json!("call_1")]), ["call_1", "call_3", "call_2", "call_4"]);
+    }
+
+    #[test]
     fn a_text_reply_loses_its_thinking() {
         let body = json!({"choices": [{"finish_reason": "length", "message": {"content": "<think>hm</think> Erledigt."}}]});
         let r = parse_reply(body.to_string().as_bytes()).unwrap();
@@ -379,8 +414,10 @@ mod tests {
         assert_eq!(parse_reply(br#"{"error":{"message":"x"}}"#), Err(Error::Protocol));
         assert_eq!(parse_reply(br#"{"choices":[{"message":{"content":"  "}}]}"#), Err(Error::Protocol));
         assert_eq!(parse_reply(b"not json"), Err(Error::Protocol));
-        let many: Vec<Value> = (0..9).map(|i| json!({"id": format!("c{i}"), "function": {"name": "clock_time", "arguments": "{}"}})).collect();
-        assert_eq!(parse_reply(json!({"choices": [{"message": {"tool_calls": many}}]}).to_string().as_bytes()), Err(Error::Limit));
+        let many = |n: usize| -> Vec<Value> { (0..n).map(|i| json!({"id": format!("c{i}"), "function": {"name": "clock_time", "arguments": "{}"}})).collect() };
+        let read = |n: usize| parse_reply(json!({"choices": [{"message": {"tool_calls": many(n)}}]}).to_string().as_bytes());
+        assert_eq!(read(MAX_REPLY_CALLS).unwrap().tool_calls.len(), MAX_REPLY_CALLS, "the loop decides how many of them run");
+        assert_eq!(read(MAX_REPLY_CALLS + 1), Err(Error::Limit));
         assert_eq!(status_error(401), Error::Authentication);
         assert_eq!(status_error(429), Error::RateLimit);
         assert_eq!(status_error(404), Error::Model);

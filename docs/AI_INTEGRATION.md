@@ -65,11 +65,14 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
 
 ### The loop (`Agent`)
 
-1. The model answers with tool calls or text. At most 8 calls per answer, 6 rounds per request. Every answer is
+1. The model answers with tool calls or text, at most 6 rounds per request. The first 8 calls of an answer are carried
+   out; each further one comes back as `too_many_calls`, and the model can make it again in the next round. An answer
+   with more than 32 calls ends the turn (`limit`). Every answer is
    streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
    without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). Tool calls are put
    together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
-   which is read the same way.
+   which is read the same way. A call without an id, or with the id of an earlier call of the answer, gets one of its
+   own.
 2. Each call is checked (`Registry::check_call`): a tool of an action the phone can carry out now, a JSON object of at most 8 KiB, no unknown
    or missing argument, every value in its type and range, a moment more than a minute ahead of the turn's clock. A call
    that fails the check is not carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it.
@@ -79,7 +82,13 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
    dropped and sent to the model, which asks the user in its answer.
-5. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app.
+5. **Several calls in one answer.** They are carried out in their order, and each has exactly one result, in that order,
+   before the model is asked again. Lookups that follow each other directly (actions of the phone with risk `read` that
+   need no yes) run at the same time, at most four; every other call is a border: what stands before it is finished
+   first, what stands behind it waits. An error or a no concerns only its own call, the others go on. Each call that
+   needs a yes is asked about by itself. A turn that is dropped (a new request, `agent_cancel`) carries out none of the
+   calls that still waited.
+6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app.
 
 **Permissions and confirmations stay.** Android's runtime permissions are checked by the same device code as for a
 spoken request. A calendar entry, a reply to a notification, dismissing an alarm and deleting are confirmed by the user
@@ -196,6 +205,10 @@ The app answers each of its own actions with one JSON object. `{"ok": true, ...}
 (a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
 `failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
 are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
+
+Lookups (risk `read`) can come **from several threads at the same time**, also from others than the one that runs the
+turn, so the app's side of them must be thread-safe. An action that changes something never overlaps with another call.
+When a lookup throws an exception, the model gets `failed` for it and the other lookups go on.
 
 | Action | `ok: true` carries |
 |---|---|

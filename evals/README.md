@@ -77,6 +77,7 @@ answer = ["Zahnarzt"]                  # optional: words this turn's answer must
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
 answer_lacks = ["Samstag"]             # words it must not contain
+max_rounds = 3                         # optional: most requests to the model in the whole case
 
 [[expect.event]]                       # one object of this kind must match every field named
 title = { contains = "zähne" }
@@ -92,6 +93,10 @@ tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repea
 list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
 names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). Times are
 local `YYYY-MM-DDTHH:MM`. The wording of an answer is never checked beyond single required words.
+
+`max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one
+round for the calls, one for the answer. Loading a module (`load_module`) costs a round of its own. With a hand-built
+cassette it only says that the cassette was written that way.
 
 A turn that ends without an answer, goes to the local brain, asks for a confirmation the case does not expect, or
 does not ask for one it expects, fails the case.

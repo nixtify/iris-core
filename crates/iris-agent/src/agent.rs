@@ -3,7 +3,7 @@
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
-use crate::provider::{self, Message, Options, ToolCall};
+use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
 use crate::tier::ModelRef;
 use crate::Error;
 use iris_cloud::Transport;
@@ -25,6 +25,13 @@ pub trait Executor {
     /// `{"ok": true, ...}` with what the model needs to know (a reply text, data that was read), or
     /// `{"ok": false, "error": "<code>"}`.
     fn execute(&self, action: &Checked) -> Value;
+
+    /// Carries out calls that only look something up on the host and wait for nobody: one result per action, in the
+    /// order of `actions`. A host whose lookups may overlap can carry them out at the same time; by default they run
+    /// one after the other.
+    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
+        actions.iter().map(|a| self.execute(a)).collect()
+    }
 
     /// Whether this call must wait for the user's yes although its tool does not always (a favorite the user marked
     /// "ask first"). The tool's own confirmation is decided by its risk; this can only add one, never remove it.
@@ -92,6 +99,8 @@ struct Session {
     messages: Vec<Message>,
     /// Calls of the model's last reply that are not answered yet.
     queue: VecDeque<ToolCall>,
+    /// How many calls of that reply may still be carried out ([`MAX_TOOL_CALLS`] at first).
+    left: usize,
     /// The call that waits for the user's confirmation, with its checked values.
     waiting: Option<(ToolCall, Checked)>,
     rounds: usize,
@@ -141,6 +150,7 @@ impl Agent {
             now,
             messages,
             queue: VecDeque::new(),
+            left: 0,
             waiting: None,
             rounds: 0,
             done: Vec::new(),
@@ -174,25 +184,8 @@ impl Agent {
     fn drive(&mut self, executor: &dyn Executor) -> Outcome {
         let Some(s) = self.session.as_mut() else { return failed(Error::Protocol, Vec::new()) };
         loop {
-            while let Some(call) = s.queue.pop_front() {
-                if call.function.name == select::LOAD {
-                    let result = load(s, &call.function.arguments);
-                    s.messages.push(tool_result(&call, &result));
-                    continue;
-                }
-                match registry().check_call(&call.function.name, &call.function.arguments, &s.allowed, &s.now) {
-                    Err(reject) => s.messages.push(tool_result(&call, &json!({"ok": false, "error": reject.code()}))),
-                    Ok(checked) => {
-                        let confirm = s.all.iter().find(|t| t.id == checked.id).is_some_and(|t| t.confirm) || executor.asks_first(&checked);
-                        if confirm {
-                            let risk = s.all.iter().find(|t| t.id == checked.id).map_or(Risk::Act, |t| t.risk);
-                            let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.args.clone(), risk, done: s.done.clone() };
-                            s.waiting = Some((call, checked));
-                            return outcome;
-                        }
-                        run(s, &call, checked, executor);
-                    }
-                }
+            if let Some(confirm) = answer_calls(s, executor) {
+                return confirm;
             }
             if s.rounds >= MAX_ROUNDS {
                 let done = std::mem::take(&mut s.done);
@@ -225,7 +218,76 @@ impl Agent {
                 };
             }
             s.queue = reply.tool_calls.into();
+            s.left = MAX_TOOL_CALLS;
         }
+    }
+}
+
+/// What becomes of one call of the model.
+enum Step {
+    /// Not carried out; the model gets this error code.
+    Refuse(&'static str),
+    Load,
+    /// Looks something up on the host: may run together with the lookups next to it.
+    Read(Checked),
+    Run(Checked),
+    /// Waits for the user's yes.
+    Confirm(Checked, Risk),
+}
+
+/// Answers the queued calls in their order, each with exactly one result. Lookups that follow each other directly are
+/// one group; every other call is a border that nothing crosses, so what stands before an action is finished before it
+/// runs. An error or a no concerns only its own call. Stops at a call that needs the user's yes: the calls behind it
+/// stay queued.
+fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<Outcome> {
+    let mut reads = Vec::new();
+    while let Some(call) = s.queue.pop_front() {
+        let step = step(s, &call, executor);
+        if !matches!(step, Step::Read(_)) {
+            run_reads(s, std::mem::take(&mut reads), executor);
+        }
+        match step {
+            Step::Read(checked) => reads.push((call, checked)),
+            Step::Refuse(code) => s.messages.push(tool_result(&call, &json!({"ok": false, "error": code}))),
+            Step::Load => {
+                let result = load(s, &call.function.arguments);
+                s.messages.push(tool_result(&call, &result));
+            }
+            Step::Run(checked) => run(s, &call, checked, executor),
+            Step::Confirm(checked, risk) => {
+                let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.args.clone(), risk, done: s.done.clone() };
+                s.waiting = Some((call, checked));
+                return Some(outcome);
+            }
+        }
+    }
+    run_reads(s, reads, executor);
+    None
+}
+
+/// Checks the next call and decides what becomes of it. Nothing is carried out here.
+fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
+    if s.left == 0 {
+        return Step::Refuse("too_many_calls");
+    }
+    s.left -= 1;
+    if call.function.name == select::LOAD {
+        return Step::Load;
+    }
+    let checked = match registry().check_call(&call.function.name, &call.function.arguments, &s.allowed, &s.now) {
+        Ok(checked) => checked,
+        Err(reject) => return Step::Refuse(reject.code()),
+    };
+    let tool = s.all.iter().find(|t| t.id == checked.id);
+    let risk = tool.map_or(Risk::Act, |t| t.risk);
+    if tool.is_some_and(|t| t.confirm) || executor.asks_first(&checked) {
+        return Step::Confirm(checked, risk);
+    }
+    let host = registry().get(&checked.id).is_some_and(|a| a.exec == "host");
+    if host && risk == Risk::Read {
+        Step::Read(checked)
+    } else {
+        Step::Run(checked)
     }
 }
 
@@ -248,6 +310,23 @@ fn load(s: &mut Session, arguments: &str) -> Value {
 
 fn run(s: &mut Session, call: &ToolCall, checked: Checked, executor: &dyn Executor) {
     let result = executor.execute(&checked);
+    finished(s, call, checked, result);
+}
+
+/// Carries out a group of lookups. Their results are kept in the order of the calls, whichever finished first.
+fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Executor) {
+    if reads.is_empty() {
+        return;
+    }
+    let (calls, actions): (Vec<ToolCall>, Vec<Checked>) = reads.into_iter().unzip();
+    // every call gets a result, whatever the executor returns
+    let results = executor.execute_reads(&actions).into_iter().chain(std::iter::repeat_with(|| json!({"ok": false, "error": "failed"})));
+    for ((call, checked), result) in calls.iter().zip(actions).zip(results) {
+        finished(s, call, checked, result);
+    }
+}
+
+fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value) {
     s.messages.push(tool_result(call, &result));
     s.done.push(Done { id: checked.id, args: checked.args, result });
 }

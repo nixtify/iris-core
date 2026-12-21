@@ -9,12 +9,16 @@ use std::sync::{Arc, Mutex};
 /// 2026-11-18 14:00 in Berlin.
 pub const NOW: i64 = 1_795_006_800_000;
 
+/// Answers `Phone::call` in place of the fixed answer.
+pub type OnCall = Arc<dyn Fn(&str, &Value) -> Value + Send + Sync>;
+
 #[derive(Default)]
 pub struct World {
     /// Every capability is there (the tool examples); otherwise only schedule, notifications and school.
     pub every_capability: bool,
     pub entries: Vec<Value>,
     pub calls: Vec<(String, Value)>,
+    pub on_call: Option<OnCall>,
     pub replies: Vec<(String, String)>,
     pub requests: Vec<Value>,
     pub answers: VecDeque<(u16, Value)>,
@@ -43,6 +47,13 @@ fn events(body: &Value) -> String {
 #[derive(Clone, Default)]
 pub struct Fake(pub Arc<Mutex<World>>);
 
+impl Fake {
+    /// Lets `answer` answer the phone's own actions. It runs without the world's lock, so calls can overlap in it.
+    pub fn on_call(&self, answer: impl Fn(&str, &Value) -> Value + Send + Sync + 'static) {
+        self.0.lock().unwrap().on_call = Some(Arc::new(answer));
+    }
+}
+
 impl Phone for Fake {
     fn now_ms(&self) -> i64 {
         NOW
@@ -67,7 +78,15 @@ impl Phone for Fake {
         action == "favorite.run"
     }
     fn call(&self, action: String, args: String) -> String {
-        self.0.lock().unwrap().calls.push((action, serde_json::from_str(&args).unwrap()));
+        let args: Value = serde_json::from_str(&args).unwrap();
+        let on_call = {
+            let mut w = self.0.lock().unwrap();
+            w.calls.push((action.clone(), args.clone()));
+            w.on_call.clone()
+        };
+        if let Some(answer) = on_call {
+            return answer(&action, &args).to_string();
+        }
         json!({"ok": true, "lessons": [{"time": "08:00", "subject": "Mathe"}]}).to_string()
     }
     fn task_lists(&self) -> Option<String> {

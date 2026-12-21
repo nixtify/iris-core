@@ -2,7 +2,7 @@
 //! to the host at once, and the finished reply is checked exactly like an unstreamed one ([`crate::provider::parse_value`]).
 //! Network chunks may end anywhere, inside a line or a character.
 
-use crate::provider::{parse_reply, parse_value, status_error, MAX_REPLY_BYTES, MAX_TOOL_CALLS};
+use crate::provider::{parse_reply, parse_value, status_error, MAX_REPLY_BYTES, MAX_REPLY_CALLS};
 use crate::{Error, Reply, Result};
 use iris_cloud::plain::strip_thinking;
 use serde_json::{json, Value};
@@ -129,15 +129,27 @@ impl Assembler {
         }
     }
 
+    /// Whether a piece without an index begins a new call: it brings a new id, or it names a function although the last
+    /// call is complete or calls another one (two whole calls with the same id, or without any).
+    fn starts_call(&self, id: &str, name: &str) -> bool {
+        let Some(last) = self.calls.last() else { return true };
+        if !id.is_empty() && !self.calls.iter().any(|c| c.id == id) {
+            return true;
+        }
+        let complete = || serde_json::from_str::<Value>(&last.arguments).is_ok_and(|v| v.is_object());
+        !name.is_empty() && !last.name.is_empty() && (name != last.name || complete())
+    }
+
     fn call(&mut self, call: &Value) {
         let id = call.get("id").and_then(Value::as_str).unwrap_or_default();
+        let name = call.pointer("/function/name").and_then(Value::as_str).unwrap_or_default();
         // the index says which call a piece belongs to; a server without it sends each call whole
         let index = match call.get("index").and_then(Value::as_u64) {
             Some(i) => i as usize,
-            None if !id.is_empty() && !self.calls.iter().any(|c| c.id == id) => self.calls.len(),
+            None if self.starts_call(id, name) => self.calls.len(),
             None => self.calls.len().saturating_sub(1),
         };
-        if index >= MAX_TOOL_CALLS {
+        if index >= MAX_REPLY_CALLS {
             self.over = true;
             return;
         }
@@ -150,7 +162,7 @@ impl Assembler {
         }
         if let Some(f) = call.get("function") {
             // the name comes whole with the call's first piece; a server that repeats it must not double it
-            if let Some(name) = f.get("name").and_then(Value::as_str).filter(|_| c.name.is_empty()) {
+            if c.name.is_empty() {
                 c.name = name.to_string();
             }
             match f.get("arguments") {
@@ -283,6 +295,24 @@ mod tests {
     }
 
     #[test]
+    fn whole_calls_without_an_index_stay_apart_when_their_ids_do_not_tell_them() {
+        let piece = |id: &str, name: &str, args: &str| delta(json!({"tool_calls": [{"id": id, "function": {"name": name, "arguments": args}}]}));
+        let read = |body: String| -> Vec<(String, String, String)> {
+            let reply = run(&body, 6).0.unwrap();
+            reply.tool_calls.into_iter().map(|c| (c.id, c.function.name, c.function.arguments)).collect()
+        };
+        let call = |id: &str, name: &str, args: &str| (id.to_string(), name.to_string(), args.to_string());
+        for id in ["", "a"] {
+            let first = if id.is_empty() { "call_0" } else { "a" };
+            let got = read([piece(id, "weather_show", "{\"date\":\"2026-11-19\"}"), piece(id, "weather_show", "{\"date\":\"2026-11-20\"}"), piece(id, "clock_time", "")].concat());
+            assert_eq!(got, [call(first, "weather_show", "{\"date\":\"2026-11-19\"}"), call("call_1", "weather_show", "{\"date\":\"2026-11-20\"}"), call("call_2", "clock_time", "")]);
+        }
+        // a server that repeats the name with every piece still sends one call
+        let got = read([piece("a", "timer_set", ""), piece("a", "timer_set", "{\"seconds\":"), piece("", "timer_set", " 60}")].concat());
+        assert_eq!(got, [call("a", "timer_set", "{\"seconds\": 60}")]);
+    }
+
+    #[test]
     fn an_error_in_the_stream_a_bad_status_and_a_plain_json_answer() {
         let (reply, _) = run(&event(json!({"error": {"code": 429, "message": "slow down"}})), 8);
         assert_eq!(reply, Err(Error::RateLimit));
@@ -302,7 +332,7 @@ mod tests {
     fn too_many_calls_or_broken_bytes_stop_the_reading() {
         let (on_text, _) = sink();
         let mut a = Assembler::new(on_text);
-        let call = delta(json!({"tool_calls": [{"index": MAX_TOOL_CALLS, "id": "x", "function": {"name": "clock_time"}}]}));
+        let call = delta(json!({"tool_calls": [{"index": MAX_REPLY_CALLS, "id": "x", "function": {"name": "clock_time"}}]}));
         assert!(!a.feed(call.as_bytes()));
         assert_eq!(a.finish(200), Err(Error::Limit));
         let (on_text, _) = sink();

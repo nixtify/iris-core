@@ -94,9 +94,14 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         }
         assert_eq!(r["kind"], "answer", "{}: {r}", case.text);
         let w = fake.0.lock().unwrap();
-        // the phone got exactly its own actions, with the checked values; nothing of the core's
-        let got: Vec<(String, Value)> = w.calls.iter().map(|(a, v)| (a.clone(), v.clone())).collect();
-        let expected: Vec<(String, Value)> = phone_calls.iter().map(|(id, args)| (id.clone(), normalised(id, args))).collect();
+        // the phone got exactly its own actions, with the checked values; nothing of the core's. Lookups next to each
+        // other run at the same time, so they reach the phone in any order; `done` below has the order of the calls
+        let sorted = |mut calls: Vec<(String, Value)>| {
+            calls.sort_by_key(|(id, args)| format!("{id} {args}"));
+            calls
+        };
+        let got = sorted(w.calls.clone());
+        let expected = sorted(phone_calls.iter().map(|(id, args)| (id.clone(), normalised(id, args))).collect());
         assert_eq!(got, expected, "{}", case.text);
         // every call was carried out once, in order, and none was refused by the registry or left unhandled
         let done: Vec<&str> = r["done"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();

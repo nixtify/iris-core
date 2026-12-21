@@ -39,6 +39,10 @@ pub trait Phone: Send + Sync {
     /// model called, with its checked arguments (JSON object). Returns JSON `{"ok": true, ...}` with what the model
     /// needs to know (data that was read, a short text), or `{"ok": false, "error": "<code>"}`. An action that needs
     /// the user's confirmation was confirmed before this is called.
+    ///
+    /// Must be safe to call from several threads: actions that only read (`risk = "read"`) and that the model asked
+    /// for together come at the same time, at most four, also on threads other than the one that runs the turn. An
+    /// action that changes something never overlaps with another call.
     fn call(&self, action: String, args: String) -> String;
 
     /// Whether this call of one of the phone's own actions must wait for the user's yes although the action does not

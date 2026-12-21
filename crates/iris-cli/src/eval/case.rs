@@ -202,6 +202,9 @@ pub struct Expect {
     pub answer: Vec<String>,
     /// Words the last answer must not contain.
     pub answer_lacks: Vec<String>,
+    /// Most requests to the model in the whole case. Shows whether a model makes calls that do not depend on each
+    /// other in one reply.
+    pub max_rounds: Option<usize>,
     /// Entries the core keeps: `kind`, `title`, `list`, `due` (local time), `done`, `repeat`.
     pub entry: Vec<Check>,
     /// The phone's own actions (`Phone::call`): `action`, `args`.
@@ -240,6 +243,9 @@ impl Case {
         }
         if self.pending.as_ref().is_some_and(|p| p.trim().is_empty()) {
             return Err("pending needs a reason".into());
+        }
+        if self.expect.max_rounds == Some(0) {
+            return Err("expect.max_rounds must be at least 1: every case asks the model".into());
         }
         jiff::tz::TimeZone::get(&w.zone).map_err(|e| format!("world.zone {:?}: {e}", w.zone))?;
         datetime("world.now", &w.now)?;
@@ -311,6 +317,7 @@ mod tests {
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\nnow = \"morgen\"").contains("world.now"));
         assert!(err("[[turn]]\nsay = \"x\"\n[[world.lessons]]\ndate = \"2026-11-19\"\nstart = \"8\"\nend = \"08:45\"\nsubject = \"Mathe\"").contains("world.lessons.start"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\ncolour = 1").contains("colour"), "unknown fields are refused");
+        assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nmax_rounds = 0").contains("max_rounds"));
         assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
     }

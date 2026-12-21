@@ -192,6 +192,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     for (i, (turn, answer)) in case.turns.iter().zip(&turns.answers).enumerate() {
         checked.words(&format!("the answer of turn {}", i + 1), answer, &turn.answer, &[]);
     }
+    checked.rounds(case.expect.max_rounds, interactions.len());
     let met = checked.total - checked.failures.len();
     let mut failures = turns.failures;
     failures.extend(checked.failures);
