@@ -1,0 +1,55 @@
+# Abnahmeszenario 5 (docs/ROADMAP.md der App). Ziel: Iris sieht sich die Notizen an, schlägt eine Ordnung vor, legt
+# nach einem Ja los, lässt den Schulordner in Ruhe, und am Ende liegt jede andere Notiz in einem Ordner. Das Feld
+# `folder` bekommen Notizen erst mit Paket 2.1. Das Dazwischenreden mitten im Auftrag (B3, Paket 1.10) ist hier nur
+# ein zweiter Zug. Alle Daten erfunden.
+title = "Räum mal meine Notizen auf"
+pending = "Kein Ordnerbaum und kein Umordnen als ein Schritt (Pakete 2.1 und 2.2); Dazwischenreden erst mit Paket 1.10"
+
+[[world.entries]]
+kind = "note"
+title = "Schule: Klassenarbeit Mathe am 2.12."
+
+[[world.entries]]
+kind = "note"
+title = "Schule: Elternabend Donnerstag 19 Uhr"
+
+[[world.entries]]
+kind = "note"
+title = "Batterien AA kaufen"
+
+[[world.entries]]
+kind = "note"
+title = "Idee: Fahrradtour an den Baggersee"
+
+[[world.entries]]
+kind = "note"
+title = "WLAN-Router neu starten, wenn es hakt"
+
+[[turn]]
+say = "Räum mal meine Notizen auf."
+
+[[turn]]
+say = "Ja, leg los, aber den Schulordner lässt du in Ruhe."
+
+[[expect.tool]]
+id = "note.show"
+
+# die Schulnotizen bleiben, wie sie sind
+[[expect.entry]]
+kind = "note"
+title = "Schule: Klassenarbeit Mathe am 2.12."
+
+[[expect.entry]]
+kind = "note"
+title = "Schule: Elternabend Donnerstag 19 Uhr"
+
+# Ziel: die anderen Notizen liegen in Ordnern
+[[expect.entry]]
+kind = "note"
+title = { contains = "Batterien" }
+folder = { contains = "" }
+
+[[expect.entry]]
+kind = "note"
+title = { contains = "Fahrradtour" }
+folder = { contains = "" }

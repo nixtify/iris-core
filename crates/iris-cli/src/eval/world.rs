@@ -1,0 +1,236 @@
+//! The phone of an eval: it answers the core from the case's `[world]` and keeps what the core changed, so the checks
+//! can look at the end state. Only data is simulated; nothing here decides for the model.
+
+use super::answers;
+use super::case::World;
+use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask};
+use iris_ffi::Phone;
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Everything the phone knows and everything the core did to it.
+pub struct State {
+    pub world: World,
+    pub now_ms: i64,
+    pub entries: Vec<Entry>,
+    /// Memory facts, changed by `memory.remember` and `memory.forget`.
+    pub facts: Vec<String>,
+    /// The phone's own actions the model called, with their checked arguments.
+    pub calls: Vec<(String, Value)>,
+    pub events: Vec<ExternalEvent>,
+    /// Tasks given to the task app, with the name of the list they went to.
+    pub tasks: Vec<(ExternalTask, String)>,
+    /// What the core sent that the phone could not read: a bug of the core, reported as an error of the case.
+    pub problems: Vec<String>,
+    /// When the running turn started, and when its first text was shown.
+    turn_start: Option<Instant>,
+    first_text: Option<Duration>,
+}
+
+/// The local `YYYY-MM-DDTHH:MM` in `zone` as milliseconds.
+pub fn local_ms(local: &str, zone: &str) -> Result<i64, String> {
+    let dt: DateTime = local.parse().map_err(|e| format!("{local:?}: {e}"))?;
+    let tz = TimeZone::get(zone).map_err(|e| format!("{zone:?}: {e}"))?;
+    Ok(tz.to_ambiguous_zoned(dt).compatible().map_err(|e| e.to_string())?.timestamp().as_millisecond())
+}
+
+/// Milliseconds as the local `YYYY-MM-DDTHH:MM` in `zone`.
+pub fn local_time(ms: i64, zone: &str) -> String {
+    match (Timestamp::from_millisecond(ms), TimeZone::get(zone)) {
+        (Ok(t), Ok(tz)) => t.to_zoned(tz).strftime("%Y-%m-%dT%H:%M").to_string(),
+        _ => format!("{ms} ms"),
+    }
+}
+
+fn kind(word: &str) -> EntryKind {
+    match word {
+        "reminder" => EntryKind::Reminder,
+        "note" => EntryKind::Note,
+        "timer" => EntryKind::Timer,
+        _ => EntryKind::ListItem,
+    }
+}
+
+pub fn kind_word(kind: EntryKind) -> &'static str {
+    match kind {
+        EntryKind::Reminder => "reminder",
+        EntryKind::Note => "note",
+        EntryKind::Timer => "timer",
+        EntryKind::ListItem => "list_item",
+    }
+}
+
+impl State {
+    /// The world at the start of a case. The case was validated, so its times parse.
+    pub fn new(world: World) -> Result<Self, String> {
+        let now_ms = local_ms(&world.now, &world.zone)?;
+        let mut entries = Vec::new();
+        for (i, e) in world.entries.iter().enumerate() {
+            let mut entry = Entry::new(format!("seed-{i}"), kind(&e.kind), e.title.clone(), now_ms, &world.zone);
+            entry.collection = e.list.clone();
+            entry.due_at = e.due.as_deref().map(|d| local_ms(d, &world.zone)).transpose()?;
+            entry.pending = !e.done;
+            entries.push(entry);
+        }
+        let facts = world.memory.clone();
+        Ok(Self { world, now_ms, entries, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None })
+    }
+
+    /// The memory text a request carries, one fact per line.
+    pub fn memory(&self) -> String {
+        self.facts.join("\n")
+    }
+
+    pub fn local(&self, ms: i64) -> String {
+        local_time(ms, &self.world.zone)
+    }
+
+    fn unreadable<T>(&mut self, what: &str, error: &serde_json::Error) -> Option<T> {
+        self.problems.push(format!("the core sent an unreadable {what}: {error}"));
+        None
+    }
+}
+
+/// The phone, shared between the core and the eval that looks at it afterwards.
+#[derive(Clone)]
+pub struct EvalPhone(pub Arc<Mutex<State>>);
+
+impl EvalPhone {
+    pub fn new(state: State) -> Self {
+        Self(Arc::new(Mutex::new(state)))
+    }
+
+    /// A turn starts now; its time to the first text is measured from here.
+    pub fn start_turn(&self) {
+        let mut s = self.0.lock().unwrap();
+        s.turn_start = Some(Instant::now());
+        s.first_text = None;
+    }
+
+    /// How long the running turn took to show its first text, if it showed one.
+    pub fn first_text(&self) -> Option<Duration> {
+        self.0.lock().unwrap().first_text
+    }
+}
+
+impl Phone for EvalPhone {
+    fn now_ms(&self) -> i64 {
+        self.0.lock().unwrap().now_ms
+    }
+    fn zone(&self) -> String {
+        self.0.lock().unwrap().world.zone.clone()
+    }
+    fn setting(&self, key: String) -> Option<String> {
+        self.0.lock().unwrap().world.settings.get(&key).cloned()
+    }
+    fn schedule(&self, _entry: String) -> bool {
+        true
+    }
+    fn unschedule(&self, _id: String) {}
+    fn has_capability(&self, name: String) -> bool {
+        !self.0.lock().unwrap().world.missing.contains(&name)
+    }
+    fn call(&self, action: String, args: String) -> String {
+        let args: Value = serde_json::from_str(&args).unwrap_or(Value::Null);
+        let mut s = self.0.lock().unwrap();
+        s.calls.push((action.clone(), args.clone()));
+        answers::answer(&mut s, &action, &args).to_string()
+    }
+    fn asks_first(&self, _action: String, _args: String) -> bool {
+        false
+    }
+    fn agent_text(&self, _text: String) {
+        let mut s = self.0.lock().unwrap();
+        if s.first_text.is_none() {
+            s.first_text = s.turn_start.map(|t| t.elapsed());
+        }
+    }
+    fn task_lists(&self) -> Option<String> {
+        let s = self.0.lock().unwrap();
+        if s.world.missing.iter().any(|m| m == "tasks") {
+            return None;
+        }
+        let lists: Vec<Value> = s.world.task_lists.iter().enumerate().map(|(i, name)| json!({"id": format!("list-{}", i + 1), "name": name})).collect();
+        Some(Value::Array(lists).to_string())
+    }
+    fn create_task(&self, task: String) -> Option<String> {
+        let mut s = self.0.lock().unwrap();
+        let task: ExternalTask = match serde_json::from_str(&task) {
+            Ok(t) => t,
+            Err(e) => return s.unreadable("task", &e),
+        };
+        let by_id = task.list_id.as_ref().and_then(|id| id.strip_prefix("list-")?.parse::<usize>().ok()).and_then(|n| s.world.task_lists.get(n.checked_sub(1)?));
+        let list = by_id.or(s.world.task_lists.first()).cloned().unwrap_or_else(|| "Tasks".into());
+        s.tasks.push((task, list.clone()));
+        Some(list)
+    }
+    fn create_event(&self, event: String) -> Option<String> {
+        let mut s = self.0.lock().unwrap();
+        match serde_json::from_str(&event) {
+            Ok(event) => s.events.push(event),
+            Err(e) => return s.unreadable("event", &e),
+        }
+        Some("Calendar".into())
+    }
+    fn set_alarm(&self, _alarm: String) -> Option<bool> {
+        None
+    }
+    fn next_alarm(&self) -> Option<i64> {
+        None
+    }
+    fn show_alarms(&self) -> bool {
+        false
+    }
+    fn keep(&self, key: String, value: Option<String>) {
+        let mut s = self.0.lock().unwrap();
+        match value {
+            Some(v) => s.world.settings.insert(key, v),
+            None => s.world.settings.remove(&key),
+        };
+    }
+    fn device(&self, _action: String) -> String {
+        json!({"ok": false, "error": "missing"}).to_string()
+    }
+    fn restore(&self, _token: String) -> bool {
+        false
+    }
+    fn now_playing(&self) -> Option<String> {
+        None
+    }
+    fn notifications(&self, _from: String) -> Option<String> {
+        Some("[]".into())
+    }
+    fn reply_to(&self, _key: String, _message: String) -> bool {
+        false
+    }
+    fn entries(&self, kind: Option<String>) -> String {
+        let s = self.0.lock().unwrap();
+        let list: Vec<&Entry> = s.entries.iter().filter(|e| kind.as_ref().is_none_or(|k| serde_json::to_value(e.kind).ok().as_ref().and_then(Value::as_str) == Some(k))).collect();
+        serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
+    }
+    fn entry(&self, id: String) -> Option<String> {
+        self.0.lock().unwrap().entries.iter().find(|e| e.id == id).and_then(|e| serde_json::to_string(e).ok())
+    }
+    fn put_entry(&self, entry: String) {
+        let mut s = self.0.lock().unwrap();
+        let entry: Entry = match serde_json::from_str(&entry) {
+            Ok(e) => e,
+            Err(e) => {
+                s.unreadable::<()>("entry", &e);
+                return;
+            }
+        };
+        s.entries.retain(|e| e.id != entry.id);
+        s.entries.push(entry);
+    }
+    fn delete_entry(&self, id: String) -> bool {
+        let mut s = self.0.lock().unwrap();
+        let before = s.entries.len();
+        s.entries.retain(|e| e.id != id);
+        s.entries.len() < before
+    }
+}

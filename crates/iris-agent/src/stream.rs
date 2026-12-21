@@ -235,6 +235,8 @@ mod tests {
             delta(json!({"role": "assistant", "content": "Morgen wird es "})),
             delta(json!({"content": "sonnig, höchstens 14 Grad."})),
             event(json!({"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})),
+            // `stream_options.include_usage`: a last event without choices, only the tokens used
+            event(json!({"choices": [], "usage": {"prompt_tokens": 812, "completion_tokens": 12}})),
             "data: [DONE]\n\n".to_string(),
         ]
         .concat();

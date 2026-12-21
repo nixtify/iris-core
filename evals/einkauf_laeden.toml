@@ -1,0 +1,57 @@
+# Abnahmeszenario 1 (docs/ROADMAP.md der App). Ziel: eine Erinnerung morgen 16:00, die auf die Einkaufsliste zeigt;
+# Abschnitte pro Laden, Mengen als Zahlen, Marmelade unter Netto mit Vermerk "im Angebot"; den Laden für Brötchen und
+# Eier nimmt Iris aus dem Gedächtnis. Die Prüfungen unter "Ziel" nennen Felder, die Listeneinträge erst mit Paket 2.4
+# bekommen (quantity, section, note); sie werden mit 2.4 an dessen Datenmodell angepasst. Alle Daten erfunden.
+title = "Einkauf morgen, Erinnerung um 16 Uhr, Liste nach Läden"
+pending = "Listen haben noch keine Abschnitte, Mengen und Vermerke (Paket 2.4), eine Erinnerung zeigt noch nicht auf eine Liste (Paket 2.6)"
+
+[world]
+memory = ["Brötchen und Eier kaufe ich bei Rewe."]
+
+[[turn]]
+say = "Ich gehe morgen einkaufen, erinnere mich um 16 Uhr. Ich brauche 15 Brötchen, 6 Eier und 13 Marmeladen. Marmelade ist bei Netto im Angebot, trenn die Liste nach Läden."
+
+# was heute schon geht
+[[expect.entry]]
+kind = "reminder"
+due = "2026-11-19T16:00"
+
+[[expect.entry]]
+kind = "list_item"
+title = { contains = "Brötchen" }
+list = "Einkauf"
+
+[[expect.entry]]
+kind = "list_item"
+title = { contains = "Eier" }
+list = "Einkauf"
+
+[[expect.entry]]
+kind = "list_item"
+title = { contains = "Marmelade" }
+list = "Einkauf"
+
+# Ziel
+[[expect.entry]]
+kind = "reminder"
+due = "2026-11-19T16:00"
+list = "Einkauf"
+
+[[expect.entry]]
+kind = "list_item"
+title = "Brötchen"
+quantity = 15
+section = "Rewe"
+
+[[expect.entry]]
+kind = "list_item"
+title = "Eier"
+quantity = 6
+section = "Rewe"
+
+[[expect.entry]]
+kind = "list_item"
+title = "Marmelade"
+quantity = 13
+section = "Netto"
+note = { contains = "Angebot" }

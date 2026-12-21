@@ -1,0 +1,148 @@
+//! The checks of `[expect]` against the end state of a case. Every object is turned into plain JSON fields first
+//! (times as local `YYYY-MM-DDTHH:MM`), so one matching rule serves entries, calls, tools, events and tasks.
+
+use super::case::{Check, Expect};
+use super::world::{kind_word, State};
+use serde_json::{json, Value};
+
+/// The result of the checks: how many there were, and what each failed one found.
+pub struct Checked {
+    pub total: usize,
+    pub failures: Vec<String>,
+}
+
+/// Runs every check of `expect`. `answer` is the last answer of the model, `done` every tool carried out in the case
+/// (`{"id", "args", "result"}` as `agent_turn` reports them).
+pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) -> Checked {
+    let mut out = Checked { total: 0, failures: Vec::new() };
+    out.words("the answer", answer, &expect.answer, &expect.answer_lacks);
+    let entries: Vec<Value> = state
+        .entries
+        .iter()
+        .map(|e| json!({"kind": kind_word(e.kind), "title": e.title, "list": e.collection, "due": e.due_at.map(|t| state.local(t)), "done": !e.pending, "repeat": e.repeat}))
+        .collect();
+    let calls: Vec<Value> = state.calls.iter().map(|(action, args)| json!({"action": action, "args": args})).collect();
+    let tools: Vec<Value> = done.iter().map(|d| json!({"id": d["id"], "args": d["args"], "ok": d["result"]["ok"]})).collect();
+    let events: Vec<Value> = state.events.iter().map(|e| json!({"title": e.title, "start": state.local(e.start_at), "minutes": e.minutes, "repeat": e.repeat})).collect();
+    let tasks: Vec<Value> = state
+        .tasks
+        .iter()
+        .map(|(t, list)| {
+            let due = t.due_at.map(|ms| state.local(ms)).map(|d| if t.date_only { d.chars().take(10).collect() } else { d });
+            json!({"title": t.title, "due": due, "list": list, "date_only": t.date_only})
+        })
+        .collect();
+    for (name, checks, objects) in [("entry", &expect.entry, &entries), ("call", &expect.call, &calls), ("tool", &expect.tool, &tools), ("event", &expect.event, &events), ("task", &expect.task, &tasks)] {
+        for check in checks {
+            out.total += 1;
+            if let Err(e) = one(name, check, objects) {
+                out.failures.push(e);
+            }
+        }
+    }
+    out
+}
+
+impl Checked {
+    /// Checks that `answer` contains each of `must` and none of `lacks`, case aside. `which` names the answer.
+    pub fn words(&mut self, which: &str, answer: &str, must: &[String], lacks: &[String]) {
+        let lower = answer.to_lowercase();
+        for word in must {
+            self.total += 1;
+            if !lower.contains(&word.to_lowercase()) {
+                self.failures.push(format!("{which} does not contain {word:?}: {answer:?}"));
+            }
+        }
+        for word in lacks {
+            self.total += 1;
+            if lower.contains(&word.to_lowercase()) {
+                self.failures.push(format!("{which} contains {word:?}: {answer:?}"));
+            }
+        }
+    }
+}
+
+fn one(name: &str, check: &Check, objects: &[Value]) -> Result<(), String> {
+    let want = Value::Object(check.fields.clone());
+    let found = objects.iter().filter(|o| matches(&want, o)).count();
+    let ok = match check.count {
+        Some(n) => found == n,
+        None => found > 0,
+    };
+    if ok {
+        return Ok(());
+    }
+    let expected = check.count.map_or_else(|| "at least 1".to_string(), |n| n.to_string());
+    Err(format!("{name} {want}: {found} match, expected {expected}; there are {}", Value::Array(objects.to_vec())))
+}
+
+/// Whether `have` matches what a check wants: `{"contains": "text"}` any value that contains the text (case does not
+/// matter), an object the fields it names, an array element by element, a number the same number, anything else
+/// itself.
+pub fn matches(want: &Value, have: &Value) -> bool {
+    match want {
+        Value::Object(w) if w.len() == 1 && w.get("contains").is_some_and(Value::is_string) => {
+            let needle = w["contains"].as_str().unwrap_or_default().to_lowercase();
+            match have {
+                Value::Null => false,
+                Value::String(s) => s.to_lowercase().contains(&needle),
+                other => other.to_string().to_lowercase().contains(&needle),
+            }
+        }
+        Value::Object(w) => have.as_object().is_some_and(|h| w.iter().all(|(k, v)| h.get(k).is_some_and(|x| matches(v, x)))),
+        Value::Array(w) => have.as_array().is_some_and(|h| h.len() == w.len() && w.iter().zip(h).all(|(a, b)| matches(a, b))),
+        Value::Number(n) => have.as_f64().is_some_and(|h| n.as_f64() == Some(h)),
+        other => other == have,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::eval::case::Case;
+    use iris_core::ExternalEvent;
+
+    #[test]
+    fn values_match_by_contains_by_fields_and_by_number() {
+        let have = json!({"action": "school.homework", "args": {"days": 1, "subject": "Mathe"}});
+        assert!(matches(&json!({"action": "school.homework"}), &have));
+        assert!(matches(&json!({"args": {"days": 1.0}}), &have), "1 and 1.0 are the same number");
+        assert!(matches(&json!({"args": {"subject": {"contains": "math"}}}), &have));
+        assert!(!matches(&json!({"args": {"subject": "mathe"}}), &have), "an exact value is exact");
+        assert!(!matches(&json!({"args": {"date": {"contains": "2026"}}}), &have), "a missing field matches nothing");
+        assert!(matches(&json!({"items": ["Milch", {"contains": "eier"}]}), &json!({"items": ["Milch", "6 Eier"]})));
+        assert!(!matches(&json!({"items": ["Milch"]}), &json!({"items": ["Milch", "Eier"]})));
+    }
+
+    #[test]
+    fn the_checks_find_what_is_there_and_name_what_is_not() {
+        let case = Case::parse(
+            r#"
+[[turn]]
+say = "x"
+[expect]
+answer = ["Freitag"]
+answer_lacks = ["Montag"]
+[[expect.event]]
+title = { contains = "zähne" }
+start = "2026-11-20T09:00"
+[[expect.event]]
+start = "2026-11-20T10:00"
+count = 0
+[[expect.call]]
+action = "calendar.show"
+"#,
+        )
+        .unwrap();
+        let mut state = State::new(case.world).unwrap();
+        let at = crate::eval::world::local_ms("2026-11-20T09:00", "Europe/Berlin").unwrap();
+        state.events.push(ExternalEvent { title: "Zähne putzen".into(), start_at: at, minutes: 15, repeat: String::new() });
+        let r = evaluate(&case.expect, &state, "Am Freitag um neun.", &[]);
+        assert_eq!(r.total, 5);
+        assert_eq!(r.failures.len(), 1, "{:?}", r.failures);
+        assert!(r.failures[0].starts_with("call {\"action\":\"calendar.show\"}: 0 match"), "{}", r.failures[0]);
+        state.events[0].start_at = at + 3_600_000;
+        let r = evaluate(&case.expect, &state, "Am Montag.", &[]);
+        assert_eq!(r.failures.len(), 5, "{:?}", r.failures);
+    }
+}

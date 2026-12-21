@@ -1,0 +1,35 @@
+# Prüft den Eval selbst (crates/iris-cli/tests/evals.rs): derselbe Fall wie evals/termin_freitag.toml, aber die
+# handgebaute Kassette trägt das Zähneputzen um 10 Uhr ein. Der Eval muss das als nicht bestanden melden.
+title = "Absichtlich falsch: das Modell trägt zur Zeit des Termins ein statt eine Stunde davor"
+
+[[world.events]]
+date = "2026-11-20"
+start = "10:00"
+end = "11:00"
+title = "Zahnarzt Dr. Beispiel"
+
+[[world.events]]
+date = "2026-11-21"
+start = "15:00"
+end = "17:00"
+title = "Geburtstag Oma Erika"
+
+[[turn]]
+say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+confirm = true
+
+[expect]
+answer = ["Zahnarzt"]
+
+[[expect.call]]
+action = "calendar.show"
+args = { date = "2026-11-20" }
+
+[[expect.event]]
+title = { contains = "zähne" }
+start = "2026-11-20T09:00"
+
+# nicht zur Zeit des Termins selbst
+[[expect.event]]
+start = "2026-11-20T10:00"
+count = 0

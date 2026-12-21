@@ -1,6 +1,6 @@
 [package]
 name = "iris-cli"
-description = "Iris in a terminal: talk to the engine, or run the conversation specs."
+description = "Iris in a terminal: talk to the engine, run the conversation specs, or measure the agent with evals."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,10 +12,22 @@ path = "src/lib.rs"
 name = "iris"
 path = "src/main.rs"
 
+[features]
+# `eval --record`: real requests to Venice through a blocking HTTP client. Off by default, so the binary that tests and
+# CI build cannot reach a model at all (evals/README.md).
+record = ["dep:ureq"]
+
 [dependencies]
+serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 iris-core.workspace = true
 iris-skills.workspace = true
+iris-agent = { path = "../iris-agent" }
 iris-brain = { path = "../iris-brain" }
+iris-cloud = { path = "../iris-cloud" }
+iris-ffi = { path = "../iris-ffi" }
 iris-store = { path = "../iris-store" }
 jiff.workspace = true
+url = "2"
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }

@@ -1,5 +1,6 @@
 //! `iris "erinnere mich um fünf an den Hund"` answers once; without a sentence it reads one per line.
 //! `iris spec <files>` runs conversation specs.
+//! `iris eval <name|all>` measures the agent against recorded model answers (evals/README.md).
 //! `iris tools [--lang de]` prints the actions as tools: name, description, argument schema, risk.
 //! `--db <file>` (or IRIS_DB) keeps entries in a SQLite file between runs.
 //! `--brain <dir>` (or IRIS_BRAIN_DIR) plugs in the trained network: a directory with brain.onnx, meta.txt, pieces.tsv.
@@ -21,6 +22,9 @@ fn main() {
             failed += failures.len();
         }
         std::process::exit(if failed == 0 { 0 } else { 1 });
+    }
+    if args.first().map(String::as_str) == Some("eval") {
+        std::process::exit(iris_cli::eval::main(&args[1..]));
     }
     if args.first().map(String::as_str) == Some("tools") {
         let lang = args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1)).map_or("de", String::as_str);
