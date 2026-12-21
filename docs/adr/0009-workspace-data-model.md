@@ -1,6 +1,6 @@
 # 0009: Workspace data: who owns storage, notes, task lists, undo, conversation history
 
-Status: proposed (2026-12-21). Builds on 0008 (decisions 4, 5, 11, 13 and 16). Once accepted it replaces the storage
+Status: accepted (2026-12-21). Builds on 0008 (decisions 4, 5, 11, 13 and 16). It replaces the storage
 half of 0006 ("on Android the host owns storage"); the narrow JSON boundary of 0006 stays. Package 2.0 of the plan in
 iris-android `docs/ROADMAP.md`. No code: this record fixes tables, fields and rules for packages 2.1, 2.4, 2.6, 2.7 and
 the history package.
@@ -169,8 +169,8 @@ Not taken over, with the reason:
 
 | Tasks.org | Why not |
 |---|---|
-| `start_date`, `start_all_day` (entity `hideUntil`) | Hide-until is not asked for; Q5 |
-| `recurrence` (RRULE), `repeat_from` | Repetition lives on the reminder (decision 4); Q3 |
+| `start_date`, `start_all_day` (entity `hideUntil`) | Hide-until is not needed (Q5) |
+| `recurrence` (RRULE), `repeat_from` | Repetition lives on the reminder (decision 4, Q3) |
 | `estimatedSeconds`, `elapsedSeconds`, `timerStart` | Time tracking is not asked for |
 | `deleted` (soft delete) | The undo journal (decision 5) brings deleted rows back |
 | `status` (needs action, in process, cancelled) | CalDAV states; open or done is enough |
@@ -211,7 +211,7 @@ in the same step, and `changed` tells the host to cancel their alarms.
   ask before they run (risk `delete`); for them the core runs the call inside a savepoint, collects the journal it
   would write, rolls back, and the confirmation card shows that diff. An open step is kept when the next request
   starts.
-- Kept: 30 days or the last 100 steps, whichever holds more. A proposal; Q6.
+- Kept: 30 days or the last 100 steps, whichever holds more (Q6).
 
 Alternatives: SQLite's session extension (exact invertible changesets, `rusqlite` feature `session`) gives undo with
 less code, but its changesets are binary, so the diff preview would have to decode them anyway. A copy of the database
@@ -271,7 +271,8 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   (`history.page(before, count)`); the gesture and its animation are UI packages, the data allows it.
 - **Topics** are assigned by the run after a conversation (0008 decision 13): it gives the conversation an existing or
   a new topic and brings the topic's title and summary up to date. During a conversation the model can look up topics
-  (`history.topics`) and open one (`history.open`).
+  (`history.topics`) and open one (`history.open`) without being asked; the chat then shows which topic it
+  continues (Q7).
 - **Continuing a topic** puts into the prompt, within the conversation budget of package 1.8: the topic summary, the
   summary of its last conversation and its last turns word for word. Which and how many is measured in the eval, not
   fixed here.
@@ -318,27 +319,23 @@ Names and risk only; schemas come with the packages. Every write goes through th
 - On Android, `LocalStore` shrinks to timers; the library screens read through `Workspace`.
 - Packages: 2.1 notes (decisions 2, 5, 6, 9), 2.4 task lists (3, 5, 6, 9), 2.6 reminders (1.4, 4), 2.7 export (7).
   The history (decision 8) needs a package of its own after 1.8 (core and Android FFI); it is not in the plan yet.
-- When this record is accepted, 0006 gets a line pointing here.
+- 0006 points here for its storage half.
 
-## Open questions for the user
+## Questions answered by the user
 
-Each has a recommendation; an answer of "Empfehlung passt" accepts all of them.
+All answered on 2026-12-21: Q1 on its own, Q2 to Q8 by taking the recommendations.
 
-- **Q1 Where data lives.** Answered on 2026-12-21: decision 1 as written (core files; timers stay in the app).
-- **Q2 Where "write that down as a task" goes:** Iris lists or Tasks.org? Scenario 2 of the roadmap says Tasks.org.
-  Recommended: Iris lists by default, Tasks.org when the user names it or picks it as the default in the settings.
-- **Q3 Repeating tasks** ("take out the bin every Tuesday"): in the first version? Recommended: not yet; a repeating
-  reminder pointing at the task covers it. A `recurrence` field (RRULE, as in Tasks.org) can follow with a migration.
-- **Q4 Place of a task:** free text or saved places? And places are pseudonymised (section 4 of the decisions), but
-  tasks go in clear text: which wins for a task's place? Recommended: saved places (name, address), masked like any
-  place.
-- **Q5 Start date / hide until** (Tasks.org `start_date`): needed? Recommended: no.
-- **Q6 How long undo reaches back:** recommended 30 days or the last 100 steps.
-- **Q7 Continuing a topic:** automatically (the model notices "that's about the maths exam again") or only when the user
-  picks the topic? Recommended: the model may open a topic itself and the chat shows "weiter bei: Matheklausur" with a
-  way out.
-- **Q8 Export of task lists:** also as Markdown (sections as headings, items as `- [ ]`)? Recommended: yes, export
-  only, no import.
+- **Q1 Where data lives:** decision 1 as written (core files; timers stay in the app).
+- **Q2 Where "write that down as a task" goes:** Iris lists by default; Tasks.org when the user names it or picks it as
+  the default in the settings. Scenario 2 of the roadmap changes accordingly.
+- **Q3 Repeating tasks:** not in the first version; a repeating reminder pointing at the task covers it. A
+  `recurrence` field (RRULE, as in Tasks.org) can follow with a migration.
+- **Q4 Place of a task:** saved places (name, address), masked like any other place when pseudonyms are on.
+- **Q5 Start date / hide until:** not taken over.
+- **Q6 How far undo reaches back:** 30 days or the last 100 steps, whichever holds more.
+- **Q7 Continuing a topic:** the model may open a topic itself; the chat then shows "weiter bei: <topic>" with a way
+  out.
+- **Q8 Export of task lists:** also as Markdown (sections as headings, items as `- [ ]`), export only, no import.
 
 ## Sources
 
