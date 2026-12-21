@@ -7,7 +7,7 @@ use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
 use crate::tier::ModelRef;
 use crate::Error;
 use iris_cloud::Transport;
-use iris_core::actions::{registry, Action, Checked};
+use iris_core::actions::{registry, Action, Checked, Rejection};
 use iris_core::tool::{self, Risk, Tool};
 use jiff::Zoned;
 use serde::Serialize;
@@ -225,8 +225,8 @@ impl Agent {
 
 /// What becomes of one call of the model.
 enum Step {
-    /// Not carried out; the model gets this error code.
-    Refuse(&'static str),
+    /// Not carried out; the model gets this result.
+    Refuse(Value),
     Load,
     /// Looks something up on the host: may run together with the lookups next to it.
     Read(Checked),
@@ -248,7 +248,7 @@ fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<Outcome> {
         }
         match step {
             Step::Read(checked) => reads.push((call, checked)),
-            Step::Refuse(code) => s.messages.push(tool_result(&call, &json!({"ok": false, "error": code}))),
+            Step::Refuse(result) => s.messages.push(tool_result(&call, &result)),
             Step::Load => {
                 let result = load(s, &call.function.arguments);
                 s.messages.push(tool_result(&call, &result));
@@ -268,7 +268,7 @@ fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<Outcome> {
 /// Checks the next call and decides what becomes of it. Nothing is carried out here.
 fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     if s.left == 0 {
-        return Step::Refuse("too_many_calls");
+        return Step::Refuse(json!({"ok": false, "error": "too_many_calls"}));
     }
     s.left -= 1;
     if call.function.name == select::LOAD {
@@ -276,7 +276,7 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     }
     let checked = match registry().check_call(&call.function.name, &call.function.arguments, &s.allowed, &s.now) {
         Ok(checked) => checked,
-        Err(reject) => return Step::Refuse(reject.code()),
+        Err(rejection) => return Step::Refuse(refusal(&rejection)),
     };
     let tool = s.all.iter().find(|t| t.id == checked.id);
     let risk = tool.map_or(Risk::Act, |t| t.risk);
@@ -329,6 +329,16 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
 fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value) {
     s.messages.push(tool_result(call, &result));
     s.done.push(Done { id: checked.id, args: checked.args, result });
+}
+
+/// What the model reads about a call that did not pass the check: the reason and, where one argument or entry is at
+/// fault, its place.
+fn refusal(rejection: &Rejection) -> Value {
+    let mut result = json!({"ok": false, "error": rejection.reason.code()});
+    if let Some(at) = &rejection.at {
+        result["at"] = json!(at);
+    }
+    result
 }
 
 fn tool_result(call: &ToolCall, result: &Value) -> Message {

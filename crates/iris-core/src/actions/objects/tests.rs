@@ -56,9 +56,10 @@ fn now() -> Zoned {
     "2026-11-18T14:00[Europe/Berlin]".parse().unwrap()
 }
 
+/// The reason alone; where it stands is tested in `rejection`.
 fn check(items: Value) -> Result<Checked, Reject> {
     let registry = Registry { actions: pantry().actions };
-    registry.check(&json!({"type": "pantry.stock", "shelf": "Vorrat", "items": items}), &["pantry.stock".to_string()], &now())
+    registry.check(&json!({"type": "pantry.stock", "shelf": "Vorrat", "items": items}), &["pantry.stock".to_string()], &now()).map_err(|r| r.reason)
 }
 
 /// Fifteen entries of a breakfast order, invented.
@@ -138,6 +139,59 @@ fn one_entry_that_does_not_fit_rejects_the_whole_call_instead_of_being_dropped()
     let mut items = fifteen();
     items[14] = json!({"text": "Servietten", "unit": "roll"});
     assert_eq!(check(json!(items)), Err(Reject::Choice));
+}
+
+#[test]
+fn a_rejection_names_the_entry_and_its_field() {
+    let registry = Registry { actions: pantry().actions };
+    let place = |items: Value| {
+        let r = registry.check(&json!({"type": "pantry.stock", "shelf": "Vorrat", "items": items}), &["pantry.stock".to_string()], &now()).unwrap_err();
+        (r.reason, r.at.unwrap())
+    };
+    let mut items = fifteen();
+    items[14] = json!({"text": "Servietten", "unit": "roll"});
+    assert_eq!(place(json!(items)), (Reject::Choice, "items[14].unit".to_string()));
+    let mut items = fifteen();
+    items[3] = json!({"quantity": 250, "unit": "g"});
+    assert_eq!(place(json!(items)), (Reject::MissingField, "items[3].text".to_string()));
+    items[3] = json!({"text": "Butter", "colour": "gelb"});
+    assert_eq!(place(json!(items)), (Reject::UnknownField, "items[3].colour".to_string()));
+    items[3] = json!("Butter");
+    assert_eq!(place(json!(items)), (Reject::Malformed, "items[3]".to_string()));
+    assert_eq!(place(json!([])), (Reject::Count, "items".to_string()));
+}
+
+/// `json` with every character of its strings as a `\u` escape, the longest way to write them.
+fn escaped(json: &str) -> String {
+    let mut inside = false;
+    json.chars()
+        .map(|c| match c {
+            '"' => {
+                inside = !inside;
+                c.to_string()
+            }
+            c if inside => format!("\\u{:04x}", c as u32),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
+#[test]
+fn a_full_list_at_its_limits_passes_however_it_is_written() {
+    let registry = Registry { actions: pantry().actions };
+    let entry = json!({"text": "ü".repeat(40), "quantity": 10000, "unit": "piece", "note": "ß".repeat(40)});
+    let full = json!({"shelf": "Ä".repeat(40), "items": vec![entry; 30]});
+    let indented = serde_json::to_string_pretty(&full).unwrap().replace("  ", "    ");
+    assert!(indented.len() > crate::tool::MAX_ARGUMENTS_BYTES, "{}", indented.len());
+    let written = [full.to_string(), indented.clone(), indented.replace("10000", "10000.000000000000"), escaped(&full.to_string()), escaped(&indented)];
+    for arguments in written {
+        let checked = registry.check_call("pantry_stock", &arguments, &["pantry.stock".to_string()], &now()).unwrap_or_else(|r| panic!("{r:?}: {arguments}"));
+        assert_eq!(Args(&checked.args).objects("items").len(), 30);
+        assert_eq!(Args(&checked.args).objects("items")[29].text("note"), Some("ß".repeat(40).as_str()));
+    }
+    // the documented exception: characters of more than two bytes at the limits of a schema that leaves no room for them
+    let wide = full.to_string().replace(['ü', 'ß', 'Ä'], "€");
+    assert_eq!(registry.check_call("pantry_stock", &wide, &["pantry.stock".to_string()], &now()), Err(Reject::TooLarge.into()));
 }
 
 #[test]

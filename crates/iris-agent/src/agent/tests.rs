@@ -121,7 +121,24 @@ fn an_invalid_call_goes_back_to_the_model_and_nothing_happens() {
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert_eq!(phone.ids(), ["reminder.create"]);
     let second = script.sent()[1]["messages"].as_array().unwrap().last().unwrap().clone();
-    assert_eq!(second["content"], json!({"ok": false, "error": "past"}).to_string());
+    assert_eq!(second["content"], json!({"ok": false, "error": "past", "at": "date"}).to_string());
+}
+
+#[test]
+fn the_model_reads_which_entry_of_a_list_did_not_fit() {
+    let script = Script::new(vec![
+        calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch", "Eier", "Brot; Butter"]})), ("teleport", json!({}))]),
+        text("Das hat nicht geklappt."),
+    ]);
+    let phone = Phone::default();
+    let (m, actions) = (model(), every());
+    let outcome = Agent::new(script.clone()).start(request("Milch, Eier, Brot und Butter auf die Liste", &m, &actions), &phone);
+    assert!(matches!(outcome, Outcome::Answer { .. }));
+    assert!(phone.ids().is_empty());
+    let sent = script.sent()[1]["messages"].as_array().unwrap().clone();
+    let results: Vec<&str> = sent[sent.len() - 2..].iter().map(|m| m["content"].as_str().unwrap()).collect();
+    // a call that is wrong as a whole has no place to name
+    assert_eq!(results, [r#"{"ok":false,"error":"text","at":"items[2]"}"#, r#"{"ok":false,"error":"unknown_action"}"#]);
 }
 
 #[test]

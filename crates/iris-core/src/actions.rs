@@ -8,19 +8,26 @@
 //! Which words describe an action to the assistant are the module's language data (`modules/<id>/lang/<code>.toml`).
 
 mod objects;
+mod rejection;
 mod size;
+mod values;
 
 pub use objects::is_described_argument;
-pub use size::largest_object;
+pub use rejection::{Reject, Rejection};
+pub use size::{compact_size, largest_object, markdown_chars};
+pub use values::clean;
 
 use crate::host::{Capability, Host};
 use jiff::civil::{Date, Time};
-use jiff::{ToSpan, Zoned};
+use jiff::Zoned;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::sync::OnceLock;
+use values::check_fields;
 
-const MAX_DAYS_AHEAD: i64 = 366;
+/// `max_bytes` of a [`Kind::Markdown`] argument that does not say: leaves a quarter of the largest call
+/// ([`crate::tool::MAX_ARGUMENTS_BYTES`]) for the other arguments.
+pub const DEFAULT_MARKDOWN_BYTES: usize = 6 * 1024;
 /// How many entries a [`Kind::Texts`] or [`Kind::Objects`] list may have when its `count` does not say.
 pub const DEFAULT_COUNT: usize = 20;
 /// The values of [`Kind::Weekdays`], Monday first (ISO order).
@@ -28,50 +35,6 @@ pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"
 /// A moment must lie further ahead than this: the call is checked against the turn's clock and carried out a few
 /// seconds later, and a moment that has passed by then would be understood as the next day's.
 pub const MIN_LEAD_MS: i64 = 60_000;
-
-/// Why an action was rejected (the `reason` code of a rejected proposal).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reject {
-    Malformed,
-    UnknownAction,
-    Text,
-    Date,
-    Time,
-    Past,
-    Duration,
-    Number,
-    Choice,
-    Unsupported,
-    /// An argument the action does not have, or a field an entry of a [`Kind::Objects`] list does not have.
-    UnknownField,
-    /// A required argument, or a required field of an entry, is missing (or `null`).
-    MissingField,
-    /// A list ([`Kind::Texts`], [`Kind::Objects`]) is empty or has more entries than its `count`.
-    Count,
-    /// The arguments of a call are larger than [`crate::tool::MAX_ARGUMENTS_BYTES`].
-    TooLarge,
-}
-
-impl Reject {
-    pub fn code(self) -> &'static str {
-        match self {
-            Reject::Malformed => "malformed",
-            Reject::UnknownAction => "unknown_action",
-            Reject::Text => "text",
-            Reject::Date => "date",
-            Reject::Time => "time",
-            Reject::Past => "past",
-            Reject::Duration => "duration",
-            Reject::Number => "number",
-            Reject::Choice => "choice",
-            Reject::Unsupported => "unsupported",
-            Reject::UnknownField => "unknown_field",
-            Reject::MissingField => "missing_field",
-            Reject::Count => "count",
-            Reject::TooLarge => "too_large",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -88,6 +51,13 @@ pub enum Kind {
     /// Free text for another person or a service (a chat reply, a research question): sentence punctuation is kept,
     /// control characters and empty text are not. It never reaches a parser of Iris.
     Message,
+    /// One line of content, such as a title or a name: any character but control characters and line breaks, at most
+    /// `max` characters. White space around it is dropped. It is stored and shown, never read as a command, so
+    /// punctuation stays.
+    Line,
+    /// Markdown of several lines, stored and shown like `Line`: `\r\n` becomes `\n`, nothing else changes, and it may be
+    /// empty. Of the control characters only tabs and line breaks may stand in it. At most `max_bytes` long.
+    Markdown,
     /// Days of the week (`mon` … `sun`), each at most once, at least one.
     Weekdays,
     Date,
@@ -109,6 +79,10 @@ pub struct ArgSpec {
     pub max: Option<i64>,
     #[serde(default)]
     pub min: Option<i64>,
+    /// `Markdown`: how many bytes the value may take in the call, as a compact JSON string with its quotes. Bytes and
+    /// not characters, because an escape (`\n`, `\"`) doubles a character.
+    #[serde(default)]
+    pub max_bytes: Option<usize>,
     #[serde(default)]
     pub values: Vec<String>,
     /// `Texts` and `Objects`: how many entries at most.
@@ -216,176 +190,34 @@ impl Registry {
 
     /// Checks the proposed action `value` (`{"type": id, ...arguments}`) against the schema. Unknown fields, missing
     /// required arguments, a wrong type or a value out of its range reject it. `allowed` are the ids on offer for this
-    /// request; another action is `Unsupported`.
-    pub fn check(&self, value: &Value, allowed: &[String], now: &Zoned) -> Result<Checked, Reject> {
+    /// request; another action is `Unsupported`. The rejection names the argument or the field that did not fit.
+    pub fn check(&self, value: &Value, allowed: &[String], now: &Zoned) -> Result<Checked, Rejection> {
         let object = value.as_object().ok_or(Reject::Malformed)?;
         let id = object.get("type").and_then(Value::as_str).ok_or(Reject::Malformed)?;
         let action = self.get(id).ok_or(Reject::UnknownAction)?;
         if !allowed.iter().any(|a| a == id) {
-            return Err(Reject::Unsupported);
+            return Err(Reject::Unsupported.into());
         }
         let mut args = check_fields(&action.args, object, &["type"], now)?;
         if let Some((date_name, time_name, date_optional)) = &action.moment {
-            let time = args.get(time_name).and_then(Value::as_str).and_then(|t| t.parse::<Time>().ok()).ok_or(Reject::Time)?;
+            // a day before today is already refused as the date's fault, so a moment that has passed is the time's
+            let wrong_time = |reason: Reject| Rejection::from(reason).in_field(time_name);
+            let time = args.get(time_name).and_then(Value::as_str).and_then(|t| t.parse::<Time>().ok()).ok_or_else(|| wrong_time(Reject::Time))?;
             let date = args.get(date_name).and_then(Value::as_str).and_then(|d| d.parse::<Date>().ok());
             match (date, date_optional) {
                 (Some(date), _) => {
-                    let at = date.at(time.hour(), time.minute(), 0, 0).to_zoned(now.time_zone().clone()).map_err(|_| Reject::Time)?;
+                    let at = date.at(time.hour(), time.minute(), 0, 0).to_zoned(now.time_zone().clone()).map_err(|_| wrong_time(Reject::Time))?;
                     let ms = at.timestamp().as_millisecond();
                     if ms <= now.timestamp().as_millisecond() + MIN_LEAD_MS {
-                        return Err(Reject::Past);
+                        return Err(wrong_time(Reject::Past));
                     }
                     args.insert("at_ms".into(), json!(ms));
                 }
                 (None, true) => {}
-                (None, false) => return Err(Reject::Date),
+                (None, false) => return Err(Rejection::from(Reject::Date).in_field(date_name)),
             }
         }
         Ok(Checked { id: id.to_string(), args })
-    }
-}
-
-/// Checks the values of `object` against `specs`: the arguments of an action, or the fields of one entry of a
-/// [`Kind::Objects`] list. A key that is neither a spec nor in `ignore` is [`Reject::UnknownField`], a missing required
-/// one [`Reject::MissingField`]; `null` counts as missing. Gives back the declared values only, each checked by its kind.
-fn check_fields(specs: &[ArgSpec], object: &Map<String, Value>, ignore: &[&str], now: &Zoned) -> Result<Map<String, Value>, Reject> {
-    if object.keys().any(|k| !ignore.contains(&k.as_str()) && !specs.iter().any(|s| s.name == *k)) {
-        return Err(Reject::UnknownField);
-    }
-    let mut values = Map::new();
-    for spec in specs {
-        match object.get(&spec.name) {
-            None | Some(Value::Null) if spec.required => return Err(Reject::MissingField),
-            None | Some(Value::Null) => {}
-            Some(raw) => {
-                values.insert(spec.name.clone(), check_value(spec, raw, now)?);
-            }
-        }
-    }
-    Ok(values)
-}
-
-/// Text from the assistant that reaches a skill. It must be a plain phrase: no control characters and no sentence
-/// punctuation or brackets, so that a title can never carry a second command.
-pub fn clean(text: &str, max: usize) -> Option<String> {
-    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let t = joined.trim_matches(|c| matches!(c, '"' | '“' | '”' | '„' | '\'' | ' ')).trim_end_matches(['.', '!', '?']).trim();
-    if t.is_empty() || t.chars().count() > max {
-        return None;
-    }
-    if t.chars().any(|c| c.is_control() || matches!(c, '.' | ';' | ':' | '!' | '?' | '<' | '>' | '{' | '}' | '[' | ']')) {
-        return None;
-    }
-    Some(t.to_string())
-}
-
-fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject> {
-    match spec.kind {
-        Kind::Text => {
-            let text = raw.as_str().ok_or(Reject::Malformed)?;
-            Ok(json!(clean(text, spec.max.unwrap_or(80) as usize).ok_or(Reject::Text)?))
-        }
-        Kind::Seconds => {
-            let n = raw.as_i64().ok_or(Reject::Malformed)?;
-            if n < spec.min.unwrap_or(1) || n > spec.max.unwrap_or(86_400) {
-                return Err(Reject::Duration);
-            }
-            Ok(json!(n))
-        }
-        Kind::Int => {
-            let n = raw.as_i64().ok_or(Reject::Malformed)?;
-            if n < spec.min.unwrap_or(i64::MIN) || n > spec.max.unwrap_or(i64::MAX) {
-                return Err(Reject::Number);
-            }
-            Ok(json!(n))
-        }
-        Kind::Texts => {
-            let list = raw.as_array().ok_or(Reject::Malformed)?;
-            if list.is_empty() || list.len() > spec.count.unwrap_or(DEFAULT_COUNT) {
-                return Err(Reject::Count);
-            }
-            let mut out = Vec::with_capacity(list.len());
-            for item in list {
-                out.push(json!(clean(item.as_str().ok_or(Reject::Malformed)?, spec.max.unwrap_or(80) as usize).ok_or(Reject::Text)?));
-            }
-            Ok(Value::Array(out))
-        }
-        Kind::Expression => {
-            let t = raw.as_str().ok_or(Reject::Malformed)?.trim();
-            let ok = !t.is_empty() && t.chars().count() <= spec.max.unwrap_or(80) as usize && t.chars().all(|c| c.is_ascii_digit() || " +-*/^().,%×÷".contains(c));
-            if !ok {
-                return Err(Reject::Text);
-            }
-            Ok(json!(t))
-        }
-        Kind::Message => {
-            let text = raw.as_str().ok_or(Reject::Malformed)?;
-            let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            if joined.is_empty() || joined.chars().count() > spec.max.unwrap_or(200) as usize || joined.chars().any(char::is_control) {
-                return Err(Reject::Text);
-            }
-            Ok(json!(joined))
-        }
-        Kind::Weekdays => {
-            let list = raw.as_array().ok_or(Reject::Malformed)?;
-            if list.is_empty() || list.len() > 7 {
-                return Err(Reject::Malformed);
-            }
-            let mut out: Vec<&str> = Vec::with_capacity(list.len());
-            for day in list {
-                let d = day.as_str().ok_or(Reject::Malformed)?;
-                if !WEEKDAYS.contains(&d) {
-                    return Err(Reject::Choice);
-                }
-                if out.contains(&d) {
-                    return Err(Reject::Malformed);
-                }
-                out.push(d);
-            }
-            out.sort_by_key(|d| WEEKDAYS.iter().position(|w| w == d));
-            Ok(json!(out))
-        }
-        Kind::Number => {
-            let n = raw.as_f64().filter(|n| n.is_finite()).ok_or(Reject::Malformed)?;
-            if n < spec.min.unwrap_or(-1_000_000_000) as f64 || n > spec.max.unwrap_or(1_000_000_000) as f64 {
-                return Err(Reject::Number);
-            }
-            Ok(json!(n))
-        }
-        Kind::Bool => Ok(json!(raw.as_bool().ok_or(Reject::Malformed)?)),
-        Kind::Objects => objects::check(spec, raw, now),
-        Kind::Enum => {
-            let s = raw.as_str().ok_or(Reject::Malformed)?;
-            if spec.values.iter().any(|v| v == s) {
-                Ok(json!(s))
-            } else {
-                Err(Reject::Choice)
-            }
-        }
-        Kind::Time => {
-            let s = raw.as_str().ok_or(Reject::Malformed)?;
-            let shaped = s.len() == 5 && s.as_bytes()[2] == b':' && s.bytes().enumerate().all(|(i, b)| i == 2 || b.is_ascii_digit());
-            if !shaped || s.parse::<Time>().is_err() {
-                return Err(Reject::Time);
-            }
-            Ok(json!(s))
-        }
-        Kind::Date => {
-            let s = raw.as_str().ok_or(Reject::Malformed)?;
-            let shaped = s.len() == 10 && s.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() });
-            if !shaped {
-                return Err(Reject::Date);
-            }
-            let date = s.parse::<Date>().map_err(|_| Reject::Date)?;
-            let today = now.date();
-            if date < today {
-                return Err(Reject::Past);
-            }
-            if date > today.checked_add(MAX_DAYS_AHEAD.days()).map_err(|_| Reject::Date)? {
-                return Err(Reject::Date);
-            }
-            Ok(json!(s))
-        }
     }
 }
 
@@ -401,8 +233,9 @@ mod tests {
         registry().all().iter().map(|a| a.id.clone()).collect()
     }
 
+    /// The reason alone; where it stands is tested in `rejection`.
     fn check(v: Value) -> Result<Checked, Reject> {
-        registry().check(&v, &all(), &now())
+        registry().check(&v, &all(), &now()).map_err(|r| r.reason)
     }
 
     #[test]
@@ -449,7 +282,7 @@ mod tests {
     #[test]
     fn an_action_that_is_not_on_offer_is_unsupported() {
         let only_notes = vec!["note.add".to_string()];
-        assert_eq!(registry().check(&json!({"type":"timer.set","seconds":60}), &only_notes, &now()), Err(Reject::Unsupported));
+        assert_eq!(registry().check(&json!({"type":"timer.set","seconds":60}), &only_notes, &now()), Err(Reject::Unsupported.into()));
         assert!(registry().check(&json!({"type":"note.add","text":"Milch"}), &only_notes, &now()).is_ok());
     }
 

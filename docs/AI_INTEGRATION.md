@@ -73,9 +73,12 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
    together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
    which is read the same way. A call without an id, or with the id of an earlier call of the answer, gets one of its
    own.
-2. Each call is checked (`Registry::check_call`): a tool of an action the phone can carry out now, a JSON object of at most 8 KiB, no unknown
-   or missing argument, every value in its type and range, a moment more than a minute ahead of the turn's clock. A call
-   that fails the check is not carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it.
+2. Each call is checked (`Registry::check_call`): a tool of an action the phone can carry out now, a JSON object of at
+   most 8 KiB (measured as compact JSON; a text over 32 KiB is not parsed), no unknown or missing argument, every value
+   in its type and range, a moment more than a minute ahead of the turn's clock. A call that fails the check is not
+   carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it. Where one value is at fault, `at`
+   names it, so the model need not guess or send everything again: `{"ok":false,"error":"choice","at":"items[14].unit"}`
+   for a field of the fifteenth entry, `"at":"seconds"` for an argument.
 3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
    `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
    The skill does not ask a second time (`Cx::confirmed`).

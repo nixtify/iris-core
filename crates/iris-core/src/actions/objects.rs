@@ -2,24 +2,29 @@
 //! carry many structured items at once (fifteen rolls, six eggs, each with a quantity, a unit and a note).
 //!
 //! A field has one of the other kinds and is checked by the same rules as an argument of that kind
-//! ([`super::check_fields`]). There is one level only: a field is never itself `Objects`, which the module loader
+//! ([`check_fields`]). There is one level only: a field is never itself `Objects`, which the module loader
 //! refuses ([`ArgSpec::problem`]). Nothing of a list is dropped silently: one entry that does not fit rejects the call.
 
-use super::{check_fields, Action, ArgSpec, Args, Kind, Reject, DEFAULT_COUNT};
+use super::values::check_fields;
+use super::{Action, ArgSpec, Args, Kind, Reject, Rejection, DEFAULT_COUNT};
 use jiff::Zoned;
 use serde_json::Value;
 
+/// The quotes of a JSON string and one character of two bytes: less could hold no text.
+const MIN_MARKDOWN_BYTES: usize = 4;
+
 /// Checks an `Objects` value: an array of one to `count` objects, each checked field by field.
-pub(super) fn check(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject> {
+pub(super) fn check(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Rejection> {
     let list = raw.as_array().ok_or(Reject::Malformed)?;
     if list.is_empty() || list.len() > spec.count.unwrap_or(DEFAULT_COUNT) {
-        return Err(Reject::Count);
+        return Err(Reject::Count.into());
     }
     let entries = list
         .iter()
-        .map(|entry| {
-            let object = entry.as_object().ok_or(Reject::Malformed)?;
-            check_fields(&spec.fields, object, &[], now).map(Value::Object)
+        .enumerate()
+        .map(|(i, entry)| {
+            let object = entry.as_object().ok_or_else(|| Rejection::from(Reject::Malformed).in_entry(i))?;
+            check_fields(&spec.fields, object, &[], now).map(Value::Object).map_err(|r| r.in_entry(i))
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Value::Array(entries))
@@ -32,6 +37,16 @@ impl ArgSpec {
         let name = &self.name;
         if self.count == Some(0) {
             return Some(format!("argument {name}: count must be at least 1"));
+        }
+        if self.kind == Kind::Markdown {
+            if self.max.is_some() {
+                return Some(format!("argument {name}: markdown is limited by max_bytes, not by max"));
+            }
+            if self.max_bytes.is_some_and(|m| m < MIN_MARKDOWN_BYTES) {
+                return Some(format!("argument {name}: max_bytes must be at least {MIN_MARKDOWN_BYTES}"));
+            }
+        } else if self.max_bytes.is_some() {
+            return Some(format!("argument {name}: only a markdown argument has max_bytes"));
         }
         if self.kind != Kind::Objects {
             return (!self.fields.is_empty()).then(|| format!("argument {name}: only an objects argument has fields"));
