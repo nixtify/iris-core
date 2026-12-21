@@ -1,0 +1,6 @@
+[module]
+id = "translate"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+translate = {}

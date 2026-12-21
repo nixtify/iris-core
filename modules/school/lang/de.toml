@@ -1,0 +1,27 @@
+[tools]
+"school.next_lesson" = "Die nächste Schulstunde nachsehen: Fach, Raum, Lehrkraft und Beginn."
+"school.timetable" = "Den Stundenplan nachsehen: Stunden, Räume, Ausfälle."
+"school.homework" = "Die fälligen Hausaufgaben nachsehen."
+"school.exams" = "Die anstehenden Prüfungen und Klassenarbeiten nachsehen."
+"school.cancelled" = "Ausfälle, Vertretungen und Raumänderungen im Stundenplan nachsehen."
+"school.messages" = "Die Mitteilungen der Schule für heute nachsehen."
+
+[args]
+"school.timetable.date" = "Erster Tag; Standard heute."
+"school.timetable.days" = "Wie viele Tage ab date."
+"school.homework.days" = "Wie viele Tage voraus; Standard sieben."
+"school.next_lesson.subject" = "Nur die nächste Stunde dieses Fachs, etwa für die Frage, wo Mathe ist."
+"school.homework.subject" = "Nur dieses Fach."
+"school.exams.days" = "Wie viele Tage voraus; Standard dreißig."
+"school.exams.subject" = "Nur dieses Fach."
+"school.cancelled.date" = "Erster Tag; Standard heute."
+"school.cancelled.days" = "Wie viele Tage ab date; Standard fünf."
+
+[labels]
+school_cancelled = { title = "Ausfälle", name = "Ausfälle in der Schule" }
+school_exams = { title = "Klausuren", name = "deine Klausuren" }
+school_homework = { title = "Hausaufgaben", name = "deine Hausaufgaben" }
+school_messages = { title = "Schulnachrichten", name = "Schulnachrichten" }
+school_next_lesson = { title = "Nächste Stunde", name = "deine nächste Stunde" }
+school_room = { title = "Raum", name = "deinen Raum" }
+school_timetable = { title = "Stundenplan", name = "deinen Stundenplan" }

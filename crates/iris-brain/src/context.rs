@@ -1,5 +1,5 @@
 //! What the network is told about the conversation so far, as one short sentence.
-//! Must give exactly the text of the Kotlin `BrainContext.compose` (the golden test checks it).
+//! Must give exactly the text the network was trained on (the golden test checks it).
 
 #[derive(Debug, Clone, Default)]
 pub struct Context {
@@ -14,43 +14,10 @@ pub struct Context {
     pub slot: String,
 }
 
-const NICE: &[(&str, &str)] = &[
-    ("school_next_lesson", "next lesson"),
-    ("school_room", "lesson room"),
-    ("school_timetable", "timetable"),
-    ("school_homework", "homework"),
-    ("school_exams", "exams"),
-    ("school_cancelled", "cancelled lessons"),
-    ("school_messages", "school messages"),
-    ("weather", "weather"),
-    ("calendar_query", "calendar"),
-    ("calendar_create", "new appointment"),
-    ("day_overview", "day overview"),
-    ("anime_airing", "anime calendar"),
-    ("anime_next", "next anime"),
-    ("anime_behind", "anime behind"),
-    ("flashlight_on", "flashlight on"),
-    ("flashlight_off", "flashlight off"),
-    ("music_play", "music playing"),
-    ("music_pause", "music paused"),
-    ("alarm_set", "alarm set"),
-    ("timer_set", "timer set"),
-    ("call", "call"),
-    ("navigation", "navigation"),
-    ("lyrics", "lyrics"),
-    ("song_recognize", "song recognised"),
-    ("tasks_list", "task list"),
-    ("tasks_create", "new task"),
-    ("joke", "joke"),
-    ("time", "time"),
-    ("battery", "battery"),
-    ("search_web", "search"),
-    ("open_app", "open app"),
-    ("smalltalk_howareyou", "small talk"),
-];
-
+/// How the network's input names a function: its module's `context` phrase (`modules/<id>/module.toml`), else the
+/// label with spaces.
 fn nice(act: &str) -> String {
-    NICE.iter().find(|(a, _)| *a == act).map(|(_, n)| n.to_string()).unwrap_or_else(|| act.replace('_', " "))
+    iris_core::labels::context(act).map(str::to_string).unwrap_or_else(|| act.replace('_', " "))
 }
 
 impl Context {

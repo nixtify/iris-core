@@ -1,0 +1,24 @@
+[module]
+id = "music"
+group = "music"
+profiles = ["mobile", "desktop"]
+
+[labels]
+music_next = {}
+music_pause = { context = "music paused" }
+music_play = { context = "music playing" }
+music_previous = {}
+
+[[action]]
+id = "music.playing"
+risk = "read"
+exec = "skill:device"
+need = ["media"]
+args = []
+
+[[action]]
+id = "music.control"
+risk = "act"
+exec = "host"
+need = ["media"]
+args = [{ name = "action", kind = "enum", required = true, values = ["play", "pause", "next", "previous"] }, { name = "query", kind = "text", max = 80 }]

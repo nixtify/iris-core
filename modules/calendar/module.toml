@@ -1,0 +1,31 @@
+[module]
+id = "calendar"
+group = "calendar"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+calendar_create = { context = "new appointment" }
+calendar_query = { context = "calendar" }
+
+[[action]]
+id = "calendar.event"
+risk = "act"
+exec = "skill:reminder"
+need = ["calendar"]
+confirm = true
+moment = ["date", "time", false]
+args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }, { name = "minutes", kind = "int", min = 5, max = 1440 }]
+
+[[action]]
+id = "calendar.show"
+risk = "read"
+exec = "host"
+need = ["calendar_read"]
+args = [{ name = "date", kind = "date" }, { name = "days", kind = "int", min = 1, max = 14 }]
+
+[[action]]
+id = "calendar.next"
+exec = "host"
+risk = "read"
+need = ["calendar_read"]
+args = []

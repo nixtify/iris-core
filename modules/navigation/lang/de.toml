@@ -1,0 +1,8 @@
+[tools]
+"navigation.start" = "Einen Ort in der Karten-App zeigen."
+
+[args]
+"navigation.start.place" = "Der Ort oder die Adresse."
+
+[labels]
+navigation = { title = "Navigation starten", name = "eine Navigation" }

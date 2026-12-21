@@ -1,0 +1,6 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Was ist 17 mal 23?"
+calls = [{ tool = "calculator_compute", args = { expression = "17 * 23" } }]

@@ -1,0 +1,14 @@
+[module]
+id = "flashlight"
+profiles = ["mobile"]
+
+[labels]
+flashlight_off = { context = "flashlight off" }
+flashlight_on = { context = "flashlight on" }
+
+[[action]]
+id = "flashlight.set"
+risk = "act"
+exec = "host"
+need = ["flashlight"]
+args = [{ name = "on", kind = "bool", required = true }]

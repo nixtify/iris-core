@@ -1,0 +1,8 @@
+[tools]
+"app.open" = "Open an app."
+
+[args]
+"app.open.app" = "Name of the app."
+
+[labels]
+open_app = { title = "Open an app", name = "opening an app" }

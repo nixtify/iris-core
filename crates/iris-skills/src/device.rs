@@ -238,6 +238,10 @@ fn start_reply_to(cx: &mut Cx, app: &str, message: &str) -> Reply {
 }
 
 fn ask_confirm(cx: &mut Cx, notice: &Notice, message: &str) -> Reply {
+    // the user already confirmed this message before the assistant called the tool
+    if cx.confirmed() {
+        return send_reply(cx, &notice.key, message);
+    }
     let to = if notice.title.is_empty() { notice.app.clone() } else { notice.title.clone() };
     cx.ask("reply.confirm", json!({ "message": message, "key": notice.key }));
     Reply::question(cx.msg("confirm_reply", &[("to", &to), ("message", message)]))
@@ -268,12 +272,13 @@ fn confirm(cx: &mut Cx) -> Option<Reply> {
     }
     let key = cx.state["key"].as_str().unwrap_or_default().to_string();
     let message = cx.state["message"].as_str().unwrap_or_default().to_string();
-    Some(match cx.host.reply_to(&key, &message) {
-        Ok(()) => {
-            cx.proceed();
-            Reply::done(cx.msg("replied", &[]))
-        }
+    Some(send_reply(cx, &key, &message))
+}
+
+fn send_reply(cx: &mut Cx, key: &str, message: &str) -> Reply {
+    match cx.host.reply_to(key, message) {
+        Ok(()) => Reply::done(cx.msg("replied", &[])),
         Err(HostError::Unavailable) => Reply::failed(cx.msg("reply_gone", &[])),
         Err(_) => Reply::failed(cx.msg("reply_failed", &[])),
-    })
+    }
 }

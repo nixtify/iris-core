@@ -1,0 +1,6 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Öffne Spotify"
+calls = [{ tool = "app_open", args = { app = "Spotify" } }]

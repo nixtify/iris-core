@@ -1,0 +1,8 @@
+[tools]
+"notification.read" = "Benachrichtigungen anderer Apps vorlesen."
+"notification.reply" = "Auf eine Benachrichtigung antworten, etwa eine Chat-Nachricht. Iris fragt vor dem Senden nach."
+
+[args]
+"notification.read.from" = "App oder Name des Absenders."
+"notification.reply.from" = "App oder Name des Absenders."
+"notification.reply.message" = "Die Antwort, wie sie gesendet wird."

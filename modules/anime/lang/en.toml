@@ -1,0 +1,28 @@
+[tools]
+"anime.airing" = "Look up which anime episodes air on a day or in a period; without all only the user's shows."
+"anime.next" = "Look up when the next episode of the user's shows airs."
+"anime.behind" = "Look up which shows the user has episodes to catch up on."
+"anime.changes" = "Look up what recently changed in the airing times."
+"anime.info" = "Look up a show on the user's list: progress, status, next episode."
+"anime.progress" = "Set a show's progress to an episode. The user is asked first. Work out \"one more episode\" yourself with anime_info."
+"anime.status" = "Set a show's status on the list. The user is asked first."
+"anime.refresh" = "Ask the tracker app to refresh its lists. The user is asked first."
+
+[args]
+"anime.airing.date" = "First day; default today."
+"anime.airing.days" = "How many days from date on; default one."
+"anime.airing.all" = "true for all shows, not only the user's."
+"anime.info.title" = "Title of the show as the user says it."
+"anime.progress.title" = "Title of the show as the user says it."
+"anime.progress.episode" = "The episode watched last."
+"anime.status.title" = "Title of the show as the user says it."
+
+[labels]
+anime_airing = { title = "Anime episodes", name = "anime today" }
+anime_behind = { title = "Anime I am behind on", name = "anime you are behind on" }
+anime_changes = { title = "Moved anime episodes", name = "moved anime episodes" }
+anime_next = { title = "Next anime episode", name = "your next anime episode" }
+anime_progress = { title = "Record anime progress", name = "recording anime progress" }
+anime_refresh = { title = "Refresh the anime tracker", name = "refreshing the anime tracker" }
+anime_status = { title = "Change an anime status", name = "changing an anime status" }
+anime_title = { title = "Look up an anime", name = "an anime" }

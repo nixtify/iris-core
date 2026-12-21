@@ -1,0 +1,17 @@
+[module]
+id = "smalltalk"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+smalltalk = {}
+smalltalk_compliment = {}
+smalltalk_farewell = {}
+smalltalk_feeling_bad = {}
+smalltalk_feeling_good = {}
+smalltalk_greeting = {}
+smalltalk_help = {}
+smalltalk_howareyou = { context = "small talk" }
+smalltalk_identity = {}
+smalltalk_insult = {}
+smalltalk_love = {}
+smalltalk_thanks = {}

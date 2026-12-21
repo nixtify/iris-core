@@ -19,6 +19,7 @@ placeholder = ["something"]
 all = ["all", "every"]
 
 [messages]
+edited = "The note now reads: “{text}”."
 removed = "The note “{title}” is deleted."
 ask_which = "Which note should I delete?"
 "confirm_all.one" = "Really delete your note?"

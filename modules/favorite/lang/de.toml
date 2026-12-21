@@ -1,0 +1,6 @@
+[tools]
+"favorite.list" = "Die eigenen Kurzbefehle (Favoriten) des Nutzers nachsehen."
+"favorite.run" = "Einen Favoriten des Nutzers ausführen: eine App oder einen Link unter seinem Namen. Manche fragen vorher nach."
+
+[args]
+"favorite.run.name" = "Name des Favoriten."

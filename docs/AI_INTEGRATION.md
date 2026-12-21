@@ -6,243 +6,285 @@ checks every proposal.
 
 ## What is worth a paid request (`iris-nlu`, `fallback::worth_cloud`, `fallback::conversation`)
 
-- Clear local commands take the local path. Complex instructions can use the action planner when allowed by the routing level and the online consent settings.
+- Where a request goes is the router's decision (mode, difficulty, see below).
 - A knowledge question goes to the AI.
 - A sentence the network could not place and that is no real question is mostly noise from the speech
   recogniser: Iris asks back locally, which costs nothing.
 - Set phrases ("hi", "danke", "wie geht's") keep Iris's own answers; real conversation of four words or more
   ("ich fühle mich heute mies, weil ...") goes to the AI with the memory (setting "Conversations").
 
-## Action planning across the Core and Android
+## The agent: native tool calling (`iris-agent`, docs/adr/0007)
 
-The four routing levels express how readily Iris asks for interpretation. Android stores the choice
-and presents the slider. The Core owns the routing decision, the vocabulary of actions and the
-validation of the reply. Changing levels grants no additional device or network permission.
+The router decides per request whether the local brain or a language model answers. The model gets the actions it may
+use as native tools (OpenAI `tools`, `tool_choice: auto`); every tool call is checked against the typed arguments before
+anything happens, and the result goes back to the model until it answers in text. Android stores the settings and draws
+the screens; the core owns the routing, the tools, the checks and the loop. No setting grants a device or network
+permission.
 
-1. Resolve the current dialog first. When the user dismisses an unfinished request, discard its
-   outstanding question. A dismissal of a timer setup must leave existing timers alone.
-2. For a direct local command, use the existing skill: reachability is not routing, a plain command
-   stays local at every level. For a planning turn, select the tools this request needs (all parts of
-   a mixed order) and intersect them with the operations the host supports. Send the current
-   utterance and the selected argument contract through the assistant provider. Credentials, HTTP and web sessions
-   belong to the client. Research answers never enter the action dispatcher.
-3. Validate the entire proposal before any side effect. A clock time, a duration and a timestamp
-   are separate values. Resolve dates against a single turn clock and the host time zone.
-   A clarification is a dialog turn. It cannot also create an entry.
-4. Dispatch validated actions to their executor with the checked values (an action id and typed
-   arguments, never a sentence to interpret again) and report their individual outcomes. An Android
-   intent that hands off to another app may acknowledge the handoff only. Avoid replaying an action
-   when its outcome is uncertain.
+### Modes (`router::route`)
 
-A future home client supplies its own clock, capabilities, provider transport and executors. It
-can reuse the same Core policy and proposal validation. Introducing a capability requires a typed
-contract, a validator, an executor and tests for unavailable and rejected operations.
+| Mode | Where a request goes | Offline | Model failed |
+|---|---|---|---|
+| `local` | the local brain, nothing goes online | – | – |
+| `balanced` | local, unless the request is hard | local | local |
+| `ai_first` | the model | local | local |
+| `mostly_ai` | the model, except easy single commands | local, the user is told | network: local with notice; else an error |
+| `only_ai` | the model | local, the user is told | network: local with notice; else an error |
 
-### The contract, version 2 (`iris-core::actions`, `iris-core::plan`)
+An answer to an open question of the core stays local in every mode. **Difficulty** (`router::difficulty`) is judged by
+the shape of the request, not its topic: *hard* when it holds several requests, data to look up and combine, a question
+about earlier turns (words in `lang/router/<code>.toml`), or something the network does not read as a local action;
+*easy* when it is one action of at most 8 words the network is at least 95 % sure of; *normal* in between (at most 14
+words, at least 75 %). "Zeig mir, wo ich als Nächstes hin muss" is easy; "Zeig mir meinen Stundenplan für die Woche und ob
+ich Hausaufgaben habe" is hard (`specs/router.toml`, tested with the real network).
 
-**Levels.** `plan::route(level, text, lang, open_question, direct)` returns `local`, `talk` or `plan`. Level 1 (sparing)
-decides nothing here; the older routing (an unplaced sentence, knowledge questions, follow-ups) applies. Level 2
-(balanced) hands over questions about earlier turns ("warum", "wann wollte ich") as `talk` and long or several-task
-sentences as `plan`; level 3 (smart) also every sentence of nine words or more that is not a simple command; level 4
-(AI first) everything except simple commands. A request put as a question ("kannst du eine Erinnerung erstellen?") is a
-command, so it is `plan`, not `talk`. **Reachability is not routing:** an answer to an open question, a simple command
-("Timer auf 5 Minuten"), a sentence of two words or fewer and one plain command the local network is sure of
-(`Engine::direct`: its label is in `direct` in `core/actions/actions.toml`, e.g. `flashlight_on`, at most 7 words and the network at least 85 % sure: a long, vague sentence that the network happens to read as a command goes to the assistant) are `local` at every
-level, and never cost a request. Inside a larger order ("Taschenlampe an und danach einen Timer") the same simple
-words do not make it local: it is `plan`, and the assistant proposes `flashlight.set` as one step. The words are data
-in `core/lang/plan/<code>.toml`.
+**Tiers.** The user picks one model per tier (Blitz, Standard, Max, Private). With tier `auto` an easy request goes to
+Blitz, a normal one to Standard, a hard one to Max; a missing tier takes the nearest one that is set. With **only private
+models** every request goes to the Private tier (a model whose provider keeps no prompts, from the provider's catalog,
+never from the name); without one, the request stays local (`no_private_model`). Venice end-to-end encrypted models are
+refused: they have no native tool calls.
 
-**The tools of a request.** The registry (`core/actions/actions.toml`) holds every action the assistant may propose: id
-(`timer.set`), executor, needed capabilities, typed arguments. `Engine::available_actions` intersects it with
-`Host::has` (Android reports what the phone can really do: a clock app answers the alarm intent, the task app is set up,
-the calendar permission is granted, the phone has a torch). `plan::select` then picks for **this request** the families
-whose words (`[tools]` in the language file) appear anywhere in it, so a mixed order ("Termin in den Kalender und eine
-Erinnerung") gets the tools of every part and nothing else; a request that names no family gets all available actions.
-`plan::prompt` tells the assistant exactly these, with the turn's clock (weekday, date, time, zone).
+### What the model gets
 
-**What is sent.** The current sentence, the prompt and nothing else: no earlier turns, entries, contacts, calendar or
-memory. A follow-up ("nein, früher") is a question about earlier turns and goes as `talk`; the answer to a question the
-planner asked is joined to the sentence that raised it. The research AI never enters the planner: it only delivers
-content.
+The system prompt (`lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the memory the app sends
+(at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
+texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill answered ("Milch und Eier stehen auf der Einkaufsliste") and
+what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
+planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
+app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
 
-**Privacy: what the planner can be sent, and no setting changes it.** The planner gets the tools of the request, the turn's clock
-and the current sentence, nothing else: no stored entries (reminders, lists, notes, timers), contacts, calendar, notifications,
-memory, location or earlier turns, and never what a step returned (reading actions show their result on the phone only; the
-assistant is asked once per order). There is no setting that adds to this: the AI-use slider only says how early the assistant is
-asked. Inside the sentence the host replaces what the phone knows to be private by a neutral word before it leaves (Android:
-names of contacts, saved places, the values in the memory, phone numbers, e-mail addresses, account numbers: `Kontakt1`,
-`Ort1`, `Angabe1`, `Nummer1`, `Mail1`, `Konto1`) and puts the words back into the checked actions on the phone after the core
-validated them, so the order still works and the AI never learns who "Kontakt1" is (`PlannerPrivacy`; tests
-`theProviderGetsTheToolsTheClockAndTheMaskedSentenceOnly` and `whatAReadingStepReturnsNeverGoesBackToTheProvider`, which switch
-every optional sharing setting on and check everything the provider received).
+**Which tools are sent** (`iris_agent::select`). Of the actions the phone can carry out now
+(`Engine::available_actions`), a request sends the base modules (`base = true` in module.toml: memory, entry), the
+modules of the local network's three likeliest labels (at least 5 % each), the module of the previous request's best
+label, and `load_module`, whose description lists every other module with its verbs ("weather (show, forecast,
+hourly)"). A `load_module` call adds those tools for the rest of the turn and costs one round. A call of an available
+tool that was not sent is checked and carried out like any other, so a guess of the network never forbids anything.
+Measured with `crates/iris-agent/examples/tool_tokens.rs` and `scripts/count-tokens.py` on twelve example requests:
+system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k_base; Qwen2.5: 10 872 to 1 650).
 
-**One clock per turn.** The clock and the offered tools are fixed when the prompt is made (`plan_prompt` keeps them) and
-the reply is checked against the same instant and the same offer (`plan_validate`; after ten minutes, or if the phone's
-clock went backwards, the current time is used, the tools stay). A relative word turned into a fixed date is judged against
-the clock the assistant was given.
+### The loop (`Agent`)
 
-**The reply.** One JSON object, in one of three forms:
+1. The model answers with tool calls or text. At most 8 calls per answer, 6 rounds per request. Every answer is
+   streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
+   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). Tool calls are put
+   together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
+   which is read the same way.
+2. Each call is checked (`Registry::check_call`): a tool of an action the phone can carry out now, a JSON object of at most 8 KiB, no unknown
+   or missing argument, every value in its type and range, a moment more than a minute ahead of the turn's clock. A call
+   that fails the check is not carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it.
+3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
+   `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
+   The skill does not ask a second time (`Cx::confirmed`).
+4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
+   of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
+   dropped and sent to the model, which asks the user in its answer.
+5. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app.
 
-```json
-{"version":2,"actions":[ {"type":"reminder.create","title":"Schuhhaus Müller","date":"2026-11-19","time":"16:00"},
-                         {"type":"alarm.set","time":"15:40","date":"2026-11-19"} ]}
-{"version":2,"ask":{"slot":"time"}}
-{"version":2,"not_action":true}
-```
-
-`date` is `YYYY-MM-DD`, `time` is `HH:MM`; a duration only ever appears as `seconds`. The arguments of each action are in
-the table below.
-
-**Validation (`plan::validate`, `Registry::check`).** Everything or nothing: one bad action rejects the whole proposal and
-nothing is carried out before it is accepted. Rejected: another `version`, an unknown action or field, an action that was
-not offered for this request or that the phone cannot carry out (`unsupported`), more than 8 actions, a missing or wrongly
-typed argument, a number or enum value out of its range, a time or date that is not exactly `HH:MM` / `YYYY-MM-DD`, a date
-in the past or more than a year ahead, a moment (date plus time) that is not more than a minute ahead of the turn's clock
-in the host's zone, a duration outside its range, and text that is empty, too long, or holds control characters, sentence
-punctuation or brackets. An `ask` takes one of the slots `time`, `date`, `duration`, `title`, `list`; its question is
-the core's own sentence, not the assistant's text, and it never comes with actions. `not_action` goes back to the
-assistant as a text question. Date and time are resolved once, in the core: the executor receives `at_ms`.
-
-**Execution.** A checked action goes to its executor as an action id with its checked values, **never as a sentence to
-read again**. `Engine::plan_run(actions)` runs the actions in order: a core action calls `Skill::act` of the skill the
-registry names (same replies, undo, scheduling and confirmations as a spoken request); a step only the app can do comes back
-in `host` (`{action, args}`), Android runs it with its own code (`hostAct`) and reports `plan_continue(ok)`. The run stops at
-a question, at a step of the app and at the first action that fails, finds nothing, finds several entries
-(`action_unclear`: nothing is changed) or has an unknown outcome. What was done is reported and the steps that did not run
-are counted (`left`, "Noch offen: …"). Nothing is repeated.
-
-**A plan that waits goes on exactly once.** The validated actions that have not run yet stay in the core while the plan waits.
-(1) The core asked a confirmation ("Termin eintragen?"): the answer goes through `Engine::process`; only if the skill
-completed the confirmed step (`Cx::proceed`) the rest runs, once. "Nein", "Lassen wir's", another request, a failure, an
-expired question (`question_ttl`), a question dismissed with `cancel_question` and anything unclear drop the rest; a later
-"ja" then finds nothing waiting. (2) The app asked its own question (which contact, which app): Android calls `plan_wait`,
-handles the answer as always and reports a completed step with `plan_continue(ok)`; anything else, or a new request, calls
-`plan_drop`. While a question of the core is open, no other plan action runs.
-
-**Permissions and confirmations stay.** Android's runtime permissions are checked by the same device code as for a spoken
-request (`Denied` opens the settings screen). A calendar entry is never written before the user said yes
-(`calendar.event` asks, the reminder skill's `event.confirm` writes), an alarm is dismissed only after the alarm skill's
-question, and the calendar is offered to the planner only while the permission is granted.
-
-**A rejected plan or an unreachable provider changes nothing.** If the core rejects the proposal, or the provider times out or
-refuses (a transport failure), nothing is carried out and the sentence is **not** handed to the local interpretation: it went
-to the planner because the local reading is not trusted for it. Iris says so and asks to say it again. (A core that has no
-prompt for the request, or the consent or the setting being off, leaves the sentence to the local path: nothing was
-proposed and nothing was sent.)
+**Permissions and confirmations stay.** Android's runtime permissions are checked by the same device code as for a
+spoken request. A calendar entry, a reply to a notification, dismissing an alarm and deleting are confirmed by the user
+before they happen.
 
 **Dismissing a question.** `Engine::cancel_question` drops the open question and nothing else: running timers and
-existing entries stay, and nothing is created from the half-finished request. Android ends an open planner question with
-a dismissal of any length ("Es reicht, ich brauche keinen Timer mehr"): nothing goes to the assistant again.
+existing entries stay, and nothing is created from the half-finished request.
 
-#### The actions (50)
+#### The actions (88)
 
-`exec` is the skill whose `act` carries it out; `host (Android)`: a step only the app can do, handed to Android with its checked
-values. Needs: capabilities the host must report (`Phone.has_capability`). Every action has a test in
-`crates/iris-cli/tests/plan.rs` (`every_action_of_the_registry_has_a_test_here` and `..._has_an_executor_that_knows_it` keep
-the table and the tests honest) and a description and tool words in every language file (`plan::tests::the_language_data_is_valid_and_describes_every_action`).
-Arguments marked `?` are optional.
+Each action belongs to a feature module (`modules/<id>/`, format in `modules/README.md`); the table is the sum of
+all modules. `exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
+capabilities the host must report (`Phone.has_capability`). Risk: `read`, `act`, `send`, `delete`, `pay`; the last three
+wait for the user, and so does an action marked "(asks)" and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a description in each of its module's language files
+(`modules/<id>/lang/<code>.toml`) and an example sentence in its module's `specs.toml` that
+`crates/iris-ffi/tests/agent_tools.rs` plays through the boundary to its executor; each family has tests against the
+real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are optional.
 
-| Action | Arguments | exec | Needs | Confirmation | Test |
-|---|---|---|---|---|---|
-| `timer.set` | seconds, label? | timer | schedule |  | `timers_are_set_shown_paused_resumed_extended_and_cancelled` |
-| `timer.cancel` | label?, all? | timer | schedule |  | `timers_are_set_shown_paused_resumed_extended_and_cancelled` |
-| `timer.pause` | label? | timer | schedule |  | `timers_are_set_shown_paused_resumed_extended_and_cancelled` |
-| `timer.resume` | label? | timer | schedule |  | `timers_are_set_shown_paused_resumed_extended_and_cancelled` |
-| `timer.extend` | seconds, label? | timer | schedule |  | `timers_are_set_shown_paused_resumed_extended_and_cancelled` |
-| `timer.show` | label? | timer | – |  | `timers_are_set_shown_paused_resumed_extended_and_cancelled` |
-| `alarm.set` | time, date?, repeat? | alarm | alarm |  | `an_alarm_is_set_with_a_date_or_for_the_next_time_the_clock_shows_it` |
-| `alarm.next` | – | alarm | alarm |  | `the_next_alarm_is_asked_for_and_dismissing_asks_first` |
-| `alarm.show` | – | alarm | alarm |  | `the_next_alarm_is_asked_for_and_dismissing_asks_first` |
-| `alarm.dismiss` | time? | alarm | alarm | asks first | `the_next_alarm_is_asked_for_and_dismissing_asks_first` |
-| `reminder.create` | title, date, time, repeat? | reminder | schedule |  | `reminders_are_created_shown_moved_and_deleted` |
-| `reminder.show` | – | reminder | – |  | `reminders_are_created_shown_moved_and_deleted` |
-| `reminder.delete` | title | reminder | schedule |  | `a_title_that_fits_two_reminders_changes_nothing` |
-| `reminder.move` | title, date, time | reminder | schedule |  | `reminders_are_created_shown_moved_and_deleted` |
-| `list.add` | list, items (up to 20) | lists | – |  | `list_entries_are_added_shown_ticked_off_and_removed` |
-| `list.show` | list? | lists | – |  | `list_entries_are_added_shown_ticked_off_and_removed` |
-| `list.check_all` | list | lists | – |  | `many_entries_for_two_lists_are_two_actions_and_a_cross_list_tick_is_decided_on_the_phone` |
-| `list.check_common` | list, other | lists | – |  | same: ticks off on `list` what is also on `other`, decided on the phone, so the assistant never needs to see either list |
-| `list.check` | item, list? | lists | – |  | `list_entries_are_added_shown_ticked_off_and_removed` |
-| `list.remove` | item, list? | lists | – |  | `list_entries_are_added_shown_ticked_off_and_removed` |
-| `note.add` | text | notes | – |  | `notes_are_added_shown_and_removed` |
-| `note.show` | – | notes | – |  | `notes_are_added_shown_and_removed` |
-| `note.remove` | text | notes | – |  | `notes_are_added_shown_and_removed` |
-| `device.volume` | change, percent?, ring? | device | device |  | `the_phone_is_changed_with_the_checked_values` |
-| `device.brightness` | change, percent? | device | device |  | `the_phone_is_changed_with_the_checked_values` |
-| `device.sound_mode` | mode | device | device |  | `the_phone_is_changed_with_the_checked_values` |
-| `device.dnd` | on | device | device |  | `the_phone_is_changed_with_the_checked_values` |
-| `task.create` | title, date? | reminder | tasks |  | `a_task_goes_to_the_task_app` |
-| `calendar.event` | title, date, time, minutes? | reminder | calendar | asks first | `after_a_yes_the_event_and_the_reminder_exist_exactly_once` |
-| `flashlight.set` | on | host (Android) | flashlight |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `reminder.snooze` | seconds? | reminder | schedule |  | `a_reminder_that_just_rang_is_snoozed_by_the_given_time` |
-| `clock.time` | – | clock | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `clock.date` | – | clock | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `stopwatch.start` | – | stopwatch | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `stopwatch.stop` | – | stopwatch | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `stopwatch.reset` | – | stopwatch | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `stopwatch.show` | – | stopwatch | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `convert.units` | value, from, to | convert | – |  | `the_clock_the_stopwatch_and_unit_conversion_answer` |
-| `search.web` | query | device | device |  | `a_web_search_and_what_plays_and_notifications` |
-| `music.playing` | – | device | media |  | `a_web_search_and_what_plays_and_notifications` |
-| `notification.read` | from? | device | notifications |  | `a_web_search_and_what_plays_and_notifications` |
-| `notification.reply` | message, from? | device | notifications | asks first | `a_reply_to_a_notification_always_asks_before_it_sends` |
-| `music.control` | action, query? | host (Android) | media |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `app.open` | app | host (Android) | apps |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `navigation.start` | place | host (Android) | maps |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `call.start` | contact | host (Android) | contacts |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `weather.show` | date?, place? | host (Android) | weather |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `calendar.show` | date?, days? | host (Android) | calendar_read |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `day.overview` | tomorrow? | host (Android) | weather |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `battery.show` | – | host (Android) | – |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `calculator.compute` | expression | host (Android) | – |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
-| `joke.tell` | – | host (Android) | – |  | `a_step_only_the_app_can_do_is_handed_over_with_its_checked_values (core); AssistantPlanTest (app)` |
+| Action | Arguments | exec | Needs | Risk |
+|---|---|---|---|---|
+| `timer.set` | seconds, label? | timer | schedule | act |
+| `timer.cancel` | label?, all? | timer | schedule | act |
+| `timer.pause` | label? | timer | schedule | act |
+| `timer.resume` | label? | timer | schedule | act |
+| `timer.extend` | seconds, label? | timer | schedule | act |
+| `timer.show` | label? | timer | – | read |
+| `alarm.set` | time, date?, repeat? | alarm | alarm | act |
+| `alarm.next` | – | alarm | alarm | read |
+| `alarm.show` | – | alarm | alarm | read |
+| `alarm.dismiss` | time? | alarm | alarm | delete |
+| `reminder.create` | title, date, time, repeat?, days? | reminder | schedule | act |
+| `reminder.show` | – | reminder | – | read |
+| `reminder.delete` | title | reminder | schedule | delete |
+| `reminder.move` | title, date, time | reminder | schedule | act |
+| `list.add` | list, items | lists | – | act |
+| `list.show` | list? | lists | – | read |
+| `list.check` | item, list? | lists | – | act |
+| `list.remove` | item, list? | lists | – | delete |
+| `list.check_all` | list | lists | – | act |
+| `list.check_common` | list, other | lists | – | act |
+| `note.add` | text | notes | – | act |
+| `note.show` | – | notes | – | read |
+| `note.remove` | text | notes | – | delete |
+| `device.volume` | change, percent?, ring? | device | device | act |
+| `device.brightness` | change, percent? | device | device | act |
+| `device.sound_mode` | mode | device | device | act |
+| `device.dnd` | on | device | device | act |
+| `task.create` | title, date? | reminder | tasks | act |
+| `calendar.event` | title, date, time, minutes? | reminder | calendar | act (asks) |
+| `flashlight.set` | on | host (`Phone::call`) | flashlight | act |
+| `reminder.snooze` | seconds? | reminder | schedule | act |
+| `clock.time` | – | clock | – | read |
+| `clock.date` | – | clock | – | read |
+| `stopwatch.start` | – | stopwatch | – | act |
+| `stopwatch.stop` | – | stopwatch | – | act |
+| `stopwatch.reset` | – | stopwatch | – | act |
+| `stopwatch.show` | – | stopwatch | – | read |
+| `convert.units` | value, from, to | convert | – | read |
+| `search.web` | query | device | device | act |
+| `music.playing` | – | device | media | read |
+| `notification.read` | from? | device | notifications | read |
+| `notification.reply` | message, from? | device | notifications | send |
+| `music.control` | action, query? | host (`Phone::call`) | media | act |
+| `app.open` | app | host (`Phone::call`) | apps | act |
+| `navigation.start` | place | host (`Phone::call`) | maps | act |
+| `call.start` | contact | host (`Phone::call`) | contacts | send |
+| `weather.show` | date?, place? | host (`Phone::call`) | weather | read |
+| `calendar.show` | date?, days? | host (`Phone::call`) | calendar_read | read |
+| `day.overview` | tomorrow? | host (`Phone::call`) | weather | read |
+| `battery.show` | – | host (`Phone::call`) | – | read |
+| `calculator.compute` | expression | host (`Phone::call`) | – | read |
+| `joke.tell` | – | host (`Phone::call`) | – | read |
+| `school.next_lesson` | subject? | host (`Phone::call`) | school | read |
+| `school.timetable` | date?, days? | host (`Phone::call`) | school | read |
+| `school.homework` | days?, subject? | host (`Phone::call`) | school | read |
+| `school.exams` | days?, subject? | host (`Phone::call`) | school | read |
+| `school.cancelled` | date?, days? | host (`Phone::call`) | school | read |
+| `school.messages` | – | host (`Phone::call`) | school | read |
+| `research.ask` | question | host (`Phone::call`) | research | read |
+| `weather.forecast` | place?, days? | host (`Phone::call`) | weather | read |
+| `weather.hourly` | hours? | host (`Phone::call`) | weather | read |
+| `calendar.next` | – | host (`Phone::call`) | calendar_read | read |
+| `task.show` | date?, days? | host (`Phone::call`) | tasks | read |
+| `anime.airing` | date?, days?, all? | host (`Phone::call`) | tracker | read |
+| `anime.next` | – | host (`Phone::call`) | tracker | read |
+| `anime.behind` | – | host (`Phone::call`) | tracker | read |
+| `anime.changes` | – | host (`Phone::call`) | tracker | read |
+| `anime.info` | title | host (`Phone::call`) | tracker | read |
+| `anime.progress` | title, episode | host (`Phone::call`) | tracker | act (asks) |
+| `anime.status` | title, status | host (`Phone::call`) | tracker | act (asks) |
+| `anime.refresh` | – | host (`Phone::call`) | tracker | act (asks) |
+| `lyrics.show` | song | host (`Phone::call`) | lookups | read |
+| `song.recognize` | – | host (`Phone::call`) | apps | act |
+| `settings.open` | panel | host (`Phone::call`) | device | act |
+| `settings.state` | panel | host (`Phone::call`) | device | read |
+| `favorite.list` | – | host (`Phone::call`) | favorites | read |
+| `favorite.run` | name | host (`Phone::call`) | favorites | act |
+| `memory.remember` | fact | host (`Phone::call`) | memory | act |
+| `memory.recall` | about? | host (`Phone::call`) | memory | read |
+| `memory.forget` | fact | host (`Phone::call`) | memory | delete |
+| `reminder.rename` | title, new_title | reminder | – | act |
+| `list.move` | item, list?, to | lists | – | act |
+| `list.rename` | item, list?, new_text | lists | – | act |
+| `note.edit` | text, new_text | notes | – | act |
+| `list.clear` | list | lists | – | delete |
+| `note.clear` | – | notes | – | delete |
+| `reminder.clear` | – | reminder | schedule | delete |
+| `entry.undo` | – | engine | – | act |
+
+#### What the phone returns (`Phone::call`)
+
+The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
+(the app shows its own card at the same time); `{"ok": false, "error": "<code>"}` says why not. Common codes: `denied`
+(a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
+`failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
+are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
+
+| Action | `ok: true` carries |
+|---|---|
+| `school.next_lesson` | `lesson`: `{date, start, end, subject, room, teacher, state}` or null |
+| `school.timetable` | `days`: `[{date, lessons: [{start, end, subject, room, teacher, state}]}]`; `state`: regular, cancelled, changed, irregular, exam |
+| `school.homework` | `homework`: `[{due, subject, text, done}]` |
+| `school.exams` | `exams`: `[{date, start, end, subject, kind, room}]` |
+| `school.cancelled` | `changes`: `[{date, start, end, subject, state, room, teacher}]` |
+| `school.messages` | `messages`: `[{subject, text, unread}]` |
+| `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
+| `weather.forecast` | `place, unit, days: [{date, condition, low, high, rain_chance}]` |
+| `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]` |
+| `calendar.show` | `events`: `[{date, start, end, all_day, title}]` |
+| `calendar.next` | `event`: as above, or null |
+| `task.show` | `tasks`: `[{title, due, done}]` |
+| `day.overview` | `text`: the overview as Iris says it |
+| `battery.show` | `percent, charging, time_left` (when Android tells it) |
+| `calculator.compute` | `expression, result` |
+| `joke.tell` | `text` |
+| `anime.airing`, `anime.next` | `episodes`: `[{title, episode, at}]` |
+| `anime.behind` | `shows`: `[{title, watched, aired}]` |
+| `anime.changes` | `changes`: `[{title, episode, was, now}]` (the old and the new airing time) |
+| `anime.info` | `show`: `{title, progress, total, status, next_episode, next_at}` |
+| `anime.progress`, `anime.status`, `anime.refresh` | nothing more; errors: `not_in_list`, `beyond_total`, `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app` |
+| `lyrics.show` | `found, title, artist`; the lyrics are shown, not returned |
+| `song.recognize`, `settings.open`, `navigation.start`, `flashlight.set` | nothing more |
+| `music.control` | `confirmed: false`: the command went to the player, which does not say whether it played |
+| `app.open` | `app`: the app that was opened |
+| `call.start` | `contact`: who is called; `dialer_opened: true` when the dialer opened instead of a direct call |
+| `favorite.run` | `name`: the favorite that ran |
+| | `app.open`, `call.start`, `favorite.run`, `memory.forget` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
+| `settings.state` | `on` |
+| `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
+| `memory.remember`, `memory.forget` | nothing more |
+| `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
+| `research.ask` | `answer`: the cleaned research answer |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
-| Iris function (classifier label / skill) | Local | Planner action | Remark |
+| Iris function (classifier label / skill) | Local | Tool | Remark |
 |---|---|---|---|
 | timer set / query / cancel / pause / resume / extend | yes | `timer.*` | |
-| alarm set / next / list / dismiss | yes | `alarm.*` | one-off and repeating (daily, weekdays, weekly) |
-| reminder create / list / delete / move / snooze | yes | `reminder.*` | repeating via `repeat`; snooze acts on the reminder that rang last |
-| lists: add / read / check / remove | yes | `list.*` | "empty a list" (asks first) stays spoken |
-| notes: add / read / remove | yes | `note.*` | "delete all notes" (asks first) stays spoken |
+| alarm set / next / list / dismiss | yes | `alarm.*` | dismissing asks first |
+| reminder create / list / delete / move / snooze / rename / delete all | yes | `reminder.*` | repeats daily, on weekdays, weekly or on certain weekdays (`days`); snooze acts on the reminder that rang last |
+| lists: add / read / check / remove / check all / check common / move / rename / empty | yes | `list.*` | removing and emptying ask first |
+| notes: add / read / remove / edit / delete all | yes | `note.*` | removing and deleting all ask first |
+| undo the last change | yes | `entry.undo` | the engine's own journal, as for "mach das rückgängig" |
+| tidy up entries ("Ordne meine Erinnerungen") | – | `reminder.show`, `list.show`, `note.show` + `reminder.rename`, `list.move`, `list.rename`, `note.edit` | the model proposes in its answer and changes only after a yes (system prompt) |
 | time, date | yes | `clock.time`, `clock.date` | |
 | stopwatch | yes | `stopwatch.*` | |
 | unit conversion | yes | `convert.units` | units as words of the user's language |
 | volume, brightness, sound mode, do not disturb | yes | `device.*` | system permissions as for a spoken request |
-| web search in the browser | yes | `search.web` | the online research AI is not an action: it only delivers content |
+| system settings panels (Wi-Fi, Bluetooth, mobile data, airplane mode, NFC, location, battery saver, display, sound) | yes | `settings.open`, `settings.state` | Android lets apps open the panel, not switch; state only for Wi-Fi, airplane mode and location |
+| web search in the browser | yes | `search.web` | |
 | what is playing | yes | `music.playing` | |
-| notifications: read / reply | yes | `notification.read`, `notification.reply` | a reply always asks "send?" first |
-| flashlight on / off | yes (every level, no request) | `flashlight.set` | |
-| music: play / pause / next / previous | yes (every level) | `music.control` | |
-| open an app | yes (every level) | `app.open` | several matches: the app asks which; the plan waits |
-| navigation | yes (every level) | `navigation.start` | |
-| call | yes (every level) | `call.start` | contacts permission; several numbers: the app asks which; the plan waits |
-| weather (day, place) | yes (every level) | `weather.show` | |
-| calendar: read out | yes (every level) | `calendar.show` | read permission |
+| song recognition | yes | `song.recognize` | opens the recognition app (Audile) |
+| lyrics | yes | `lyrics.show` | only with the user's consent to online lookups (`lookups`); the title goes to genius.com; the model learns only whether they were found |
+| notifications: read / reply | yes | `notification.read`, `notification.reply` | a reply always asks "send?" first; it keeps its sentences (`message`) |
+| flashlight on / off | yes | `flashlight.set` | |
+| music: play (with a query) / pause / next / previous | yes | `music.control` | |
+| open an app | yes | `app.open` | several matches: the app answers `{"ok":false}` with the choices, the model asks |
+| favorites (the user's own shortcuts) | yes | `favorite.list`, `favorite.run` | one marked "ask first" waits for a yes |
+| navigation | yes | `navigation.start` | |
+| call | yes | `call.start` | asks first; several numbers: the app answers with the choices, the model asks |
+| weather (day, place), several days (next rain, rainy days, week), next hours | yes | `weather.show`, `weather.forecast`, `weather.hourly` | the hourly chart is the weather app's data for the user's place |
+| calendar: read out, next appointment | yes | `calendar.show`, `calendar.next` | read permission |
 | calendar: create | yes | `calendar.event` | asks "write it?" first |
-| task app: create | yes | `task.create` | task app set up |
-| day overview | yes (every level) | `day.overview` | |
-| battery | yes (every level) | `battery.show` | |
-| calculator | yes (every level) | `calculator.compute` | digits and operators only |
-| joke | yes (every level) | `joke.tell` | |
+| task app: create, read | yes | `task.create`, `task.show` | task app set up and switched on |
+| day overview | yes | `day.overview` | |
+| battery (level, time left) | yes | `battery.show` | |
+| calculator | yes | `calculator.compute` | digits and operators only |
+| joke | yes | `joke.tell` | |
+| school: next lesson (of a subject), room, teacher, timetable (first/last lesson, breaks, free periods, longest day), homework, exams, cancellations, messages | yes | `school.*` | the app returns lessons with times, rooms and teachers; the model works out the rest |
+| anime tracker: airing (mine or all), next episode, behind, changes, a show's state | yes | `anime.airing`, `anime.next`, `anime.behind`, `anime.changes`, `anime.info` | reads the tracker app's shared lists |
+| anime tracker: progress, status, refresh | yes | `anime.progress`, `anime.status`, `anime.refresh` | asks first, as the spoken way does; the tracker's own write permission and rate limit stay |
+| memory: remember, recall, forget | yes | `memory.remember`, `memory.recall`, `memory.forget` | only with the memory setting on (`memory`); forgetting asks first |
+| knowledge question with web research | – | `research.ask` | the research service the user chose (Lumo); the question keeps its sentence (`message`) |
+| translation | yes | – | the model translates itself; nothing leaves for a second service (lingva.ml stays the local way) |
+| smalltalk | yes | – | answered by the model, or locally |
+| repeat, say again, revise, "the second one" | yes | – | the history the app sends |
 
-**Gaps, stated on purpose.** These Iris functions are reached by the user's own words only; the assistant cannot start them as
-a plan step yet:
+**Stated on purpose.** A calendar entry with a repeat and an alarm further than a year ahead are not offered. Every tool
+is offered at once (about 30,700 characters of tool definitions with all capabilities, compact JSON; roughly 9,000 tokens
+by the usual 3 to 4 characters per token, not measured with a tokenizer); offering only the tools a request needs would
+cost less and is not built.
 
-- **Translation and lyrics**: they need the existing one-time "may I send this to a lookup site?" consent, which only the
-  Kotlin assistant holds (`Pending.Online`); no typed contract yet.
-- **School (Untis) queries and anime tracker queries and list changes**: many query shapes read from a sentence frame
-  (`heads`, `slots`); the anime list changes ask for a yes in Kotlin. No typed contract yet.
-- **Task app: read the tasks** (`tasks_list`) and **memory** (`memory_remember`, `memory_recall`): not in the registry yet
-  (memory has its own review screen).
-- **The phone's settings panels** (`system_settings`) and **song recognition** (`song_recognize`, opens another app).
-- **Smalltalk** is answered locally or by the conversation AI, never as an action.
-- **Alarm and reminder repeats on specific weekdays** ("montags und mittwochs"): only daily, weekdays and weekly.
-- A calendar entry with a repeat, and an alarm with a date further than a year ahead.
-
-Adding an action needs a registry entry, a description and tool words per language, the `act` of its executor (or a branch in
-Android's `hostAct`), a test against the real engine and tests for rejected and unavailable operations.
+Adding an action means adding it to its module (`modules/<id>/module.toml` with its risk, a description per language in
+`lang/`, an example sentence in `specs.toml`), the `act` of its executor (or the app's capability for `Phone::call`), and
+tests for rejected and unavailable operations. A new feature is a new module directory; nothing else lists it. The steps
+across core and app are in `.claude/skills/add-capability/SKILL.md`.
 
 ## Tidying up entries (`iris-cloud::organize`)
 

@@ -1,5 +1,6 @@
 //! `iris "erinnere mich um fünf an den Hund"` answers once; without a sentence it reads one per line.
 //! `iris spec <files>` runs conversation specs.
+//! `iris tools [--lang de]` prints the actions as tools: name, description, argument schema, risk.
 //! `--db <file>` (or IRIS_DB) keeps entries in a SQLite file between runs.
 //! `--brain <dir>` (or IRIS_BRAIN_DIR) plugs in the trained network: a directory with brain.onnx, meta.txt, pieces.tsv.
 
@@ -20,6 +21,13 @@ fn main() {
             failed += failures.len();
         }
         std::process::exit(if failed == 0 { 0 } else { 1 });
+    }
+    if args.first().map(String::as_str) == Some("tools") {
+        let lang = args.iter().position(|a| a == "--lang").and_then(|i| args.get(i + 1)).map_or("de", String::as_str);
+        let actions: Vec<_> = iris_core::actions::registry().all().iter().collect();
+        let tools = iris_core::tool::tools(&actions, lang);
+        println!("{}", serde_json::to_string_pretty(&tools).expect("tools serialise"));
+        return;
     }
     let mut lang = "de".to_string();
     if let Some(i) = args.iter().position(|a| a == "--lang") {

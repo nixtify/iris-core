@@ -1,0 +1,19 @@
+# Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
+# 2026-11-18, 14:00 in Berlin.
+
+[[case]]
+text = "Ich muss um acht in der Schule sein und brauche eine halbe Stunde, weck mich"
+calls = [{ tool = "alarm_set", args = { time = "07:30", date = "2026-11-19" } }]
+
+[[case]]
+text = "When does my next alarm go off?"
+lang = "en"
+calls = [{ tool = "alarm_next", args = {} }]
+
+[[case]]
+text = "Zeig mir meine Wecker"
+calls = [{ tool = "alarm_show", args = {} }]
+
+[[case]]
+text = "Schalte den Wecker um sieben aus"
+calls = [{ tool = "alarm_dismiss", args = { time = "07:00" } }]

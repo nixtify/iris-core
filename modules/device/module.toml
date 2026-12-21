@@ -1,0 +1,31 @@
+[module]
+id = "device"
+profiles = ["mobile", "desktop"]
+
+[[action]]
+id = "device.volume"
+risk = "act"
+exec = "skill:device"
+need = ["device"]
+args = [{ name = "change", kind = "enum", required = true, values = ["up", "down", "set"] }, { name = "percent", kind = "int", min = 0, max = 100 }, { name = "ring", kind = "bool" }]
+
+[[action]]
+id = "device.brightness"
+risk = "act"
+exec = "skill:device"
+need = ["device"]
+args = [{ name = "change", kind = "enum", required = true, values = ["up", "down", "set", "auto"] }, { name = "percent", kind = "int", min = 1, max = 100 }]
+
+[[action]]
+id = "device.sound_mode"
+risk = "act"
+exec = "skill:device"
+need = ["device"]
+args = [{ name = "mode", kind = "enum", required = true, values = ["ring", "vibrate", "silent"] }]
+
+[[action]]
+id = "device.dnd"
+risk = "act"
+exec = "skill:device"
+need = ["device"]
+args = [{ name = "on", kind = "bool", required = true }]

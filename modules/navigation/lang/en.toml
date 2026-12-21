@@ -1,0 +1,8 @@
+[tools]
+"navigation.start" = "Show a place in the maps app."
+
+[args]
+"navigation.start.place" = "The place or address."
+
+[labels]
+navigation = { title = "Start navigation", name = "navigation" }

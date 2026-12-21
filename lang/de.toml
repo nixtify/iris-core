@@ -164,8 +164,6 @@ undo_failed = "Das Rückgängigmachen ist fehlgeschlagen."
 nothing_to_undo = "Es gibt nichts zum Rückgängigmachen."
 cancelled = "Okay, abgebrochen."
 not_understood = "Das habe ich nicht verstanden."
-"plan_left.one" = "Noch offen: ein Schritt."
-"plan_left.other" = "Noch offen: {n} Schritte."
 action_denied = "Dafür fehlt die Erlaubnis."
 action_unavailable = "Das geht auf diesem Gerät gerade nicht."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
@@ -188,3 +186,28 @@ action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 "repeat.daily" = "täglich"
 "repeat.weekdays" = "werktags"
 "repeat.weekly" = "wöchentlich"
+"nlu.or" = "oder"
+"nlu.clarify" = "Meinst du {a} oder {b}?"
+"nlu.suggest" = "Ich bin nicht sicher, was du genau willst. Meinst du {names}? Sag es mir gern noch einmal etwas genauer."
+"nlu.knowledge_online" = "Das ist eine Wissensfrage, ich frage dafür die Online-KI."
+"nlu.knowledge_offline" = "Das ist eine Wissensfrage. Dafür brauche ich die Online-KI, die ist aber nicht eingerichtet (Einstellungen, KI-Assistent). Offline kann ich Erinnerungen, Listen, Notizen, Timer, Wecker, Wetter, Kalender, Stundenplan, Anime, Musik, Anrufe, Navigation und mehr. Sag „Befehle“ für Beispiele."
+"nlu.fragment_topic" = "Das habe ich nur halb verstanden. Meinst du das zu „{topic}“? Sag zum Beispiel „und morgen?“ oder die ganze Frage."
+"nlu.fragment" = "Das war mir zu kurz. Worum geht es? Zum Beispiel: „Stell einen Timer auf zehn Minuten“ oder „Wie wird das Wetter morgen?“."
+"nlu.unknown" = "Das habe ich nicht verstanden. Sag es bitte anders, zum Beispiel: „Wann ist mein nächster Termin?“ oder „Erkennst du dieses Lied?“."
+
+# Wie das Modell einen Wert jeder Argument-Art schreiben soll (modules/<id>/module.toml, crates/iris-core/src/tool.rs).
+[tool_kinds]
+date = "Datum als JJJJ-MM-TT; rechne relative Tage (morgen, nächsten Freitag) selbst um."
+time = "Uhrzeit als HH:MM, 24 Stunden."
+seconds = "Dauer in Sekunden."
+text = "Kurzer Text ohne Satzzeichen im Inneren (kein . : ; ! ? und keine Klammern)."
+texts = "Kurze Hauptwort-Gruppen ohne Verb und ohne Satzzeichen."
+expression = "Nur Ziffern und + - * / ^ ( ) . , %."
+message = "Freier Text in ganzen Sätzen, so wie er gesendet werden soll."
+weekdays = "Wochentage als mon, tue, wed, thu, fri, sat, sun."
+
+# Wenn das Netz unsicher ist: Woran eine Frage oder eine Wissensbitte ohne Fragezeichen zu erkennen ist (reguläre Ausdrücke, am Satzanfang).
+[nlu]
+question = ['wer', 'was', 'wann', 'wo', 'wie', 'warum', 'wieso', 'weshalb', 'welche[rsnm]?', 'wieviel\w*']
+explain = ['erzähl\w*', 'nenn\w*', 'erklär\w*', 'beschreib\w*', 'sag mir', 'übersetz\w*', 'fass\w* .* zusammen']
+polite = ['bitte']

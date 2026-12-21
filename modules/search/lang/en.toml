@@ -1,0 +1,5 @@
+[tools]
+"search.web" = "Open a web search in the browser. Only when the user wants to search, not to answer a knowledge question."
+
+[labels]
+search_web = { title = "Search the web", name = "a web search" }

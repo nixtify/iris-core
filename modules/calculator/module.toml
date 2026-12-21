@@ -1,0 +1,12 @@
+[module]
+id = "calculator"
+profiles = ["mobile", "desktop", "server"]
+
+[labels]
+calculator = {}
+
+[[action]]
+id = "calculator.compute"
+risk = "read"
+exec = "host"
+args = [{ name = "expression", kind = "expression", required = true, max = 80 }]

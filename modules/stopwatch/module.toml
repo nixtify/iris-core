@@ -1,0 +1,27 @@
+[module]
+id = "stopwatch"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "stopwatch.start"
+risk = "act"
+exec = "skill:stopwatch"
+args = []
+
+[[action]]
+id = "stopwatch.stop"
+risk = "act"
+exec = "skill:stopwatch"
+args = []
+
+[[action]]
+id = "stopwatch.reset"
+risk = "act"
+exec = "skill:stopwatch"
+args = []
+
+[[action]]
+id = "stopwatch.show"
+risk = "read"
+exec = "skill:stopwatch"
+args = []

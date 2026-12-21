@@ -1,0 +1,18 @@
+[module]
+id = "notification"
+profiles = ["mobile"]
+
+[[action]]
+id = "notification.read"
+risk = "read"
+exec = "skill:device"
+need = ["notifications"]
+args = [{ name = "from", kind = "text", max = 60 }]
+
+[[action]]
+id = "notification.reply"
+risk = "send"
+exec = "skill:device"
+need = ["notifications"]
+confirm = true
+args = [{ name = "message", kind = "message", required = true, max = 300 }, { name = "from", kind = "text", max = 60 }]

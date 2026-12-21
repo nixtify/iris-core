@@ -1,0 +1,9 @@
+[module]
+id = "convert"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "convert.units"
+risk = "read"
+exec = "skill:convert"
+args = [{ name = "value", kind = "number", required = true }, { name = "from", kind = "text", required = true, max = 40 }, { name = "to", kind = "text", required = true, max = 40 }]

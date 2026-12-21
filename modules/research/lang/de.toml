@@ -1,0 +1,5 @@
+[tools]
+"research.ask" = "Eine Frage im Web recherchieren, mit dem Recherche-Dienst, den der Nutzer gewählt hat. Für aktuelle Fakten, die du nicht weißt."
+
+[args]
+"research.ask.question" = "Die Frage, vollständig und für sich verständlich."

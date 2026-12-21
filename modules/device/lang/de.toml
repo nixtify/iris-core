@@ -1,0 +1,10 @@
+[tools]
+"device.volume" = "Die Lautstärke von Medien oder Klingelton ändern."
+"device.brightness" = "Die Bildschirmhelligkeit ändern."
+"device.sound_mode" = "Den Tonmodus setzen: Klingeln, Vibration oder lautlos."
+"device.dnd" = "Bitte nicht stören an- oder ausschalten."
+
+[args]
+"device.volume.percent" = "Nur mit change set."
+"device.volume.ring" = "true für den Klingelton, sonst Medien."
+"device.brightness.percent" = "Nur mit change set."

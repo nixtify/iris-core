@@ -1,0 +1,14 @@
+[tools]
+"weather.show" = "Das Wetter zeigen."
+"weather.forecast" = "Die Vorhersage für mehrere Tage nachsehen: Wetter, Höchst- und Tiefstwert, Regenwahrscheinlichkeit pro Tag. Für Fragen wie wann es das nächste Mal regnet."
+"weather.hourly" = "Den Verlauf der nächsten Stunden nachsehen: Temperatur und Regen pro Stunde, am Ort des Nutzers."
+
+[args]
+"weather.show.date" = "Standard heute."
+"weather.show.place" = "Standard der Ort des Nutzers."
+"weather.forecast.place" = "Standard der Ort des Nutzers."
+"weather.forecast.days" = "Wie viele Tage ab heute; Standard sieben."
+"weather.hourly.hours" = "Wie viele Stunden; Standard zwölf."
+
+[labels]
+weather = { title = "Wetter", name = "das Wetter" }

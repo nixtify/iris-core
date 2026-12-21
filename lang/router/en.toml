@@ -1,0 +1,14 @@
+# English words of the router: how it sees that a request is more than one simple command.
+# It decides by difficulty, not by topic.
+code = "en"
+reference = '(?i)\b(why|how come|what did i (?:say|mean|want)|what do you mean|explain\w*)\b'
+multi = [
+  '(?i)\b(and then|after that|afterwards|then also|and also)\b',
+  '(?i)\band\s+(?:also\s+)?(?:set|turn|make|put|write|send|call|remind|show|play|open|delete|tell|add|wake|start)\b',
+  '(?i)\band\s+(?:whether|if|how|when|where|what|which)\b',
+]
+combine = [
+  '(?i)\b(?:for|in|over)\s+the\s+(?:whole\s+|next\s+|coming\s+)?week\b',
+  '(?i)\b(?:this|next|coming)\s+week\b',
+  '(?i)\b(?:whether i|if i|whether there|if there|how many|how often|in total|compare\w*|summar\w*|plan my|organi[sz]e)\b',
+]

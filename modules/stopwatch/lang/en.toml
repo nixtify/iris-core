@@ -1,0 +1,5 @@
+[tools]
+"stopwatch.start" = "Start the stopwatch."
+"stopwatch.stop" = "Stop the stopwatch."
+"stopwatch.reset" = "Reset the stopwatch."
+"stopwatch.show" = "Say the stopwatch time."
