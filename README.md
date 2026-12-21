@@ -22,6 +22,7 @@ crates/iris-store    SQLite store (desktop, station, watch)
 crates/iris-ffi      UniFFI boundary for frontends (Kotlin bindings)
 crates/iris-cli      `iris` in a terminal, a fake phone, the spec runner
 lang/                language packs
+personas/            persona packs: who Iris is and how she speaks (personas/README.md)
 specs/               conversations that must hold (`cargo test`)
 docs/                architecture, roadmap, decisions (adr/)
 ```

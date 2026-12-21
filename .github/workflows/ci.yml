@@ -3,10 +3,17 @@ name: core
 # One check per pull request. Pushes to main are not re-tested: main only receives merged PRs.
 on:
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - '.claude/**'
+    # Documentation alone needs no run. Markdown that is compiled in is not documentation: the persona texts
+    # (personas/<id>/persona.<code>.md), a module's SKILL.md and the test data under crates/. The last matching
+    # pattern wins, so those come after the exclusions.
+    paths:
+      - '**'
+      - '!**.md'
+      - '!docs/**'
+      - 'personas/**'
+      - 'modules/**'
+      - 'crates/**'
+      - '!.claude/**'
   workflow_dispatch:
 
 concurrency:
