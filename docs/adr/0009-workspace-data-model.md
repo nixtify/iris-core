@@ -380,6 +380,8 @@ cost its text twice, even a move. Where the points above say otherwise, this hol
     refuse the undo as a whole and name the row.
   - A deleted tag does not keep a note or an item from coming back. Only the link to it stays away, the result names it,
     and the tag never comes back on its own. Every other missing reference refuses the undo as a whole.
+    The other way round, what the step tagged goes although the tag is gone, because the link went with it. This holds only
+    while the tag does not exist: a link the person took off refuses the undo like every other change.
   - `modified_at` becomes the time of the newest change of the row whose step is not undone, looked up in the journal.
     The order in which steps are taken back and brought back therefore makes no difference.
 - **Undo is a step** with `undoes`, the id of the step it took back, and with that step's origin and label. Taking it back
