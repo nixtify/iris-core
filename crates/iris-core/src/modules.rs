@@ -4,7 +4,7 @@
 //! `build.rs` compiles every such directory in; [`load_dir`] reads a directory the same way at run time (for tests and
 //! tools). The format is described in modules/README.md.
 
-use crate::actions::{is_described_argument, largest_object, Action, ArgSpec};
+use crate::actions::{is_described_argument, largest_object, unless_problem, Action, ArgSpec};
 use crate::tool::MAX_ARGUMENTS_BYTES;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -125,7 +125,7 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
         if a.family() != id || !a.id.contains('.') {
             return Err(format!("modules/{dir}/module.toml: action {:?} is not {id}.<verb>", a.id));
         }
-        if let Some(problem) = a.args.iter().find_map(ArgSpec::problem) {
+        if let Some(problem) = a.args.iter().find_map(ArgSpec::problem).or_else(|| unless_problem(&a.args)) {
             return Err(format!("modules/{dir}/module.toml: action {}: {problem}", a.id));
         }
         let largest = largest_object(&a.args);

@@ -7,7 +7,8 @@
 mod reply;
 
 use crate::data;
-use iris_core::{Cx, DeviceAction, HostError, LevelChange, Notice, Reply, Skill, SoundMode};
+use iris_core::actions::Args;
+use iris_core::{Cx, DeviceAction, HostError, LevelChange, Notice, Reply, Skill, SoundMode, Target};
 use serde_json::{json, Value};
 
 pub struct Device;
@@ -25,7 +26,7 @@ impl Skill for Device {
         }
     }
 
-    fn act(&self, action: &str, args: &iris_core::actions::Args, cx: &mut Cx) -> Option<Reply> {
+    fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
         let change = |name: &str| match name {
             "up" => Some(LevelChange::Up),
             "down" => Some(LevelChange::Down),
@@ -66,6 +67,10 @@ impl Skill for Device {
             "notification.reply" => reply::act(args, cx)?,
             _ => return None,
         })
+    }
+
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        (action == "notification.reply").then(|| reply::resolve(args, cx))
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -231,7 +236,7 @@ const NAME_CHARS: usize = 80;
 
 /// Who a notification is from: its title (a person, a chat), or else the app.
 fn sender(notice: &Notice) -> &str {
-    if notice.title.is_empty() { &notice.app } else { &notice.title }
+    if notice.title.trim().is_empty() { &notice.app } else { &notice.title }
 }
 
 /// The first `max` characters of `text`.

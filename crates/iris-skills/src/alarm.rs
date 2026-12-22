@@ -6,7 +6,7 @@
 use crate::data;
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
-use iris_core::{AlarmRequest, Cx, HostError, Reply, Skill};
+use iris_core::{AlarmRequest, Cx, HostError, Reply, Skill, Target};
 use serde_json::{json, Value};
 
 pub struct Alarm;
@@ -52,12 +52,25 @@ impl Skill for Alarm {
             }
             "alarm.next" => next(cx),
             "alarm.show" => show(cx),
+            // the next alarm is another one now than the one in the question
+            "alarm.dismiss" if cx.target().is_some_and(|confirmed| Some(confirmed) != next_key(cx.host.next_alarm()).as_deref()) => {
+                Reply::failed(cx.msg("none", &[])).with_error("not_found", upcoming(cx, cx.host.next_alarm()))
+            }
             "alarm.dismiss" => {
                 let at = args.text("time").and_then(|t| t.split_once(':')).and_then(|(h, m)| Some((h.parse::<u8>().ok()?, m.parse::<u8>().ok()?)));
                 ask_dismiss(cx, at)
             }
             _ => return None,
         })
+    }
+
+    /// "Turn my alarm off" means the next one: the question says when that rings, if the phone tells.
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        if action != "alarm.dismiss" || args.text("time").is_some() {
+            return None;
+        }
+        let next = cx.host.next_alarm();
+        Some(Ok(Target::new(next_key(next)?, json!({}), json!({"at": data::local(cx, next?)?}))))
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -88,6 +101,11 @@ fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Timestamp>
     let today = now.date().at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()?;
     let at = if today.timestamp() > now.timestamp() { today } else { now.date().tomorrow().ok()?.at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()? };
     Some(at.timestamp())
+}
+
+/// The next alarm as the key of a target: the phone names it only by its time.
+fn next_key(at: Option<i64>) -> Option<Vec<String>> {
+    at.map(|ms| vec![ms.to_string()])
 }
 
 /// The next alarm as a language model sees it, `at` the time the phone reports: without `next` when it reports none.

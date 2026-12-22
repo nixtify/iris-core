@@ -7,6 +7,8 @@
 //!
 //! A skill can decline at every step by returning `None`; the next candidate is then tried.
 
+mod target;
+
 use crate::entry::EntryKind;
 use crate::host::Host;
 use crate::lang::{LangPack, Messages};
@@ -92,6 +94,8 @@ pub struct Engine {
     pending: Option<Pending>,
     /// The action being carried out was already confirmed by the user (`execute` with `confirmed`).
     confirmed: bool,
+    /// The full keys of what it was confirmed for (`execute_checked`).
+    target: Option<Vec<String>>,
     /// What the last change touched, as it was before, and when: "rückgängig" restores it.
     undo: Option<(i64, Journal, Vec<String>)>,
     /// The acts of the last turns (newest first), the last answer and the last request, for context and for "say that again".
@@ -112,7 +116,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
         let langs = LangPack::builtin().into_iter().map(|p| (p.code.clone(), Arc::new(p))).collect();
-        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, undo: None, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, target: None, undo: None, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -453,7 +457,7 @@ impl Engine {
         let tz = TimeZone::get(&self.host.zone()).unwrap_or(TimeZone::UTC);
         let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(tz);
         let recording = RecordingStore::new(self.store.as_ref());
-        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), confirmed: self.confirmed };
+        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
         let handled = call(reg.skill.as_ref(), &mut cx);
         let asked = cx.ask.take();
         let restore = std::mem::take(&mut cx.restore);

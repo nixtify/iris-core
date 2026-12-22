@@ -15,4 +15,4 @@ risk = "send"
 exec = "skill:device"
 need = ["notifications"]
 confirm = true
-args = [{ name = "message", kind = "message", required = true, max = 300 }, { name = "from", kind = "text", max = 60 }, { name = "id", kind = "id" }]
+args = [{ name = "message", kind = "message", required = true, max = 300 }, { name = "from", kind = "text", max = 60, unless = "id" }, { name = "id", kind = "id" }]

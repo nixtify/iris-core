@@ -3,7 +3,7 @@
 use super::{cut, from, notices, raw_tail, sender, NAME_CHARS};
 use crate::{choice, data};
 use iris_core::actions::Args;
-use iris_core::{Cx, HostError, Notice, Reply};
+use iris_core::{Cx, HostError, Notice, Reply, Target};
 use serde_json::{json, Value};
 
 /// How many notifications are offered at once, and how much of a text tells two alike apart.
@@ -42,18 +42,33 @@ fn start_reply_to(cx: &mut Cx, app: &str, message: &str) -> Reply {
 /// The typed action: who is meant is settled by `id` or `from`, never by a question of the skill's own.
 pub(super) fn act(args: &Args, cx: &mut Cx) -> Option<Reply> {
     let message = args.text("message")?;
-    Some(match addressee(cx, args.text("id"), args.text("from").unwrap_or_default()) {
+    Some(match addressee(cx, args) {
         Ok(notice) => ask_confirm(cx, &notice, message),
         Err(reply) => *reply,
     })
 }
 
-/// The notification a typed reply goes to: the one with the `id`, whatever name stands beside it. Otherwise the only
-/// one from `from`, where a sender of exactly that name goes before one whose name or app only contains it.
-fn addressee(cx: &Cx, id: Option<&str>, from: &str) -> Result<Notice, Box<Reply>> {
+/// Who the user is asked about before the reply is sent.
+pub(super) fn resolve(args: &Args, cx: &Cx) -> Result<Target, Box<Reply>> {
+    addressee(cx, args).map(|n| Target::new(vec![n.key.clone()], json!({"from": sender(&n)}), json!({"app": n.app})))
+}
+
+/// The notification a typed reply goes to: the one the user confirmed, as long as it is from the same sender.
+/// Otherwise the one with the `id`, whatever name stands beside it, and without an `id` the only one from `from`, where
+/// a sender of exactly that name goes before those whose name or app only contains it.
+fn addressee(cx: &Cx, args: &Args) -> Result<Notice, Box<Reply>> {
+    let (id, from) = (args.text("id"), args.text("from").unwrap_or_default());
+    if let Some(confirmed) = cx.target() {
+        let mut open = notices(cx, "")?;
+        open.retain(|n| n.can_reply);
+        let same = open.iter().find(|n| confirmed == std::slice::from_ref(&n.key) && sender(n) == from);
+        return same.cloned().ok_or_else(|| nobody(cx, choices(&open, &open)));
+    }
     let mut found = notices(cx, if id.is_some() { "" } else { from })?;
-    let exact = |n: &Notice| sender(n).trim().to_lowercase() == from.trim().to_lowercase();
-    if id.is_none() && found.iter().any(exact) {
+    let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    // an app is no sender: its name means all its conversations, also beside a notification that is titled like the app
+    let exact = |n: &Notice| same(&n.title, from) && !same(&n.title, &n.app);
+    if id.is_none() && !from.is_empty() && found.iter().any(exact) {
         found.retain(exact);
     }
     // only now: an exact sender who cannot be answered is not replaced by one with a similar name
@@ -65,21 +80,30 @@ fn addressee(cx: &Cx, id: Option<&str>, from: &str) -> Result<Notice, Box<Reply>
     match named.as_slice() {
         [one] => Ok(one.clone()),
         [] => {
-            let offered = if id.is_some() { choices(&found) } else { json!({}) };
-            Err(Box::new(Reply::failed(cx.msg("no_reply_target", &[])).with_error("not_found", offered)))
+            let offered = if id.is_some() { choices(&found, &found) } else { json!({}) };
+            Err(nobody(cx, offered))
         }
-        several => Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", choices(several)))),
+        several => {
+            // an id is looked up among all conversations, so it must be the only one there and not just among those offered
+            let mut open = if from.is_empty() { found.clone() } else { notices(cx, "")? };
+            open.retain(|n| n.can_reply);
+            Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", choices(several, &open))))
+        }
     }
 }
 
-/// The notifications the model can choose from, each with the `id` that names it. Where sender and app are the same as
-/// another's, the beginning of the text tells them apart.
-fn choices(notices: &[Notice]) -> Value {
+fn nobody(cx: &Cx, offered: Value) -> Box<Reply> {
+    Box::new(Reply::failed(cx.msg("no_reply_target", &[])).with_error("not_found", offered))
+}
+
+/// The notifications the model can choose from, each with the `id` that names it among the `open` ones. Where sender and
+/// app are the same as another's, the beginning of the text tells them apart.
+fn choices(notices: &[Notice], open: &[Notice]) -> Value {
     let from = |n: &Notice| cut(sender(n), NAME_CHARS);
     let choice = |n: &Notice| {
         let alike = notices.iter().filter(|o| from(o) == from(n) && o.app == n.app).count() > 1;
         let text = (alike && !n.text.is_empty()).then(|| cut(&n.text, TEXT_CHARS));
-        data::known(json!({"id": choice::id(&n.key, notices.iter().map(|o| o.key.as_str())), "from": from(n), "app": n.app, "text": text}))
+        data::known(json!({"id": choice::id(&n.key, open.iter().map(|o| o.key.as_str())), "from": from(n), "app": n.app, "text": text}))
     };
     let more = notices.len().saturating_sub(OFFERED);
     data::known(json!({"choices": notices.iter().take(OFFERED).map(choice).collect::<Vec<_>>(), "more": (more > 0).then_some(more)}))
