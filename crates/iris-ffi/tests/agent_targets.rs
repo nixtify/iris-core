@@ -11,19 +11,11 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 fn turn(core: &IrisCore, text: &str) -> Value {
-    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
-    let request = json!({
-        "text": text,
-        "lang": "de",
-        "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
-        "options": {"deny_data_collection": true},
-    });
-    serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
+    say(core, text, &[])
 }
 
 fn yes(core: &IrisCore) -> Value {
-    serde_json::from_str(&core.agent_confirm(true)).unwrap()
+    answer(core, true)
 }
 
 /// The model makes the call `name` and then answers; the phone shows `notices`.
@@ -81,7 +73,7 @@ fn when_nobody_or_several_fit_the_user_is_not_asked() {
     for ((core, fake), error) in [(nobody, "not_found"), (several, "ambiguous")] {
         let r = turn(&core, "Antworte mit Ja");
         assert_eq!((&r["kind"], r["done"].as_array().unwrap().len()), (&json!("answer"), 0), "{r}");
-        assert!(!core.agent_waiting());
+        assert!(open(&core).is_empty());
         assert_eq!(told(&fake)["error"], error);
         assert!(sent_to(&fake).is_empty());
     }

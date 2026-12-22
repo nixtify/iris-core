@@ -1,6 +1,8 @@
 //! The calls of one reply: each is checked, refused, carried out or held for the user's yes, and gets exactly one result.
 
-use super::{Done, Executor, Outcome, Session};
+use super::desk::{Asking, Desk, Verdict};
+use super::{Done, Executor, Prepared, Session};
+use crate::confirm::words::{Decide, DECIDE};
 use crate::days;
 use crate::provider::{Message, ToolCall};
 use crate::select;
@@ -16,16 +18,25 @@ enum Step {
     /// Looks something up on the host: may run together with the lookups next to it.
     Read(Checked),
     Run(Checked),
-    /// Waits for the user's yes. `found`: the question says something the model did not write, such as the real name of a
-    /// sender.
-    Confirm { checked: Checked, risk: Risk, found: bool },
+    /// Waits for the user's yes.
+    Confirm(Box<Asking>),
+    /// Says what the user's message means for an open confirmation.
+    Decide(Decide),
+}
+
+/// Where the turn stops for the user.
+pub(super) enum Pause {
+    /// `call` needs a yes nobody was asked for yet.
+    New { call: ToolCall, asking: Box<Asking> },
+    /// The user's words were no valid yes to `id`: the same question once more.
+    Again { call: ToolCall, id: String, needs_named: bool },
 }
 
 /// Answers the queued calls in their order, each with exactly one result. Lookups that follow each other directly are
 /// one group; every other call is a border that nothing crosses, so what stands before an action is finished before it
 /// runs. An error or a no concerns only its own call. Stops at a call that needs the user's yes: the calls behind it
-/// stay queued. With the question comes whether it, or what was carried out before it, may hold words of others.
-pub(super) fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<(Outcome, bool)> {
+/// stay queued.
+pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor) -> Option<Pause> {
     let mut reads = Vec::new();
     while let Some(call) = s.queue.pop_front() {
         let step = step(s, &call, executor);
@@ -40,10 +51,11 @@ pub(super) fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<(
                 tell(s, &call, &result);
             }
             Step::Run(checked) => run(s, &call, checked, executor),
-            Step::Confirm { checked, risk, found } => {
-                let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.shown(), risk, done: s.done.clone() };
-                s.waiting = Some((call, checked));
-                return Some((outcome, found || s.results));
+            Step::Confirm(asking) => return Some(Pause::New { call, asking }),
+            Step::Decide(decide) => {
+                if let Some(needs_named) = carry_out_decision(s, &call, &decide, desk, executor) {
+                    return Some(Pause::Again { call, id: decide.id, needs_named });
+                }
             }
         }
     }
@@ -60,6 +72,9 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     if call.function.name == select::LOAD {
         return Step::Load;
     }
+    if call.function.name == DECIDE {
+        return decision(s, &call.function.arguments);
+    }
     let checked = match registry().check_call(&call.function.name, &call.function.arguments, &s.allowed, &s.now) {
         Ok(checked) => checked,
         Err(rejection) => return Step::Refuse(refusal(&rejection)),
@@ -68,22 +83,54 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     let risk = tool.map_or(Risk::Act, |t| t.risk);
     let action = registry().get(&checked.id);
     let after_results = s.informed && action.is_some_and(|a| a.confirm_after_results);
-    if after_results || tool.is_some_and(|t| t.confirm) || executor.asks_first(&checked) {
-        let written = checked.shown();
-        return match executor.resolve(checked) {
-            Ok(checked) => Step::Confirm { found: checked.shown() != written, checked, risk },
-            Err(result) => {
-                // it can offer choices that quote other people, such as the beginning of a notification
-                s.results = true;
-                Step::Refuse(result)
-            }
-        };
-    }
+    let written = checked.shown();
+    let checked = match executor.prepare(checked, after_results || tool.is_some_and(|t| t.confirm)) {
+        Ok(Prepared { action, ask: true, consent }) => {
+            return Step::Confirm(Box::new(Asking { found: action.shown() != written, checked: action, risk, consent }));
+        }
+        Ok(prepared) => prepared.action,
+        Err(result) => {
+            // it can offer choices that quote other people, such as the beginning of a notification
+            s.results = true;
+            return Step::Refuse(result);
+        }
+    };
     if action.is_some_and(|a| a.exec == "host") && risk == Risk::Read {
         Step::Read(checked)
     } else {
         Step::Run(checked)
     }
+}
+
+/// A decision about an open confirmation counts only in the first reply to the user's message. Later the model has read
+/// results, and whatever they say, only the user can agree.
+fn decision(s: &Session, arguments: &str) -> Step {
+    if s.rounds != 1 || !s.may_decide {
+        return Step::Refuse(json!({"ok": false, "error": "too_late"}));
+    }
+    match serde_json::from_str(arguments) {
+        Ok(decide) => Step::Decide(decide),
+        Err(_) => Step::Refuse(json!({"ok": false, "error": "malformed"})),
+    }
+}
+
+/// Does what the model decided, as far as the core agrees. `Some`: it was no valid yes, and the user is asked again;
+/// the value says whether for want of a word that names the action.
+fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &Desk, executor: &dyn Executor) -> Option<bool> {
+    match desk.decide(decide, &s.said, &s.lang) {
+        Verdict::Run(open) => {
+            let result = open.execute(executor);
+            let told = open.decided(Some(&result));
+            finished(s, call, open.checked, result, Some(&told));
+        }
+        Verdict::Closed(open) => {
+            let told = open.decided(None);
+            tell(s, call, &told);
+        }
+        Verdict::Refused(refused) => tell(s, call, &json!({"ok": false, "error": refused.to_string()})),
+        Verdict::Ask { needs_named } => return Some(needs_named),
+    }
+    None
 }
 
 /// Adds the tools of the modules a `load_module` call asks for; the result names them and carries the modules' guidance.
@@ -119,9 +166,9 @@ fn load(s: &mut Session, arguments: &str) -> Value {
     result
 }
 
-pub(super) fn run(s: &mut Session, call: &ToolCall, checked: Checked, executor: &dyn Executor) {
-    let result = executor.execute(&checked);
-    finished(s, call, checked, result);
+fn run(s: &mut Session, call: &ToolCall, checked: Checked, executor: &dyn Executor) {
+    let result = executor.execute(&checked, None);
+    finished(s, call, checked, result, None);
 }
 
 /// Carries out a group of lookups. Their results are kept in the order of the calls, whichever finished first.
@@ -133,12 +180,13 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
     // every call gets a result, whatever the executor returns
     let results = executor.execute_reads(&actions).into_iter().chain(std::iter::repeat_with(|| json!({"ok": false, "error": "failed"})));
     for ((call, checked), result) in calls.iter().zip(actions).zip(results) {
-        finished(s, call, checked, result);
+        finished(s, call, checked, result, None);
     }
 }
 
-fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value) {
-    tell(s, call, &result);
+/// `checked` was carried out with `result`. The model reads that, or what `told` makes of it.
+pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value, told: Option<&Value>) {
+    tell(s, call, told.unwrap_or(&result));
     let action = registry().get(&checked.id);
     // what an action keeps for later requests is the user's or was confirmed, and it returns nothing of others
     // (modules/README.md): "remember this too" needs no question

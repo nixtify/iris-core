@@ -88,10 +88,10 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
             // the favorite the fake phone marks "ask first" waits like any action that needs a yes
             let waits = offered.confirm || action.id == "favorite.run";
             if waits {
-                assert_eq!((r["kind"].as_str(), r["id"].as_str()), (Some("confirm"), Some(action.id.as_str())), "{}: {r}", case.text);
+                assert_eq!((r["kind"].as_str(), r["action"].as_str()), (Some("confirm"), Some(action.id.as_str())), "{}: {r}", case.text);
                 // the phone has only the calls before this one: this one waits for the yes
                 assert_eq!(fake.0.lock().unwrap().calls.len(), phone_calls.len(), "{}: nothing before the yes", case.text);
-                r = serde_json::from_str(&core.agent_confirm(true)).unwrap();
+                r = answer(&core, true);
             }
             if action.exec == "host" {
                 phone_calls.push((action.id.clone(), args.clone()));

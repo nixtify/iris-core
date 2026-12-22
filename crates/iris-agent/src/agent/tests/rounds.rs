@@ -27,7 +27,10 @@ impl Steps {
 }
 
 impl Executor for Steps {
-    fn execute(&self, action: &Checked) -> Value {
+    fn now_ms(&self) -> i64 {
+        NOW
+    }
+    fn execute(&self, action: &Checked, _: Option<&str>) -> Value {
         self.steps.lock().unwrap().push(vec![action.id.clone()]);
         self.answer(action)
     }
@@ -35,8 +38,9 @@ impl Executor for Steps {
         self.steps.lock().unwrap().push(actions.iter().map(|a| a.id.clone()).collect());
         actions.iter().map(|a| self.answer(a)).collect()
     }
-    fn asks_first(&self, action: &Checked) -> bool {
-        self.ask.contains(&action.id.as_str())
+    fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {
+        let ask = ask || self.ask.contains(&action.id.as_str());
+        Ok(Prepared { action, ask, consent: None })
     }
 }
 
@@ -76,7 +80,7 @@ fn weather() -> (&'static str, Value) {
 fn one_round(made: &[(&str, Value)], executor: &dyn Executor) -> (Outcome, Vec<Value>) {
     let script = Script::new(vec![calls(made), text("Erledigt.")]);
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script.clone()).start(request("Mach das alles", &m, &actions), executor);
+    let outcome = new_agent(script.clone()).start(request("Mach das alles", &m, &actions), executor);
     (outcome, script.sent())
 }
 
@@ -105,7 +109,7 @@ fn everything_but_a_plain_lookup_of_the_phone_separates_a_group() {
         let likely = ["school".to_string()];
         let script = Script::new(vec![calls(&[timetable(), border.clone(), homework()]), text("Erledigt.")]);
         let (m, actions) = (model(), every());
-        let outcome = Agent::new(script.clone()).start(Request { likely: &likely, ..request("Mach das alles", &m, &actions) }, &phone);
+        let outcome = new_agent(script.clone()).start(Request { likely: &likely, ..request("Mach das alles", &m, &actions) }, &phone);
         assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
         let steps: Vec<Vec<&str>> = [Some("school.timetable"), ran, Some("school.homework")].into_iter().flatten().map(|id| vec![id]).collect();
         assert_eq!(phone.taken(), steps, "{}", border.0);
@@ -118,11 +122,11 @@ fn a_lookup_the_user_wants_to_be_asked_about_waits_and_is_in_no_group() {
     let phone = Steps { ask: vec!["school.homework"], ..Steps::default() };
     let script = Script::new(vec![calls(&[timetable(), homework(), weather()]), text("Erledigt.")]);
     let (m, actions) = (model(), every());
-    let mut agent = Agent::new(script);
+    let mut agent = new_agent(script);
     let outcome = agent.start(request("Stundenplan, Hausaufgaben und Wetter", &m, &actions), &phone);
-    assert!(matches!(&outcome, Outcome::Confirm { id, .. } if id == "school.homework"), "{outcome:?}");
+    assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "school.homework"), "{outcome:?}");
     assert_eq!(phone.taken(), [vec!["school.timetable"]]);
-    assert!(matches!(agent.confirm(true, &phone), Outcome::Answer { .. }));
+    assert!(matches!(answer(&mut agent, true, &phone), Outcome::Answer { .. }));
     assert_eq!(phone.taken(), [vec!["school.timetable"], vec!["school.homework"], vec!["weather.show"]]);
 }
 
@@ -152,7 +156,7 @@ fn of_too_many_calls_the_first_eight_run_and_the_model_can_make_the_rest_again()
     // the count starts anew with every reply
     let script = Script::new(vec![calls(&timers(9)), calls(&[timer(9)]), text("Neun Timer laufen.")]);
     let (m, actions) = (model(), every());
-    match Agent::new(script).start(request("Stell neun Timer", &m, &actions), &phone) {
+    match new_agent(script).start(request("Stell neun Timer", &m, &actions), &phone) {
         Outcome::Answer { done, .. } => assert_eq!(done.len(), 9),
         other => panic!("{other:?}"),
     }
@@ -165,7 +169,7 @@ fn a_streamed_reply_has_the_same_limits() {
         Arc::new(Streamed { replies: Mutex::new(VecDeque::from([sse(&pieces), sse(&[json!({"content": "Erledigt."})])])), sent: Mutex::new(Vec::new()) })
     };
     let (m, actions) = (model(), every());
-    let turn = |transport: Arc<Streamed>| Agent::new(transport).start(Request { on_text: Some(Arc::new(|_: &str| {})), ..request("Stell viele Timer", &m, &actions) }, &Phone::default());
+    let turn = |transport: Arc<Streamed>| new_agent(transport).start(Request { on_text: Some(Arc::new(|_: &str| {})), ..request("Stell viele Timer", &m, &actions) }, &Phone::default());
     let transport = streamed(9);
     let outcome = turn(transport.clone());
     assert_only_the_first_eight_ran(&outcome, &transport.sent.lock().unwrap()[1], 9);
@@ -177,7 +181,7 @@ fn two_calls_with_the_same_id_get_their_own_results() {
     let reply = json!({"choices": [{"finish_reason": "tool_calls", "message": {"content": null, "tool_calls": [twice(timetable()), twice(homework())]}}]});
     let script = Script::new(vec![reply, text("Erledigt.")]);
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script.clone()).start(request("Stundenplan und Hausaufgaben", &m, &actions), &Steps::default());
+    let outcome = new_agent(script.clone()).start(request("Stundenplan und Hausaufgaben", &m, &actions), &Steps::default());
     assert!(matches!(outcome, Outcome::Answer { .. }));
     let told: Vec<(String, Value)> = results(&script.sent()[1]).into_iter().map(|(id, r)| (id, r["from"].clone())).collect();
     assert_eq!(told, [("same".to_string(), json!("school.timetable")), ("call_1".to_string(), json!("school.homework"))]);
@@ -198,12 +202,12 @@ fn a_no_in_the_middle_of_a_round_concerns_only_its_own_call() {
     let phone = Steps::default();
     let script = Script::new(vec![calls(&[timetable(), delete_note("Rezept"), timer(600)]), text("Der Timer läuft, die Notiz ist noch da.")]);
     let (m, actions) = (model(), every());
-    let mut agent = Agent::new(script.clone());
+    let mut agent = new_agent(script.clone());
     let outcome = agent.start(request("Lösch die Notiz mit dem Rezept und stell einen Timer", &m, &actions), &phone);
-    assert!(matches!(&outcome, Outcome::Confirm { id, .. } if id == "note.remove"), "{outcome:?}");
+    assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.remove"), "{outcome:?}");
     assert_eq!(phone.taken(), [vec!["school.timetable"]], "what stands before is done, what stands behind waits");
     assert_eq!(script.sent().len(), 1, "the model is not asked before every call has its result");
-    assert!(matches!(agent.confirm(false, &phone), Outcome::Answer { .. }));
+    assert!(matches!(answer(&mut agent, false, &phone), Outcome::Answer { .. }));
     assert_eq!(phone.taken(), [vec!["school.timetable"], vec!["timer.set"]]);
     let told = results(&script.sent()[1]);
     assert_eq!(told[1].1, json!({"ok": false, "error": "declined"}));
@@ -215,33 +219,27 @@ fn a_yes_counts_for_one_call_only() {
     let phone = Phone::default();
     let script = Script::new(vec![calls(&[delete_note("Milch"), delete_note("Brot")]), text("Erledigt.")]);
     let (m, actions) = (model(), every());
-    let mut agent = Agent::new(script.clone());
+    let mut agent = new_agent(script.clone());
     let asked = |outcome: Outcome| match outcome {
-        Outcome::Confirm { args, .. } => args["text"].as_str().unwrap().to_string(),
+        Outcome::Confirm { question: Question { args, .. }, .. } => args["text"].as_str().unwrap().to_string(),
         other => panic!("{other:?}"),
     };
     assert_eq!(asked(agent.start(request("Lösch die Notizen mit Milch und Brot", &m, &actions), &phone)), "Milch");
-    assert_eq!(asked(agent.confirm(true, &phone)), "Brot");
+    assert_eq!(asked(answer(&mut agent, true, &phone)), "Brot");
     assert_eq!(phone.ids(), ["note.remove"], "the second deletion waits for its own yes");
-    assert!(agent.waiting());
-    assert!(matches!(agent.confirm(true, &phone), Outcome::Answer { .. }));
+    assert!(waits(&agent));
+    assert!(matches!(answer(&mut agent, true, &phone), Outcome::Answer { .. }));
     assert_eq!(phone.ids(), ["note.remove", "note.remove"]);
     assert_eq!(results(&script.sent()[1]).len(), 2);
 }
 
 #[test]
-fn a_dropped_turn_carries_out_none_of_the_calls_that_waited() {
+fn a_dismissed_question_carries_out_none_of_the_calls_that_waited() {
     let (m, actions) = (model(), every());
-    let waiting = |phone: &Phone| {
-        let mut agent = Agent::new(Script::new(vec![calls(&[delete_note("Milch"), timer(60)]), text("Es ist 14 Uhr.")]));
-        assert!(matches!(agent.start(request("Lösch die Notiz mit Milch und stell einen Timer", &m, &actions), phone), Outcome::Confirm { .. }));
-        agent
-    };
     let phone = Phone::default();
-    let mut agent = waiting(&phone);
-    agent.cancel();
-    assert!(matches!(agent.confirm(true, &phone), Outcome::Failed { .. }));
-    let mut agent = waiting(&phone);
-    assert!(matches!(agent.start(request("Wie spät ist es", &m, &actions), &phone), Outcome::Answer { .. }));
+    let mut agent = new_agent(Script::new(vec![calls(&[delete_note("Milch"), timer(60)])]));
+    assert!(matches!(agent.start(request("Lösch die Notiz mit Milch und stell einen Timer", &m, &actions), &phone), Outcome::Confirm { .. }));
+    dismiss(&agent);
+    assert!(matches!(answer(&mut agent, true, &phone), Outcome::Failed { .. }));
     assert!(phone.ids().is_empty(), "{:?}", phone.ids());
 }

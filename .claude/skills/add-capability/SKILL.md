@@ -14,7 +14,8 @@ capabilities fit.
      reply's data (`with_data`, `with_error`): facts and codes, no sentence; add them to "What the core's skills
      return" in `docs/AI_INTEGRATION.md` and to `crates/iris-cli/tests/tool_results.rs`.
    - Anything only the device can do (contacts, calendar, sensors, other apps, the school server): `exec = "host"`.
-     The core validates and then calls `Phone::call(action, json)`; the app answers with one JSON object.
+     The core validates, asks `Phone::prepare(action, json)` whom or what it is really about, and then calls
+     `Phone::call(action, json, consent)`; the app answers with one JSON object each.
    - Either way a result carries plain dates, no weekday and no "tomorrow": the core adds the day for the model. A new
      field for free words goes into `WORDS` in `crates/iris-agent/src/days.rs`.
    - An existing module when the action belongs to that feature (`timer.extend` into `modules/timer`), else a new
@@ -29,7 +30,8 @@ capabilities fit.
 3. **Write `lang/de.toml` and `lang/en.toml`.** One sentence per tool saying what it does and when to use it; argument
    descriptions only where name and kind do not say enough. These sentences are what the model reads: precise,
    short, no examples with real people. If the local network has a label for the feature, put it under `[labels]`
-   with `title` and `name`.
+   with `title` and `name`. An action that can wait for the user's yes gets a line under `[confirm]`: the words that
+   name it, and for send, delete and pay the sentence that agrees (`modules/README.md`).
 4. **Write `specs.toml`.** At least one German and one English sentence per action with the exact call a good model
    makes. Invented names and places only. The test clock is Wednesday, 2026-11-18, 14:00, Europe/Berlin.
 5. **For `exec = "host"`: write the return format** in `docs/AI_INTEGRATION.md`, "What the phone returns": the fields

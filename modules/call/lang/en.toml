@@ -6,3 +6,6 @@
 
 [labels]
 call = { title = "Call", name = "calling someone" }
+
+[confirm]
+"call.start" = { words = ["call", "ring", "phon"], yes = "Yes, call {contact}" }

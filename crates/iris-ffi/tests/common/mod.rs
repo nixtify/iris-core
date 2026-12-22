@@ -9,8 +9,10 @@ use std::sync::{Arc, Mutex};
 /// 2026-11-18 14:00 in Berlin.
 pub const NOW: i64 = 1_795_006_800_000;
 
-/// Answers `Phone::call` in place of the fixed answer.
+/// Answers `Phone::call` or `Phone::prepare` in place of the fixed answer.
 pub type OnCall = Arc<dyn Fn(&str, &Value) -> Value + Send + Sync>;
+/// The model's reply to the messages of a request, with the HTTP status.
+pub type Model = Arc<dyn Fn(&[Value]) -> (u16, Value) + Send + Sync>;
 
 #[derive(Default)]
 pub struct World {
@@ -23,7 +25,10 @@ pub struct World {
     pub refuses_alerts: bool,
     pub entries: Vec<Value>,
     pub calls: Vec<(String, Value)>,
+    /// The `consent` of each of `calls`.
+    pub consents: Vec<Option<String>>,
     pub on_call: Option<OnCall>,
+    pub on_prepare: Option<OnCall>,
     /// The notifications of other apps, as `Phone::notifications` gives them.
     pub notices: Vec<Value>,
     pub next_alarm: Option<i64>,
@@ -34,6 +39,8 @@ pub struct World {
     pub replies: Vec<(String, String)>,
     pub requests: Vec<Value>,
     pub answers: VecDeque<(u16, Value)>,
+    /// Answers in place of `answers`.
+    pub model: Option<Model>,
     /// The model streams its answers as server-sent events, word by word; otherwise as one JSON body.
     pub sse: bool,
     /// What `agent_text` showed, in order.
@@ -65,6 +72,36 @@ impl Fake {
         self.0.lock().unwrap().on_call = Some(Arc::new(answer));
     }
 
+    /// Lets `answer` say what `Phone::prepare` does.
+    pub fn on_prepare(&self, answer: impl Fn(&str, &Value) -> Value + Send + Sync + 'static) {
+        self.0.lock().unwrap().on_prepare = Some(Arc::new(answer));
+    }
+
+    /// Lets `reply` be the model. It runs without the world's lock, so another thread can tick while the model thinks.
+    pub fn model(&self, reply: impl Fn(&[Value]) -> (u16, Value) + Send + Sync + 'static) {
+        self.0.lock().unwrap().model = Some(Arc::new(reply));
+    }
+
+    /// What the model answers next, one after the other.
+    pub fn replies(&self, replies: Vec<Value>) {
+        self.0.lock().unwrap().answers = replies.into_iter().map(|r| (200, r)).collect();
+    }
+
+    /// Asks the model.
+    fn complete(&self, request: &HttpRequest) -> (u16, Value) {
+        let (messages, model) = {
+            let mut w = self.0.lock().unwrap();
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            let messages = body["messages"].as_array().cloned().unwrap_or_default();
+            w.requests.push(body);
+            (messages, w.model.clone())
+        };
+        match model {
+            Some(model) => model(&messages),
+            None => self.0.lock().unwrap().answers.pop_front().unwrap_or((0, Value::Null)),
+        }
+    }
+
     fn can(&self) -> bool {
         self.0.lock().unwrap().every_capability
     }
@@ -93,14 +130,20 @@ impl Phone for Fake {
         }
         self.can() || matches!(name.as_str(), "schedule" | "ring_timer" | "ring_reminder" | "ring_exact" | "notifications" | "school")
     }
-    fn asks_first(&self, action: String, _args: String) -> bool {
-        action == "favorite.run"
+    fn prepare(&self, action: String, args: String) -> String {
+        let on_prepare = self.0.lock().unwrap().on_prepare.clone();
+        match on_prepare {
+            Some(answer) => answer(&action, &serde_json::from_str(&args).unwrap()),
+            None => json!({"ask": action == "favorite.run"}),
+        }
+        .to_string()
     }
-    fn call(&self, action: String, args: String) -> String {
+    fn call(&self, action: String, args: String, consent: Option<String>) -> String {
         let args: Value = serde_json::from_str(&args).unwrap();
         let on_call = {
             let mut w = self.0.lock().unwrap();
             w.calls.push((action.clone(), args.clone()));
+            w.consents.push(consent);
             w.on_call.clone()
         };
         if let Some(answer) = on_call {
@@ -176,19 +219,13 @@ impl Phone for Fake {
 
 impl Http for Fake {
     fn execute(&self, request: HttpRequest) -> HttpResponse {
-        let mut w = self.0.lock().unwrap();
-        w.requests.push(serde_json::from_slice(&request.body).unwrap());
-        let (status, body) = w.answers.pop_front().unwrap_or((0, Value::Null));
+        let (status, body) = self.complete(&request);
         HttpResponse { status, headers: Vec::new(), body: if body.is_null() { Vec::new() } else { body.to_string().into_bytes() } }
     }
 
     fn stream(&self, request: HttpRequest, sink: Arc<HttpSink>) -> HttpResponse {
-        let (status, body, sse) = {
-            let mut w = self.0.lock().unwrap();
-            w.requests.push(serde_json::from_slice(&request.body).unwrap());
-            let (status, body) = w.answers.pop_front().unwrap_or((0, Value::Null));
-            (status, body, w.sse)
-        };
+        let (status, body) = self.complete(&request);
+        let sse = self.0.lock().unwrap().sse;
         // the lock is free again: the sink shows text, and showing text goes to the phone
         let bytes = match (&body, sse && status == 200) {
             (Value::Null, _) => Vec::new(),
@@ -237,3 +274,37 @@ pub fn setup_with(answers: Vec<(u16, Value)>, every_capability: bool) -> (Arc<Ir
     (core, fake)
 }
 
+/// One request of the user in the mode "only AI"; `history` as the app gives it back.
+pub fn say(core: &IrisCore, words: &str, history: &[Value]) -> Value {
+    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
+    let request = json!({
+        "text": words,
+        "lang": "de",
+        "online": true,
+        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
+        "history": history,
+    });
+    serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
+}
+
+/// The model says that the user agreed to the confirmation `id` and named `action`.
+pub fn agrees(id: &Value, action: &str) -> Value {
+    calls(&[("confirm_decide", json!({"id": id, "decision": "yes", "named": action}))])
+}
+
+/// The open confirmations as `agent_open` lists them.
+pub fn open(core: &IrisCore) -> Vec<Value> {
+    serde_json::from_str(&core.agent_open()).unwrap()
+}
+
+/// The user ticks (or dismisses) the confirmation `id`.
+pub fn decide(core: &IrisCore, id: &str, yes: bool) -> Value {
+    serde_json::from_str(&core.agent_confirm(id.to_string(), yes)).unwrap()
+}
+
+/// The user ticks (or dismisses) the one question that is open.
+pub fn answer(core: &IrisCore, yes: bool) -> Value {
+    let open = open(core);
+    assert_eq!(open.len(), 1, "{open:?}");
+    decide(core, open[0]["id"].as_str().unwrap(), yes)
+}
