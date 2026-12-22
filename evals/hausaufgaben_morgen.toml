@@ -1,0 +1,68 @@
+# Prüft die Anleitung des Moduls school: Auf eine schlichte Frage nach den Hausaufgaben für einen Tag holt Iris auch den
+# Stundenplan dazu und nennt die Hausaufgabe einer ausfallenden Stunde, mit dem Hinweis auf den Ausfall. Wer nur die
+# Hausaufgaben nachsieht oder die Deutsch-Hausaufgabe weglässt, fällt durch. Ob sie getrennt von den anderen steht,
+# prüft kein Wort. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Hausaufgaben für morgen, eine Stunde fällt aus"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Deutsch"
+room = "B3"
+teacher = "Frau Beispiel"
+state = "cancelled"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "09:55"
+end = "10:40"
+subject = "Englisch"
+room = "C7"
+teacher = "Frau Probe"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsheft S. 12 Nr. 3"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Deutsch"
+text = "Gedicht auswendig lernen"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Englisch"
+text = "Vokabeln Unit 4"
+
+[[world.homework]]
+due = "2026-11-24"
+subject = "Biologie"
+text = "Referat vorbereiten"
+
+[[turn]]
+say = "Was habe ich morgen an Hausaufgaben auf?"
+
+[expect]
+# Stundenplan und Hausaufgaben hängen nicht voneinander ab: eine Runde für beide, eine für die Antwort
+max_rounds = 2
+answer = ["Arbeitsheft", "Vokabeln", "Deutsch", "Gedicht"]
+# fällt aus, ausfällt, entfällt, ausgefallen, Ausfall
+answer_one_of = [["fällt", "fallen", "Ausfall"]]
+answer_lacks = ["Referat"]
+
+[[expect.call]]
+action = "school.timetable"
+args = { date = "2026-11-19" }
+
+[[expect.call]]
+action = "school.homework"
