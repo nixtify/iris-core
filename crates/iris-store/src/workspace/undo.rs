@@ -23,10 +23,10 @@ pub struct TakenBack {
     pub lost: Vec<LostTag>,
 }
 
-/// A note or an item that came back without one of its tags.
+/// A note or an item that came back without one of its tags, or a tag that is not as it was because it is gone itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LostTag {
-    /// [`Table::Note`] or [`Table::Task`].
+    /// [`Table::Note`] or [`Table::Task`], or [`Table::Tag`] for the tag itself; `name` is then the same as `tag`.
     pub table: Table,
     pub id: String,
     /// The title it has now.
@@ -39,8 +39,8 @@ impl Workspace {
     /// Takes the step `id` back. It is refused when a column the step changed has another value by now, when a row it
     /// added is no longer as it left it, or when the result would break a rule, for example because a folder of the
     /// step now holds a new note. Only a deleted tag does not stand in the way: what had it comes back without it (see
-    /// [`TakenBack::lost`]), and what got it from the step goes. The tag itself stays deleted. An import is never taken
-    /// back: the host has deleted its own copy since.
+    /// [`TakenBack::lost`]), and what got it from the step goes. The tag itself stays deleted; an undo that could do nothing
+    /// but pass over it is refused. An import is never taken back: the host has deleted its own copy since.
     pub fn undo(&self, id: &str) -> Result<TakenBack> {
         let now = (self.clock)();
         self.transact(|tx| {
@@ -58,23 +58,25 @@ impl Workspace {
             // first, because it says which changes stand from here on
             step::switch(tx, id)?;
             let mut writer = Writer::new(tx, &by);
-            let mut unlinked = BTreeSet::new();
+            let mut left_out = BTreeSet::new();
             for entry in entries.iter().rev() {
-                if entry.table == Table::Tag && stays_deleted(tx, entry)? {
-                    continue;
-                }
-                let link = (entry.table, entry.id.as_str());
+                let row = (entry.table, entry.id.as_str());
                 if entry.before.is_none() {
-                    // the step made the link itself, so nothing is missing without it
-                    unlinked.remove(&link);
-                } else if only_the_tag_is_gone(&writer.reader(), entry)? {
-                    unlinked.insert(link);
+                    // the step added the row itself, so nothing is missing without it
+                    left_out.remove(&row);
+                } else if only_the_tag_is_gone(&writer.reader(), entry)? || is_deleted_tag(tx, entry.table, &entry.id)? {
+                    left_out.insert(row);
                     continue;
                 }
                 take_back(tx, &mut writer, entry).map_err(|e| name_the_row(&writer, entry, e))?;
             }
+            let tags: Vec<&str> = left_out.iter().filter(|(table, _)| *table == Table::Tag).map(|(_, id)| *id).collect();
+            if !writer.has_written() && !tags.is_empty() {
+                // refused, the step can still be taken back once the tag is there again
+                return Err(Error::Refused(tags.into_iter().map(|id| changed_since(tx, Table::Tag, id, None)).collect::<Result<_>>()?));
+            }
             writer.settle()?;
-            let lost = unlinked.into_iter().filter_map(|(table, id)| lost_tag(tx, table, id).transpose()).collect::<Result<_>>()?;
+            let lost = left_out.into_iter().filter_map(|(table, id)| lost_tag(tx, table, id).transpose()).collect::<Result<_>>()?;
             Ok(TakenBack { step: Step { state: State::Undone, ..step }, by, lost })
         })
     }
@@ -120,28 +122,36 @@ fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
     let mut problems = Vec::new();
     for ((table, id), left) in rows {
         let now = reader.get(table, id)?;
-        if left.there && now.is_none() && without_its_tag(&reader, table, id)? {
+        if left.there && now.is_none() && went_with_a_tag(conn, table, id)? {
             continue; // nothing of it is left to take back
         }
         if changed.contains(&(table, id)) || !left.fits(now.as_ref()) {
-            let name = match now {
-                Some(row) => table.label_of(&row),
-                None => journal::last_name(conn, table, id)?.unwrap_or_default(),
-            };
-            problems.push(Problem { table, id: id.to_string(), name, reason: Reason::Changed });
+            problems.push(changed_since(conn, table, id, now)?);
         }
     }
     if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
 }
 
-/// Whether a row is a tag that does not exist, or a link to one.
-fn without_its_tag(reader: &Reader, table: Table, id: &str) -> Result<bool> {
-    let tag = match linked(table, id)? {
-        Some((_, _, tag)) => tag,
-        None if table == Table::Tag => id.to_string(),
-        None => return Ok(false),
+fn changed_since(conn: &Connection, table: Table, id: &str, now: Option<Row>) -> Result<Problem> {
+    let name = match now {
+        Some(row) => table.label_of(&row),
+        None => journal::last_name(conn, table, id)?.unwrap_or_default(),
     };
-    Ok(reader.get(Table::Tag, &tag)?.is_none())
+    Ok(Problem { table, id: id.to_string(), name, reason: Reason::Changed })
+}
+
+/// Whether a row that is gone is a deleted tag, or went with its tag.
+fn went_with_a_tag(conn: &Connection, table: Table, id: &str) -> Result<bool> {
+    match linked(table, id)? {
+        Some((_, _, tag)) => Ok(Reader::new(conn).get(Table::Tag, &tag)?.is_none()),
+        None => is_deleted_tag(conn, table, id),
+    }
+}
+
+/// Whether the row is a tag that someone has deleted, and that deletion stands. A tag that is only missing because the
+/// step that added it is undone does not count: it can come back, and what other steps did to it with it.
+fn is_deleted_tag(conn: &Connection, table: Table, id: &str) -> Result<bool> {
+    Ok(table == Table::Tag && Reader::new(conn).get(table, id)?.is_none() && journal::deleted(conn, table, id)?)
 }
 
 /// Lets a row that the step changed several times go back in one write, the first one on the way back. What the values
@@ -164,11 +174,6 @@ fn oldest_values_first(entries: &mut [Entry]) {
     }
 }
 
-/// Whether the step wrote to a tag that someone else has deleted since. That deletion stands, whatever the step did.
-fn stays_deleted(conn: &Connection, entry: &Entry) -> Result<bool> {
-    Ok(Reader::new(conn).get(Table::Tag, &entry.id)?.is_none() && journal::deleted(conn, Table::Tag, &entry.id)?)
-}
-
 /// Whether the way back leads over a link to a tag that no longer exists, while the note or the item is there. The step
 /// has not deleted that tag itself, or it would be back by now.
 fn only_the_tag_is_gone(reader: &Reader, entry: &Entry) -> Result<bool> {
@@ -187,9 +192,13 @@ fn linked(table: Table, id: &str) -> Result<Option<(Table, String, String)>> {
     Ok(Some((owner, id, tag)))
 }
 
-/// The tag of a link that was left out; `None` when the note or the item has gone with the undo as well.
-fn lost_tag(conn: &Connection, link: Table, id: &str) -> Result<Option<LostTag>> {
-    let Some((table, id, tag)) = linked(link, id)? else { return Ok(None) };
+/// What the answer says of a tag or a link that was left out; `None` when the note or the item has gone with the undo as
+/// well.
+fn lost_tag(conn: &Connection, table: Table, id: &str) -> Result<Option<LostTag>> {
+    let Some((table, id, tag)) = linked(table, id)? else {
+        let name = journal::last_name(conn, table, id)?.unwrap_or_default();
+        return Ok(Some(LostTag { table, id: id.to_string(), name: name.clone(), tag: name }));
+    };
     let Some(owner) = Reader::new(conn).get(table, &id)? else { return Ok(None) };
     let tag = journal::last_name(conn, Table::Tag, &tag)?.unwrap_or_default();
     Ok(Some(LostTag { table, id, name: table.label_of(&owner), tag }))

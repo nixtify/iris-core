@@ -236,7 +236,7 @@ fn a_tag_the_person_deleted_never_comes_back_with_the_step() {
     };
     // the step and its redo can both be taken back next, with the same result
     let (f, there, step, _) = story();
-    assert_eq!(f.undo(&step).unwrap().lost.len(), 2, "the note and the item had it before the step");
+    assert_eq!(f.undo(&step).unwrap().lost.len(), 3, "the tag, and that the note and the item had it");
     assert_eq!(picture(&f), there);
     let (f, there, _, redo) = story();
     f.undo(&redo).unwrap();
@@ -255,7 +255,9 @@ fn a_tag_that_is_gone_does_not_hold_up_the_rest_of_the_step() {
     let there = picture(&f);
 
     let undone = f.undo(&step).unwrap();
-    assert_eq!(undone.lost, []);
+    // the old name of the one is lost; the other did not exist before the step
+    let renamed = LostTag { table: Table::Tag, id: "eilig".into(), name: "Dringend".into(), tag: "Dringend".into() };
+    assert_eq!(undone.lost, [renamed]);
     assert_eq!(f.column(Table::Note, "Idee", "title"), "Idee");
     f.undo(&undone.by).unwrap();
     assert_eq!(picture(&f), there);
@@ -274,4 +276,39 @@ fn a_tag_older_than_the_journal_comes_back_with_the_step_that_deleted_it() {
     let (step, _) = f.agent(|e| e.delete(Table::Tag, "eilig"));
     assert_eq!(f.undo(&step).unwrap().lost, []);
     assert_eq!(picture(&f), before);
+}
+
+#[test]
+fn a_tag_that_is_only_undone_is_not_deleted() {
+    let f = filled();
+    let (added, _) = f.agent(|e| {
+        e.insert(Table::Tag, row(json!({"id": "schön", "name": "Schön"})))?;
+        put_on(e, Table::Note, "Idee", "schön")
+    });
+    let (renamed, _) = f.agent(|e| {
+        set(e, Table::Tag, "schön", json!({"name": "Hübsch"}))?;
+        set(e, Table::Note, "Brüche", json!({"title": "Bruchrechnung"}))
+    });
+    let there = picture(&f);
+    let undone = f.undo(&renamed).unwrap();
+    let gone = f.undo(&added).unwrap();
+
+    // the tag can still come back, so the new name has to wait for it
+    assert_refused(&f, &undone.by, &[Problem { name: "Schön".into(), ..problem(Table::Tag, "schön", Reason::Changed) }]);
+    f.undo(&gone.by).unwrap();
+    f.undo(&undone.by).unwrap();
+    assert_eq!(picture(&f), there);
+}
+
+#[test]
+fn an_undo_that_could_only_pass_over_a_tag_is_refused() {
+    let f = filled();
+    let start = picture(&f);
+    let (step, _) = f.agent(|e| set(e, Table::Tag, "eilig", json!({"name": "Dringend"})));
+    let (deleted, _) = f.try_step(Origin::User, |e| e.delete(Table::Tag, "eilig")).unwrap();
+    assert_refused(&f, &step, &[Problem { name: "Dringend".into(), ..problem(Table::Tag, "eilig", Reason::Changed) }]);
+    // so the way to the old name stays open
+    f.undo(&deleted).unwrap();
+    f.undo(&step).unwrap();
+    assert_eq!(picture(&f), start);
 }
