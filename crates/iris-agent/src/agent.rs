@@ -1,6 +1,7 @@
 //! The tool loop: model, checked tool calls, confirmation, results, until the model answers in text.
 
 use crate::guidance;
+use crate::history::{self, Earlier};
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
@@ -22,8 +23,6 @@ use calls::{answer_calls, run, tell};
 
 /// Most model calls in one turn. A model that keeps calling tools without answering ends the turn.
 pub const MAX_ROUNDS: usize = 6;
-/// Most earlier messages of the conversation that are sent along.
-pub const MAX_HISTORY: usize = 12;
 
 /// Carries out a checked action and tells the model what came of it.
 pub trait Executor {
@@ -63,7 +62,7 @@ pub struct Request<'a> {
     /// What the user let Iris keep about them.
     pub memory: &'a str,
     /// Earlier user and assistant texts of this conversation, oldest first.
-    pub history: &'a [Message],
+    pub history: &'a [Earlier],
     pub text: &'a str,
     /// The actions on offer: the ones the host can carry out now.
     pub actions: &'a [&'a Action],
@@ -121,7 +120,8 @@ struct Session {
     waiting: Option<(ToolCall, Checked)>,
     rounds: usize,
     done: Vec<Done>,
-    /// Something an action returned or a lookup found is among the messages. It may hold words of other people.
+    /// Something an action returned or a lookup found is among the messages, or an earlier answer that may repeat such a
+    /// thing. It may hold words of other people.
     results: bool,
     /// [`Session::results`] when the model was last asked: whether it knew such words when it made the queued calls.
     informed: bool,
@@ -133,17 +133,19 @@ pub struct Agent {
     session: Option<Session>,
     guidance: guidance::Source,
     left_out: Vec<String>,
+    informed: bool,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>) -> Self {
-        Self { transport, session: None, guidance: guidance::of, left_out: Vec::new() }
+        Self { transport, session: None, guidance: guidance::of, left_out: Vec::new(), informed: true }
     }
 
     /// Starts a turn. A turn that still waited for a confirmation is dropped: its action is not carried out.
     pub fn start(&mut self, request: Request, executor: &dyn Executor) -> Outcome {
         self.session = None;
         self.left_out.clear();
+        self.informed = true;
         let Some(now) = prompt::clock(request.now_ms, request.zone) else {
             return failed(Error::Protocol, Vec::new());
         };
@@ -156,13 +158,8 @@ impl Agent {
         let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
         self.left_out = guidance.left_out;
         let mut messages = vec![Message::System { content: prompt::system(request.lang, &now, &guidance.text, request.memory) }];
-        let earlier = request.history.iter().filter(|m| match m {
-            Message::User { .. } => true,
-            Message::Assistant { tool_calls, .. } => tool_calls.is_empty(),
-            _ => false,
-        });
-        let earlier: Vec<&Message> = earlier.collect();
-        messages.extend(earlier[earlier.len().saturating_sub(MAX_HISTORY)..].iter().map(|m| (*m).clone()));
+        let (earlier, informed) = history::sent(request.history);
+        messages.extend(earlier);
         messages.push(Message::User { content: request.text.to_string() });
         self.session = Some(Session {
             model: request.model.clone(),
@@ -181,8 +178,8 @@ impl Agent {
             waiting: None,
             rounds: 0,
             done: Vec::new(),
-            results: false,
-            informed: false,
+            results: informed,
+            informed,
         });
         self.drive(executor)
     }
@@ -191,6 +188,12 @@ impl Agent {
     /// ([`guidance::MAX_OFFERED_TOKENS`]): their ids, for the log.
     pub fn guidance_left_out(&self) -> &[String] {
         &self.left_out
+    }
+
+    /// Whether the model's last reply may repeat words of others: it had read a result in this turn, or the turn began
+    /// with an answer of which that is true. The host keeps it with the answer and gives it back ([`Earlier::informed`]).
+    pub fn informed(&self) -> bool {
+        self.informed
     }
 
     /// Whether a turn waits for the user to confirm an action.
@@ -229,6 +232,7 @@ impl Agent {
             }
             s.rounds += 1;
             s.informed = s.results;
+            self.informed = s.informed;
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
             let (transport, m) = (self.transport.as_ref(), &s.model);

@@ -137,8 +137,11 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
 
 fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value) {
     tell(s, call, &result);
-    s.results = true;
-    let risk = registry().get(&checked.id).map_or(Risk::Act, |a| a.risk);
+    let action = registry().get(&checked.id);
+    // what an action keeps for later requests is the user's or was confirmed, and it returns nothing of others
+    // (modules/README.md): "remember this too" needs no question
+    s.results |= !action.is_some_and(|a| a.confirm_after_results);
+    let risk = action.map_or(Risk::Act, |a| a.risk);
     s.done.push(Done { id: checked.id, risk, args: checked.args, result });
 }
 

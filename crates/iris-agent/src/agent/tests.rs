@@ -285,13 +285,14 @@ fn the_history_is_bounded_and_carries_only_texts() {
     let script = Script::new(vec![text("Ja.")]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let mut history: Vec<Message> = (0..20).map(|i| Message::User { content: format!("u{i}") }).collect();
-    history.push(Message::Tool { tool_call_id: "x".into(), content: "{}".into() });
+    let earlier = |message| Earlier { message, informed: Some(false) };
+    let mut history: Vec<Earlier> = (0..20).map(|i| earlier(Message::User { content: format!("u{i}") })).collect();
+    history.push(earlier(Message::Tool { tool_call_id: "x".into(), content: "{}".into() }));
     let mut r = request("Und jetzt?", &m, &actions);
     r.history = &history;
     let _ = run_declining(&mut Agent::new(script.clone()), r, &phone);
     let messages = script.sent()[0]["messages"].as_array().unwrap().clone();
-    assert_eq!(messages.len(), 1 + MAX_HISTORY + 1);
+    assert_eq!(messages.len(), 1 + crate::MAX_HISTORY + 1);
     assert!(messages.iter().all(|m| m["role"] != "tool"));
     assert_eq!(messages[1]["content"], "u8");
 }
