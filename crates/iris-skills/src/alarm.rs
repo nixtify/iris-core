@@ -90,9 +90,9 @@ fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Timestamp>
     Some(at.timestamp())
 }
 
-/// The next alarm as a language model sees it: `next` is null when the phone reports none.
-fn upcoming(cx: &Cx) -> Value {
-    json!({"next": cx.host.next_alarm().and_then(|ms| data::local(cx, ms))})
+/// The next alarm as a language model sees it, `at` the time the phone reports: without `next` when it reports none.
+fn upcoming(cx: &Cx, at: Option<i64>) -> Value {
+    data::known(json!({"next": at.and_then(|ms| data::local(cx, ms))}))
 }
 
 /// An alarm the clock app was asked for: when it rings, or at what time and how it repeats.
@@ -107,18 +107,18 @@ fn requested(cx: &Cx, request: &AlarmRequest) -> Value {
 }
 
 fn next(cx: &mut Cx) -> Reply {
-    let data = upcoming(cx);
-    match cx.host.next_alarm().and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
+    let at = cx.host.next_alarm();
+    match at.and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
         Some(at) => Reply::done(cx.msg("next", &[("when", &describe(at, &cx.now, cx.lang, false))])),
         None => Reply::done(cx.msg("none", &[])),
     }
-    .with_data(data)
+    .with_data(upcoming(cx, at))
 }
 
 fn show(cx: &mut Cx) -> Reply {
     match cx.host.show_alarms() {
         // the clock app shows its list; Android tells Iris only the next alarm
-        Ok(()) => Reply::done(cx.msg("list_opened", &[])).with_data(data::with(json!({"opened": "clock_app"}), upcoming(cx))),
+        Ok(()) => Reply::done(cx.msg("list_opened", &[])).with_data(data::with(json!({"opened": "clock_app"}), upcoming(cx, cx.host.next_alarm()))),
         Err(error) => no_clock(cx, &error),
     }
 }

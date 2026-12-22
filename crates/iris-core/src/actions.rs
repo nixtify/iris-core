@@ -30,6 +30,8 @@ use values::check_fields;
 pub const DEFAULT_MARKDOWN_BYTES: usize = 6 * 1024;
 /// How many entries a [`Kind::Texts`] or [`Kind::Objects`] list may have when its `count` does not say.
 pub const DEFAULT_COUNT: usize = 20;
+/// `max` of a [`Kind::Id`] argument that does not say: more than any id is long.
+pub const DEFAULT_ID_CHARS: i64 = 16;
 /// The values of [`Kind::Weekdays`], Monday first (ISO order).
 pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /// A moment must lie further ahead than this: the call is checked against the turn's clock and carried out a few
@@ -58,6 +60,9 @@ pub enum Kind {
     /// Markdown of several lines, stored and shown like `Line`: `\r\n` becomes `\n`, nothing else changes, and it may be
     /// empty. Of the control characters only tabs and line breaks may stand in it. At most `max_bytes` long.
     Markdown,
+    /// The short id of one thing, as an earlier result named it (`choices`): one word, at most `max` characters. Whether
+    /// anything has that id is for the executor to say, not for the check.
+    Id,
     /// Days of the week (`mon` … `sun`), each at most once, at least one.
     Weekdays,
     Date,

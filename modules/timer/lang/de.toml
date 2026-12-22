@@ -8,8 +8,8 @@
 
 [args]
 "timer.set.label" = "Wofür der Timer ist, etwa Nudeln."
-"timer.cancel.label" = "Welcher Timer; ohne Angabe der einzige oder letzte."
-"timer.cancel.all" = "true, um alle Timer abzubrechen."
+"timer.cancel.label" = "Welcher Timer; nur nötig, wenn mehrere laufen."
+"timer.cancel.all" = "true, um alle Timer abzubrechen, mit label alle dieses Namens."
 "timer.pause.label" = "Welcher Timer."
 "timer.resume.label" = "Welcher Timer."
 "timer.extend.label" = "Welcher Timer."

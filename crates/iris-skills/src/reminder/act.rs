@@ -2,6 +2,10 @@
 //! the values the registry checked. Nothing is read from a sentence here; the dialog is in the parent module.
 
 use super::*;
+use crate::choice;
+
+/// How many open reminders the model is told of when none is the one it named.
+const OFFERED: usize = 10;
 
 pub(super) fn act(action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
     let title = args.text("title").map(str::to_string);
@@ -25,7 +29,7 @@ pub(super) fn act(action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
             Some(reply) => reply,
             None => Reply::failed(cx.msg("not_found", &[])).with_error("not_found", json!({})),
         },
-        "reminder.delete" => match picked(cx, &title?) {
+        "reminder.delete" => match picked(cx, args) {
             Ok(entry) => {
                 cx.host.unschedule(&entry.id);
                 cx.store.delete(&entry.id);
@@ -33,11 +37,11 @@ pub(super) fn act(action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
             }
             Err(reply) => *reply,
         },
-        "reminder.move" => match picked(cx, &title?) {
+        "reminder.move" => match picked(cx, args) {
             Ok(entry) => relocate(cx, entry, at?),
             Err(reply) => *reply,
         },
-        "reminder.rename" => match picked(cx, &title?) {
+        "reminder.rename" => match picked(cx, args) {
             Ok(entry) => rename(cx, entry, args.text("new_title")?),
             Err(reply) => *reply,
         },
@@ -87,15 +91,33 @@ fn create_task(cx: &mut Cx, title: &str, date: Option<jiff::civil::Date>) -> Rep
     }
 }
 
-/// The open reminder an action names by title, or the reply that says why there is none: with those that fit when
-/// there are several.
-fn picked(cx: &Cx, title: &str) -> Result<Entry, Box<Reply>> {
+/// The open reminder an action means: the one with the `id`, whatever title stands beside it, otherwise the one its title
+/// names. Or the reply that says why there is none, with the reminders the model can choose from.
+fn picked(cx: &Cx, args: &Args) -> Result<Entry, Box<Reply>> {
     let items = open(cx);
-    match crate::by_title(&items, title) {
+    let found = match args.text("id") {
+        Some(id) => match choice::named(&items, |e| &e.id, id).as_slice() {
+            [] => Err(crate::Miss::None),
+            [one] => Ok(*one),
+            several => Err(crate::Miss::Several(several.iter().map(|e| (*e).clone()).collect())),
+        },
+        None => crate::by_title(&items, args.text("title").unwrap_or_default()),
+    };
+    match found {
         Ok(entry) => Ok(entry.clone()),
-        Err(crate::Miss::None) => Err(Box::new(Reply::failed(cx.msg("not_found", &[])).with_error("not_found", json!({})))),
+        Err(crate::Miss::None) => {
+            let more = items.len().saturating_sub(OFFERED);
+            let offered = choices(cx, "reminders", &items[..items.len() - more], &items);
+            Err(Box::new(Reply::failed(cx.msg("not_found", &[])).with_error("not_found", data::with(offered, json!({"more": (more > 0).then_some(more)})))))
+        }
         Err(crate::Miss::Several(fitting)) => {
-            Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", facts(cx, "choices", &fitting))))
+            Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", choices(cx, "choices", &fitting, &items))))
         }
     }
+}
+
+/// Reminders the model can choose from: as in `facts`, each with the `id` that names it among the `open` ones.
+fn choices(cx: &Cx, key: &str, items: &[Entry], open: &[Entry]) -> Value {
+    let choice = |e: &Entry| data::with(json!({"id": choice::id(&e.id, open.iter().map(|o| o.id.as_str()))}), data::reminder(cx, e));
+    json!({ key: items.iter().map(choice).collect::<Vec<_>>() })
 }

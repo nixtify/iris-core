@@ -91,7 +91,8 @@ impl Reply {
         };
         match &self.data {
             Some(data) => {
-                for (key, value) in data.as_object().into_iter().flatten() {
+                // a field of the data never says whether it worked
+                for (key, value) in data.as_object().into_iter().flatten().filter(|(key, _)| !matches!(key.as_str(), "ok" | "error")) {
                     result[key] = value.clone();
                 }
             }
@@ -114,6 +115,9 @@ mod tests {
         // the user is told "nothing runs", which is no failure to them; the model asked for something that is not there
         let nothing = Reply::done("Es läuft kein Timer.").with_error("not_found", json!({"timers": []}));
         assert_eq!(nothing.tool_result(), json!({"ok": false, "error": "not_found", "timers": []}));
+        let odd = json!({"ok": false, "error": "none", "seconds": 600});
+        assert_eq!(Reply::done("Ja.").with_data(odd.clone()).tool_result(), json!({"ok": true, "seconds": 600}));
+        assert_eq!(Reply::failed("Nein.").with_error("denied", odd).tool_result(), json!({"ok": false, "error": "denied", "seconds": 600}));
         assert_eq!(Reply::new(ReplyKind::Unhandled, "Das verstehe ich nicht.").tool_result(), json!({"ok": false, "error": "unavailable"}));
     }
 

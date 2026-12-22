@@ -209,6 +209,7 @@ texts = "Kurze Hauptwort-Gruppen ohne Verb und ohne Satzzeichen."
 expression = "Nur Ziffern und + - * / ^ ( ) . , %."
 message = "Freier Text in ganzen Sätzen, so wie er gesendet werden soll."
 line = "Eine Zeile, Satzzeichen sind erlaubt."
+id = "id aus einem Ergebnis (choices); sie entscheidet allein."
 markdown = "Markdown mit Zeilenumbrüchen: Überschriften, Listen, - [ ] für ein Kästchen, **fett**."
 weekdays = "Wochentage als mon, tue, wed, thu, fri, sat, sun."
 

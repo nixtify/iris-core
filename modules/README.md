@@ -38,7 +38,7 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `exec`: `skill:<id>` is that core skill's `act`; `core` is the engine itself (undo); `host` means the app carries it
   out (`Phone::call` with the action id, return format in docs/AI_INTEGRATION.md).
 - `need`: capabilities the host must have, or the action is neither offered nor accepted.
-- `args`: `name`, `kind` (text, texts, message, line, markdown, seconds, int, number, expression, date, time, enum,
+- `args`: `name`, `kind` (text, texts, message, line, markdown, id, seconds, int, number, expression, date, time, enum,
   weekdays, bool, objects), `required`; text, message and line: `max`; markdown: `max_bytes`; seconds, int and number:
   `min`, `max`; texts: `max`, `count`; enum: `values`; objects: `fields`, `count`. `text` is a plain phrase that may
   reach a parser (no sentence punctuation inside); `message` is free text for a person or a service, joined into one
@@ -48,6 +48,8 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   arrives unchanged except that `\r\n` becomes `\n`; it may be empty. Control characters are refused, tabs and line
   breaks in `markdown` excepted. `max_bytes` (6144 when not given) counts the bytes of the value as a compact JSON
   string with its quotes, because an escape doubles a character; the schema tells the model half as many characters.
+- `id` is the short id of one thing, as an earlier result of the same request named it (`choices`): one word, at most
+  `max` characters (16 when not given). The executor finds the thing with it, and with nothing else when it is given.
 - `objects`: many structured entries in one call. `fields` are declared like arguments, with any other kind and its
   limits; a field is never `objects` itself (one level only, the loader refuses more). Each entry is checked by its
   fields' rules, and one entry that does not fit rejects the whole call; nothing is dropped. The executor reads the
