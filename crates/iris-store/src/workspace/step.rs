@@ -164,11 +164,12 @@ impl Workspace {
     }
 
     /// The latest step of `origin` that began at `since` or later and can still be taken back: not an undo, not undone,
-    /// and not a step that has done nothing so far, such as that of the request which asks.
-    pub fn latest_step(&self, origin: Origin, since: i64) -> Result<Option<Step>> {
-        let rest = "WHERE origin = ?1 AND at >= ?2 AND undoes IS NULL AND state <> 'undone'
+    /// and not a step that has done nothing so far. `except` is left out: the step of the request that asks, which must
+    /// not take back itself.
+    pub fn latest_step(&self, origin: Origin, since: i64, except: Option<&str>) -> Result<Option<Step>> {
+        let rest = "WHERE origin = ?1 AND at >= ?2 AND id IS NOT ?3 AND undoes IS NULL AND state <> 'undone'
             AND (effects IS NOT NULL OR EXISTS (SELECT 1 FROM journal WHERE step_id = step.id)) ORDER BY n DESC LIMIT 1";
-        Ok(select(&self.lock(), rest, params![name_of(&ORIGINS, origin), since])?.pop())
+        Ok(select(&self.lock(), rest, params![name_of(&ORIGINS, origin), since, except])?.pop())
     }
 
     /// The steps nobody has ended, the oldest first. After a restart these are the ones the app died in and those that

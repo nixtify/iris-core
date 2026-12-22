@@ -85,6 +85,25 @@ fn a_row_that_finds_neither_its_old_nor_its_present_siblings_goes_last() {
     assert_eq!(picture(&f).1["task parent_id=null list_id=\"Einkauf\" section_id=\"Rewe\""], ["Brot", "Milch"]);
 }
 
+/// Among subtasks the section says nothing about the place, so the step did not move the task. Undo does.
+#[test]
+fn a_row_that_only_undo_puts_among_other_siblings_goes_last() {
+    let f = filled();
+    f.user(|e| {
+        section(e, "Rewe", "Einkauf")?;
+        task(e, "a", "Einkauf", None, None)?;
+        task(e, "zuletzt", "Einkauf", None, None)
+    });
+    let (step, _) = f.agent(|e| set(e, Table::Task, "Dose", json!({"section_id": "Rewe"})));
+    f.user(|e| set(e, Table::Task, "Dose", json!({"parent_id": null})));
+    let position = |id| f.column(Table::Task, id, "position");
+    let undo = f.undo(&step).unwrap().by;
+    assert_eq!(picture(&f).1["task parent_id=null list_id=\"Einkauf\" section_id=null"], ["a", "zuletzt", "Dose"]);
+    assert_eq!(position("Dose"), 3 * 1024);
+    f.undo(&undo).unwrap();
+    assert_eq!(picture(&f).1["task parent_id=null list_id=\"Einkauf\" section_id=\"Rewe\""], ["Dose"]);
+}
+
 #[test]
 fn refuses_when_old_and_new_values_break_a_rule_together() {
     let f = filled();
@@ -186,4 +205,51 @@ fn modified_at_is_the_time_of_the_newest_change_that_stays() {
     let after = write(&by_hand, json!({"body": "danach"}));
     f.undo(&step).unwrap();
     assert_eq!(modified(), after);
+}
+
+/// The step that added the note is long gone, and with it the line that has the time of the note.
+#[test]
+fn modified_at_comes_back_without_the_step_that_set_it() {
+    let f = filled();
+    f.pass(31 * 24 * 60 * 60 * 1000);
+    (0..100).for_each(|n| drop(f.user(|e| note(e, &format!("n{n}"), None))));
+    let left: i64 = f.raw().query_row("SELECT count(*) FROM journal WHERE row_id = 'Idee'", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0);
+    let steps = [json!({"title": "Plan"}), json!({"body": "neu"})].map(|changes| {
+        f.pass(1_000);
+        f.agent(|e| set(e, Table::Note, "Idee", changes)).0
+    });
+    // the older one first, so that the time before the newer one is that of a change that is gone
+    steps.iter().for_each(|step| drop(f.undo(step).unwrap()));
+    assert_eq!(f.column(Table::Note, "Idee", "modified_at"), START);
+}
+
+/// The time follows from the changes that stand, whatever the order in which the others went and came back.
+#[test]
+fn modified_at_does_not_keep_the_time_of_a_change_that_is_gone() {
+    let f = filled();
+    let steps = ["title", "body", "folder_id"].map(|column| {
+        f.pass(1_000);
+        f.agent(|e| set(e, Table::Note, "Idee", json!({column: "Mathe"}))).0
+    });
+    let times = [1, 2, 3].map(|n| START + 1_000 + n * 1_000);
+    // every way to take the three back, and then to bring them back
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let mut stands = [true; 3];
+        let check = |stands: [bool; 3]| {
+            let newest = (0..3).rev().find(|n| stands[*n]).map_or(START, |n| times[n]);
+            assert_eq!(f.column(Table::Note, "Idee", "modified_at"), newest, "{order:?} {stands:?}");
+        };
+        let undos = order.map(|n| {
+            let undo = f.undo(&steps[n]).unwrap().by;
+            stands[n] = false;
+            check(stands);
+            (n, undo)
+        });
+        for (n, undo) in undos {
+            f.undo(&undo).unwrap();
+            stands[n] = true;
+            check(stands);
+        }
+    }
 }

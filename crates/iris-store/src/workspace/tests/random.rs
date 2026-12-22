@@ -219,7 +219,7 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
         let mut dice = Dice(seed);
         f.user(|e| (0..8).try_for_each(|n| note(e, &format!("n{n}"), None).map(drop)));
         f.user(|e| list(e, "L").and((0..8).try_for_each(|n| task(e, &format!("t{n}"), "L", None, None).map(drop))));
-        let mut steps = Vec::new();
+        let (mut steps, mut times) = (Vec::new(), Vec::new());
         for _ in 0..30 {
             // three hands with a step each take turns
             let mut open = [Origin::Agent, Origin::Agent, Origin::User]
@@ -230,7 +230,12 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                 let before = rows(&f);
                 let written = f.edit(&hand.step, |e| if dice.roll(3) == 0 { change(e, &mut dice) } else { scribble(e, &mut dice) });
                 match written {
-                    Ok(()) => hand.writes.push((before, rows(&f))),
+                    Ok(()) => {
+                        let after = rows(&f);
+                        let changed = after.iter().filter(|(key, row)| before.get(key) != Some(row));
+                        times.extend(changed.map(|(key, _)| (key.clone(), hand.step.clone(), f.now.load(Ordering::Relaxed))));
+                        hand.writes.push((before, after));
+                    }
                     Err(Error::Refused(_)) => assert_eq!(rows(&f), before),
                     Err(other) => panic!("{other}"),
                 }
@@ -252,6 +257,11 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                 Ok(undone) => {
                     let without = picture(&f);
                     assert_eq!(Some(rows(&f)), expected, "seed {seed}");
+                    for (key, row) in without.0.iter().filter(|(_, row)| row.contains_key("modified_at")) {
+                        let stands = |step: &str| f.step(step).unwrap().state != State::Undone;
+                        let newest = times.iter().rev().find(|(changed, step, _)| changed == key && stands(step));
+                        assert_eq!(row["modified_at"], newest.map_or(START, |(_, _, time)| *time), "seed {seed}: {key:?}");
+                    }
                     done += 1;
                     // there and back again, and once more
                     let redone = f.undo(&undone.by).unwrap();

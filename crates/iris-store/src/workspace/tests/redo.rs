@@ -119,7 +119,7 @@ fn an_undo_outlives_the_step_it_took_back() {
         f.user(|e| note(e, &format!("n{n}"), None));
     }
     assert!(matches!(f.step(&step), Err(Error::NoStep(_))));
-    assert_eq!(f.latest_step(Origin::Agent, 0).unwrap(), None);
+    assert_eq!(f.latest_step(Origin::Agent, 0, None).unwrap(), None);
     f.undo(&undo).unwrap();
     assert_eq!(f.column(Table::Note, "Idee", "title"), "Plan");
 }

@@ -362,11 +362,11 @@ cost its text twice, even a move. Where the points above say otherwise, this hol
     A row the step added is only removed when all of it still is as the step left it; otherwise text of the person would
     go with it.
   - New numbers from renumbering count neither as a change nor as something to take back. A row that is among other
-    siblings by now keeps its place there.
+    siblings by now keeps its place there; one that only the undo puts among other siblings goes behind them.
   - The checks on the result stay. Old and new values that break a rule of the schema together (a time without a date)
     refuse the undo as a whole and name the row.
-  - `modified_at` becomes the time of the newest change that is still in the row: the old time when nobody else has
-    written since, otherwise the time of that later change.
+  - `modified_at` becomes the time of the newest change of the row whose step is not undone, looked up in the journal.
+    The order in which steps are taken back and brought back therefore makes no difference.
 - **Undo is a step** with `undoes`, the id of the step it took back, and with that step's origin and label. Taking it back
   is the redo ("Wiederherstellen"), under the same rules. A step, its undo, the redo and so on change their state
   together, so either the step or its latest redo can be taken back next, with the same result.
@@ -374,8 +374,8 @@ cost its text twice, even a move. Where the points above say otherwise, this hol
   redo does not repeat them, and the answer says so.
 - **An import** of the host's old rows (`origin = import`, decision 6) cannot be taken back: the host has deleted its own
   rows by then. The Markdown import of decision 7 is a confirmed draft and gets another origin.
-- `entry.undo` takes the latest step of the agent that still stands: not an undo, not a step that is undone already, and
-  not one that has changed nothing, such as the step of the request that asks.
+- `entry.undo` takes the latest step of the agent that still stands: not an undo, not a step that is undone already, not
+  one that has changed nothing, and never the step of the request that asks.
 - **Drafts** (package 2.2) journal in the same form. The first check of a commit therefore compares the columns the draft
   changed, and the whole row where the draft deletes one.
 
