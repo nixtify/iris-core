@@ -81,6 +81,9 @@ impl Store for RecordingStore<'_> {
     }
     fn delete(&self, id: &str) -> bool {
         self.note(id);
-        self.inner.delete(id)
+        let deleted = self.inner.delete(id);
+        // made and removed in the same turn (a timer the phone refused): nothing happened, so there is nothing to undo
+        self.before.lock().unwrap().retain(|(i, before)| i != id || before.is_some());
+        deleted
     }
 }

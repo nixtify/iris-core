@@ -1,0 +1,76 @@
+use super::*;
+
+fn found(f: &Fixture, query: &str) -> Vec<String> {
+    f.look(|r| search(r, query)).into_iter().map(|n| n.title).collect()
+}
+
+#[test]
+fn finds_parts_of_words_in_title_and_text() {
+    let f = fixture();
+    f.note(None, "Einkauf", "Hafermilch und Käse");
+    let folder = f.folder("Rezepte");
+    f.note(Some(&folder), "Milchreis", "Reis, Zucker");
+    f.note(None, "Zoo", "Eintritt 12 €");
+    // a hit in the title comes first, although the other note is not older
+    assert_eq!(found(&f, "milch"), ["Milchreis", "Einkauf"]);
+    assert_eq!(found(&f, "KASE"), ["Einkauf"]);
+    assert_eq!(found(&f, "reis zucker"), ["Milchreis"]);
+    assert_eq!(found(&f, "  milch\nkäse "), ["Einkauf"]);
+    // one word from the title, one from the text
+    assert_eq!(found(&f, "einkauf hafer"), ["Einkauf"]);
+    assert!(found(&f, "milch zoo").is_empty());
+}
+
+#[test]
+fn the_note_changed_last_comes_first() {
+    let f = fixture();
+    let old = f.note(None, "a", "Milch");
+    f.note(None, "b", "Milch");
+    assert_eq!(found(&f, "milch"), ["b", "a"]);
+    f.change(|e| note::append(e, &old, "Brot"));
+    assert_eq!(found(&f, "milch"), ["a", "b"]);
+}
+
+#[test]
+fn short_words_are_found_in_titles() {
+    let f = fixture();
+    f.note(None, "Ölwechsel", "TÜV");
+    f.note(None, "Käse", "Öl");
+    assert_eq!(found(&f, "ö"), ["Ölwechsel"]);
+    assert_eq!(found(&f, "Ä"), ["Käse"]);
+    assert_eq!(found(&f, "a\u{308}"), ["Käse"]);
+    assert_eq!(found(&f, "öl tüv"), ["Ölwechsel"]);
+}
+
+#[test]
+fn sharp_s_and_double_s_are_the_same() {
+    let f = fixture();
+    f.note(None, "a", "Lange Straße 5");
+    f.note(None, "b", "LANGE STRASSE 5");
+    f.note(None, "Spaß", "");
+    assert_eq!(found(&f, "straße"), ["b", "a"]);
+    assert_eq!(found(&f, "Strasse"), ["b", "a"]);
+    assert_eq!(found(&f, "aß"), ["Spaß", "b"]);
+    assert_eq!(found(&f, "SPASS"), ["Spaß"]);
+}
+
+#[test]
+fn a_query_is_text_and_no_search_language() {
+    let f = fixture();
+    f.note(None, "a", "sagt \"nein danke\" NOT OR NEAR(x) title:b *");
+    for query in ["\"nein", "NOT", "NEAR(x)", "title:b", "danke\" NOT"] {
+        assert_eq!(found(&f, query), ["a"], "{query}");
+    }
+    for query in ["\"", "*", "b*c", "nein*", "title:sagt", "OR\"x"] {
+        assert!(found(&f, query).is_empty(), "{query}");
+    }
+}
+
+#[test]
+fn a_query_without_a_word_is_refused() {
+    let f = fixture();
+    f.note(None, "a", "b");
+    for query in ["", " \n", "\0", "\u{301}"] {
+        assert_eq!(refusal(f.ws.try_read(|r| search(r, query))), Refusal::invalid("query"), "{query:?}");
+    }
+}
