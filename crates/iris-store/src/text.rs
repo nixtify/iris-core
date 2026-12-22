@@ -55,16 +55,16 @@ pub fn repair_name(raw: &str, max: usize) -> Option<String> {
 }
 
 /// Control characters, and the two line breaks Unicode does not count among them.
-fn breaks_line(c: char) -> bool {
+pub(crate) fn breaks_line(c: char) -> bool {
     c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
 }
 
-fn reverses_text(c: char) -> bool {
+pub(crate) fn reverses_text(c: char) -> bool {
     matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Nothing to see. Next to other characters these are fine, but a name of nothing else looks empty.
-fn is_blank(c: char) -> bool {
+pub(crate) fn is_blank(c: char) -> bool {
     is_space(c) || is_invisible(c)
 }
 
