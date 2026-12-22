@@ -82,6 +82,16 @@ fn a_module_that_does_not_fit_its_directory_is_refused() {
 }
 
 #[test]
+fn an_action_can_ask_after_results_and_a_misspelt_field_is_refused() {
+    let with = |line: &str| parse("kettle", &KETTLE.replace("risk = \"act\"", &format!("risk = \"act\"\n{line}")), &[], None);
+    assert!(!with("").unwrap().actions[0].confirm_after_results);
+    assert!(with("confirm_after_results = true").unwrap().actions[0].confirm_after_results);
+    // ignored, it would leave the action without its question and nobody would notice
+    let typo = with("confirm_after_result = true").unwrap_err();
+    assert!(typo.contains("confirm_after_result"), "{typo}");
+}
+
+#[test]
 fn guidance_that_begins_with_a_list_keeps_its_first_dash() {
     for newline in ["\n", "\r\n"] {
         let text = ["---", "name: kettle", "description: Tea.", "---", "", "- Boil first.", "- Then brew.", ""].join(newline);

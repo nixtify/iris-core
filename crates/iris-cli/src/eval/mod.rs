@@ -213,7 +213,7 @@ struct Turns {
     answer: String,
     /// Each turn's answer ("" when it gave none).
     answers: Vec<String>,
-    /// Every tool carried out, `{"id", "args", "result"}`.
+    /// Every tool carried out, `{"id", "risk", "args", "result"}`.
     done: Vec<Value>,
     failures: Vec<String>,
     /// The first turn the technique broke off (a refused key, no credit, the network, an unknown model, the local brain
