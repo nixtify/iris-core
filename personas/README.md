@@ -3,7 +3,9 @@
 Who Iris is and how she speaks is data, like a language: one directory here per character. `crates/iris-agent/build.rs`
 compiles each directory that has a `persona.toml` into the agent, and `crates/iris-agent/src/persona.rs` reads and
 checks it. Nothing else lists the packs: adding a character means adding a directory. Changing the character needs no
-change to the code (docs/adr/0008, decisions 12 and 17).
+change to the code (docs/adr/0008, decisions 12 and 17). Two packs are here: `iris`, the standard one, and `tilvar`, a
+formal secretary who shows that another character is only data. Both figures are invented; a pack never plays a
+known character or a real person.
 
 ```
 personas/
@@ -36,10 +38,11 @@ value out of range, an empty name, an `id` that is not its directory, a `languag
 without its text, a text not named in `languages`, an empty text and a text over the budget; each error names the
 pack, the file and the field.
 
-`address`, `self_will`, the disposition, `voice` and `avatar` are read and checked but change nothing yet: self-will
-comes with package 1.13, the disposition with C4, the choice in the app with C6. The standard text does not say how
-she addresses the user either, so for now the model decides; package 1.12 writes it into the text or gives the field
-its effect.
+`address` picks one of the two sentences in the table `[address]` of `lang/agent/<code>.toml`, which follows the
+pack's text. It holds even when the user chooses the other form themselves. The pack's text does not mention the form
+of address, so that the app can make it a setting later (roadmap C6). `self_will`, the disposition, `voice` and
+`avatar` are read and checked but change nothing yet: self-will comes with package 1.13, the disposition with C4, the
+choice in the app with C6.
 
 ## persona.\<code\>.md
 
@@ -48,15 +51,22 @@ only. How the tools are used, what needs a confirmation, the clock and the forma
 in `lang/agent/<code>.toml` and hold for every character; the text neither repeats nor changes them. It is sent as it
 is, without Markdown formatting, and the model reads every token of it in every request, so it stays short.
 
+Whatever the tone, a pack's text says two things, because they are about what she says and not about the tools: an
+answer to something done names the values from the tool's result (only so does the user notice that 10 minutes became
+60), and she refers only to what was said, is known or was returned. The tone comes on top of that, never in its
+place. The text holds no example sentences: a small model tends to repeat them. The eval cases `evals/antwort_*.toml`
+check both as far as words can.
+
 ## The system instruction
 
 The order is fixed (`crates/iris-agent/src/prompt.rs`, tested):
 
-1. the pack's text for the language of the request (or the English one);
+1. the pack's text for the language of the request (or the English one), and on the next line the sentence for its
+   form of address (`lang/agent/<code>.toml`, `[address]`);
 2. the technical rules of `lang/agent/<code>.toml` (`rules`), with the turn's clock;
 3. what the user let Iris keep about them, when there is some.
 
-A blank line separates the parts. Another pack changes the first part and nothing else.
+A blank line separates the parts. Another pack changes the first part and nothing else (tested with every pack here).
 
 ## Budget
 
@@ -70,6 +80,15 @@ on 21 December 2026, that is an upper bound for German and English text:
 | rules in English (before this split) | 1259 | 420 | 278 | 280 |
 | German prose, 287 characters | 290 | 97 | 70 | 86 |
 | German words full of umlauts, 85 characters | 98 | 33 | 23 | 30 |
+
+The packs, measured the same way on 22 December 2026:
+
+| text | bytes | estimate | o200k_base | Qwen2.5 |
+|---|---:|---:|---:|---:|
+| `iris`, German | 1784 | 595 | 435 | 503 |
+| `iris`, English | 1772 | 591 | 389 | 390 |
+| `tilvar`, German | 663 | 221 | 163 | 196 |
+| `tilvar`, English | 592 | 198 | 133 | 134 |
 
 ## The core is fixed
 

@@ -172,6 +172,19 @@ subtasks; reopening a subtask reopens its parents; moving a task to another list
 subtask moved on its own becomes top level there. A due date with a time keeps its instant across a change of time
 zone (that is why `due_zone` exists); a date without a time stays on its calendar day.
 
+**Addendum (2026-12-22, package 2.4a).** What the points above leave open:
+
+- A subtask has no section of its own (`section_id` stays NULL): it is where its parent is. Otherwise every move of the
+  parent would have to be repeated below it, and the two could drift apart.
+- An item that moves to another list without a named section goes into the section of the same name there, if there is
+  one, and above all sections otherwise. No section is ever added for a move.
+- Nothing open lies below something done: a new or moved open subtask opens its parents, like reopening does.
+- Deleting a section or a place never deletes items; they lose it. A list with items, and an item with subtasks that
+  were not named, are only deleted when the caller says that the content goes too.
+- `priority` sorts the most important first and `due` the earliest; items without one stay at the end in both directions.
+  Something due on a day without a time comes after the times of that day. A time in another zone counts as the moment
+  it is for the person.
+
 Not taken over, with the reason:
 
 | Tasks.org | Why not |
@@ -398,7 +411,9 @@ costs its old and new text each time; package 2.1e measures that on a phone.
   when the boundary would cost more than half, as with a long web address); body = the whole old text;
   `created_at` is kept (0 becomes the migration time).
 - **List items** go to one list per `collection_name` (names that differ only in case are merged), without sections,
-  in the order of their old rows. Done items get the migration time as `completed_at`, because the old rows do not
+  in the order of their old rows. Two names that would become one (cut to 80 characters, or an empty one beside a list
+  called like the default) stay two lists, the later with a number; a later run finds the list of each name through the
+  items that are there already. Done items get the migration time as `completed_at`, because the old rows do not
   record when they were ticked. "15 Brötchen" stays a title: the migration does not split quantities out of text (0007:
   executors do not re-parse sentences).
 - **Desktop:** the core migrates the `entries` table of the file `iris-store` used so far itself; there is only one

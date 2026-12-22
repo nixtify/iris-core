@@ -1,7 +1,7 @@
 use super::*;
 use crate::refusal::Error;
 use crate::text::NameFault;
-use crate::workspace::Origin;
+use crate::workspace::{Origin, Row};
 use crate::Workspace;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -18,6 +18,10 @@ fn workspace() -> Workspace {
         Ok(())
     });
     ws
+}
+
+fn row<const N: usize>(texts: [(&str, &str); N]) -> Row {
+    columns(texts.map(|(column, text)| (column, text.into())))
 }
 
 /// One change as a step of its own; the id of the step and what came out.
@@ -106,6 +110,8 @@ fn a_bad_name_or_colour_is_refused() {
 fn one_tag_finds_notes_and_items() {
     let ws = workspace();
     let made = change(&ws, |e| add(e, Owner::Note, "Referat", "Deutsch"));
+    // a tag that is new has no colour yet
+    assert_eq!(ws.try_read(all).unwrap(), [Tag { id: made.clone(), name: "Deutsch".into(), color: String::new() }]);
     assert_eq!(change(&ws, |e| add(e, Owner::Task, "Aufsatz", " DEUTSCH ")), made);
     // a second time changes nothing, so there is no step to undo
     let (again, id) = step(&ws, |e| add(e, Owner::Task, "Aufsatz", "deutsch"));

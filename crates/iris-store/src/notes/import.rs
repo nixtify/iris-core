@@ -1,8 +1,9 @@
 //! Bringing in the notes from before the workspace: rows of the `entries` table, which had only a text.
 
+use super::folder;
 use super::listing::Sort;
-use super::{columns, folder};
 use crate::refusal::Result;
+use crate::rows::columns;
 use crate::text::repair_name;
 use crate::workspace::{Edit, Table};
 use iris_core::{Entry, EntryKind};

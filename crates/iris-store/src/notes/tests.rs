@@ -9,7 +9,7 @@ mod tagging;
 
 use super::*;
 use crate::refusal::{Error, Refusal, Result};
-use crate::workspace::{Edit, Origin, Reader, Slot, Table};
+use crate::workspace::{Edit, Origin, Reader, Row, Slot, Table};
 use crate::Workspace;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, Ordering};

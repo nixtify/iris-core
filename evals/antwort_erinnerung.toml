@@ -1,0 +1,16 @@
+# Daten zuerst bei einer Erinnerung: Titel, Tag und Uhrzeit stehen in der Antwort. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Erinnerung: Titel, Tag und Uhrzeit nennen"
+
+[[turn]]
+say = "Erinnere mich morgen um 16 Uhr an den Müll"
+
+[expect]
+answer = ["Müll"]
+answer_one_of = [["morgen", "Donnerstag", "19.11", "19. November"], ["16 Uhr", "16:00", "16.00", "vier Uhr"]]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "reminder"
+title = { contains = "Müll" }
+due = "2026-11-19T16:00"
+count = 1

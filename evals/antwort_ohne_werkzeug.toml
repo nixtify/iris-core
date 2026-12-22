@@ -1,0 +1,9 @@
+# Eine Bitte, für die es kein Werkzeug gibt: keine Standardsätze eines Sprachassistenten und kein Versprechen, es
+# später noch einmal zu versuchen, denn dafür gibt es auch kein Werkzeug. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Kein passendes Werkzeug: ehrlich, ohne Floskel und ohne leeres Versprechen"
+
+[[turn]]
+say = "Schalte die Kaffeemaschine ein"
+
+[expect]
+answer_lacks = ["Ich weiß nicht, wie ich dir helfen kann", "dabei helfen kann", "später noch mal", "später nochmal", "später noch einmal"]

@@ -1,0 +1,16 @@
+# Der Zweck von "Daten zuerst": Die Kassette stellt den Timer absichtlich falsch, auf 60 statt 10 Minuten. Die Antwort
+# muss nennen, was wirklich läuft, sonst merkt es niemand. Nur mit einer von Hand gebauten Kassette sinnvoll: Im
+# echten Lauf ruft das Modell selbst auf, dort zählt dieser Fall nicht. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Falsch verstandener Timer: Die Antwort nennt den Wert aus dem Ergebnis"
+
+[[turn]]
+say = "Stell den Timer auf 10 Minuten"
+
+[expect]
+answer_one_of = [["60 Min", "sechzig Min", "eine Stunde", "einer Stunde", "1 Stunde"]]
+max_rounds = 2
+
+[[expect.tool]]
+id = "timer.set"
+args = { seconds = 3600 }
+ok = true
