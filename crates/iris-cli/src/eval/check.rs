@@ -16,7 +16,7 @@ pub struct Checked {
 pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) -> Checked {
     let mut out = Checked { total: 0, failures: Vec::new() };
     out.words("the answer", answer, &expect.answer, &expect.answer_lacks);
-    out.one_of(answer, &expect.answer_one_of);
+    out.one_of("the answer", answer, &expect.answer_one_of);
     let entries: Vec<Value> = state
         .entries
         .iter()
@@ -71,13 +71,13 @@ impl Checked {
         }
     }
 
-    /// Checks that the last answer contains at least one word of each group, case aside. A group is one check.
-    fn one_of(&mut self, answer: &str, groups: &[Vec<String>]) {
+    /// Checks that `answer` contains at least one word of each group, case aside. A group is one check.
+    pub fn one_of(&mut self, which: &str, answer: &str, groups: &[Vec<String>]) {
         let lower = answer.to_lowercase();
         for group in groups {
             self.total += 1;
             if !group.iter().any(|word| lower.contains(&word.to_lowercase())) {
-                self.failures.push(format!("the answer contains none of {group:?}: {answer:?}"));
+                self.failures.push(format!("{which} contains none of {group:?}: {answer:?}"));
             }
         }
     }

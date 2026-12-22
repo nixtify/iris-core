@@ -2,6 +2,7 @@
 
 use crate::days;
 use crate::guidance;
+use crate::persona::{self, Character};
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
@@ -130,11 +131,18 @@ pub struct Agent {
     session: Option<Session>,
     guidance: guidance::Source,
     left_out: Vec<String>,
+    character: Character<'static>,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>) -> Self {
-        Self { transport, session: None, guidance: guidance::of, left_out: Vec::new() }
+        Self { transport, session: None, guidance: guidance::of, left_out: Vec::new(), character: Character::new(persona::standard()) }
+    }
+
+    /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
+    /// waits for a confirmation goes on as the character it began with.
+    pub fn speak_as(&mut self, character: Character<'static>) {
+        self.character = character;
     }
 
     /// Starts a turn. A turn that still waited for a confirmation is dropped: its action is not carried out.
@@ -152,7 +160,7 @@ impl Agent {
         let allowed = all.iter().map(|t| t.id.clone()).collect();
         let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
         self.left_out = guidance.left_out;
-        let mut messages = vec![Message::System { content: prompt::system(request.lang, &now, &guidance.text, request.memory) }];
+        let mut messages = vec![Message::System { content: prompt::system_as(&self.character, request.lang, &now, &guidance.text, request.memory) }];
         let earlier = request.history.iter().filter(|m| match m {
             Message::User { .. } => true,
             Message::Assistant { tool_calls, .. } => tool_calls.is_empty(),

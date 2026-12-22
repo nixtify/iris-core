@@ -288,6 +288,14 @@ pub struct IrisCore {
     agent: agent::AgentSlot,
 }
 
+/// Not part of the app's interface: for callers in Rust, the evals.
+impl IrisCore {
+    /// Who speaks from the next turn on. The app cannot choose yet (roadmap C6).
+    pub fn speak_as(&self, character: iris_agent::persona::Character<'static>) {
+        *self.agent.character.lock().unwrap() = Some(character);
+    }
+}
+
 #[uniffi::export]
 impl IrisCore {
     #[uniffi::constructor]

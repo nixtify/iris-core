@@ -3,6 +3,7 @@
 //! provider's host. API keys never cross this boundary.
 
 use crate::Phone;
+use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
 use iris_agent::{select, Agent, Executor, Message, Options, Outcome};
 use iris_core::actions::{registry, Checked};
@@ -152,6 +153,8 @@ struct TurnResult<'a> {
 #[derive(Default)]
 pub(crate) struct AgentSlot {
     pub(crate) http: Mutex<Option<Arc<dyn iris_agent::Transport>>>,
+    /// Who speaks when it is not the standard pack with its standard dials.
+    pub(crate) character: Mutex<Option<Character<'static>>>,
     turn: Mutex<Option<Waiting>>,
 }
 
@@ -247,6 +250,9 @@ impl AgentSlot {
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, replies: RefCell::new(Vec::new()) };
         let mut agent = Agent::new(transport);
+        if let Some(character) = self.character.lock().unwrap().clone() {
+            agent.speak_as(character);
+        }
         let shown = phone.clone();
         let req = iris_agent::Request {
             lang: &r.lang,

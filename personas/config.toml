@@ -2,6 +2,17 @@
 
 # The pack the agent speaks as until the app lets the user choose one (roadmap C6).
 standard = "iris"
-# Most tokens of one persona.<code>.md. Counted as one token per three bytes of UTF-8, an upper bound of o200k_base
-# and Qwen2.5 for German and English text (personas/README.md, Budget).
+# Most tokens of one persona.<code>.md together with the longest text of each dial, so that every position fits. Counted
+# as one token per three bytes of UTF-8, an upper bound of o200k_base and Qwen2.5 for German and English text
+# (personas/README.md, Budget).
 max_tokens = 800
+
+# The bounds of the dials a pack may bring (personas/README.md, Dials).
+[dials]
+max = 6
+min_steps = 2
+max_steps = 5
+# Characters of a label (of a dial and of a step), of the line that explains a step in the menu and of its example.
+max_label = 24
+max_about = 100
+max_example = 120
