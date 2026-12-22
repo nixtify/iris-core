@@ -56,8 +56,10 @@ say = "Was habe ich morgen an Hausaufgaben auf?"
 # Stundenplan und Hausaufgaben hängen nicht voneinander ab: eine Runde für beide, eine für die Antwort
 max_rounds = 2
 answer = ["Arbeitsheft", "Vokabeln", "Deutsch", "Gedicht"]
-# fällt aus, ausfällt, entfällt, ausgefallen, Ausfall
-answer_one_of = [["fällt", "fallen", "Ausfall"]]
+# fällt aus, ausfällt, entfällt, ausgefallen, Ausfall, findet nicht statt, gestrichen. Beim echten Lauf mitlesen: "Morgen
+# fällt einiges an" besteht auch, ohne den Ausfall zu nennen. "fällt" enger zu fassen ginge nur auf Kosten richtiger
+# Antworten, denn zwischen "fällt" und "aus" kann alles Mögliche stehen.
+answer_one_of = [["fällt", "fallen", "Ausfall", "nicht statt", "gestrichen"]]
 answer_lacks = ["Referat"]
 
 [[expect.call]]
