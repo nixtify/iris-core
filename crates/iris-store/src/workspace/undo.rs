@@ -39,12 +39,13 @@ impl Workspace {
             require_unchanged(tx, &entries)?;
             oldest_values_first(&mut entries);
             let by = step::begin_undo(tx, &step, now)?;
+            // first, because it says which changes stand from here on
+            step::switch(tx, id)?;
             let mut writer = Writer::new(tx, &by);
             for entry in entries.iter().rev() {
-                take_back(&mut writer, entry).map_err(|e| name_the_row(&writer, entry, e))?;
+                take_back(tx, &mut writer, entry).map_err(|e| name_the_row(&writer, entry, e))?;
             }
             writer.settle()?;
-            step::switch(tx, id)?;
             Ok(TakenBack { step: Step { state: State::Undone, ..step }, by })
         })
     }
@@ -114,46 +115,37 @@ fn oldest_values_first(entries: &mut [Entry]) {
             let references = entries[i].table.shape().references;
             let stays = |c: &str| c == "position" || references.iter().any(|(r, _)| *r == c);
             let before = entries[earlier].before.take().unwrap_or_default();
-            let (stay, mut go): (Row, Row) = before.into_iter().partition(|(c, _)| stays(c));
+            let (stay, go): (Row, Row) = before.into_iter().partition(|(c, _)| stays(c));
             entries[earlier].before = Some(stay);
-            let left = entries[earlier].after.as_ref().and_then(|row| row.get(MODIFIED)).cloned();
-            let (before, after) = (entries[i].before.get_or_insert_default(), entries[i].after.get_or_insert_default());
-            match (before.get(MODIFIED), left) {
-                // someone else has changed the row in between, and that change stays
-                (Some(found), Some(left)) if *found != left => drop(go.remove(MODIFIED)),
-                (None, Some(left)) => drop(after.insert(MODIFIED.into(), left)),
-                _ => {}
-            }
-            before.extend(go);
+            entries[i].before.get_or_insert_default().extend(go);
         }
     }
 }
 
-fn take_back(writer: &mut Writer, entry: &Entry) -> Result<()> {
+fn take_back(conn: &Connection, writer: &mut Writer, entry: &Entry) -> Result<()> {
     let Entry { table, id, .. } = entry;
     let Some(before) = &entry.before else { return writer.write(*table, id, None) };
     let reader = writer.reader();
     let current = reader.get(*table, id)?;
     let mut row = current.clone().unwrap_or_default();
     row.extend(before.clone());
-    if let (Some(current), Some(after)) = (&current, &entry.after) {
-        // the time of the newest change that is still in the row: the old one, unless someone has written since
-        if after.contains_key(MODIFIED) && current[MODIFIED] != after[MODIFIED] {
-            row.insert(MODIFIED.into(), current[MODIFIED].clone());
+    if table.has(MODIFIED) && before.keys().any(|c| c != "position") {
+        // not the time from before the step: that change may be gone too by now, or one behind the step may stand
+        if let Some(time) = journal::modified(conn, *table, id)? {
+            row.insert(MODIFIED.into(), time.into());
         }
     }
-    if let Some(stood) = &entry.stood {
-        let position = if order::group_id(*table, &row).as_ref() == Some(&stood.group) {
-            match order::place_back(&reader, *table, &row, stood.prev.as_deref())? {
+    if table.has("position") {
+        let stays = current.filter(|current| order::same_group(*table, current, &row));
+        let old = entry.stood.as_ref().filter(|stood| order::group_id(*table, &row).as_ref() == Some(&stood.group));
+        let position = match (old, stays) {
+            (Some(old), _) => match order::place_back(&reader, *table, &row, old.prev.as_deref())? {
                 Back::Exactly(position) => position.into(),
                 Back::Behind(prev) => writer.make_room(*table, &row, Slot::behind(prev.as_deref()))?.into(),
-            }
-        } else {
-            // someone has put it among other siblings since, where the old place means nothing
-            match current.filter(|current| order::same_group(*table, current, &row)) {
-                Some(current) => current["position"].clone(),
-                None => writer.make_room(*table, &row, Slot::Last)?.into(),
-            }
+            },
+            // the step did not move it, or someone has put it among other siblings since, where the old place means nothing
+            (None, Some(current)) => current["position"].clone(),
+            (None, None) => writer.make_room(*table, &row, Slot::Last)?.into(),
         };
         row.insert("position".into(), position);
     }

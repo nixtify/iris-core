@@ -71,7 +71,7 @@ fn effects_outside_are_kept_and_returned_by_undo() {
 #[test]
 fn finds_the_latest_step_that_can_be_taken_back() {
     let f = fixture();
-    let latest = |since: i64| f.latest_step(Origin::Agent, since).unwrap().map(|step| step.id);
+    let latest = |since: i64| f.latest_step(Origin::Agent, since, None).unwrap().map(|step| step.id);
     assert_eq!(latest(0), None);
     let (first, _) = f.agent(|e| note(e, "a", None));
     f.pass(1_000);
@@ -88,6 +88,21 @@ fn finds_the_latest_step_that_can_be_taken_back() {
     assert_eq!(latest(0), Some(second), "it stands again");
     f.set_effects(&asking, &json!(["volume:7"])).unwrap();
     assert_eq!(latest(0), Some(asking), "effects alone are something to undo");
+}
+
+/// "Take that back and write down milk instead": the request has written before it asks for the step to take back.
+#[test]
+fn a_request_can_leave_its_own_step_out() {
+    let f = fixture();
+    let (earlier, _) = f.agent(|e| note(e, "a", None));
+    let asking = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&asking, |e| note(e, "Milch", None)).unwrap();
+    let latest = |except| f.latest_step(Origin::Agent, 0, except).unwrap().map(|step| step.id);
+    assert_eq!(latest(None), Some(asking.clone()));
+    assert_eq!(latest(Some(asking.as_str())), Some(earlier.clone()));
+    f.undo(&earlier).unwrap();
+    assert_eq!(latest(Some(asking.as_str())), None);
+    f.edit(&asking, |e| note(e, "Brot", None)).unwrap();
 }
 
 #[test]

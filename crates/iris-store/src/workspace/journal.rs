@@ -4,8 +4,8 @@ use super::table::same;
 use super::{Result, Row, Table};
 use rusqlite::{params, Connection, OptionalExtension};
 
-/// The column that says when the content of a row last changed. The journal keeps it beside what changed, for undo to
-/// put back, but it never counts as a change.
+/// The column that says when the content of a row last changed. The journal keeps it beside what changed, but it never
+/// counts as a change.
 pub(super) const MODIFIED: &str = "modified_at";
 
 /// One line of the journal.
@@ -91,6 +91,21 @@ pub(super) fn entries(conn: &Connection, step: &str) -> Result<Vec<Entry>> {
         }
     }
     Ok(entries)
+}
+
+/// The time of the newest change of a row that stands: written by a step that is not undone. When steps so old that the
+/// journal has dropped them made all of those, it is the time the row had before the oldest change still known.
+pub(super) fn modified(conn: &Connection, table: Table, id: &str) -> Result<Option<i64>> {
+    // an undo writes no change of its own, it only decides which ones stand
+    let written = "FROM journal JOIN step ON step.id = step_id WHERE table_name = ?1 AND row_id = ?2 AND undoes IS NULL";
+    let sql = format!(
+        "SELECT coalesce(
+             (SELECT after ->> 'modified_at' {written} AND state <> 'undone' AND after ->> 'modified_at' IS NOT NULL
+              ORDER BY journal.rowid DESC LIMIT 1),
+             (SELECT before ->> 'modified_at' {written} AND before ->> 'modified_at' IS NOT NULL
+              ORDER BY journal.rowid LIMIT 1))"
+    );
+    Ok(conn.prepare_cached(&sql)?.query_row([table.name(), id], |r| r.get(0))?)
 }
 
 /// The name of a row that is gone, from the line of its deletion.

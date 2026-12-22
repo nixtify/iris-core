@@ -202,6 +202,7 @@ CREATE TABLE journal(
     old_prev TEXT,
     PRIMARY KEY (step_id, seq)
 ) STRICT;
+CREATE INDEX journal_row ON journal(table_name, row_id);
 
 -- Small facts about the workspace itself, such as the id of the folder new offline notes go to. Not journaled.
 CREATE TABLE meta(
