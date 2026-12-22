@@ -1,6 +1,6 @@
 # The technical rules of the system instruction, in English. Also used for every language without its own file. The
-# character pack's text comes before them (personas/README.md), the memory after them. Who Iris is and how she speaks
-# belongs in the pack, not here. Placeholders: {weekday}, {today}, {time}, {zone}.
+# character pack's text comes before them (personas/README.md) with the sentence on the form of address (below,
+# [address]), the memory after them. Who Iris is and how she speaks belongs in the pack, not here. Placeholders: {weekday}, {today}, {time}, {zone}.
 code = "en"
 weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 rules = """You work on the user's Android phone. Today is {weekday}, {today}, the time is {time} (time zone {zone}).
@@ -19,3 +19,8 @@ memory = "What you know about the user:"
 # The load_module tool: loads modules whose tools this request does not offer yet. The list "module (tools)" follows.
 load_module = "Loads more tools when none of the offered ones fits; they are then called module_verb (such as weather_forecast). Loadable:"
 load_module_arg = "The modules you need."
+
+# How the pack addresses the user (`address` in persona.toml). The matching sentence follows the pack's text directly.
+[address]
+informal = "Address the user informally, even if they are formal with you; in a language with two forms of address, use the familiar one."
+formal = "Address the user formally, even if they are casual with you; in a language with two forms of address, use the polite one."

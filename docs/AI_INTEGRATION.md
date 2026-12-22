@@ -46,9 +46,9 @@ refused: they have no native tool calls.
 
 ### What the model gets
 
-The system prompt (the persona pack first, `personas/README.md`: who Iris is and how she speaks; then the technical
-rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the memory the app sends
-(at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
+The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks and how she addresses the
+user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the
+memory the app sends (at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
 texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
 what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The

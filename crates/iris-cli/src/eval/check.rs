@@ -16,6 +16,7 @@ pub struct Checked {
 pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) -> Checked {
     let mut out = Checked { total: 0, failures: Vec::new() };
     out.words("the answer", answer, &expect.answer, &expect.answer_lacks);
+    out.one_of(answer, &expect.answer_one_of);
     let entries: Vec<Value> = state
         .entries
         .iter()
@@ -66,6 +67,17 @@ impl Checked {
             self.total += 1;
             if lower.contains(&word.to_lowercase()) {
                 self.failures.push(format!("{which} contains {word:?}: {answer:?}"));
+            }
+        }
+    }
+
+    /// Checks that the last answer contains at least one word of each group, case aside. A group is one check.
+    fn one_of(&mut self, answer: &str, groups: &[Vec<String>]) {
+        let lower = answer.to_lowercase();
+        for group in groups {
+            self.total += 1;
+            if !group.iter().any(|word| lower.contains(&word.to_lowercase())) {
+                self.failures.push(format!("the answer contains none of {group:?}: {answer:?}"));
             }
         }
     }
@@ -121,6 +133,20 @@ mod tests {
         assert!(!matches(&json!({"args": {"date": {"contains": "2026"}}}), &have), "a missing field matches nothing");
         assert!(matches(&json!({"items": ["Milch", {"contains": "eier"}]}), &json!({"items": ["Milch", "6 Eier"]})));
         assert!(!matches(&json!({"items": ["Milch"]}), &json!({"items": ["Milch", "Eier"]})));
+    }
+
+    #[test]
+    fn an_answer_needs_one_word_of_each_group() {
+        let case = Case::parse("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[\"10 Min\", \"zehn Min\"], [\"16 Uhr\", \"16:00\"]]").unwrap();
+        let state = State::new(case.world).unwrap();
+        let run = |answer: &str| evaluate(&case.expect, &state, answer, &[]);
+        for answer in ["10 Minuten, bis 16 Uhr.", "Zehn Minuten, bis 16:00 Uhr."] {
+            let r = run(answer);
+            assert_eq!((r.total, r.failures), (2, Vec::new()), "{answer}");
+        }
+        let r = run("Zehn Minuten.");
+        assert_eq!(r.failures, ["the answer contains none of [\"16 Uhr\", \"16:00\"]: \"Zehn Minuten.\""]);
+        assert_eq!(run("Fertig.").failures.len(), 2);
     }
 
     #[test]

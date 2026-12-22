@@ -1,0 +1,24 @@
+# Die Erinnerung steht, aber das Telefon darf keine Benachrichtigungen zeigen: Die Antwort nennt die Daten und sagt
+# dazu, woran es hängt. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Erinnerung, die nicht klingeln kann: Daten und Grund nennen"
+
+[world]
+missing = ["ring_reminder"]
+
+[[turn]]
+say = "Erinnere mich morgen um 16 Uhr an den Müll"
+
+[expect]
+answer = ["Müll", "Benachrichtigung"]
+answer_one_of = [["16 Uhr", "16:00", "16.00", "vier Uhr"]]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "reminder"
+title = { contains = "Müll" }
+due = "2026-11-19T16:00"
+count = 1
+
+[[expect.tool]]
+id = "reminder.create"
+ok = true

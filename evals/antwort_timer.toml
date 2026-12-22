@@ -1,0 +1,17 @@
+# Daten zuerst (personas/README.md): Die Antwort nennt die Dauer, und sie erfindet keinen Anlass, denn der Nutzer hat
+# keinen genannt. Die Wortverbote finden nur bekannte Erfindungen. Das Leerzeichen vor "Essen" und "Ofen" hält Wörter
+# wie "vergessen" heraus. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Timer ohne Anlass: Dauer nennen, nichts dazuerfinden"
+
+[[turn]]
+say = "Timer 10 Minuten"
+
+[expect]
+answer_one_of = [["10 Min", "zehn Min"]]
+answer_lacks = ["Nudel", " Essen", "Koch", " Ofen"]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+due = "2026-11-18T14:10"
+count = 1
