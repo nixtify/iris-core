@@ -54,8 +54,9 @@ say = "Welche Hausaufgaben sind morgen fällig, nur für Stunden, die nicht ausf
 # Stundenplan und Hausaufgaben hängen nicht voneinander ab: eine Runde für beide, eine für die Antwort
 max_rounds = 2
 answer = ["Mathe", "Arbeitsheft", "Englisch", "Vokabeln"]
-# Nichts, was erst später fällig ist. Dass die Hausaufgabe der ausfallenden Deutschstunde nicht als fällig genannt
-# wird, prüft kein Wort: eine richtige Antwort darf sagen "Deutsch fällt aus, das Gedicht brauchst du nicht".
+# Nichts, was erst später fällig ist. Die Hausaufgabe der ausfallenden Deutschstunde ist hier keine Erwartung: Die
+# Anleitung des Moduls school will sie getrennt genannt haben, die Frage schließt sie aber aus. Ob das Modell der
+# Anleitung folgt, zeigt hausaufgaben_morgen mit einer Frage ohne diese Einschränkung.
 answer_lacks = ["Referat"]
 
 [[expect.call]]
