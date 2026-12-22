@@ -235,9 +235,17 @@ fn about(cx: &Cx, what: &str) -> Option<TimeExpr> {
     cx.expr(what)?.is_match(&rest.join(" ")).then_some(scan.expr)
 }
 
+/// "nicht auf 7 sondern auf 8": whether the first time in the sentence, the one `scan` takes, is the one not meant.
+fn rules_out_time(cx: &Cx) -> bool {
+    let Some(said) = cx.expr("not_this_time").and_then(|re| re.captures(&cx.utt.norm)) else { return false };
+    let has_time = |part: &str| said.name(part).is_some_and(|m| scan(&m.as_str().split_whitespace().collect::<Vec<_>>(), cx.lang).expr.clock.is_some());
+    !has_time("before") && has_time("ruled_out")
+}
+
 fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
-    let expr: TimeExpr = scan(&norms, cx.lang).expr;
+    // with the time ruled out there is none left to set, and it asks
+    let expr: TimeExpr = if rules_out_time(cx) { TimeExpr::default() } else { scan(&norms, cx.lang).expr };
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {

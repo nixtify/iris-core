@@ -501,3 +501,83 @@
 @lang en
 > Don't forget to set an alarm for 7
 = alarm 2026-11-11T07:00
+
+# ---- "not at 7 but at 8": never the time that was ruled out, so it asks ----
+
+## not this time: Stell den Wecker nicht auf 7 sondern auf 8
+> Stell den Wecker nicht auf 7 sondern auf 8
+= kind question
+= alarms 0
+> um 8
+= alarm 2026-11-11T08:00
+
+## not this time: Stell den Wecker morgen nicht um 7, sondern um 8 Uhr
+> Stell den Wecker morgen nicht um 7, sondern um 8 Uhr
+= kind question
+= alarms 0
+> um 8
+= alarm 2026-11-11T08:00
+
+## not this time: Weck mich nicht um sieben sondern um acht
+> Weck mich nicht um sieben sondern um acht
+= kind question
+= alarms 0
+> um 8
+= alarm 2026-11-11T08:00
+
+## not this time: Don't set the alarm for 7 but for 8
+@lang en
+> Don't set the alarm for 7 but for 8
+= kind question
+= alarms 0
+> at 8
+= alarm 2026-11-11T08:00
+
+## not this time: Set the alarm not for 7 but for 8
+@lang en
+> Set the alarm not for 7 but for 8
+= kind question
+= alarms 0
+> at 8
+= alarm 2026-11-11T08:00
+
+## not this time: Don't wake me at 7 but at 8
+@lang en
+> Don't wake me at 7 but at 8
+= kind question
+= alarms 0
+> at 8
+= alarm 2026-11-11T08:00
+
+## not this one: Mach den Wecker nicht um 7 aus sondern um 8
+> Mach den Wecker nicht um 7 aus sondern um 8
+= alarms 0
+= devices 0
+
+## not this one: Don't turn off the alarm at 7 but the one at 8
+@lang en
+> Don't turn off the alarm at 7 but the one at 8
+= alarms 0
+= devices 0
+
+## still sets: Stell den Wecker auf 8 und nicht auf 7
+> Stell den Wecker auf 8 und nicht auf 7
+= alarm 2026-11-11T08:00
+
+## still sets: Stell den Wecker um 7, nicht weil ich muss, sondern weil ich will
+> Stell den Wecker um 7, nicht weil ich muss, sondern weil ich will
+= alarm 2026-11-11T07:00
+
+## still sets: Stell den Wecker nicht nur morgen um 7 sondern auch übermorgen
+> Stell den Wecker nicht nur morgen um 7 sondern auch übermorgen
+= alarm 2026-11-11T07:00
+
+## still sets: Set the alarm for 8, not 7
+@lang en
+> Set the alarm for 8, not 7
+= alarm 2026-11-11T08:00
+
+## still sets: Don't forget to set an alarm for 7 but keep it quiet
+@lang en
+> Don't forget to set an alarm for 7 but keep it quiet
+= alarm 2026-11-11T07:00
