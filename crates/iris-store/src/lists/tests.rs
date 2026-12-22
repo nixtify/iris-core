@@ -1,11 +1,13 @@
 //! What the tests share: a workspace with a clock they set, and short ways to change and look.
 
 mod fields;
+mod hits;
 mod import;
 mod items;
 mod listing;
 mod lists;
 mod moves;
+mod overdue;
 mod places;
 mod search;
 
@@ -100,7 +102,7 @@ impl Fixture {
     }
 
     fn contents(&self, list: &str) -> Listing {
-        self.look(|r| contents(r, list, &TimeZone::UTC))
+        self.look(|r| contents(r, list, &TimeZone::UTC, None))
     }
 
     /// A list as text: a line for every section and item, a dash for every level, an x for what is done.

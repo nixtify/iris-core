@@ -147,5 +147,5 @@ fn what_does_not_exist_is_named() {
     let no_list = Refusal::not_found("list_id", "weg");
     assert_eq!(f.refused(|e| section::create(e, "weg", "x")), no_list);
     assert_eq!(f.refused(|e| section::all(e, "weg")), no_list);
-    assert_eq!(f.refused(|e| contents(e, "weg", &TimeZone::UTC)), no_list);
+    assert_eq!(f.refused(|e| contents(e, "weg", &TimeZone::UTC, None)), no_list);
 }

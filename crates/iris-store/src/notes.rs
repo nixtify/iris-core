@@ -12,13 +12,15 @@
 
 pub mod folder;
 mod import;
+mod inline;
 mod listing;
 pub mod note;
+mod preview;
 mod search;
 
 pub use import::{import, inbox, title_of};
-pub use listing::{contents, Folder, Listing, Note, Sort, SortBy};
-pub use search::{search, tagged};
+pub use listing::{contents, names, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
+pub use search::{hits, search, tagged};
 
 #[cfg(test)]
 mod tests;
