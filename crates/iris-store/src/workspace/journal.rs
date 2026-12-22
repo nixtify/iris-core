@@ -108,12 +108,12 @@ pub(super) fn modified(conn: &Connection, table: Table, id: &str) -> Result<Opti
     Ok(conn.prepare_cached(&sql)?.query_row([table.name(), id], |r| r.get(0))?)
 }
 
-/// Whether the newest change of a row that stands is its deletion.
+/// Whether the newest change of a row that stands is its deletion. As in [`modified`], an undo is no change of its own.
 pub(super) fn deleted(conn: &Connection, table: Table, id: &str) -> Result<bool> {
     let newest = conn
         .prepare_cached(
             "SELECT after IS NULL FROM journal JOIN step ON step.id = step_id
-             WHERE table_name = ?1 AND row_id = ?2 AND state <> 'undone' ORDER BY journal.rowid DESC LIMIT 1",
+             WHERE table_name = ?1 AND row_id = ?2 AND undoes IS NULL AND state <> 'undone' ORDER BY journal.rowid DESC LIMIT 1",
         )?
         .query_row([table.name(), id], |r| r.get(0))
         .optional()?;
