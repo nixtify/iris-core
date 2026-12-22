@@ -34,11 +34,28 @@ pub fn search(r: &Reader, query: &str) -> Result<Vec<Note>> {
     Ok(by_title)
 }
 
-/// The ids of the notes the index finds for a word, in title or text. The index keeps "ß" apart from "ss", which names
-/// and titles do not, so it is asked for both.
+/// The ids of the notes the index finds for a word, in title or text.
 fn indexed(r: &Reader, word: &str) -> Result<BTreeSet<String>> {
-    let double = word.to_lowercase().replace('ß', "ss");
-    let phrases = [double.replace("ss", "ß"), double].map(|spelling| format!("\"{}\"", spelling.replace('"', "\"\"")));
+    let phrases: Vec<String> = spellings(word).iter().map(|spelling| format!("\"{}\"", spelling.replace('"', "\"\""))).collect();
     let sql = "SELECT note.id FROM note_fts JOIN note ON note.doc = note_fts.rowid WHERE note_fts MATCH ?1";
     Ok(r.rows(sql, [phrases.join(" OR ")], |r| r.get(0))?.into_iter().collect())
+}
+
+/// The index keeps "ß" apart from "ss", which names and titles do not. So it is asked for both at every place of the
+/// word: "Wasserstraße" has one of each, and may be typed or written with two of the same.
+fn spellings(word: &str) -> Vec<String> {
+    /// Four places in every combination. Real words have fewer; behind that only "ss" is tried.
+    const MOST: usize = 16;
+    let typed = word.to_lowercase();
+    let double = typed.replace('ß', "ss");
+    let mut parts = double.split("ss");
+    let mut all = vec![parts.next().unwrap_or_default().to_string()];
+    for part in parts {
+        let ways: &[&str] = if all.len() < MOST { &["ss", "ß"] } else { &["ss"] };
+        all = all.iter().flat_map(|start| ways.iter().map(move |way| format!("{start}{way}{part}"))).collect();
+    }
+    if !all.contains(&typed) {
+        all.push(typed);
+    }
+    all
 }
