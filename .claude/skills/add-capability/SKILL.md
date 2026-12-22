@@ -15,6 +15,8 @@ capabilities fit.
      return" in `docs/AI_INTEGRATION.md` and to `crates/iris-cli/tests/tool_results.rs`.
    - Anything only the device can do (contacts, calendar, sensors, other apps, the school server): `exec = "host"`.
      The core validates and then calls `Phone::call(action, json)`; the app answers with one JSON object.
+   - Either way a result carries plain dates, no weekday and no "tomorrow": the core adds the day for the model. A new
+     field for free words goes into `WORDS` in `crates/iris-agent/src/days.rs`.
    - An existing module when the action belongs to that feature (`timer.extend` into `modules/timer`), else a new
      directory. One feature per module; the action id is `<module id>.<verb>`.
 2. **Write `module.toml`.** Arguments with the narrowest kind and real bounds (`max`, `min`, `values`): the core rejects

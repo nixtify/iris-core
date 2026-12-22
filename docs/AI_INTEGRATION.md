@@ -210,6 +210,9 @@ The app answers each of its own actions with one JSON object. `{"ok": true, ...}
 `failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
 are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
 
+The app sends dates only, never a weekday or "tomorrow": the core adds the day beside every date before the model reads
+the result ("The day beside a date" below).
+
 Lookups (risk `read`) can come **from several threads at the same time**, also from others than the one that runs the
 turn, so the app's side of them must be thread-safe. An action that changes something never overlaps with another call.
 When a lookup throws an exception, the model gets `failed` for it and the other lookups go on.
@@ -250,13 +253,31 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer |
 
+#### The day beside a date (`iris_agent`, `days.rs`)
+
+The model does not work out weekdays. Every result, from the phone or from a skill, passes one place on its way to the
+model. A field whose whole value is a date (`YYYY-MM-DD`) or a local time (`YYYY-MM-DDTHH:MM`) gets a field beside it:
+`day` for `date`, `<name>_day` for any other (`at_day`, `due_day`). Its value is the code of the weekday, with
+`yesterday`, `today` or `tomorrow` when it is that near: `"date": "2026-11-20", "day": "fri"`,
+`"at": "2026-11-19T16:00", "at_day": "thu tomorrow"`. "Today" is the turn's clock in the zone of the request. The date
+itself stays, so the model can copy it into an argument. The tables here list what is sent, without these fields.
+
+- In a list, entries with the same date in the same field get the day once, at the first of them.
+- `ends_at` of a timer gets it only when the timer does not end today.
+- Fields for words get none, even if they look like a date: `title`, `text`, `name`, `label`, `subject` and the others in
+  `WORDS`. A new field for free words goes there too. `was` counts as a time only with a time of day, since it can also
+  be an old title.
+- An object with `weekday` (`clock.date`) has its day already.
+- Only the text for the model changes. The app (`done`) and the evals' checks see the result as it was returned.
+
 #### What the core's skills return (`Reply::tool_result`)
 
 The model gets facts and writes the answer itself; the skill's sentence and card go to the app only. The shape is that
 of the phone's actions: `{"ok": true, ...}` or `{"ok": false, "error": "<code>", ...}`, no field that says nothing.
 Times are local, `YYYY-MM-DDTHH:MM`, or `HH:MM` where no day belongs to them; weekdays are the codes of the arguments
-(`mon`). `confirmed: false`: handed to another app that does not say whether it did it. A skill that gives no data still
-sends its sentence as `text`; those are `list.*` and `note.*`, until their new stores (roadmap 2.1d and 2.4b).
+(`mon`). A skill does not give the weekday of a date, the core adds it (above). `confirmed: false`: handed to another
+app that does not say whether it did it. A skill that gives no data still sends its sentence as `text`; those are
+`list.*` and `note.*`, until their new stores (roadmap 2.1d and 2.4b).
 
 `permission` names a permission that is missing for certain; it stands beside `denied` or `will_ring: false`.
 `may_need_permission` names one that may be the cause: the phone cannot tell a missing permission from another reason.

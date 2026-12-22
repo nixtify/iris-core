@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 mod agent;
+mod days;
 pub mod persona;
 pub mod prompt;
 pub mod provider;
