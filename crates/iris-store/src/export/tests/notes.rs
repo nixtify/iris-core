@@ -143,7 +143,7 @@ fn what_got_into_the_table_past_the_rules_comes_out() {
             assert!(path == ".iris.toml" || table["name"].as_str().unwrap().contains('\u{1}'));
         }
         assert!(!path.contains(char::is_control));
-        assert!(!content.contains(|c: char| c != '\n' && c.is_control() || c == '\u{feff}'), "written as it is");
+        assert!(!content.contains(|c: char| c != '\n' && c.is_control() || matches!(c, '\u{feff}' | '\u{2028}' | '\u{2029}')), "written as it is");
     }
     created.sort();
     assert_eq!(created, ["-99999999999999", "1970-01-01T00:00:00Z", "9223372036854775807"]);
