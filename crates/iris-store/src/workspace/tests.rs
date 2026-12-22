@@ -1,10 +1,12 @@
 //! What the tests share: a workspace on a file with a clock they set, short ways to write rows, and a picture of the
 //! whole workspace to compare.
 
+mod columns;
 mod crash;
 mod file;
 mod order;
 mod random;
+mod redo;
 mod rules;
 mod search;
 mod steps;

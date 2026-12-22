@@ -3,7 +3,7 @@
 use super::*;
 
 /// A small workspace with every table in use.
-fn filled() -> Fixture {
+pub(super) fn filled() -> Fixture {
     let f = fixture();
     f.user(|e| {
         folder(e, "Schule", None)?;
@@ -63,7 +63,7 @@ fn takes_back_inserting_changing_and_deleting() {
     for (n, change) in everything.into_iter().enumerate() {
         let (step, _) = f.agent(change);
         assert_ne!(picture(&f), start, "change {n}");
-        let undone = f.undo(&step).unwrap();
+        let undone = f.undo(&step).unwrap().step;
         assert_eq!((undone.id, undone.state), (step, State::Undone));
         assert_eq!(picture(&f), start, "change {n}");
     }
@@ -91,7 +91,7 @@ fn deleting_takes_the_tag_links_along_and_undo_brings_them_back() {
 }
 
 /// Undoes `step` and checks that it is refused for `expected` and changes nothing.
-fn assert_refused(f: &Fixture, step: &str, expected: &[Problem]) {
+pub(super) fn assert_refused(f: &Fixture, step: &str, expected: &[Problem]) {
     let before = picture(f);
     assert_eq!(refused(f.undo(step)), expected);
     assert_eq!(picture(f), before);
@@ -105,29 +105,43 @@ fn a_row_changed_since_refuses_the_whole_step() {
         set(e, Table::Note, "Idee", json!({"title": "Plan"}))?;
         set(e, Table::Note, "Brüche", json!({"title": "Bruchrechnung"}))
     });
-    f.user(|e| set(e, Table::Note, "Idee", json!({"body": "mehr"})));
+    f.user(|e| set(e, Table::Note, "Idee", json!({"title": "Plan C"})));
     let changed = |id: &str, name: &str| Problem { table: Table::Note, id: id.into(), name: name.into(), reason: Reason::Changed };
-    assert_refused(&f, &step, &[changed("Idee", "Plan")]);
+    assert_refused(&f, &step, &[changed("Idee", "Plan C")]);
     f.user(|e| {
         e.delete(Table::Note, "Idee")?;
         set(e, Table::Note, "Brüche", json!({"title": "anders"}))
     });
     // the deleted row goes by the name it had
-    assert_refused(&f, &step, &[changed("Brüche", "anders"), changed("Idee", "Plan")]);
+    assert_refused(&f, &step, &[changed("Brüche", "anders"), changed("Idee", "Plan C")]);
 }
 
-/// An open step of the agent waits while the person works on. What the person changed between two writes of the step
-/// is not in its first `before`, but it is in its last `after`, so only the way between the writes shows it.
+/// An open step of the agent waits while the person works on in the same note. Only the agent's columns go back.
 #[test]
-fn a_change_between_two_writes_of_a_step_refuses_it() {
+fn a_change_between_two_writes_of_a_step_stays() {
     let f = filled();
     let step = f.begin_step(Origin::Agent, None, "").unwrap();
     f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"title": "Plan"}))).unwrap();
-    f.user(|e| set(e, Table::Note, "Idee", json!({"body": "Milch, Brot, Käse"})));
+    let (by_hand, _) = f.try_step(Origin::User, |e| set(e, Table::Note, "Idee", json!({"body": "Milch, Brot, Käse"}))).unwrap();
     f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"pinned": 1}))).unwrap();
     f.end_step(&step).unwrap();
-    assert_refused(&f, &step, &[Problem { name: "Plan".into(), ..problem(Table::Note, "Idee", Reason::Changed) }]);
-    assert_eq!(f.column(Table::Note, "Idee", "body"), "Milch, Brot, Käse");
+    f.undo(&step).unwrap();
+    let now = ["title", "pinned", "body"].map(|c| f.column(Table::Note, "Idee", c));
+    assert_eq!(now, [json!("Idee"), json!(0), json!("Milch, Brot, Käse")]);
+    f.undo(&by_hand).unwrap();
+    assert_eq!(f.column(Table::Note, "Idee", "body"), "Text von Idee", "the person's step goes back on its own");
+}
+
+/// What the person wrote is in no `after` of the step here, so only the way between the writes shows it.
+#[test]
+fn a_change_of_the_same_column_between_two_writes_refuses_the_step() {
+    let f = filled();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"body": "vom Agenten"}))).unwrap();
+    f.user(|e| set(e, Table::Note, "Idee", json!({"body": "von Hand getippt"})));
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"body": "von Hand getippt, ergänzt"}))).unwrap();
+    f.end_step(&step).unwrap();
+    assert_refused(&f, &step, &[problem(Table::Note, "Idee", Reason::Changed)]);
 }
 
 #[test]
@@ -141,16 +155,34 @@ fn a_new_note_the_person_wrote_in_is_not_taken_back() {
     assert_refused(&f, &step, &[Problem { name: "Plan B".into(), ..problem(Table::Note, "neu", Reason::Changed) }]);
 }
 
+/// Two open steps take turns on one note. `second` is what the other one writes in between.
+fn interleaved(second: Value) -> (Fixture, [String; 2]) {
+    let f = filled();
+    let steps = [0, 1].map(|_| f.begin_step(Origin::Agent, None, "").unwrap());
+    f.edit(&steps[0], |e| set(e, Table::Note, "Idee", json!({"title": "eins"}))).unwrap();
+    f.edit(&steps[1], |e| set(e, Table::Note, "Idee", second)).unwrap();
+    f.edit(&steps[0], |e| set(e, Table::Note, "Idee", json!({"title": "drei"}))).unwrap();
+    steps.iter().for_each(|step| assert!(f.end_step(step).unwrap()));
+    (f, steps)
+}
+
 #[test]
 fn two_open_steps_on_one_row_do_not_overwrite_each_other() {
-    let f = filled();
-    let [one, two] = [0, 1].map(|_| f.begin_step(Origin::Agent, None, "").unwrap());
-    f.edit(&one, |e| set(e, Table::Note, "Idee", json!({"title": "eins"}))).unwrap();
-    f.edit(&two, |e| set(e, Table::Note, "Idee", json!({"body": "von zwei"}))).unwrap();
-    f.edit(&one, |e| set(e, Table::Note, "Idee", json!({"title": "Idee"}))).unwrap();
-    for step in [&one, &two] {
-        f.end_step(step).unwrap();
-        assert_refused(&f, step, &[problem(Table::Note, "Idee", Reason::Changed)]);
+    for order in [[0, 1], [1, 0]] {
+        let (f, steps) = interleaved(json!({"body": "von zwei"}));
+        let texts = || ["title", "body"].map(|c| f.column(Table::Note, "Idee", c));
+        f.undo(&steps[order[0]]).unwrap();
+        assert_eq!(texts(), [["Idee", "von zwei"], ["drei", "Text von Idee"]][order[0]]);
+        f.undo(&steps[order[1]]).unwrap();
+        assert_eq!(texts(), ["Idee", "Text von Idee"]);
+    }
+}
+
+#[test]
+fn two_open_steps_on_one_column_are_both_refused() {
+    let (f, steps) = interleaved(json!({"title": "zwei"}));
+    for step in &steps {
+        assert_refused(&f, step, &[Problem { name: "drei".into(), ..problem(Table::Note, "Idee", Reason::Changed) }]);
     }
 }
 
