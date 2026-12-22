@@ -187,7 +187,7 @@ impl Executor for Run<'_> {
         let confirmed = def.confirm || def.risk.needs_confirmation();
         let reply = {
             let mut engine = self.engine.lock().unwrap();
-            let reply = engine.execute(&action.id, &action.args, self.lang, confirmed);
+            let reply = engine.execute_checked(action, self.lang, confirmed);
             if reply.kind == ReplyKind::Question {
                 engine.cancel_question();
             }
@@ -202,6 +202,10 @@ impl Executor for Run<'_> {
 
     fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
         reads::together(self.phone, actions)
+    }
+
+    fn resolve(&self, action: Checked) -> Result<Checked, Value> {
+        self.engine.lock().unwrap().resolve(action, self.lang).map_err(|reply| reply.tool_result())
     }
 
     fn asks_first(&self, action: &Checked) -> bool {

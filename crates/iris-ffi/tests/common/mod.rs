@@ -24,6 +24,9 @@ pub struct World {
     pub entries: Vec<Value>,
     pub calls: Vec<(String, Value)>,
     pub on_call: Option<OnCall>,
+    /// The notifications of other apps, as `Phone::notifications` gives them.
+    pub notices: Vec<Value>,
+    pub next_alarm: Option<i64>,
     pub replies: Vec<(String, String)>,
     pub requests: Vec<Value>,
     pub answers: VecDeque<(u16, Value)>,
@@ -115,7 +118,7 @@ impl Phone for Fake {
         self.can().then_some(true)
     }
     fn next_alarm(&self) -> Option<i64> {
-        None
+        self.0.lock().unwrap().next_alarm
     }
     fn show_alarms(&self) -> bool {
         self.can()
@@ -130,12 +133,19 @@ impl Phone for Fake {
     fn now_playing(&self) -> Option<String> {
         self.can().then(|| json!({"title": "Kilometer 42"}).to_string())
     }
-    fn notifications(&self, _from: String) -> Option<String> {
-        Some(json!([{"key": "k1", "app": "Messenger", "title": "Alex", "text": "Wo bist du?", "can_reply": true}]).to_string())
+    // as the app does it: `from` is a part of the app's name or of the title
+    fn notifications(&self, from: String) -> Option<String> {
+        let from = from.to_lowercase();
+        let fits = |n: &&Value| ["app", "title"].iter().any(|field| n[field].as_str().unwrap().to_lowercase().contains(&from));
+        Some(json!(self.0.lock().unwrap().notices.iter().filter(fits).collect::<Vec<_>>()).to_string())
     }
     fn reply_to(&self, key: String, message: String) -> bool {
-        self.0.lock().unwrap().replies.push((key, message));
-        true
+        let mut w = self.0.lock().unwrap();
+        let there = w.notices.iter().any(|n| n["key"] == json!(key));
+        if there {
+            w.replies.push((key, message));
+        }
+        there
     }
     fn entries(&self, kind: Option<String>) -> String {
         let w = self.0.lock().unwrap();
@@ -189,6 +199,11 @@ impl Http for Fake {
     }
 }
 
+/// A notification that can be answered.
+pub fn notice(key: &str, app: &str, title: &str) -> Value {
+    json!({"key": key, "app": app, "title": title, "text": "Wo bist du?", "can_reply": true})
+}
+
 pub fn calls(calls: &[(&str, Value)]) -> Value {
     let calls: Vec<Value> = calls
         .iter()
@@ -210,6 +225,7 @@ pub fn setup(answers: Vec<(u16, Value)>) -> (Arc<IrisCore>, Fake) {
 pub fn setup_with(answers: Vec<(u16, Value)>, every_capability: bool) -> (Arc<IrisCore>, Fake) {
     let fake = Fake::default();
     fake.0.lock().unwrap().answers = answers.into();
+    fake.0.lock().unwrap().notices = vec![notice("k1", "Messenger", "Alex")];
     fake.0.lock().unwrap().every_capability = every_capability;
     let core = IrisCore::new(Box::new(fake.clone()));
     core.set_http(Box::new(fake.clone()));

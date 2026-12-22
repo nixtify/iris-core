@@ -158,11 +158,48 @@ fn a_name_that_fits_exactly_goes_before_one_that_contains_it() {
     };
     s.host.0.lock().unwrap().notices = vec![notice("a", "Messenger", "Samira", "Bis morgen!"), notice("b", "Messenger", "Sam", "Kommst du?"), notice("c", "Messenger", "", "Neue Nachricht")];
     assert_eq!(reply(&mut s, "sam"), (json!({"ok": true, "to": "Sam", "confirmed": false}), vec!["b".to_string()]));
-    // named like the app: the notification that has no other sender
-    assert_eq!(reply(&mut s, "Messenger").1, ["c"]);
+    // the app is no sender: all its conversations are meant
+    let (unclear, to) = reply(&mut s, "Messenger");
+    assert_eq!((ids(&unclear, "ambiguous", "choices").len(), to.len()), (3, 0));
     // Sam wrote, but cannot be answered: the answer does not go to Samira
     s.host.0.lock().unwrap().notices[1].can_reply = false;
     assert_eq!(reply(&mut s, "Sam"), (json!({"ok": false, "error": "not_found"}), vec![]));
+}
+
+#[test]
+fn a_notification_without_a_sender_does_not_take_the_reply_unasked() {
+    let mut s = session();
+    s.host.0.lock().unwrap().notices = vec![notice("a", "Messenger", "Sam", "Kommst du?"), notice("b", "Mail", " ", "Neue Nachricht")];
+    let offered = call(&mut s, REPLY, json!({"message": "Ja."}));
+    assert_eq!(ids(&offered, "ambiguous", "choices").len(), 2);
+    assert!(s.host.0.lock().unwrap().replies.is_empty());
+    // a title of white space names nobody: the app stands in for it
+    assert_eq!(offered["choices"][1]["from"], "Mail");
+}
+
+#[test]
+fn the_name_of_an_app_does_not_hide_its_conversations() {
+    // the app's own notification, without a title or named like the app, that cannot be answered
+    for title in ["", " ", "Messenger", "messenger "] {
+        let mut s = session();
+        let own = Notice { can_reply: false, ..notice("c", "Messenger", title, "2 neue Nachrichten") };
+        s.host.0.lock().unwrap().notices = vec![notice("a", "Messenger", "Alex", "Kommst du?"), notice("b", "Messenger", "Kim", "Bis morgen!"), own];
+        let offered = call(&mut s, REPLY, json!({"message": "Ja.", "from": "Messenger"}));
+        assert_eq!(ids(&offered, "ambiguous", "choices").len(), 2, "{title:?}");
+        // the only conversation of the app is the one that is meant
+        s.host.0.lock().unwrap().notices.remove(1);
+        assert_eq!(call(&mut s, REPLY, json!({"message": "Ja.", "from": "Messenger"}))["to"], "Alex", "{title:?}");
+    }
+}
+
+#[test]
+fn the_beginning_of_a_key_is_no_id_and_a_long_name_is_cut() {
+    let mut s = session();
+    let name = "Klassengruppe ".repeat(10);
+    s.host.0.lock().unwrap().notices = vec![notice("4915550000", "Messenger", &name, "Hallo"), notice("b", "Messenger", "Sam", "Hallo")];
+    ids(&call(&mut s, REPLY, json!({"message": "Ja.", "id": "49155500"})), "not_found", "choices");
+    let read = call(&mut s, "notification.read", json!({}));
+    assert_eq!(read["notifications"][0]["from"].as_str().unwrap().chars().count(), 80);
 }
 
 #[test]
@@ -208,6 +245,42 @@ fn an_id_decides_alone_and_an_old_one_finds_nothing() {
     s.host.0.lock().unwrap().notices.remove(0);
     assert_eq!(ids(&call(&mut s, REPLY, json!({"message": "Ja.", "from": "Sam", "id": old[0]})), "not_found", "choices"), [old[1].as_str()]);
     assert!(s.host.0.lock().unwrap().replies.is_empty());
+}
+
+#[test]
+fn an_id_needs_no_name_beside_it() {
+    let mut s = session();
+    // a title that is no plain phrase: the model cannot repeat it as an argument
+    for _ in 0..2 {
+        s.say("Erinnere mich am Freitag um neun an Version 2.0 testen");
+    }
+    let titles: Vec<String> = entries(&s, EntryKind::Reminder).into_iter().map(|e| e.title).collect();
+    assert_eq!(titles, ["Version 2.0 testen"; 2]);
+    let offered = ids(&call(&mut s, "reminder.delete", json!({"title": "Version"})), "ambiguous", "choices");
+    let moved = call(&mut s, "reminder.move", json!({"id": offered[0], "date": "2026-11-21", "time": "10:00"}));
+    assert_eq!((&moved["title"], &moved["at"]), (&json!("Version 2.0 testen"), &json!("2026-11-21T10:00")), "{moved}");
+    assert_eq!(call(&mut s, "reminder.rename", json!({"title": "Version 2.0 testen", "id": offered[0], "new_title": "Kontrolle"}))["title"], "Kontrolle");
+    assert_eq!(call(&mut s, "reminder.delete", json!({"title": "Version 2.0 testen", "id": offered[1]}))["ok"], true);
+    assert_eq!(entries(&s, EntryKind::Reminder).into_iter().map(|e| e.title).collect::<Vec<_>>(), ["Kontrolle"]);
+
+    timer(&mut s, 600, Some("Eier"));
+    let id = &ids(&call(&mut s, "timer.pause", json!({"label": "Reis"})), "not_found", "timers")[0];
+    assert_eq!(call(&mut s, "timer.pause", json!({"label": "Eier (4 Min.)", "id": id}))["paused"], true);
+
+    s.host.0.lock().unwrap().notices = vec![notice("a", "Messenger", "Dr. Muster", "Bis morgen!"), notice("b", "Messenger", "Sam", "Kommst du?")];
+    let id = &ids(&call(&mut s, REPLY, json!({"message": "Ja."})), "ambiguous", "choices")[0];
+    assert_eq!(call(&mut s, REPLY, json!({"message": "Ja.", "from": "Dr. Muster", "id": id}))["to"], "Dr. Muster");
+}
+
+#[test]
+fn an_offered_id_is_the_only_one_among_all_conversations() {
+    let mut s = session();
+    // the codes of n1445 and n1892 begin with the same four characters
+    s.host.0.lock().unwrap().notices = vec![notice("n1445", "Messenger", "Sam", "Kommst du?"), notice("b", "Mail", "Sam", "Rechnung"), notice("n1892", "Messenger", "Kim", "Hallo")];
+    let offered = ids(&call(&mut s, REPLY, json!({"message": "Ja.", "from": "Sam"})), "ambiguous", "choices");
+    assert_eq!(offered.iter().map(String::len).collect::<Vec<_>>(), [5, 4], "{offered:?}");
+    assert_eq!(call(&mut s, REPLY, json!({"message": "Ja.", "id": offered[0]}))["to"], "Sam");
+    assert_eq!(s.host.0.lock().unwrap().replies, [("n1445".to_string(), "Ja.".to_string())]);
 }
 
 #[test]

@@ -142,7 +142,7 @@ fn kind_name(kind: Kind) -> &'static str {
 /// for the arguments themselves, `<action id>.<argument>` for the entries of an objects argument.
 fn object(key: &str, specs: &[ArgSpec], w: &Words) -> Value {
     let properties: Map<String, Value> = specs.iter().map(|spec| (spec.name.clone(), property(&format!("{key}.{}", spec.name), spec, w))).collect();
-    let required: Vec<&str> = specs.iter().filter(|a| a.required).map(|a| a.name.as_str()).collect();
+    let required: Vec<&str> = specs.iter().filter(|a| a.required && a.unless.is_none()).map(|a| a.name.as_str()).collect();
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 }
 
@@ -338,7 +338,7 @@ mod tests {
             let required: Vec<&str> = s["required"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
             for spec in &a.args {
                 assert!(props.contains_key(&spec.name));
-                assert_eq!(required.contains(&spec.name.as_str()), spec.required, "{}.{}", a.id, spec.name);
+                assert_eq!(required.contains(&spec.name.as_str()), spec.required && spec.unless.is_none(), "{}.{}", a.id, spec.name);
             }
         }
     }

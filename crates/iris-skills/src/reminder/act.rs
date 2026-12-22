@@ -45,13 +45,16 @@ pub(super) fn act(action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
             Ok(entry) => rename(cx, entry, args.text("new_title")?),
             Err(reply) => *reply,
         },
-        // the agent only gets here after the user confirmed
+        // the agent only gets here after the user confirmed; a reminder made since then was not in the question
         "reminder.clear" => {
-            let items = open(cx);
-            let data = json!({"deleted": items.len()});
-            if items.is_empty() {
-                return Some(Reply::done(cx.msg("none", &[])).with_data(data));
+            let mut items = open(cx);
+            if let Some(confirmed) = cx.target() {
+                items.retain(|e| confirmed.contains(&e.id));
             }
+            if items.is_empty() {
+                return Some(nothing_to_clear(cx));
+            }
+            let data = json!({"deleted": items.len()});
             for e in &items {
                 cx.host.unschedule(&e.id);
                 cx.store.delete(&e.id);
@@ -77,6 +80,30 @@ pub(super) fn act(action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
     })
 }
 
+/// What the user is asked about before something is deleted: the one reminder, or how many there are.
+pub(super) fn resolve(action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+    match action {
+        "reminder.delete" => Some(picked(cx, args).map(|entry| {
+            let mut facts = data::reminder(cx, &entry);
+            let title = facts["title"].take();
+            Target::new(vec![entry.id], json!({"title": title}), data::known(facts))
+        })),
+        "reminder.clear" => {
+            let ids: Vec<String> = open(cx).into_iter().map(|e| e.id).collect();
+            if ids.is_empty() {
+                return Some(Err(Box::new(nothing_to_clear(cx))));
+            }
+            let count = json!({"count": ids.len()});
+            Some(Ok(Target::new(ids, json!({}), count)))
+        }
+        _ => None,
+    }
+}
+
+fn nothing_to_clear(cx: &Cx) -> Reply {
+    Reply::done(cx.msg("none", &[])).with_data(json!({"deleted": 0}))
+}
+
 /// A task for the task app, due on a day or without a date.
 fn create_task(cx: &mut Cx, title: &str, date: Option<jiff::civil::Date>) -> Reply {
     let due = date.and_then(|d| d.at(9, 0, 0, 0).to_zoned(cx.now.time_zone().clone()).ok()).map(|z| z.timestamp());
@@ -91,17 +118,20 @@ fn create_task(cx: &mut Cx, title: &str, date: Option<jiff::civil::Date>) -> Rep
     }
 }
 
-/// The open reminder an action means: the one with the `id`, whatever title stands beside it, otherwise the one its title
-/// names. Or the reply that says why there is none, with the reminders the model can choose from.
+/// The open reminder an action means: the one the user confirmed, as long as it is still called that; otherwise the one
+/// with the `id`, whatever title stands beside it, and without an `id` the one its title names. Or the reply that says
+/// why there is none, with the reminders the model can choose from.
 fn picked(cx: &Cx, args: &Args) -> Result<Entry, Box<Reply>> {
     let items = open(cx);
+    let title = args.text("title").unwrap_or_default();
     let found = match args.text("id") {
+        _ if cx.target().is_some() => items.iter().find(|e| cx.target() == Some(std::slice::from_ref(&e.id)) && e.title == title).ok_or(crate::Miss::None),
         Some(id) => match choice::named(&items, |e| &e.id, id).as_slice() {
             [] => Err(crate::Miss::None),
             [one] => Ok(*one),
             several => Err(crate::Miss::Several(several.iter().map(|e| (*e).clone()).collect())),
         },
-        None => crate::by_title(&items, args.text("title").unwrap_or_default()),
+        None => crate::by_title(&items, title),
     };
     match found {
         Ok(entry) => Ok(entry.clone()),

@@ -82,6 +82,25 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
 3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
    `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
    The skill does not ask a second time (`Cx::confirmed`).
+   **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
+   of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
+   `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or
+   several things fit, the model gets `not_found` or `ambiguous` at once and nobody is asked:
+
+   | Action | `args` in the question |
+   |---|---|
+   | `notification.reply` | `message`, `from`: the real sender, `app` |
+   | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
+   | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
+   | `alarm.dismiss` without `time` | `at`: when the next alarm rings, if the phone tells |
+
+   After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
+   (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
+   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
+   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
+   resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
+   the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
+   call asks with the real name.
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
@@ -263,16 +282,17 @@ sends its sentence as `text`; those are `list.*` and `note.*`, until their new s
 `own_notifications` means that Iris may show her own notifications, for timers and reminders; `notifications` is the
 access to those of other apps, for `notification.*` and `music.playing`.
 
-**Which one is meant** (`iris-skills`, `choice.rs`). Every entry of `choices`, and of the lists a `not_found` comes with,
-carries an `id`: four letters and digits, more only where two would begin the same way. The same call with that `id`
-reaches exactly this entry, so two reminders of the same name, a timer without one, or Sam beside Samira can all be
-chosen. The `id` decides alone: the name beside it is not looked at, and when nothing has it any more the result is
-`not_found` with what there is now, never the entry the name would fit. It is worked out from the entry's own key for
-every call and nothing is remembered. The model does not see the results of earlier turns, so when the user answers
-in the next turn, it makes the call again, gets the choices with their `id` and picks one (`evals/erinnerung_welche.toml`).
-Without an `id`, a reminder or a sender of exactly the name goes before one that only contains it. `text` stands with a
-notification only when another choice has the same sender and app: its first 60 characters. The key of a notification
-stays on the phone.
+**Which one is meant** (`iris-skills`, `choice.rs`). Every entry of `choices`, and of the lists a `not_found` comes
+with, carries an `id`: four letters and digits, more only where two of all there are would begin the same way. The same
+call with that `id` reaches exactly this entry, so two reminders of the same name, a timer without one, or Sam beside
+Samira can all be chosen. The `id` decides alone: the name beside it is not needed and not looked at (`unless` in
+`modules/README.md`), and when nothing has it any more the result is `not_found` with what there is now, never the entry
+the name would fit. It is worked out from the entry's own key for every call and nothing is remembered. The model does
+not see the results of earlier turns, so when the user answers in the next turn, it makes the call again, gets the
+choices with their `id` and picks one (`evals/erinnerung_welche.toml`). Without an `id`, a reminder or a sender of
+exactly the name goes before one that only contains it; the name of an app means all its conversations. `text` stands
+with a notification only when another choice has the same sender and app: its first 60 characters. The key of a
+notification stays on the phone.
 
 **Whether it will ring.** The phone can refuse an alert, or take one that nobody would hear (`Phone::schedule` answers
 false). The core then asks `has_capability("ring_timer")` or `has_capability("ring_reminder")`, by the kind of the entry,
