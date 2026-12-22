@@ -100,8 +100,15 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    tool it came from, and so does the answer to a call that was looked up but could not be asked about (its `choices`
    can quote a notification). What does not count: the results of calls in the same answer, which the model had not read
    yet; a call the check refused; a no; `load_module`. So "Merk dir …" alone runs without a question. A yes to another
-   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. Not covered:
-   text of others that Iris quoted in an earlier answer and that stands in the history.
+   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. The result
+   of `memory.remember` itself does not count, so several wishes in a row run without a question.
+   **The same holds over several turns** (`informed`). Iris may repeat what she looked up, and her answer then stands in
+   the history. So the result of `agent_turn` and `agent_confirm` says whether the model had read a result in this turn or
+   the turn began with such an answer: `"informed": true`. The app keeps it with the answer and gives it
+   back: `{"role":"assistant","content":"…","informed":true}`. **A missing field counts as true**: an answer of the phone,
+   of another model or of an older app may quote anybody. Only `false` says that it does not. Only the messages that go to
+   the model count (the last 12). The field itself does not go to the model. Words of others that the user puts into the
+   own message count as the user's.
    **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
    of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
    `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or

@@ -84,9 +84,11 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `confirm`: the user confirms before it is carried out, whatever its risk.
 - `confirm_after_results`: the user confirms it when the model has already read a result in the same turn (what any
   action returned, or the choices of one that could not be carried out). A notification or a research answer can say
-  "remember that …", and the model may follow it. Set it for every action that puts something into later requests
-  (`memory.remember`); its risk stays what the action does. No list says which results hold words of others: a new tool
-  missing from it would open the gap unnoticed. A misspelt field is refused by the loader.
+  "remember that …", and the model may follow it, also a turn later, when Iris's answer repeats it.
+  Set it for every action that puts something into later requests (`memory.remember`); its risk stays what the action
+  does. Such an action must return nothing that others wrote: its own result does not count, or "remember this too"
+  would ask. No list says which other results hold words of others: a new tool missing from it would open the gap
+  unnoticed. A misspelt field of an action or an argument is refused by the loader.
 - An action that waits for the user's yes and names a thing of the core (a reminder, a conversation) has a
   `Skill::resolve`: it finds the thing before the question, so that the question carries its real name, and the action
   then acts on `Cx::target` alone.
