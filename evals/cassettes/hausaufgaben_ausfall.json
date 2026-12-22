@@ -127,7 +127,7 @@
             "index": 0,
             "message": {
               "role": "assistant",
-              "content": "Morgen fällig, ohne die ausfallende Deutschstunde: Mathe, Arbeitsheft S. 12 Nr. 3, und Englisch, Vokabeln Unit 4."
+              "content": "Mathe, Arbeitsheft S. 12 Nr. 3, und die Englisch-Vokabeln aus Unit 4. Deutsch fällt morgen aus, das Gedicht kann also noch warten."
             },
             "finish_reason": "stop"
           }

@@ -1,0 +1,21 @@
+# Prüft die Anleitung des Moduls reminder: Fehlt die Zeit, fragt Iris nach. Sie wählt keine selbst und legt den Wunsch
+# auch nicht als Eintrag auf einer Liste oder als Aufgabe ab. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Erinnerung ohne Zeit: nachfragen statt wählen"
+
+[[turn]]
+say = "Erinnere mich an die Bücherei"
+
+[expect]
+answer = ["?"]
+answer_one_of = [["wann", "Uhr", "Zeit", "Tag"]]
+
+[[expect.entry]]
+kind = "reminder"
+count = 0
+
+[[expect.entry]]
+kind = "list_item"
+count = 0
+
+[[expect.task]]
+count = 0

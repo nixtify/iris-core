@@ -72,6 +72,30 @@ fn a_call_that_is_refused_names_the_days_too() {
     }
 }
 
+/// Finds nothing that fits when it looks up what the user is to be asked about, and names what there is.
+struct NothingFits(Value);
+
+impl Executor for NothingFits {
+    fn execute(&self, action: &Checked) -> Value {
+        panic!("{} was carried out", action.id)
+    }
+
+    fn resolve(&self, _: Checked) -> Result<Checked, Value> {
+        Err(self.0.clone())
+    }
+}
+
+#[test]
+fn a_call_refused_before_the_question_names_the_days_too() {
+    let there = json!({"ok": false, "error": "not_found", "reminders": [{"title": "Müll", "at": "2026-11-19T16:00"}]});
+    let script = Script::new(vec![calls(&[("reminder_delete", json!({"title": "Muell"}))]), text("Die finde ich nicht.")]);
+    let (m, actions) = (model(), every());
+    let outcome = Agent::new(script.clone()).start(request("Lösch die Erinnerung an den Müll", &m, &actions), &NothingFits(there));
+    assert!(matches!(outcome, Outcome::Answer { .. }), "nobody is asked: {outcome:?}");
+    let read = script.sent()[1]["messages"].as_array().unwrap().last().unwrap()["content"].clone();
+    assert_eq!(read, r#"{"ok":false,"error":"not_found","reminders":[{"title":"Müll","at":"2026-11-19T16:00","at_day":"thu tomorrow"}]}"#);
+}
+
 #[test]
 fn today_is_the_users_date_not_that_of_utc() {
     // the same instant, 2026-11-18T11:30Z: already Thursday in Auckland; and 2026-11-19T04:00Z, still Wednesday in New York

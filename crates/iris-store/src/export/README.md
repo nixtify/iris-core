@@ -45,8 +45,11 @@ and `modified`. Items stand in the order the list is shown in, sections are head
   Tasks plugin of Obsidian writes them, and 📍 for the place. A time in another zone than the person's names it.
 - A space in a tag becomes `_`, because `#lange Reise` would end after the first word.
 - Titles are plain text, so what Markdown would take for markup gets a backslash. A description is Markdown and stays as
-  it is; the quote around it keeps a code block that is never closed from swallowing the items after it.
-- Not in the file: when an item was done, created or changed, and the address and coordinates of a place.
+  it is, white space at the end of a line included; only its lines all end with `\n`. The quote around it keeps a code
+  block that is never closed from swallowing the items after it. How far a tab at the start of a line reaches depends on
+  how deep the item is, so code that is indented with a tab may be shown as plain text below a subtask.
+- Not in the files: the order of the lists among each other and how a list is sorted, when an item was done, created or
+  changed, the address and coordinates of a place, and places that no item points at.
 
 ## Names of files and directories
 
@@ -71,6 +74,9 @@ many does no harm, an overwritten note does.
 - Folders come before notes, and among each the oldest first (then by `id`). Whoever comes first keeps the plain name.
 - The others get ` (2)`, ` (3)` and so on, in front of the extension. A number that some title has by itself is skipped:
   next to a note "Plan (2)" the second "Plan" becomes `Plan (3).md`.
+
+The limit is for each name. A path through many nested folders can still be longer than a system takes; whoever writes the
+files has to expect that one of them fails.
 
 Names follow from the rows alone, so two exports without a change in between are equal. The title in the head, not the
 file name, is what counts for an import.
