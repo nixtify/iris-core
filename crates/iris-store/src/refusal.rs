@@ -89,7 +89,7 @@ impl Refusal {
                 }
                 Refusal::NotEmpty { field: "id".into(), name, content }
             }
-            Reason::Changed => return None,
+            Reason::Changed | Reason::Breaks { .. } => return None,
         })
     }
 }
