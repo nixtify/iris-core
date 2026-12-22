@@ -36,5 +36,13 @@ fn what_markdown_would_read_gets_a_backslash() {
 fn a_quote_has_every_line() {
     assert_eq!(quote("", "  "), "");
     assert_eq!(quote(" \n", "  "), "");
-    assert_eq!(quote("a\r\nb\rc\n\n  d\n\n", "  "), "  > a\n  > b\n  > c\n  >\n  >   d\n");
+    assert_eq!(quote("a\r\nb\rc\n\n  d\n", "  "), "  > a\n  > b\n  > c\n  >\n  >   d\n");
+}
+
+/// Two spaces at the end of a line are a line break in Markdown, and in a block of code every space counts.
+#[test]
+fn a_quote_keeps_the_white_space_of_its_text() {
+    assert_eq!(quote("Zeile eins  \nZeile zwei\t", ""), "> Zeile eins  \n> Zeile zwei\t\n");
+    assert_eq!(quote("```\na \n  \n```", ""), "> ```\n> a \n>   \n> ```\n");
+    assert_eq!(quote("\n\na\n\n\n", ""), ">\n>\n> a\n>\n>\n");
 }
