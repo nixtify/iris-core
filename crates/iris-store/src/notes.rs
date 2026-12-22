@@ -2,6 +2,8 @@
 //! that only look a [`Reader`]; none of them begins a step or a transaction, so a caller can put several into one. Run
 //! them with [`Workspace::try_edit`] and [`Workspace::try_read`].
 //!
+//! Tags are given and taken with [`crate::tags`], for [`crate::tags::Owner::Note`].
+//!
 //! What the workspace checks itself (names among siblings, cycles, references, lengths) is not checked here again.
 //!
 //! [`Reader`]: crate::workspace::Reader
@@ -16,7 +18,7 @@ mod search;
 
 pub use import::{import, inbox, title_of};
 pub use listing::{contents, Folder, Listing, Note, Sort, SortBy};
-pub use search::search;
+pub use search::{search, tagged};
 
 #[cfg(test)]
 mod tests;

@@ -13,7 +13,7 @@ fn a_note_keeps_its_text_as_it_is() {
     let id = f.note(Some(&folder), " Was? Wann: a/b ", text);
     assert_eq!(f.body(&id), text);
     let note = f.look(|r| contents(r, Some(&folder), Sort::default())).notes.remove(0);
-    let expected = Note { id, folder_id: Some(folder), title: "Was? Wann: a/b".into(), pinned: false, created_at: note.created_at, modified_at: note.created_at };
+    let expected = Note { id, folder_id: Some(folder), title: "Was? Wann: a/b".into(), pinned: false, tags: vec![], created_at: note.created_at, modified_at: note.created_at };
     assert_eq!(note, expected);
 }
 
@@ -94,6 +94,18 @@ fn lines_come_as_they_are_stored() {
     assert_eq!((lines.text.as_str(), lines.total), ("Milch\r\nBrot\r\n", 3));
     f.change(|e| note::replace(e, &id, &lines.text, ""));
     assert_eq!(f.body(&id), "Käse\n");
+}
+
+/// The model sends `\n` whatever it has read.
+#[test]
+fn a_change_brings_line_ends_into_one_form() {
+    let f = fixture();
+    let id = f.note(None, "Einkauf", "Milch\r\nBrot\r\nKäse");
+    f.change(|e| note::replace(e, &id, "Milch\nBrot", "Milch\r\nButter"));
+    assert_eq!(f.body(&id), "Milch\nButter\nKäse");
+    let id = f.note(None, "Einkauf", "Milch\r\nBrot");
+    f.change(|e| note::append(e, &id, "Käse\r\nQuark"));
+    assert_eq!(f.body(&id), "Milch\nBrot\nKäse\nQuark");
 }
 
 #[test]

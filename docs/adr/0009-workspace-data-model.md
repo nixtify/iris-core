@@ -405,7 +405,8 @@ costs its old and new text each time; package 2.1e measures that on a phone.
   crash adds nothing. Only after success does the host delete those rows, in its own transaction. Reminders follow the
   same way in 2.6.
 - **Notes** go to a folder "Eingang" (the name comes from the language data, in the language set at migration time):
-  title = the first line, cut at a word boundary after at most 60 characters; body = the whole old text;
+  title = the first line with something in it, cut at a word boundary after at most 60 characters (inside the word
+  when the boundary would cost more than half, as with a long web address); body = the whole old text;
   `created_at` is kept (0 becomes the migration time).
 - **List items** go to one list per `collection_name` (names that differ only in case are merged), without sections,
   in the order of their old rows. Done items get the migration time as `completed_at`, because the old rows do not

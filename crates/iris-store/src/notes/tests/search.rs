@@ -55,6 +55,23 @@ fn sharp_s_and_double_s_are_the_same() {
 }
 
 #[test]
+fn a_word_may_have_both_spellings_at_once() {
+    let f = fixture();
+    for text in ["Wasserstraße 5", "Schlossstraße", "Fußballpass", "Reißverschluss", "MASSSTAB", "Maßstab", "Strassenfußball"] {
+        f.note(None, "x", text);
+        let word = text.split(' ').next().unwrap();
+        for typed in [word.to_string(), word.to_uppercase(), word.replace('ß', "ss")] {
+            let hits = f.look(|r| search(r, &typed));
+            assert!(hits.iter().any(|n| f.body(&n.id) == text), "{typed} for {text}");
+        }
+    }
+    // more places than are tried in every combination: what was typed is still found
+    let long = "ßassaßassaßassaß";
+    f.note(None, "lang", long);
+    assert_eq!(found(&f, long), ["lang"]);
+}
+
+#[test]
 fn a_query_is_text_and_no_search_language() {
     let f = fixture();
     f.note(None, "a", "sagt \"nein danke\" NOT OR NEAR(x) title:b *");

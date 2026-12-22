@@ -5,6 +5,7 @@ mod import;
 mod listing;
 mod search;
 mod single;
+mod tagging;
 
 use super::*;
 use crate::refusal::{Error, Refusal, Result};
