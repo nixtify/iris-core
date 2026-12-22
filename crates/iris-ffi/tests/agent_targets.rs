@@ -208,7 +208,7 @@ fn dismissing_the_next_alarm_says_when_it_rings() {
     let (core, fake, _) = ask(json!({}), Some(seven));
     fake.0.lock().unwrap().next_alarm = Some(seven - 3_600_000);
     yes(&core);
-    assert_eq!(told(&fake), json!({"ok": false, "error": "not_found", "next": "2026-11-19T06:00"}));
+    assert_eq!(told(&fake), json!({"ok": false, "error": "not_found", "next": "2026-11-19T06:00", "next_day": "thu tomorrow"}));
     // the phone names none, or the user named one: the question has what there is
     assert_eq!(ask(json!({}), None).2, json!({}));
     assert_eq!(ask(json!({"time": "07:30"}), Some(seven)).2, json!({"time": "07:30"}));
