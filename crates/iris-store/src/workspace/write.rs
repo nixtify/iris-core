@@ -25,6 +25,10 @@ impl<'a> Writer<'a> {
         Reader::new(self.conn)
     }
 
+    pub fn has_written(&self) -> bool {
+        !self.touched.is_empty()
+    }
+
     /// Brings the row `id` to `target`: inserts it, changes the columns of `target` that differ, or deletes it (`None`).
     pub fn write(&mut self, table: Table, id: &str, target: Option<&Row>) -> Result<()> {
         self.put(table, id, target, false)
