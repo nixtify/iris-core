@@ -409,7 +409,9 @@ costs its old and new text each time; package 2.1e measures that on a phone.
   when the boundary would cost more than half, as with a long web address); body = the whole old text;
   `created_at` is kept (0 becomes the migration time).
 - **List items** go to one list per `collection_name` (names that differ only in case are merged), without sections,
-  in the order of their old rows. Done items get the migration time as `completed_at`, because the old rows do not
+  in the order of their old rows. Two names that would become one (cut to 80 characters, or an empty one beside a list
+  called like the default) stay two lists, the later with a number; a later run finds the list of each name through the
+  items that are there already. Done items get the migration time as `completed_at`, because the old rows do not
   record when they were ticked. "15 Brötchen" stays a title: the migration does not split quantities out of text (0007:
   executors do not re-parse sentences).
 - **Desktop:** the core migrates the `entries` table of the file `iris-store` used so far itself; there is only one

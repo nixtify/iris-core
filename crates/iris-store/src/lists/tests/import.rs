@@ -91,6 +91,46 @@ fn a_list_that_is_there_already_takes_the_items() {
     assert_eq!(f.picture(&id), ["- Brot", "- Milch", "- Käse"]);
 }
 
+/// Two old lists can want one name: items without a list and a list called like the one for them, or names that are the
+/// same once they are cut. Which of the two got the number has to hold for rows that come later, too.
+#[test]
+fn a_later_run_puts_items_where_the_first_one_put_their_list() {
+    let long = |end: &str| format!("{}{end}", "a".repeat(90));
+    let (cut, second, third) = ("a".repeat(80), format!("{} (2)", "a".repeat(76)), format!("{} (3)", "a".repeat(76)));
+    let first = [row("a", "Liste", "x"), row("b", "", "x"), row("c", &long("b"), "x"), row("d", &long("c"), "x")];
+    let later = [row("e", "", "x"), row("f", &long("c"), "x"), row("g", &long("d"), "x"), row("h", "liste", "x"), row("i", &long("b"), "x")];
+    let expected = expect(&[("Liste", &["a", "h"]), ("Liste (2)", &["b", "e"]), (&cut, &["c", "i"]), (&second, &["d", "f"]), (&third, &["g"])]);
+    // the new rows may stand behind the old ones or before them
+    for entries in [[&first[..], &later].concat(), [&later[..], &first].concat()] {
+        let f = fixture();
+        assert_eq!(bring(&f, &first), 4);
+        assert_eq!(bring(&f, &entries), 5);
+        assert_eq!(lists(&f), expected);
+    }
+}
+
+/// An item that was moved says nothing about the list it came from.
+#[test]
+fn a_later_run_does_not_follow_items_that_were_moved() {
+    // "Einkauf" loses its only item, "Liste" one of three, and the items without a list one of three or of two
+    for unnamed in [&["d", "e", "f"][..], &["d", "e"]] {
+        let f = fixture();
+        let mut entries = vec![row("a", "Einkauf", "x"), row("b", "Schule", "x")];
+        entries.extend(["c", "j", "k"].map(|id| row(id, "Liste", "x")));
+        entries.extend(unnamed.iter().map(|id| row(id, "", "x")));
+        bring(&f, &entries);
+        for (id, to) in [("a", "Schule"), ("d", "Liste"), ("j", "Liste (2)")] {
+            let to = f.look(|r| list::find(r, to)).unwrap().id;
+            f.change(|e| item::move_to(e, id, Target::List(&to)));
+        }
+        entries.extend([row("g", "Einkauf", "x"), row("h", "", "x"), row("i", "Liste", "x")]);
+        bring(&f, &entries);
+        let stayed = [&unnamed[1..], &["j", "h"]].concat();
+        let expected = [("Einkauf", &["g"][..]), ("Schule", &["b", "a"]), ("Liste", &["c", "k", "d", "i"]), ("Liste (2)", &stayed)];
+        assert_eq!(lists(&f), expect(&expected));
+    }
+}
+
 #[test]
 fn an_unusual_text_is_kept() {
     let f = fixture();
