@@ -1,5 +1,5 @@
-//! The kinds for content, `line` and `markdown`. No shipped module uses them yet (the notes move to them with package
-//! 2.1), so a module only these tests declare proves schema and checking.
+//! The kinds for content, `line` and `markdown`, and `id`. No shipped module uses the first two yet (the notes move to
+//! them with package 2.1), so a module only these tests declare proves schema and checking.
 
 use super::super::{Args, Checked, Registry};
 use super::*;
@@ -17,6 +17,7 @@ exec = "host"
 args = [
   { name = "title", kind = "line", required = true, max = 20 },
   { name = "body", kind = "markdown", max_bytes = 6144 },
+  { name = "id", kind = "id" },
 ]
 "#;
 
@@ -61,6 +62,18 @@ fn a_line_is_one_line_with_something_in_it() {
 fn a_line_is_measured_in_characters() {
     assert!(title(&"ü".repeat(20)).is_ok());
     assert_eq!(title(&"ü".repeat(21)), Err(at(Reject::Text, "title")));
+}
+
+#[test]
+fn an_id_is_one_word() {
+    let id = |id: &str| write(&json!({"title": "x", "id": id})).map(|c| Args(&c.args).text("id").unwrap().to_string());
+    assert_eq!(id(" k7m2 ").unwrap(), "k7m2");
+    // something else than an id passes: the executor finds nothing with it and says what there is
+    assert_eq!(id("Zahnarzt").unwrap(), "Zahnarzt");
+    for t in ["", " ", "k7 m2", "k7\nm2", &"k".repeat(17)] {
+        assert_eq!(id(t), Err(at(Reject::Text, "id")), "{t:?}");
+    }
+    assert_eq!(write(&json!({"title": "x", "id": 4711})), Err(at(Reject::Malformed, "id")));
 }
 
 #[test]
@@ -123,4 +136,28 @@ fn the_loader_takes_markdown_that_leaves_room_for_the_rest() {
     // without max_bytes the default holds
     let default = parse("journal", &JOURNAL.replace(", max_bytes = 6144", ""), &[], None).unwrap();
     assert_eq!(crate::actions::largest_object(&default.actions[0].args), largest);
+}
+
+#[test]
+fn an_argument_that_another_one_stands_for_is_neither_needed_nor_looked_at() {
+    let registry = Registry { actions: parse("journal", &JOURNAL.replace("max = 20 }", "max = 20, unless = \"id\" }"), &[], None).unwrap().actions };
+    let now = "2026-11-18T14:00[Europe/Berlin]".parse().unwrap();
+    let write = |arguments: Value| registry.check_call("journal_write", &arguments.to_string(), &["journal.write".to_string()], &now).map(|c| Value::Object(c.args));
+    assert_eq!(write(json!({"id": "x7k2"})), Ok(json!({"id": "x7k2"})));
+    assert_eq!(write(json!({"id": "x7k2", "title": "eins\nzwei"})), Ok(json!({"id": "x7k2"})));
+    assert_eq!(write(json!({"title": "Garten"})), Ok(json!({"title": "Garten"})));
+    // without either it is missing as ever, and an id that is none does not stand for anything
+    for nothing in [json!({}), json!({"id": null}), json!({"title": null, "id": null})] {
+        assert_eq!(write(nothing), Err(at(Reject::MissingField, "title")));
+    }
+    assert_eq!(write(json!({"title": "Garten", "id": ""})), Err(at(Reject::Text, "id")));
+}
+
+#[test]
+fn an_argument_can_only_give_way_to_an_optional_one_beside_it() {
+    for (other, problem) in [("nummer", "no other argument"), ("title", "no other argument"), ("body", "required itself")] {
+        let journal = JOURNAL.replace("max = 20 }", &format!("max = 20, unless = \"{other}\" }}")).replace("max_bytes = 6144", "max_bytes = 6144, required = true");
+        let refused = parse("journal", &journal, &[], None).err().unwrap();
+        assert!(refused.contains("argument title: unless") && refused.contains(problem), "{other}: {refused}");
+    }
 }

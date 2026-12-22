@@ -129,7 +129,7 @@ impl OptionsJson {
 /// The answer of `agent_turn`, `agent_confirm`: the router's decision, the outcome of the tool loop and the replies
 /// of the core's skills on the way (with their cards).
 #[derive(Serialize)]
-struct TurnResult {
+struct TurnResult<'a> {
     #[serde(flatten)]
     outcome: Value,
     difficulty: router::Difficulty,
@@ -143,6 +143,9 @@ struct TurnResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     fallback: Option<Fallback>,
     replies: Vec<Reply>,
+    /// Offered modules whose guidance had no room in the instruction, for the app's log.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    guidance_left_out: &'a [String],
 }
 
 /// The agent of the app's conversation and what it needs for the next step of a waiting turn.
@@ -187,7 +190,7 @@ impl Executor for Run<'_> {
         let confirmed = def.confirm || def.risk.needs_confirmation();
         let reply = {
             let mut engine = self.engine.lock().unwrap();
-            let reply = engine.execute(&action.id, &action.args, self.lang, confirmed);
+            let reply = engine.execute_checked(action, self.lang, confirmed);
             if reply.kind == ReplyKind::Question {
                 engine.cancel_question();
             }
@@ -202,6 +205,10 @@ impl Executor for Run<'_> {
 
     fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
         reads::together(self.phone, actions)
+    }
+
+    fn resolve(&self, action: Checked) -> Result<Checked, Value> {
+        self.engine.lock().unwrap().resolve(action, self.lang).map_err(|reply| reply.tool_result())
     }
 
     fn asks_first(&self, action: &Checked) -> bool {
@@ -233,10 +240,10 @@ impl AgentSlot {
             return json!({"kind": "local", "offline": offline, "reason": decision.reason, "difficulty": decision.difficulty}).to_string();
         };
         let Some(transport) = self.http.lock().unwrap().clone() else {
-            return finish(Outcome::Failed { error: "network".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new());
+            return finish(Outcome::Failed { error: "network".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new(), &[]);
         };
         let Some(options) = r.options.options() else {
-            return finish(Outcome::Failed { error: "protocol".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new());
+            return finish(Outcome::Failed { error: "protocol".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new(), &[]);
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, replies: RefCell::new(Vec::new()) };
         let mut agent = Agent::new(transport);
@@ -255,11 +262,12 @@ impl AgentSlot {
             on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
         };
         let outcome = agent.start(req, &run);
+        let left_out = agent.guidance_left_out().to_vec();
         let replies = run.replies.into_inner();
         if agent.waiting() {
             *waiting = Some(Waiting { agent, lang: r.lang.clone(), mode: r.settings.mode, decision: decision.clone() });
         }
-        finish(outcome, &decision, r.settings.mode, replies)
+        finish(outcome, &decision, r.settings.mode, replies, &left_out)
     }
 
     /// The user's answer to a confirmation. Without a waiting turn: `{"kind":"failed","error":"protocol"}`.
@@ -269,7 +277,7 @@ impl AgentSlot {
         let run = Run { engine, phone, lang: &w.lang, replies: RefCell::new(Vec::new()) };
         let outcome = w.agent.confirm(yes, &run);
         let replies = run.replies.into_inner();
-        let result = finish(outcome, &w.decision, w.mode, replies);
+        let result = finish(outcome, &w.decision, w.mode, replies, w.agent.guidance_left_out());
         if w.agent.waiting() {
             *slot = Some(w);
         }
@@ -285,7 +293,7 @@ impl AgentSlot {
     }
 }
 
-fn finish(outcome: Outcome, decision: &Decision, mode: Mode, replies: Vec<Reply>) -> String {
+fn finish(outcome: Outcome, decision: &Decision, mode: Mode, replies: Vec<Reply>, guidance_left_out: &[String]) -> String {
     let fallback = match &outcome {
         Outcome::Failed { error, .. } => Some(router::on_failure(mode, iris_agent::Error::from_code(error).unwrap_or(iris_agent::Error::Protocol))),
         _ => None,
@@ -294,6 +302,22 @@ fn finish(outcome: Outcome, decision: &Decision, mode: Mode, replies: Vec<Reply>
         Route::Agent { tier, model } => (Some(*tier), Some(model.model.clone())),
         Route::Local { .. } => (None, None),
     };
-    let result = TurnResult { outcome: serde_json::to_value(&outcome).unwrap_or_default(), difficulty: decision.difficulty, reason: decision.reason, tier, model, fallback, replies };
+    let result = TurnResult { outcome: serde_json::to_value(&outcome).unwrap_or_default(), difficulty: decision.difficulty, reason: decision.reason, tier, model, fallback, replies, guidance_left_out };
     serde_json::to_string(&result).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_turn_names_left_out_guidance_only_when_there_is_some() {
+        let decision = Decision { route: Route::Local { offline: false }, difficulty: router::Difficulty::Normal, reason: "ai" };
+        let result = |left_out: &[String]| {
+            let answer = Outcome::Answer { text: "Ja.".into(), done: Vec::new(), truncated: false };
+            serde_json::from_str::<Value>(&finish(answer, &decision, Mode::OnlyAi, Vec::new(), left_out)).unwrap()
+        };
+        assert!(result(&[]).get("guidance_left_out").is_none());
+        assert_eq!(result(&["weather".into()])["guidance_left_out"], json!(["weather"]));
+    }
 }

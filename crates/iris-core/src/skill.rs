@@ -28,6 +28,12 @@ pub trait Skill: Send + Sync {
     fn act(&self, _action: &str, _args: &crate::actions::Args, _cx: &mut Cx) -> Option<Reply> {
         None
     }
+    /// What an action that waits for the user's yes is about. Called before the user is asked; it only looks and changes
+    /// nothing. The error is the reply to a call that fits nothing, or several things: the user is not asked then.
+    /// `None`: the arguments say all there is to say. An action with a target must act on [`Cx::target`] afterwards.
+    fn resolve(&self, _action: &str, _args: &crate::actions::Args, _cx: &mut Cx) -> Option<Result<crate::Target, Box<Reply>>> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -154,6 +160,7 @@ pub struct Cx<'a> {
     pub(crate) ids: &'a mut u64,
     pub(crate) restore: Vec<String>,
     pub(crate) confirmed: bool,
+    pub(crate) target: Option<&'a [String]>,
 }
 
 impl Cx<'_> {
@@ -161,6 +168,12 @@ impl Cx<'_> {
     /// asking its own question again.
     pub fn confirmed(&self) -> bool {
         self.confirmed
+    }
+
+    /// The full keys of what the user confirmed ([`Skill::resolve`]). When there are any, the action concerns these
+    /// things only: one that is gone is not replaced by another, whatever its name.
+    pub fn target(&self) -> Option<&[String]> {
+        self.target
     }
 
     /// Park a question: the next utterance comes back to this skill as `intent`, with `state`.

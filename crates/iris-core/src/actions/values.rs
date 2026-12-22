@@ -1,7 +1,7 @@
 //! The checking of values: every argument, and every field of an entry of an [`Kind::Objects`] list, by the rules of its
 //! kind.
 
-use super::{objects, ArgSpec, Kind, Reject, Rejection, DEFAULT_COUNT, DEFAULT_MARKDOWN_BYTES, WEEKDAYS};
+use super::{objects, ArgSpec, Kind, Reject, Rejection, DEFAULT_COUNT, DEFAULT_ID_CHARS, DEFAULT_MARKDOWN_BYTES, WEEKDAYS};
 use jiff::civil::{Date, Time};
 use jiff::{ToSpan, Zoned};
 use serde_json::{json, Map, Value};
@@ -11,13 +11,14 @@ const MAX_DAYS_AHEAD: i64 = 366;
 /// Checks the values of `object` against `specs`: the arguments of an action, or the fields of one entry of a
 /// [`Kind::Objects`] list. A key that is neither a spec nor in `ignore` is [`Reject::UnknownField`], a missing required
 /// one [`Reject::MissingField`]; `null` counts as missing. Gives back the declared values only, each checked by its kind.
-/// A rejection names the argument or field it is about.
+/// A value another one stands for ([`ArgSpec::unless`]) is left out. A rejection names the argument or field it is about.
 pub(super) fn check_fields(specs: &[ArgSpec], object: &Map<String, Value>, ignore: &[&str], now: &Zoned) -> Result<Map<String, Value>, Rejection> {
     if let Some(unknown) = object.keys().find(|k| !ignore.contains(&k.as_str()) && !specs.iter().any(|s| s.name == **k)) {
         return Err(Rejection::from(Reject::UnknownField).in_field(unknown));
     }
     let mut values = Map::new();
-    for spec in specs {
+    let given = |name: &String| object.get(name).is_some_and(|v| !v.is_null());
+    for spec in specs.iter().filter(|s| !s.unless.as_ref().is_some_and(given)) {
         match object.get(&spec.name) {
             None | Some(Value::Null) if spec.required => return Err(Rejection::from(Reject::MissingField).in_field(&spec.name)),
             None | Some(Value::Null) => {}
@@ -118,6 +119,14 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
         Kind::Line => {
             let text = raw.as_str().ok_or(Reject::Malformed)?;
             Ok(json!(line(text, spec.max.unwrap_or(80) as usize).ok_or(Reject::Text)?))
+        }
+        Kind::Id => {
+            let id = raw.as_str().ok_or(Reject::Malformed)?.trim();
+            let one_word = !id.is_empty() && !id.chars().any(|c| c.is_whitespace() || c.is_control());
+            if !one_word || id.chars().count() > spec.max.unwrap_or(DEFAULT_ID_CHARS) as usize {
+                return Err(Reject::Text.into());
+            }
+            Ok(json!(id))
         }
         Kind::Markdown => {
             let text = raw.as_str().ok_or(Reject::Malformed)?;

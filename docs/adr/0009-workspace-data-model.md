@@ -440,15 +440,12 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - The export has two directories, `Notizen/` and `Listen/` (names from the language data), and a hidden `.iris.toml`
   at its root that marks it as an Iris export and records the two directory names, so an import after a change of
   language still finds them.
-- A folder is a directory, a note is `<title>.md` with YAML front matter: `kind: note`, `id`, `title` (the title as
-  written, because the file name is cleaned), `tags`, `pinned`, `position`, `created`, `modified`. Each directory has a
-  hidden `.iris.toml` with the folder's `id`, `name`, `sort` and `position`.
-- File names: `/ \ : * ? " < > |` and control characters become `_`; trailing dots and spaces are trimmed; at most 120
-  bytes of UTF-8, cut on a character boundary; an empty title gets "Unbenannt" from the language data.
-- Name clashes are found case-insensitively after cleaning, and a generated name is checked again against every name
-  in the directory (a note titled "Plan (2)" pushes the second "Plan" to "Plan (3)"), because many targets (FAT and exFAT memory cards, several
-  document providers) do not tell `Notiz.md` and `notiz.md` apart. The oldest note keeps the name, the others get
-  ` (2)`, ` (3)` in order of creation. Folders the same way. `Schule.md` and `Schule/` do not clash.
+- A folder is a directory, a note is `<title>.md` with YAML front matter (the title as written among it) and then its text,
+  unchanged. Each directory of a folder has a hidden `.iris.toml` with what the folder has besides its content.
+- A file name is made from the title, but the title in the front matter is what counts. Names are safe on FAT, exFAT and
+  Windows, never lead out of the export, and never clash, also where case does not count; the oldest keeps the plain name.
+- The fields and the exact rules for names are next to the code, in `crates/iris-store/src/export/README.md` (moved there
+  with package 2.7a).
 - Import: the title comes from the front matter, the file name is used only when there is none. A file whose front
   matter has a known `id` updates that note, any other file becomes a new note. Two files with the same `id`: the
   first updates the note, the second becomes a new note, and the import says so. Files without front matter are
@@ -456,7 +453,7 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   In an Iris export only `Notizen/` is read; any other folder is read whole. One import is one draft (decision 5), so
   the user sees it before it lands.
 - Task lists are exported too, as one `.md` file per list in `Listen/`, front matter `kind: list`: sections as
-  headings, items as `- [ ]` or `- [x]` with quantity, unit and remark in the line. Export only (Q8): a file with
+  headings, items as `- [ ]` or `- [x]` with everything that is set in the line. Export only (Q8): a file with
   `kind: list` is skipped by the import wherever it lies, and the import says how many it skipped.
 - Package 2.7 tests that export followed by import gives the same tree.
 

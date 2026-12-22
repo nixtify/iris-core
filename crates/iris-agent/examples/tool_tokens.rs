@@ -9,7 +9,7 @@ use iris_core::actions::{registry, Action};
 use iris_core::modules::Profile;
 use iris_core::tool;
 use iris_core::Classifier;
-use iris_agent::{prompt, select};
+use iris_agent::{guidance, prompt, select};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -41,14 +41,15 @@ fn main() {
     for (lang, text) in SENTENCES {
         let ranking = brain.classify(text, lang);
         let likely = select::likely(&ranking, &[]);
-        let sent = tool::tools(&select::offered(&phone, &likely), lang);
+        let offered = select::offered(&phone, &likely);
+        let sent = tool::tools(&offered, lang);
         let mut selected = functions(&sent);
         selected.extend(select::load_tool(&select::loadable(&phone, &sent), lang).map(|t| t.function()));
         let line = json!({
             "lang": lang,
             "text": text,
             "likely": likely,
-            "system": prompt::system(lang, &now, ""),
+            "system": prompt::system(lang, &now, &guidance::offered(&offered, &likely).text, ""),
             "all": functions(&tool::tools(&phone, lang)),
             "selected": selected,
         });

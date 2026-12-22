@@ -6,6 +6,7 @@
 //! type, a directory and one line in [`all`].
 
 mod alarm;
+mod choice;
 mod clock;
 mod convert;
 mod data;

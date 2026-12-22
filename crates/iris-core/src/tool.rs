@@ -10,7 +10,7 @@
 //! (`modules/<id>/lang/<code>.toml`); how a value of each kind is written is in the language pack
 //! (`lang/<code>.toml`, `[tool_kinds]`).
 
-use crate::actions::{compact_size, markdown_chars, Action, ArgSpec, Checked, Kind, Registry, Reject, Rejection, DEFAULT_COUNT, DEFAULT_MARKDOWN_BYTES};
+use crate::actions::{compact_size, markdown_chars, Action, ArgSpec, Checked, Kind, Registry, Reject, Rejection, DEFAULT_COUNT, DEFAULT_ID_CHARS, DEFAULT_MARKDOWN_BYTES};
 use jiff::Zoned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -127,6 +127,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Expression => "expression",
         Kind::Message => "message",
         Kind::Line => "line",
+        Kind::Id => "id",
         Kind::Markdown => "markdown",
         Kind::Weekdays => "weekdays",
         Kind::Date => "date",
@@ -141,7 +142,7 @@ fn kind_name(kind: Kind) -> &'static str {
 /// for the arguments themselves, `<action id>.<argument>` for the entries of an objects argument.
 fn object(key: &str, specs: &[ArgSpec], w: &Words) -> Value {
     let properties: Map<String, Value> = specs.iter().map(|spec| (spec.name.clone(), property(&format!("{key}.{}", spec.name), spec, w))).collect();
-    let required: Vec<&str> = specs.iter().filter(|a| a.required).map(|a| a.name.as_str()).collect();
+    let required: Vec<&str> = specs.iter().filter(|a| a.required && a.unless.is_none()).map(|a| a.name.as_str()).collect();
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 }
 
@@ -150,6 +151,7 @@ fn object(key: &str, specs: &[ArgSpec], w: &Words) -> Value {
 fn property(key: &str, spec: &ArgSpec, w: &Words) -> Value {
     let mut p = match spec.kind {
         Kind::Text | Kind::Expression | Kind::Line => json!({"type": "string", "maxLength": spec.max.unwrap_or(80)}),
+        Kind::Id => json!({"type": "string", "maxLength": spec.max.unwrap_or(DEFAULT_ID_CHARS)}),
         Kind::Message => json!({"type": "string", "maxLength": spec.max.unwrap_or(200)}),
         Kind::Markdown => json!({"type": "string", "maxLength": markdown_chars(spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES))}),
         Kind::Weekdays => json!({"type": "array", "items": {"type": "string", "enum": crate::actions::WEEKDAYS}, "minItems": 1, "maxItems": 7, "uniqueItems": true}),
@@ -283,7 +285,7 @@ mod tests {
             for key in w.args.keys() {
                 assert!(crate::actions::is_described_argument(registry().all(), key), "{lang}: {key} is no argument");
             }
-            for kind in ["date", "time", "seconds", "texts", "expression", "line", "markdown"] {
+            for kind in ["date", "time", "seconds", "texts", "expression", "line", "markdown", "id"] {
                 assert!(w.kinds.contains_key(kind), "{lang}: how a {kind} is written");
             }
             assert_eq!(tools(&every(), lang).len(), registry().all().len());
@@ -336,7 +338,7 @@ mod tests {
             let required: Vec<&str> = s["required"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
             for spec in &a.args {
                 assert!(props.contains_key(&spec.name));
-                assert_eq!(required.contains(&spec.name.as_str()), spec.required, "{}.{}", a.id, spec.name);
+                assert_eq!(required.contains(&spec.name.as_str()), spec.required && spec.unless.is_none(), "{}.{}", a.id, spec.name);
             }
         }
     }

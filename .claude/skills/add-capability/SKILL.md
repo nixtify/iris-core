@@ -15,6 +15,8 @@ capabilities fit.
      return" in `docs/AI_INTEGRATION.md` and to `crates/iris-cli/tests/tool_results.rs`.
    - Anything only the device can do (contacts, calendar, sensors, other apps, the school server): `exec = "host"`.
      The core validates and then calls `Phone::call(action, json)`; the app answers with one JSON object.
+   - Either way a result carries plain dates, no weekday and no "tomorrow": the core adds the day for the model. A new
+     field for free words goes into `WORDS` in `crates/iris-agent/src/days.rs`.
    - An existing module when the action belongs to that feature (`timer.extend` into `modules/timer`), else a new
      directory. One feature per module; the action id is `<module id>.<verb>`.
 2. **Write `module.toml`.** Arguments with the narrowest kind and real bounds (`max`, `min`, `values`): the core rejects
@@ -34,7 +36,8 @@ capabilities fit.
    "The actions". Return contacts, phone numbers, addresses and places as named fields: the privacy filter (not built
    yet, docs/adr/0007) masks them before a result reaches a model, and it finds them only there.
 6. **Optional `SKILL.md`** in the module when the model needs guidance beyond the tool descriptions (an order of calls,
-   when to ask back). Agent Skills format; `name` is the module id.
+   when to ask back). Agent Skills format; `name` is the module id. It goes to the model with the module's tools, in
+   English for every language and in at most 300 tokens; what may stand in it is in `modules/README.md`.
 7. **Verify** with the `verify` skill. `crates/iris-ffi/tests/agent_tools.rs` plays every spec through the boundary to
    its executor; `crates/iris-core/src/modules/tests.rs` checks the module against its directory.
 8. **The app side** (only for `exec = "host"` or a new capability): after the iris-core PR is merged to `main`, open the

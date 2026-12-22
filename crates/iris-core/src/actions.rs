@@ -12,6 +12,7 @@ mod rejection;
 mod size;
 mod values;
 
+pub(crate) use objects::unless_problem;
 pub use objects::is_described_argument;
 pub use rejection::{Reject, Rejection};
 pub use size::{compact_size, largest_object, markdown_chars};
@@ -30,6 +31,8 @@ use values::check_fields;
 pub const DEFAULT_MARKDOWN_BYTES: usize = 6 * 1024;
 /// How many entries a [`Kind::Texts`] or [`Kind::Objects`] list may have when its `count` does not say.
 pub const DEFAULT_COUNT: usize = 20;
+/// `max` of a [`Kind::Id`] argument that does not say: more than any id is long.
+pub const DEFAULT_ID_CHARS: i64 = 16;
 /// The values of [`Kind::Weekdays`], Monday first (ISO order).
 pub const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 /// A moment must lie further ahead than this: the call is checked against the turn's clock and carried out a few
@@ -58,6 +61,9 @@ pub enum Kind {
     /// Markdown of several lines, stored and shown like `Line`: `\r\n` becomes `\n`, nothing else changes, and it may be
     /// empty. Of the control characters only tabs and line breaks may stand in it. At most `max_bytes` long.
     Markdown,
+    /// The short id of one thing, as an earlier result named it (`choices`): one word, at most `max` characters. Whether
+    /// anything has that id is for the executor to say, not for the check.
+    Id,
     /// Days of the week (`mon` … `sun`), each at most once, at least one.
     Weekdays,
     Date,
@@ -75,6 +81,10 @@ pub struct ArgSpec {
     pub kind: Kind,
     #[serde(default)]
     pub required: bool,
+    /// Another argument that says the same more exactly, such as the `id` beside a title. When a call gives that one, this
+    /// one is neither needed nor looked at, whatever it says; `required` counts for a call without it.
+    #[serde(default)]
+    pub unless: Option<String>,
     #[serde(default)]
     pub max: Option<i64>,
     #[serde(default)]
@@ -132,6 +142,17 @@ impl Action {
 pub struct Checked {
     pub id: String,
     pub args: Map<String, Value>,
+    /// What the action is about, once that was looked up ([`crate::Engine::resolve`]): it is carried out on this and
+    /// nothing else.
+    pub target: Option<crate::Target>,
+}
+
+impl Checked {
+    /// What the user is asked about: the arguments, and what is known of the target. Never its key.
+    pub fn shown(&self) -> Map<String, Value> {
+        let facts = self.target.iter().flat_map(|t| t.facts.clone());
+        self.args.clone().into_iter().chain(facts).collect()
+    }
 }
 
 /// The values of a checked action, as an executor reads them.
@@ -217,7 +238,7 @@ impl Registry {
                 (None, false) => return Err(Rejection::from(Reject::Date).in_field(date_name)),
             }
         }
-        Ok(Checked { id: id.to_string(), args })
+        Ok(Checked { id: id.to_string(), args, target: None })
     }
 }
 

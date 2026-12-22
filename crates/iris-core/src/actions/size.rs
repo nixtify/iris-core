@@ -11,7 +11,7 @@
 //! written in such characters fits. A call at its limits with many characters of three or four bytes (`„`, `€`, emoji)
 //! can still be larger; it is turned away as [`super::Reject::TooLarge`].
 
-use super::{ArgSpec, Kind, DEFAULT_COUNT, DEFAULT_MARKDOWN_BYTES, WEEKDAYS};
+use super::{ArgSpec, Kind, DEFAULT_COUNT, DEFAULT_ID_CHARS, DEFAULT_MARKDOWN_BYTES, WEEKDAYS};
 use serde_json::{Map, Value};
 
 /// Bytes one character of text may take in a call (see the module comment).
@@ -43,6 +43,7 @@ fn largest_value(spec: &ArgSpec) -> usize {
     let digits = |n: i64| n.to_string().len();
     match spec.kind {
         Kind::Text | Kind::Expression | Kind::Line => string(spec.max.unwrap_or(80)),
+        Kind::Id => string(spec.max.unwrap_or(DEFAULT_ID_CHARS)),
         Kind::Message => string(spec.max.unwrap_or(200)),
         Kind::Markdown => spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES),
         Kind::Texts => list(spec.count.unwrap_or(DEFAULT_COUNT), string(spec.max.unwrap_or(80))),

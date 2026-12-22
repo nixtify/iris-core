@@ -65,8 +65,21 @@ impl ArgSpec {
                 return Some(format!("argument {name}: {p}"));
             }
         }
-        None
+        unless_problem(&self.fields).map(|p| format!("argument {name}: {p}"))
     }
+}
+
+/// What is wrong with an `unless` among `specs`, the arguments of one action or the fields of one entry. The argument it
+/// names must be there and optional: were it required, the other one would never be looked at.
+pub(crate) fn unless_problem(specs: &[ArgSpec]) -> Option<String> {
+    specs.iter().find_map(|spec| {
+        let other = spec.unless.as_ref()?;
+        match specs.iter().find(|s| s.name == *other && s.name != spec.name) {
+            None => Some(format!("argument {}: unless names {other}, which is no other argument", spec.name)),
+            Some(o) if o.required => Some(format!("argument {}: unless names {other}, which is required itself", spec.name)),
+            Some(_) => None,
+        }
+    })
 }
 
 /// Whether `key` of a module's `[args]` words names something the model is told about: an argument

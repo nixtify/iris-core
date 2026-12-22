@@ -26,12 +26,26 @@ fn result(s: &mut Session, action: &str, mut args: Value, confirmed: bool) -> Va
     let lang = s.lang.clone();
     let reply = s.engine.execute(&checked.id, &checked.args, &lang, confirmed);
     if confirmed {
-        assert!(!s.engine.has_question() || action == "notification.reply", "{action} asked although the user said yes");
+        assert!(!s.engine.has_question(), "{action} asked although the user said yes");
     }
     s.engine.cancel_question();
-    let result = reply.tool_result();
+    let mut result = reply.tool_result();
     assert!(!result.to_string().contains(&reply.text), "{action} hands the sentence over: {result}");
+    drop_ids(&mut result);
     result
+}
+
+/// Takes the `id` out of every choice, once it is sure that each has one: which it is and that it picks that choice is
+/// tested in `choices.rs`.
+fn drop_ids(result: &mut Value) {
+    if result["ok"] == false {
+        for list in ["choices", "timers", "reminders"] {
+            for choice in result.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+                let id = choice.as_object_mut().and_then(|c| c.remove("id"));
+                assert!(id.as_ref().and_then(Value::as_str).is_some_and(|id| id.len() >= 4), "{list}: a choice without id: {choice}");
+            }
+        }
+    }
 }
 
 fn later(s: &Session, minutes: i64) {
@@ -70,7 +84,7 @@ fn a_timer_reports_its_length_its_end_and_what_is_left() {
 #[test]
 fn an_alarm_reports_when_it_rings_and_whether_the_clock_app_confirmed_it() {
     let mut s = session();
-    assert_eq!(call(&mut s, "alarm.next", json!({})), json!({"ok": true, "next": null}));
+    assert_eq!(call(&mut s, "alarm.next", json!({})), json!({"ok": true}));
     assert_eq!(call(&mut s, "alarm.set", json!({"time": "07:05"})), json!({"ok": true, "at": "2026-11-19T07:05", "confirmed": true}));
     assert_eq!(call(&mut s, "alarm.next", json!({})), json!({"ok": true, "next": "2026-11-19T07:05"}));
     assert_eq!(call(&mut s, "alarm.show", json!({})), json!({"ok": true, "opened": "clock_app", "next": "2026-11-19T07:05"}));
@@ -98,7 +112,7 @@ fn a_reminder_reports_its_title_its_time_and_its_repetition() {
     assert_eq!(call(&mut s, "reminder.show", json!({})), json!({"ok": true, "reminders": [{"title": "Sport", "at": "2026-11-19T18:00", "days": ["mon", "thu"]}, dentist, bill]}));
     // a part of two titles: both are offered; a title that is one of them exactly is that one
     assert_eq!(call(&mut s, "reminder.delete", json!({"title": "zahn"})), json!({"ok": false, "error": "ambiguous", "choices": [dentist, bill]}));
-    assert_eq!(call(&mut s, "reminder.delete", json!({"title": "Oma"})), json!({"ok": false, "error": "not_found"}));
+    assert_eq!(call(&mut s, "reminder.delete", json!({"title": "Oma"})), json!({"ok": false, "error": "not_found", "reminders": [{"title": "Sport", "at": "2026-11-19T18:00", "days": ["mon", "thu"]}, dentist, bill]}));
     assert_eq!(
         call(&mut s, "reminder.move", json!({"title": "Zahnarzt", "date": "2026-11-20", "time": "11:30"})),
         json!({"ok": true, "title": "Zahnarzt", "at": "2026-11-20T11:30", "was": "2026-11-20T09:00"})
@@ -205,7 +219,7 @@ fn what_plays_and_what_others_wrote_comes_as_fields() {
     let notice = |key: &str, title: &str| Notice { key: key.into(), app: "Messenger".into(), title: title.into(), text: "Kommst du?".into(), can_reply: true };
     s.host.0.lock().unwrap().notices = vec![notice("1", "Sam"), notice("2", "")];
     assert_eq!(call(&mut s, "notification.read", json!({})), json!({"ok": true, "notifications": [{"from": "Sam", "text": "Kommst du?"}, {"from": "Messenger", "text": "Kommst du?"}]}));
-    assert_eq!(call(&mut s, "notification.reply", json!({"message": "Ja."})), json!({"ok": false, "error": "ambiguous", "choices": ["Sam", "Messenger"]}));
+    assert_eq!(call(&mut s, "notification.reply", json!({"message": "Ja."})), json!({"ok": false, "error": "ambiguous", "choices": [{"from": "Sam", "app": "Messenger"}, {"from": "Messenger", "app": "Messenger"}]}));
     assert_eq!(result(&mut s, "notification.reply", json!({"message": "Ja.", "from": "Sam"}), false), json!({"ok": false, "error": "needs_confirmation", "to": "Sam"}));
     assert_eq!(call(&mut s, "notification.reply", json!({"message": "Ja.", "from": "Sam"})), json!({"ok": true, "to": "Sam", "confirmed": false}));
     s.host.0.lock().unwrap().notices = (0..12).map(|i| notice(&i.to_string(), "Sam")).collect();

@@ -4,8 +4,11 @@
 //! The skill decides what was meant and what to say; the host only turns the knob. A change the
 //! host can take back is handed to the engine, so "rückgängig" restores the old setting.
 
+mod reply;
+
 use crate::data;
-use iris_core::{Cx, DeviceAction, HostError, LevelChange, Notice, Reply, Skill, SoundMode};
+use iris_core::actions::Args;
+use iris_core::{Cx, DeviceAction, HostError, LevelChange, Notice, Reply, Skill, SoundMode, Target};
 use serde_json::{json, Value};
 
 pub struct Device;
@@ -23,7 +26,7 @@ impl Skill for Device {
         }
     }
 
-    fn act(&self, action: &str, args: &iris_core::actions::Args, cx: &mut Cx) -> Option<Reply> {
+    fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
         let change = |name: &str| match name {
             "up" => Some(LevelChange::Up),
             "down" => Some(LevelChange::Down),
@@ -61,9 +64,13 @@ impl Skill for Device {
             }
             "music.playing" => playing(cx),
             "notification.read" => read_from(cx, args.text("from").unwrap_or_default()),
-            "notification.reply" => start_reply_to(cx, args.text("from").unwrap_or_default(), args.text("message")?),
+            "notification.reply" => reply::act(args, cx)?,
             _ => return None,
         })
+    }
+
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        (action == "notification.reply").then(|| reply::resolve(args, cx))
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -100,9 +107,9 @@ impl Skill for Device {
             "send_message" => Some(Reply::failed(cx.msg("cannot_send", &[]))),
             "playing" => Some(playing(cx)),
             "notifications" => Some(read_notifications(cx)),
-            "reply" => Some(start_reply(cx)),
-            "reply.pick" => Some(pick(cx)),
-            "reply.confirm" => confirm(cx),
+            "reply" => Some(reply::start(cx)),
+            "reply.pick" => Some(reply::pick(cx)),
+            "reply.confirm" => reply::confirm(cx),
             _ => None,
         }
     }
@@ -224,10 +231,17 @@ fn read_notifications(cx: &mut Cx) -> Reply {
 /// How many notifications are read out at once, and how much of each.
 const READ_MAX: usize = 10;
 const READ_CHARS: usize = 500;
+/// How much of a sender's name the model gets.
+const NAME_CHARS: usize = 80;
 
 /// Who a notification is from: its title (a person, a chat), or else the app.
 fn sender(notice: &Notice) -> &str {
-    if notice.title.is_empty() { &notice.app } else { &notice.title }
+    if notice.title.trim().is_empty() { &notice.app } else { &notice.title }
+}
+
+/// The first `max` characters of `text`.
+fn cut(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
 }
 
 fn read_from(cx: &mut Cx, from: &str) -> Reply {
@@ -235,8 +249,7 @@ fn read_from(cx: &mut Cx, from: &str) -> Reply {
         Ok(list) => list,
         Err(reply) => return *reply,
     };
-    let cut = |s: &str| s.chars().take(READ_CHARS).collect::<String>();
-    let read: Vec<Value> = list.iter().take(READ_MAX).map(|n| json!({"from": cut(sender(n)), "text": cut(&n.text)})).collect();
+    let read: Vec<Value> = list.iter().take(READ_MAX).map(|n| json!({"from": cut(sender(n), NAME_CHARS), "text": cut(&n.text, READ_CHARS)})).collect();
     let more = list.len().saturating_sub(READ_MAX);
     let data = data::known(json!({"notifications": read, "more": (more > 0).then_some(more)}));
     if list.is_empty() {
@@ -244,80 +257,4 @@ fn read_from(cx: &mut Cx, from: &str) -> Reply {
     }
     let lines: Vec<String> = list.iter().take(READ_MAX).map(|n| [n.title.as_str(), n.text.as_str()].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(": ").chars().take(READ_CHARS).collect()).collect();
     Reply::done(lines.join("\n")).with_data(data)
-}
-
-fn start_reply(cx: &mut Cx) -> Reply {
-    let app = from(cx);
-    let message = raw_tail(cx, "message").unwrap_or_else(|| cx.slots.get("message").map(|r| cx.utt.orig_where(r, |_| true)).unwrap_or_default());
-    start_reply_to(cx, &app, &message)
-}
-
-/// Answers a notification (of the app or conversation named `app`, or any): asks which when several fit and always asks
-/// for a yes before anything is sent.
-fn start_reply_to(cx: &mut Cx, app: &str, message: &str) -> Reply {
-    let message = message.to_string();
-    let app = app.to_string();
-    let candidates: Vec<Notice> = match notices(cx, &app) {
-        Ok(list) => list.into_iter().filter(|n| n.can_reply).take(20).collect(),
-        Err(reply) => return *reply,
-    };
-    match candidates.len() {
-        0 => Reply::failed(cx.msg("no_reply_target", &[])).with_error("not_found", json!({})),
-        1 => ask_confirm(cx, &candidates[0], &message),
-        _ => {
-            let labels: Vec<String> = candidates.iter().enumerate().map(|(i, n)| format!("{}. {}", i + 1, sender(n))).collect();
-            let choices: Vec<&str> = candidates.iter().map(sender).collect();
-            let data = json!({ "choices": choices });
-            cx.ask("reply.pick", json!({ "message": message, "notices": candidates }));
-            Reply::question(format!("{}\n{}", cx.msg("which_conversation", &[]), labels.join("\n"))).with_error("ambiguous", data)
-        }
-    }
-}
-
-fn ask_confirm(cx: &mut Cx, notice: &Notice, message: &str) -> Reply {
-    // the user already confirmed this message before the assistant called the tool
-    let to = sender(notice);
-    if cx.confirmed() {
-        return send_reply(cx, &notice.key, to, message);
-    }
-    cx.ask("reply.confirm", json!({ "message": message, "key": notice.key, "to": to }));
-    Reply::question(cx.msg("confirm_reply", &[("to", to), ("message", message)])).with_error("needs_confirmation", json!({ "to": to }))
-}
-
-fn pick(cx: &mut Cx) -> Reply {
-    let notices: Vec<Notice> = serde_json::from_value(cx.state["notices"].clone()).unwrap_or_default();
-    let message = cx.state["message"].as_str().unwrap_or_default().to_string();
-    let words = cx.utt.norms();
-    let chosen = (0..words.len()).find_map(|i| cx.lang.number_at(&words, i).map(|(n, _)| n)).and_then(|n| usize::try_from(n - 1).ok()).and_then(|i| notices.get(i).cloned());
-    match chosen {
-        Some(n) => ask_confirm(cx, &n, &message),
-        None => {
-            let state = cx.state.clone();
-            cx.ask("reply.pick", state);
-            Reply::question(cx.msg("pick_number", &[]))
-        }
-    }
-}
-
-/// `None` when the answer is neither yes nor no: then it is a new request, and the question is dropped.
-fn confirm(cx: &mut Cx) -> Option<Reply> {
-    if cx.lang.dialog.is_no(&cx.utt.norm) {
-        return Some(Reply::done(cx.lang.messages.get("cancelled", &[])));
-    }
-    if !cx.lang.dialog.is_yes(&cx.utt.norm) {
-        return None;
-    }
-    let key = cx.state["key"].as_str().unwrap_or_default().to_string();
-    let to = cx.state["to"].as_str().unwrap_or_default().to_string();
-    let message = cx.state["message"].as_str().unwrap_or_default().to_string();
-    Some(send_reply(cx, &key, &to, &message))
-}
-
-/// Hands `message` to the app of the notification `key` from `to`; whether it arrives, that app alone knows.
-fn send_reply(cx: &mut Cx, key: &str, to: &str, message: &str) -> Reply {
-    match cx.host.reply_to(key, message) {
-        Ok(()) => Reply::done(cx.msg("replied", &[])).with_data(json!({"to": to, "confirmed": false})),
-        Err(HostError::Unavailable) => Reply::failed(cx.msg("reply_gone", &[])).with_error("not_found", json!({"to": to})),
-        Err(error) => Reply::failed(cx.msg("reply_failed", &[])).with_error(data::host_error(&error), json!({"to": to})),
-    }
 }

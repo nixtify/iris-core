@@ -121,16 +121,16 @@ stop the case with an error that shows the request as it is now. Nothing passes 
 
 The tools' descriptions are not compared, only their names. After changing a description, a recorded cassette still
 plays back but no longer shows what the model would do now; record it again before reading its numbers. A change to
-the system instruction (`lang/agent/`) or to a case's memory does show, as a mismatch.
+the system instruction (`lang/agent/`), to a module's `SKILL.md` or to a case's memory does show, as a mismatch.
 
 `source` says how a cassette came about:
 
 - `hand-built`: the answers are written by hand (model `hand-built`). It tests the case, the checks and the core, not a
   model; its hit rate and rounds say nothing about a model. Every cassette in this repository is hand-built for now.
   To build one, write the answers with `"request": null` and run the case with `--rebuild`: the answers are played
-  back in order and the requests written as they are now. After a change to the system instruction, the memory or
-  what a tool returns, `cargo run -p iris-cli -- eval all --rebuild` brings every hand-built cassette up to date
-  without a model (and `eval crates/iris-cli/tests/evals/termin_falsch.toml --rebuild` the one of the tests); read the diff and the report, since an answer may no longer fit. Recorded cassettes are refused.
+  back in order and the requests written as they are now. After a change to the system instruction, a module's
+  `SKILL.md`, the memory or what a tool returns, `cargo run -p iris-cli -- eval all --rebuild` brings every hand-built
+  cassette up to date without a model (and `eval crates/iris-cli/tests/evals/termin_falsch.toml --rebuild` the one of the tests); read the diff and the report, since an answer may no longer fit. Recorded cassettes are refused.
 - `recorded`: answers of a real model, with the model, the reasoning level, its price from the catalog and the time of
   recording.
 

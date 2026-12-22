@@ -38,7 +38,7 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `exec`: `skill:<id>` is that core skill's `act`; `core` is the engine itself (undo); `host` means the app carries it
   out (`Phone::call` with the action id, return format in docs/AI_INTEGRATION.md).
 - `need`: capabilities the host must have, or the action is neither offered nor accepted.
-- `args`: `name`, `kind` (text, texts, message, line, markdown, seconds, int, number, expression, date, time, enum,
+- `args`: `name`, `kind` (text, texts, message, line, markdown, id, seconds, int, number, expression, date, time, enum,
   weekdays, bool, objects), `required`; text, message and line: `max`; markdown: `max_bytes`; seconds, int and number:
   `min`, `max`; texts: `max`, `count`; enum: `values`; objects: `fields`, `count`. `text` is a plain phrase that may
   reach a parser (no sentence punctuation inside); `message` is free text for a person or a service, joined into one
@@ -48,6 +48,12 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   arrives unchanged except that `\r\n` becomes `\n`; it may be empty. Control characters are refused, tabs and line
   breaks in `markdown` excepted. `max_bytes` (6144 when not given) counts the bytes of the value as a compact JSON
   string with its quotes, because an escape doubles a character; the schema tells the model half as many characters.
+- `id` is the short id of one thing, as an earlier result of the same request named it (`choices`): one word, at most
+  `max` characters (16 when not given). The executor finds the thing with it, and with nothing else when it is given.
+- `unless` names another, optional argument of the same action that says the same more exactly: `title` has
+  `unless = "id"`. In a call with that one, this one is neither needed nor looked at, so a title the model cannot repeat
+  as `text` ("Version 2.0") does not stand in the way of its `id`. The schema does not list it as required; a call with
+  neither is still refused with `missing_field` when it has `required = true`.
 - `objects`: many structured entries in one call. `fields` are declared like arguments, with any other kind and its
   limits; a field is never `objects` itself (one level only, the loader refuses more). Each entry is checked by its
   fields' rules, and one entry that does not fit rejects the whole call; nothing is dropped. The executor reads the
@@ -76,6 +82,9 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `moment`: `[date argument, time argument, date optional]`. The pair is one point in time on the turn's clock, which
   must lie more than a minute ahead; the core hands the executor its `at_ms`.
 - `confirm`: the user confirms before it is carried out, whatever its risk.
+- An action that waits for the user's yes and names a thing of the core (a reminder, a conversation) has a
+  `Skill::resolve`: it finds the thing before the question, so that the question carries its real name, and the action
+  then acts on `Cx::target` alone.
 - `risk`: `read` (only looks), `act` (changes something on the phone that the user can see and undo), `send` (reaches
   another person), `delete` (removes the user's data), `pay` (costs money). send, delete and pay are only carried out
   after the user confirmed them, whoever proposed them.
@@ -129,4 +138,26 @@ description: When to load this guidance, in one sentence.
 How the model should use the module's tools.
 ```
 
-`name` is the module id.
+`name` is the module id, `description` says what the guidance is about; only the text after the front matter goes to the
+model. It gets that text when it gets the module's tools, and once (`crates/iris-agent/src/guidance.rs`):
+
+- For a module on offer from the start, in the system instruction after the rules and before the memory, with the
+  module's id in front (`timer: …`).
+- For a module loaded with `load_module`, in the result of that call: `"guidance": {"timer": "…"}`.
+- Not at all while the host can carry out none of the module's actions.
+
+Write it for the model, never for the user:
+
+- **In English, for every language.** The user never sees it, and one text cannot drift apart from a second one. Iris
+  still answers in the user's language; the system instruction says so.
+- **Only what the tools do today**, and only what a tool's description cannot say: which lookups belong together, when
+  another module fits better. What the model must know before it has chosen a module belongs in `rules` in
+  `lang/agent/<code>.toml`.
+- **No** example sentences to repeat, nothing about a real person, no rule about tone or about asking for a yes (that is
+  `risk` and `confirm`).
+- **At most 300 tokens**, counted as one per three bytes (`crates/iris-agent/src/tokens.rs`); a test refuses a longer
+  one. In the system instruction all guidance together has 800 tokens. When the modules on offer have more, the likeliest
+  come first and the rest is left out; `agent_turn` names those modules in `guidance_left_out`.
+
+It is part of every request that offers the module, so each sentence has to earn its place. After a change, bring the
+cassettes up to date (`evals/README.md`).

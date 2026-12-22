@@ -371,14 +371,16 @@ impl IrisCore {
     ///   (the user is told).
     /// - `answer`: `text` (the model's answer), `truncated`.
     /// - `confirm`: the model wants `id` with `args` (`risk`: `send`, `delete`, `pay`); the app asks the user and calls
-    ///   `agent_confirm`.
+    ///   `agent_confirm`. `args` name the real recipient or entry, with what tells it from others
+    ///   (docs/AI_INTEGRATION.md, "The loop"), so the question is built from them.
     /// - `failed`: `error` (a stable code: `authentication`, `credits`, `rate_limit`, `network`, `cancelled`, `model`,
     ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
     ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user).
     ///
     /// Except for `local` it carries `done` (the actions carried out, `[{"id","args","result"}]`), `replies` (the replies
     /// of the core's skills on the way, same JSON as `process`, with their cards), `tier`, `model`, and always
-    /// `difficulty` and `reason` (a stable code for the log). A new request drops a turn that waited for confirmation.
+    /// `difficulty` and `reason` (a stable code for the log); `guidance_left_out` (ids of modules whose guidance had no
+    /// room, for the log) only when there are any. A new request drops a turn that waited for confirmation.
     pub fn agent_turn(&self, request: String) -> String {
         self.agent.turn(&self.engine, &self.phone, &request)
     }

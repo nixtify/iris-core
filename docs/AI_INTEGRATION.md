@@ -47,9 +47,10 @@ refused: they have no native tool calls.
 ### What the model gets
 
 The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks and how she addresses the
-user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the
-memory the app sends (at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
-texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
+user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
+guidance of the modules on offer, below), the memory the app sends (at most 8 KiB, only what the user let Iris keep and
+only with the memory setting on), the last 12 user and assistant texts the app sends, the sentence, the tools on
+offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
 what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
@@ -62,6 +63,17 @@ hourly)"). A `load_module` call adds those tools for the rest of the turn and co
 tool that was not sent is checked and carried out like any other, so a guess of the network never forbids anything.
 Measured with `crates/iris-agent/examples/tool_tokens.rs` and `scripts/count-tokens.py` on twelve example requests:
 system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k_base; Qwen2.5: 10 872 to 1 650).
+
+**A module's guidance** (`iris_agent::guidance`, the text of `modules/<id>/SKILL.md`, rules for writing it in
+`modules/README.md`) says how its tools work together. The model gets it with the module's tools and once: for the
+modules offered from the start in the system instruction, after the rules and before the memory, one paragraph per module
+with its id in front; for a module it loads, in the result of that call:
+`{"ok":true,"tools":["school_homework", …],"guidance":{"school":"…"}}`. The instruction does not change during a turn. A
+module without guidance adds nothing, one whose actions the phone cannot carry out now is not on offer and brings none.
+In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
+and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
+those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (117 tokens by
+that count) and `reminder` (141) have guidance, so nothing is ever left out.
 
 ### The loop (`Agent`)
 
@@ -82,6 +94,25 @@ system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k
 3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
    `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
    The skill does not ask a second time (`Cx::confirmed`).
+   **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
+   of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
+   `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or
+   several things fit, the model gets `not_found` or `ambiguous` at once and nobody is asked:
+
+   | Action | `args` in the question |
+   |---|---|
+   | `notification.reply` | `message`, `from`: the real sender, `app` |
+   | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
+   | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
+   | `alarm.dismiss` without `time` | `at`: when the next alarm rings, if the phone tells |
+
+   After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
+   (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
+   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
+   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
+   resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
+   the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
+   call asks with the real name.
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
@@ -114,10 +145,10 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | Action | Arguments | exec | Needs | Risk |
 |---|---|---|---|---|
 | `timer.set` | seconds, label? | timer | schedule | act |
-| `timer.cancel` | label?, all? | timer | schedule | act |
-| `timer.pause` | label? | timer | schedule | act |
-| `timer.resume` | label? | timer | schedule | act |
-| `timer.extend` | seconds, label? | timer | schedule | act |
+| `timer.cancel` | label?, id?, all? | timer | schedule | act |
+| `timer.pause` | label?, id? | timer | schedule | act |
+| `timer.resume` | label?, id? | timer | schedule | act |
+| `timer.extend` | seconds, label?, id? | timer | schedule | act |
 | `timer.show` | label? | timer | – | read |
 | `alarm.set` | time, date?, repeat? | alarm | alarm | act |
 | `alarm.next` | – | alarm | alarm | read |
@@ -125,8 +156,8 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `alarm.dismiss` | time? | alarm | alarm | delete |
 | `reminder.create` | title, date, time, repeat?, days? | reminder | schedule | act |
 | `reminder.show` | – | reminder | – | read |
-| `reminder.delete` | title | reminder | schedule | delete |
-| `reminder.move` | title, date, time | reminder | schedule | act |
+| `reminder.delete` | title, id? | reminder | schedule | delete |
+| `reminder.move` | title, id?, date, time | reminder | schedule | act |
 | `list.add` | list, items | lists | – | act |
 | `list.show` | list? | lists | – | read |
 | `list.check` | item, list? | lists | – | act |
@@ -154,7 +185,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `search.web` | query | device | device | act |
 | `music.playing` | – | device | media | read |
 | `notification.read` | from? | device | notifications | read |
-| `notification.reply` | message, from? | device | notifications | send |
+| `notification.reply` | message, from?, id? | device | notifications | send |
 | `music.control` | action, query? | host (`Phone::call`) | media | act |
 | `app.open` | app | host (`Phone::call`) | apps | act |
 | `navigation.start` | place | host (`Phone::call`) | maps | act |
@@ -193,7 +224,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `memory.remember` | fact | host (`Phone::call`) | memory | act |
 | `memory.recall` | about? | host (`Phone::call`) | memory | read |
 | `memory.forget` | fact | host (`Phone::call`) | memory | delete |
-| `reminder.rename` | title, new_title | reminder | – | act |
+| `reminder.rename` | title, id?, new_title | reminder | – | act |
 | `list.move` | item, list?, to | lists | – | act |
 | `list.rename` | item, list?, new_text | lists | – | act |
 | `note.edit` | text, new_text | notes | – | act |
@@ -209,6 +240,9 @@ The app answers each of its own actions with one JSON object. `{"ok": true, ...}
 (a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
 `failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
 are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
+
+The app sends dates only, never a weekday or "tomorrow": the core adds the day beside every date before the model reads
+the result ("The day beside a date" below).
 
 Lookups (risk `read`) can come **from several threads at the same time**, also from others than the one that runs the
 turn, so the app's side of them must be thread-safe. An action that changes something never overlaps with another call.
@@ -250,18 +284,48 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer |
 
+#### The day beside a date (`iris_agent`, `days.rs`)
+
+The model does not work out weekdays. Every result, from the phone or from a skill, passes one place on its way to the
+model. A field whose whole value is a date (`YYYY-MM-DD`) or a local time (`YYYY-MM-DDTHH:MM`) gets a field beside it:
+`day` for `date`, `<name>_day` for any other (`at_day`, `due_day`). Its value is the code of the weekday, with
+`yesterday`, `today` or `tomorrow` when it is that near: `"date": "2026-11-20", "day": "fri"`,
+`"at": "2026-11-19T16:00", "at_day": "thu tomorrow"`. "Today" is the turn's clock in the zone of the request. The date
+itself stays, so the model can copy it into an argument. The tables here list what is sent, without these fields.
+
+- In a list, entries with the same date in the same field get the day once, at the first of them.
+- `ends_at` of a timer gets it only when the timer does not end today.
+- Fields for words get none, even if they look like a date: `title`, `text`, `name`, `label`, `subject` and the others in
+  `WORDS`. A new field for free words goes there too. `was` counts as a time only with a time of day, since it can also
+  be an old title.
+- An object with `weekday` (`clock.date`) has its day already.
+- Only the text for the model changes. The app (`done`) and the evals' checks see the result as it was returned.
+
 #### What the core's skills return (`Reply::tool_result`)
 
 The model gets facts and writes the answer itself; the skill's sentence and card go to the app only. The shape is that
 of the phone's actions: `{"ok": true, ...}` or `{"ok": false, "error": "<code>", ...}`, no field that says nothing.
 Times are local, `YYYY-MM-DDTHH:MM`, or `HH:MM` where no day belongs to them; weekdays are the codes of the arguments
-(`mon`). `confirmed: false`: handed to another app that does not say whether it did it. A skill that gives no data still
-sends its sentence as `text`; those are `list.*` and `note.*`, until their new stores (roadmap 2.1d and 2.4b).
+(`mon`). A skill does not give the weekday of a date, the core adds it (above). `confirmed: false`: handed to another
+app that does not say whether it did it. A skill that gives no data still sends its sentence as `text`; those are
+`list.*` and `note.*`, until their new stores (roadmap 2.1d and 2.4b).
 
 `permission` names a permission that is missing for certain; it stands beside `denied` or `will_ring: false`.
 `may_need_permission` names one that may be the cause: the phone cannot tell a missing permission from another reason.
 `own_notifications` means that Iris may show her own notifications, for timers and reminders; `notifications` is the
 access to those of other apps, for `notification.*` and `music.playing`.
+
+**Which one is meant** (`iris-skills`, `choice.rs`). Every entry of `choices`, and of the lists a `not_found` comes
+with, carries an `id`: four letters and digits, more only where two of all there are would begin the same way. The same
+call with that `id` reaches exactly this entry, so two reminders of the same name, a timer without one, or Sam beside
+Samira can all be chosen. The `id` decides alone: the name beside it is not needed and not looked at (`unless` in
+`modules/README.md`), and when nothing has it any more the result is `not_found` with what there is now, never the entry
+the name would fit. It is worked out from the entry's own key for every call and nothing is remembered. The model does
+not see the results of earlier turns, so when the user answers in the next turn, it makes the call again, gets the
+choices with their `id` and picks one (`evals/erinnerung_welche.toml`). Without an `id`, a reminder or a sender of
+exactly the name goes before one that only contains it; the name of an app means all its conversations. `text` stands
+with a notification only when another choice has the same sender and app: its first 60 characters. The key of a
+notification stays on the phone.
 
 **Whether it will ring.** The phone can refuse an alert, or take one that nobody would hear (`Phone::schedule` answers
 false). The core then asks `has_capability("ring_timer")` or `has_capability("ring_reminder")`, by the kind of the entry,
@@ -282,14 +346,14 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `timer.set` | `label?, seconds, ends_at, may_ring_late?` | `denied` names the `permission` |
 | `timer.show` | `timers`: `[{label?, left_seconds, ends_at}]`, a paused one with `paused: true` in place of `ends_at` | `not_found` with the `timers` there are |
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
-| `timer.cancel` | `cancelled`: timers as above | the same |
+| `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
-| `alarm.next` | `next`: a time or null | |
-| `alarm.show` | `opened: "clock_app"`, `next` (Android tells no other alarm) | |
+| `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
+| `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
-| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found`, `ambiguous` with `choices` (reminders) |
+| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |
 | `reminder.delete` | the deleted reminder | the same |
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
@@ -303,7 +367,7 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `search.web` | `query`, `opened: "browser"` | |
 | `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
-| `notification.reply` | `to`, `confirmed: false` | `not_found`, `ambiguous` with `choices` (names) |
+| `notification.reply` | `to`, `confirmed: false` | `not_found`, after an `id` with the `choices` there are; `ambiguous` with `choices`: `[{id, from, app, text?}]`, at most 20, `more` |
 | `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
