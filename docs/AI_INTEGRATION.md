@@ -105,7 +105,10 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    **The same holds over several turns** (`informed`). Iris may repeat what she looked up, and her answer then stands in
    the history. So the result of `agent_turn` and `agent_confirm` says whether the model had read a result in this turn or
    the turn began with such an answer: `"informed": true`. The app keeps it with the answer and gives it
-   back: `{"role":"assistant","content":"…","informed":true}`. **A missing field counts as true**: an answer of the phone,
+   back: `{"role":"assistant","content":"…","informed":true}`. **A question (`confirm`) has its own `informed`**, for the
+   line the app writes from its `args`: true also when `args` say something the core looked up, such as the name a sender
+   chose, or when something was read before it in the same answer. The answer after a no can be `false` again; the
+   question keeps its `true`. **A missing field counts as true**: an answer of the phone,
    of another model or of an older app may quote anybody. Only `false` says that it does not. Only the messages that go to
    the model count (the last 12). The field itself does not go to the model. Words of others that the user puts into the
    own message count as the user's.
