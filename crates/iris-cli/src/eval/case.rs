@@ -64,6 +64,8 @@ pub struct World {
     /// The lists of the task app.
     pub task_lists: Vec<String>,
     pub tasks: Vec<Task>,
+    /// Notifications of other apps, read by `notification.read`.
+    pub notifications: Vec<Notification>,
     /// Fixed answers of other host actions, by action id (`"music.control" = { ok = true, confirmed = false }`).
     /// A host action that is neither simulated nor listed here answers `{"ok": false, "error": "unavailable"}`.
     pub answers: BTreeMap<String, Value>,
@@ -85,6 +87,7 @@ impl Default for World {
             weather: Weather::default(),
             task_lists: Vec::new(),
             tasks: Vec::new(),
+            notifications: Vec::new(),
             answers: BTreeMap::new(),
         }
     }
@@ -190,6 +193,16 @@ pub struct Task {
     pub due: Option<String>,
     #[serde(default)]
     pub done: bool,
+}
+
+/// A notification of another app.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Notification {
+    pub app: String,
+    /// Who it is from, as its title says.
+    pub from: String,
+    pub text: String,
 }
 
 /// The state at the end. Each check is a table of fields that one object of its kind must match: a value matches
