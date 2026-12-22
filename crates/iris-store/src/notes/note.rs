@@ -1,7 +1,7 @@
 //! Single notes: a title and a Markdown text.
 
-use super::{columns, reorder_row};
 use crate::refusal::{Refusal, Result};
+use crate::rows::{columns, reorder_row};
 use crate::text::clean_name;
 use crate::workspace::{Edit, Reader, Slot, Table};
 

@@ -5,10 +5,10 @@
 
 use crate::color;
 use crate::refusal::{Refusal, Result};
+use crate::rows::columns;
 use crate::text::{clean_name, fold_name, natural_key};
-use crate::workspace::{link, Edit, Reader, Row, Table};
+use crate::workspace::{link, Edit, Reader, Table};
 use rusqlite::Params;
-use serde_json::Value;
 
 const NAME_MAX: usize = 40;
 
@@ -75,12 +75,12 @@ pub fn create(e: &mut Edit, name: &str, color: &str) -> Result<String> {
 
 pub fn rename(e: &mut Edit, id: &str, name: &str) -> Result<()> {
     let name = clean(name, "name")?;
-    Ok(e.update(Table::Tag, id, row([("name", &name)]))?)
+    Ok(e.update(Table::Tag, id, columns([("name", name.into())]))?)
 }
 
 pub fn set_color(e: &mut Edit, id: &str, color: &str) -> Result<()> {
     let color = color::clean(color)?;
-    Ok(e.update(Table::Tag, id, row([("color", color)]))?)
+    Ok(e.update(Table::Tag, id, columns([("color", color.into())]))?)
 }
 
 /// Deletes a tag. The notes and items that carry it stay and lose it.
@@ -118,7 +118,7 @@ pub fn add(e: &mut Edit, owner: Owner, id: &str, tag: &str) -> Result<String> {
     };
     let (links, column) = owner.links();
     if e.get(links, &link(id, &tag_id))?.is_none() {
-        e.insert(links, row([(column, id), ("tag_id", &tag_id)]))?;
+        e.insert(links, columns([(column, id.into()), ("tag_id", tag_id.as_str().into())]))?;
     }
     Ok(tag_id)
 }
@@ -133,11 +133,7 @@ pub fn remove(e: &mut Edit, owner: Owner, id: &str, tag: &str) -> Result<()> {
 }
 
 fn insert(e: &mut Edit, name: String, color: &str) -> Result<String> {
-    Ok(e.insert(Table::Tag, row([("name", &name), ("color", color)]))?)
-}
-
-fn row<const N: usize>(columns: [(&str, &str); N]) -> Row {
-    columns.into_iter().map(|(column, value)| (column.to_string(), Value::from(value))).collect()
+    Ok(e.insert(Table::Tag, columns([("name", name.into()), ("color", color.into())]))?)
 }
 
 /// `field` is the parameter the name came in.
