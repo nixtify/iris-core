@@ -147,23 +147,18 @@ struct Watched {
 
 impl Watched {
     /// What must be there when the step goes back from `now`, or `None` when it must be refused because something the
-    /// step wrote is not as it left it. A tag that is gone is as good as taken back, and so are the links to it, when the
-    /// step had to do with such a link.
+    /// step wrote is not as it left it. A tag that is gone is as good as taken back, and so are the links to it.
     fn without(&self, mut now: Rows) -> Option<Rows> {
-        let rows = self.writes.iter().flat_map(|(before, after)| [(before, after), (after, before)]);
-        let gone: std::collections::BTreeSet<String> = rows
-            .flat_map(|(here, there)| here.iter().filter(|(key, _)| key.0 == Table::NoteTag && !there.contains_key(*key)))
-            .map(|(_, row)| row["tag_id"].as_str().unwrap().to_string())
-            .filter(|tag| !now.contains_key(&(Table::Tag, tag.clone())))
-            .collect();
+        let tags: std::collections::BTreeSet<String> = now.keys().filter(|key| key.0 == Table::Tag).map(|key| key.1.clone()).collect();
         let excused = |(table, id): &(Table, String), row: &Row| match table {
-            Table::NoteTag => gone.contains(row["tag_id"].as_str().unwrap()),
-            Table::Tag => gone.contains(id),
+            Table::NoteTag => !tags.contains(row["tag_id"].as_str().unwrap()),
+            Table::Tag => !tags.contains(id),
             _ => false,
         };
         for (before, after) in self.writes.iter().rev() {
             for key in before.keys().chain(after.keys()).collect::<std::collections::BTreeSet<_>>() {
                 match (before.get(key), after.get(key)) {
+                    (Some(_), Some(after)) if !now.contains_key(key) && excused(key, after) => {}
                     (Some(before), Some(after)) => {
                         for (column, left) in after.iter().filter(|(c, left)| before[*c] != **left) {
                             let value = now.get_mut(key)?.get_mut(column)?;
@@ -219,7 +214,7 @@ fn new_tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     e.insert(Table::Tag, row(json!({"id": id, "name": format!("Tag {id}")}))).map(drop)
 }
 
-/// Puts a tag on a note or takes it off, and now and then deletes such a note or a tag or adds a new one.
+/// Puts a tag on a note or takes it off, and now and then deletes such a note or a tag, or adds or paints a tag.
 fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let some = |table: Table| e.rows(&format!("SELECT id FROM {} ORDER BY id LIMIT 6", table.name()), [], |r| r.get::<_, String>(0));
     let (tags, notes) = (some(Table::Tag)?, some(Table::Note)?);
@@ -229,6 +224,7 @@ fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
         0 => new_tag(e, dice),
         1 | 2 => e.delete(Table::Tag, &tag),
         3 | 4 => e.delete(Table::Note, &note),
+        5 => set(e, Table::Tag, &tag, json!({"color": (["red", "blue"][dice.roll(2)])})),
         _ if e.get(Table::NoteTag, &link(&note, &tag))?.is_some() => e.delete(Table::NoteTag, &link(&note, &tag)),
         _ => e.insert(Table::NoteTag, row(json!({"note_id": note, "tag_id": tag}))).map(drop),
     }
@@ -255,7 +251,7 @@ fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
 #[test]
 fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
     let (mut done, mut beside, mut untagged, mut excused, mut conflicts, mut rules) = (0, 0, 0, 0, 0, 0);
-    for seed in 13..21 {
+    for seed in 33..41 {
         let f = fixture();
         let mut dice = Dice(seed);
         f.user(|e| (0..8).try_for_each(|n| note(e, &format!("n{n}"), None).map(drop)));
@@ -316,7 +312,9 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                     for (key, row) in without.0.iter().filter(|(_, row)| row.contains_key("modified_at")) {
                         let stands = |step: &str| f.step(step).unwrap().state != State::Undone;
                         let newest = times.iter().rev().find(|(changed, step, _)| changed == key && stands(step));
-                        assert_eq!(row["modified_at"], newest.map_or(START, |(_, _, time)| *time), "seed {seed}: {key:?}");
+                        // a tag can be there although the step that added it is undone: its deletion was undone after that
+                        let time = newest.map_or(row["created_at"].clone(), |(_, _, time)| json!(time));
+                        assert_eq!(row["modified_at"], time, "seed {seed}: {key:?}");
                     }
                     done += 1;
                     // there and back again, and once more

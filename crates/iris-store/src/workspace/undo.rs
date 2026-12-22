@@ -117,15 +117,11 @@ fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
         rows.entry(row).or_default().write(entry.after.as_ref());
     }
     let reader = Reader::new(conn);
-    let gone = tags_gone(&reader, &rows)?;
     let mut problems = Vec::new();
     for ((table, id), left) in rows {
         let now = reader.get(table, id)?;
-        if left.there && now.is_none() {
-            let tag = linked(table, id)?.map(|(_, _, tag)| tag).or((table == Table::Tag).then(|| id.to_string()));
-            if tag.is_some_and(|tag| gone.contains(&tag)) {
-                continue; // it went with the tag, so nothing of it is left to take back
-            }
+        if left.there && now.is_none() && without_its_tag(&reader, table, id)? {
+            continue; // nothing of it is left to take back
         }
         if changed.contains(&(table, id)) || !left.fits(now.as_ref()) {
             let name = match now {
@@ -138,17 +134,14 @@ fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
     if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
 }
 
-/// The tags the step linked to something, or took off it, that no longer exist.
-fn tags_gone(reader: &Reader, rows: &BTreeMap<(Table, &str), Left>) -> Result<BTreeSet<String>> {
-    let mut gone = BTreeSet::new();
-    for (table, id) in rows.keys() {
-        if let Some((_, _, tag)) = linked(*table, id)? {
-            if reader.get(Table::Tag, &tag)?.is_none() {
-                gone.insert(tag);
-            }
-        }
-    }
-    Ok(gone)
+/// Whether a row is a tag that does not exist, or a link to one.
+fn without_its_tag(reader: &Reader, table: Table, id: &str) -> Result<bool> {
+    let tag = match linked(table, id)? {
+        Some((_, _, tag)) => tag,
+        None if table == Table::Tag => id.to_string(),
+        None => return Ok(false),
+    };
+    Ok(reader.get(Table::Tag, &tag)?.is_none())
 }
 
 /// Lets a row that the step changed several times go back in one write, the first one on the way back. What the values

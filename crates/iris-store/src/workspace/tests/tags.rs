@@ -173,12 +173,6 @@ fn a_tag_that_is_gone_excuses_no_other_change() {
     let (step, _) = f.agent(|e| tagged(e, Table::Note));
     f.user(|e| e.delete(Table::NoteTag, &link("neu", "eilig")));
     assert_refused(&f, &step, &[Problem { name: String::new(), ..problem(Table::NoteTag, &link("neu", "eilig"), Reason::Changed) }]);
-
-    // a tag the step only changed is refused like any other row
-    let f = filled();
-    let (step, _) = f.agent(|e| set(e, Table::Tag, "eilig", json!({"color": "blue"})));
-    f.user(|e| e.delete(Table::Tag, "eilig"));
-    assert_refused(&f, &step, &[Problem { name: "Eilig".into(), ..problem(Table::Tag, "eilig", Reason::Changed) }]);
 }
 
 #[test]
@@ -247,4 +241,37 @@ fn a_tag_the_person_deleted_never_comes_back_with_the_step() {
     let (f, there, _, redo) = story();
     f.undo(&redo).unwrap();
     assert_eq!(picture(&f), there);
+}
+
+#[test]
+fn a_tag_that_is_gone_does_not_hold_up_the_rest_of_the_step() {
+    let f = filled();
+    let (step, _) = f.agent(|e| {
+        e.insert(Table::Tag, row(json!({"id": "schön", "name": "Schön"})))?;
+        set(e, Table::Tag, "eilig", json!({"name": "Dringend"}))?;
+        set(e, Table::Note, "Idee", json!({"title": "Plan"}))
+    });
+    f.user(|e| e.delete(Table::Tag, "schön").and(e.delete(Table::Tag, "eilig")));
+    let there = picture(&f);
+
+    let undone = f.undo(&step).unwrap();
+    assert_eq!(undone.lost, []);
+    assert_eq!(f.column(Table::Note, "Idee", "title"), "Idee");
+    f.undo(&undone.by).unwrap();
+    assert_eq!(picture(&f), there);
+}
+
+#[test]
+fn a_tag_older_than_the_journal_comes_back_with_the_step_that_deleted_it() {
+    let f = filled();
+    f.pass(31 * 24 * 60 * 60 * 1000);
+    for n in 0..100 {
+        f.user(|e| set(e, Table::Note, "Brüche", json!({"title": format!("Titel {n}")})));
+    }
+    let known: i64 = f.raw().query_row("SELECT count(*) FROM journal WHERE table_name = 'tag'", [], |r| r.get(0)).unwrap();
+    assert_eq!(known, 0, "the journal no longer tells who added the tag");
+    let before = picture(&f);
+    let (step, _) = f.agent(|e| e.delete(Table::Tag, "eilig"));
+    assert_eq!(f.undo(&step).unwrap().lost, []);
+    assert_eq!(picture(&f), before);
 }
