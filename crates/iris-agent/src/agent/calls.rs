@@ -16,15 +16,16 @@ enum Step {
     /// Looks something up on the host: may run together with the lookups next to it.
     Read(Checked),
     Run(Checked),
-    /// Waits for the user's yes.
-    Confirm(Checked, Risk),
+    /// Waits for the user's yes. `found`: the question says something the model did not write, such as the real name of a
+    /// sender.
+    Confirm { checked: Checked, risk: Risk, found: bool },
 }
 
 /// Answers the queued calls in their order, each with exactly one result. Lookups that follow each other directly are
 /// one group; every other call is a border that nothing crosses, so what stands before an action is finished before it
 /// runs. An error or a no concerns only its own call. Stops at a call that needs the user's yes: the calls behind it
-/// stay queued.
-pub(super) fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<Outcome> {
+/// stay queued. With the question comes whether it, or what was carried out before it, may hold words of others.
+pub(super) fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<(Outcome, bool)> {
     let mut reads = Vec::new();
     while let Some(call) = s.queue.pop_front() {
         let step = step(s, &call, executor);
@@ -39,10 +40,10 @@ pub(super) fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<O
                 tell(s, &call, &result);
             }
             Step::Run(checked) => run(s, &call, checked, executor),
-            Step::Confirm(checked, risk) => {
+            Step::Confirm { checked, risk, found } => {
                 let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.shown(), risk, done: s.done.clone() };
                 s.waiting = Some((call, checked));
-                return Some(outcome);
+                return Some((outcome, found || s.results));
             }
         }
     }
@@ -68,8 +69,9 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     let action = registry().get(&checked.id);
     let after_results = s.informed && action.is_some_and(|a| a.confirm_after_results);
     if after_results || tool.is_some_and(|t| t.confirm) || executor.asks_first(&checked) {
+        let written = checked.shown();
         return match executor.resolve(checked) {
-            Ok(checked) => Step::Confirm(checked, risk),
+            Ok(checked) => Step::Confirm { found: checked.shown() != written, checked, risk },
             Err(result) => {
                 // it can offer choices that quote other people, such as the beginning of a notification
                 s.results = true;

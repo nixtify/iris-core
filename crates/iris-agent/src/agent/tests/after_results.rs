@@ -91,8 +91,10 @@ fn an_answer_is_informed_once_the_model_has_read_a_result() {
     let informed = |replies: Vec<Value>| turn(replies, &Phone::default()).0.informed();
     assert!(!informed(vec![]));
     assert!(informed(vec![calls(&[read()])]));
-    // while it waits: the reply that asks was written before the result of its own lookup
-    assert!(!informed(vec![calls(&[read(), ("note_remove", json!({"text": "Milch"}))])]));
+    // a question that says only what the model wrote, and one that comes with what was read in the same reply
+    let remove = ("note_remove", json!({"text": "Milch"}));
+    assert!(!informed(vec![calls(std::slice::from_ref(&remove))]));
+    assert!(informed(vec![calls(&[read(), remove])]));
 }
 
 #[test]
