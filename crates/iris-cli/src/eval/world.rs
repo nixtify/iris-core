@@ -127,8 +127,13 @@ impl Phone for EvalPhone {
     fn setting(&self, key: String) -> Option<String> {
         self.0.lock().unwrap().world.settings.get(&key).cloned()
     }
-    fn schedule(&self, _entry: String) -> bool {
-        true
+    /// Refused when the case takes `ring_timer` or `ring_reminder` away: the user would not notice that kind of entry.
+    fn schedule(&self, entry: String) -> bool {
+        let entry: Entry = match serde_json::from_str(&entry) {
+            Ok(e) => e,
+            Err(e) => return self.0.lock().unwrap().unreadable::<()>("alert", &e).is_some(),
+        };
+        self.has_capability(if entry.kind == EntryKind::Timer { "ring_timer" } else { "ring_reminder" }.into())
     }
     fn unschedule(&self, _id: String) {}
     fn has_capability(&self, name: String) -> bool {
