@@ -34,12 +34,20 @@ off = '''(?x)
  |^kein(?:en)?\ wecker(?:\ (?:für|von))?(?:\ mehr)?$
 '''
 
+# a request to leave the alarms as they are
+leave = '''(?x)
+  ^(?:schalt|mach|stell|dreh|nimm|brich|lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:mir\ )?
+   (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
+ |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
+'''
+
 # "den 7-Uhr-Wecker"
 [[rewrite]]
 re = '(\d)-uhr-wecker\b'
 to = '${1} uhr wecker'
 
 [messages]
+left_alone = "Ich habe an deinen Weckern nichts geändert."
 set = "Der Wecker steht auf {when}."
 handed_over = "Wecker für {when} an die Uhr-App übergeben. Android hat ihn noch nicht bestätigt."
 ask_time = "Für wann soll der Wecker klingeln?"

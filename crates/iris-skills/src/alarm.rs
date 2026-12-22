@@ -78,7 +78,8 @@ impl Skill for Alarm {
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         match intent {
-            // "Mach den Wecker um 7 aus" has all that setting one has, and one word more
+            // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
+            "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
             "set" => Some(turn_off(cx).unwrap_or_else(|| set(cx))),
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
@@ -215,9 +216,15 @@ fn ask_dismiss(cx: &mut Cx, at: Option<(u8, u8)>) -> Reply {
     .with_error("needs_confirmation", data::known(json!({"time": at.map(|(h, m)| data::clock(h, m))})))
 }
 
-/// "Mach den Wecker um 7 aus": the question about turning it off, `None` when the sentence asks for something else. What
-/// is left of the sentence without the time must be nothing but that request, as the language's `off` describes it.
+/// "Mach den Wecker um 7 aus": the question about turning it off, `None` when the sentence asks for something else.
 fn turn_off(cx: &mut Cx) -> Option<Reply> {
+    let clock = about(cx, "off")?.clock;
+    Some(ask_dismiss(cx, clock.map(|c| (c.hour, c.minute))))
+}
+
+/// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence
+/// without the time must be nothing but that request, as the language's expression of that name describes it.
+fn about(cx: &Cx, what: &str) -> Option<TimeExpr> {
     let said = cx.rewrite(&cx.utt.norm);
     let words: Vec<&str> = said.split(' ').collect();
     let scan = scan(&words, cx.lang);
@@ -225,8 +232,7 @@ fn turn_off(cx: &mut Cx) -> Option<Reply> {
     // "ab morgen", but not "ab um 7": the word in front of a time belongs to it, unless the time has its own
     let of_time = |i: usize| scan.used[i] || (marker(i) && !marker(i + 1) && scan.used.get(i + 1) == Some(&true));
     let rest: Vec<&str> = (0..words.len()).filter(|i| !of_time(*i)).map(|i| words[i]).collect();
-    cx.expr("off")?.is_match(&rest.join(" ")).then_some(())?;
-    Some(ask_dismiss(cx, scan.expr.clock.map(|c| (c.hour, c.minute))))
+    cx.expr(what)?.is_match(&rest.join(" ")).then_some(scan.expr)
 }
 
 fn set(cx: &mut Cx) -> Reply {

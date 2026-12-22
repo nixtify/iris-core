@@ -388,3 +388,116 @@
 = alarm 2026-11-11T07:00
 = alarms 1
 = devices 0
+
+# ---- "not off" neither sets nor turns off ----
+
+## leave: Mach den Wecker um 7 nicht aus
+> Mach den Wecker um 7 nicht aus
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Schalte den Wecker nicht aus
+> Schalte den Wecker nicht aus
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Mach nicht den Wecker um 7 aus
+> Mach nicht den Wecker um 7 aus
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Lösch den Wecker um 7 nicht
+> Lösch den Wecker um 7 nicht
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Stell den Wecker um 7 nicht ab
+> Stell den Wecker um 7 nicht ab
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Stell keinen Wecker um 7
+> Stell keinen Wecker um 7
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Weck mich nicht um 7
+> Weck mich nicht um 7
+< nichts geändert
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Don't turn off the alarm at 7
+@lang en
+> Don't turn off the alarm at 7
+< not changed
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Do not turn the alarm at 7 off
+@lang en
+> Do not turn the alarm at 7 off
+< not changed
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Don't turn off the alarm
+@lang en
+> Don't turn off the alarm
+< not changed
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Don't delete the alarm at 7
+@lang en
+> Don't delete the alarm at 7
+< not changed
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Don't set an alarm for 7
+@lang en
+> Don't set an alarm for 7
+< not changed
+= kind done
+= alarms 0
+= devices 0
+
+## leave: Don't wake me at 7
+@lang en
+> Don't wake me at 7
+< not changed
+= kind done
+= alarms 0
+= devices 0
+
+## a "not" that is not about the alarm still sets it
+> Stell den Wecker um 7 damit ich nicht verschlafe
+= alarm 2026-11-11T07:00
+
+## a "not" that is not about the alarm, English
+@lang en
+> Set an alarm for 7 so I don't oversleep
+= alarm 2026-11-11T07:00
+
+## "don't forget to set one" sets one
+@lang en
+> Don't forget to set an alarm for 7
+= alarm 2026-11-11T07:00
