@@ -27,6 +27,10 @@ pub struct World {
     /// The notifications of other apps, as `Phone::notifications` gives them.
     pub notices: Vec<Value>,
     pub next_alarm: Option<i64>,
+    /// How long after `NOW` it is, in milliseconds.
+    pub later: i64,
+    /// What `device` was asked to do.
+    pub device: Vec<Value>,
     pub replies: Vec<(String, String)>,
     pub requests: Vec<Value>,
     pub answers: VecDeque<(u16, Value)>,
@@ -68,7 +72,7 @@ impl Fake {
 
 impl Phone for Fake {
     fn now_ms(&self) -> i64 {
-        NOW
+        NOW + self.0.lock().unwrap().later
     }
     fn zone(&self) -> String {
         "Europe/Berlin".into()
@@ -124,7 +128,8 @@ impl Phone for Fake {
         self.can()
     }
     fn keep(&self, _key: String, _value: Option<String>) {}
-    fn device(&self, _action: String) -> String {
+    fn device(&self, action: String) -> String {
+        self.0.lock().unwrap().device.push(serde_json::from_str(&action).unwrap());
         if self.can() { json!({"ok": true}) } else { json!({"ok": false, "error": "missing"}) }.to_string()
     }
     fn restore(&self, _token: String) -> bool {

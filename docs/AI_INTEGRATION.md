@@ -108,7 +108,8 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
 
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
    (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
-   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
+   the result is `not_found` and nothing is sent or deleted. An alarm that began to ring since the question is no longer
+   the next one for Android; for ten minutes the yes still counts, and the clock app is asked for the alarm of that time. Something new that fits the name better changes nothing. The
    note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
    resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
    the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next

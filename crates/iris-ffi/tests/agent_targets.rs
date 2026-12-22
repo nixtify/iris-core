@@ -213,3 +213,43 @@ fn dismissing_the_next_alarm_says_when_it_rings() {
     assert_eq!(ask(json!({}), None).2, json!({}));
     assert_eq!(ask(json!({"time": "07:30"}), Some(seven)).2, json!({"time": "07:30"}));
 }
+
+#[test]
+fn an_alarm_that_rings_by_the_time_of_the_yes_is_turned_off() {
+    const MINUTE: i64 = 60_000;
+    // Thursday, 2026-11-19, 07:00; the user is asked a minute before
+    let seven = NOW + 17 * 60 * MINUTE;
+    let friday = Some(seven + 24 * 60 * MINUTE);
+    // the minutes from the alarm to the yes, the alarm the phone then names as its next, and what the clock app is asked for
+    let next = json!({"action": "dismiss_alarm"});
+    let at_seven = json!({"action": "dismiss_alarm", "hour": 7, "minute": 0});
+    for (minutes, then, asked_for) in [
+        (-1, Some(seven), Some(&next)),
+        // it rings: for the phone the next alarm is a later one, or there is none. Its time is named, so that an alarm of
+        // another time stays when the user has turned this one off by hand
+        (0, friday, Some(&at_seven)),
+        (1, None, Some(&at_seven)),
+        // snoozed
+        (3, Some(seven + 10 * MINUTE), Some(&at_seven)),
+        // still ahead, and another alarm comes first or it is gone
+        (-1, Some(seven - MINUTE / 2), None),
+        (-1, friday, None),
+        (-1, None, None),
+        // long over: a yes now would only reach another day's alarm
+        (60, friday, None),
+        (60, None, None),
+    ] {
+        let (core, fake) = asked("alarm_dismiss", json!({}), vec![]);
+        let phone = |next: Option<i64>, now: i64| {
+            let mut w = fake.0.lock().unwrap();
+            (w.next_alarm, w.later) = (next, now - NOW);
+        };
+        phone(Some(seven), seven - MINUTE);
+        assert_eq!(turn(&core, "Schalte den Wecker aus")["args"], json!({"at": "2026-11-19T07:00"}));
+        phone(then, seven + minutes * MINUTE);
+        yes(&core);
+        let case = format!("{minutes} minutes, next {then:?}");
+        assert_eq!(fake.0.lock().unwrap().device.first(), asked_for, "{case}");
+        assert_eq!(told(&fake)["error"], if asked_for.is_some() { Value::Null } else { json!("not_found") }, "{case}");
+    }
+}

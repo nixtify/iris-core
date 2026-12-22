@@ -9,6 +9,10 @@ use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeE
 use iris_core::{AlarmRequest, Cx, HostError, Reply, Skill, Target};
 use serde_json::{json, Value};
 
+/// How long after its time an alarm is taken to be ringing still. The clock app does not say when one ends; the one of
+/// Android silences it after ten minutes unless the user set something else.
+const RINGS_MS: i64 = 10 * 60_000;
+
 pub struct Alarm;
 
 impl Skill for Alarm {
@@ -52,10 +56,7 @@ impl Skill for Alarm {
             }
             "alarm.next" => next(cx),
             "alarm.show" => show(cx),
-            // the next alarm is another one now than the one in the question
-            "alarm.dismiss" if cx.target().is_some_and(|confirmed| Some(confirmed) != next_key(cx.host.next_alarm()).as_deref()) => {
-                Reply::failed(cx.msg("none", &[])).with_error("not_found", upcoming(cx, cx.host.next_alarm()))
-            }
+            "alarm.dismiss" if cx.target().is_some() => dismiss_confirmed(cx)?,
             "alarm.dismiss" => {
                 let at = args.text("time").and_then(|t| t.split_once(':')).and_then(|(h, m)| Some((h.parse::<u8>().ok()?, m.parse::<u8>().ok()?)));
                 ask_dismiss(cx, at)
@@ -143,6 +144,22 @@ fn show(cx: &mut Cx) -> Reply {
 
 fn no_clock(cx: &Cx, error: &HostError) -> Reply {
     Reply::failed(cx.msg("no_clock", &[])).with_error(data::host_error(error), json!({}))
+}
+
+/// Dismisses the alarm the question named, as long as it is still the next one. Once it rings it no longer is: the phone
+/// then names a later one. The clock app is asked for it by its time, so that an alarm of another time stays when the
+/// user has turned this one off by hand. Any other alarm was not in the question, and nothing is dismissed.
+fn dismiss_confirmed(cx: &mut Cx) -> Option<Reply> {
+    let confirmed: i64 = cx.target()?.first()?.parse().ok()?;
+    let next = cx.host.next_alarm();
+    if next == Some(confirmed) {
+        return Some(dismiss(cx, None, None));
+    }
+    if (0..RINGS_MS).contains(&(cx.now.timestamp().as_millisecond() - confirmed)) {
+        let at = jiff::Timestamp::from_millisecond(confirmed).ok()?.to_zoned(cx.now.time_zone().clone());
+        return Some(dismiss(cx, Some(at.hour() as u8), Some(at.minute() as u8)));
+    }
+    Some(Reply::failed(cx.msg("none", &[])).with_error("not_found", upcoming(cx, next)))
 }
 
 fn dismiss(cx: &mut Cx, hour: Option<u8>, minute: Option<u8>) -> Reply {
