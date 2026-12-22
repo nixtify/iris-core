@@ -22,8 +22,8 @@
 - **Language words leave Rust.** The labels of the local network (headings and names for questions back, the context phrase the network was trained on) are in the modules; the fallback's sentences and question words are in the language packs.
 - **Venice end-to-end encryption is dropped** as a provider: its models offer no native tool calls, and Iris uses Venice's private (non-E2EE) models instead. Removing its code (`iris-cloud` with `dcap-qvl`, the Android CMake part, `docs/VENICE_E2EE.md`) is decided and still open.
 - `plan::route` was replaced by `iris_agent::router`; the JSON plan of contract v2 was removed.
-- **Only the likely tools are sent** (`iris_agent::select`): the base modules, the modules of the local network's likeliest labels and `load_module` for the rest, instead of every tool (about 85 % fewer input tokens). A module's `SKILL.md` is not sent yet.
+- **Only the likely tools are sent** (`iris_agent::select`): the base modules, the modules of the local network's likeliest labels and `load_module` for the rest, instead of every tool (about 85 % fewer input tokens). A module's `SKILL.md` goes with its tools (`iris_agent::guidance`): in the system instruction for the modules offered from the start, in the result of `load_module` for the others. The model does not pick skills by name.
 - **Streaming** is built: each model reply arrives as server-sent events through `Http::stream`, and `Phone::agent_text` shows the text so far.
-- **Not built yet:** the text fallback for models without tool support, sending a module's `SKILL.md` when it is loaded, and the privacy filter for tool results.
+- **Not built yet:** the text fallback for models without tool support and the privacy filter for tool results.
 
 **Superseded in part (2026-12):** [0008](0008-agent-workspace-memory-mcp.md) replaces the model tiers and the privacy switch of this decision with one model slot whose reasoning level follows the request.

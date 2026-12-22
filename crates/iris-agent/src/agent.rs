@@ -1,6 +1,7 @@
 //! The tool loop: model, checked tool calls, confirmation, results, until the model answers in text.
 
 use crate::days;
+use crate::guidance;
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
@@ -95,6 +96,7 @@ struct Session {
     /// Modules not sent yet, with their function names.
     loadable: Vec<(String, Vec<String>)>,
     allowed: Vec<String>,
+    guidance: guidance::Source,
     on_text: Option<TextSink>,
     now: Zoned,
     messages: Vec<Message>,
@@ -112,25 +114,31 @@ struct Session {
 pub struct Agent {
     transport: Arc<dyn Transport>,
     session: Option<Session>,
+    guidance: guidance::Source,
+    left_out: Vec<String>,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>) -> Self {
-        Self { transport, session: None }
+        Self { transport, session: None, guidance: guidance::of, left_out: Vec::new() }
     }
 
     /// Starts a turn. A turn that still waited for a confirmation is dropped: its action is not carried out.
     pub fn start(&mut self, request: Request, executor: &dyn Executor) -> Outcome {
         self.session = None;
+        self.left_out.clear();
         let Some(now) = prompt::clock(request.now_ms, request.zone) else {
             return failed(Error::Protocol, Vec::new());
         };
         let all = tool::tools(request.actions, request.lang);
-        let tools = tool::tools(&select::offered(request.actions, request.likely), request.lang);
+        let offered = select::offered(request.actions, request.likely);
+        let tools = tool::tools(&offered, request.lang);
         let loadable = select::loadable(request.actions, &tools);
         // a call of an available tool that was not sent is checked like any other: it could have been sent
         let allowed = all.iter().map(|t| t.id.clone()).collect();
-        let mut messages = vec![Message::System { content: prompt::system(request.lang, &now, request.memory) }];
+        let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
+        self.left_out = guidance.left_out;
+        let mut messages = vec![Message::System { content: prompt::system(request.lang, &now, &guidance.text, request.memory) }];
         let earlier = request.history.iter().filter(|m| match m {
             Message::User { .. } => true,
             Message::Assistant { tool_calls, .. } => tool_calls.is_empty(),
@@ -147,6 +155,7 @@ impl Agent {
             all,
             loadable,
             allowed,
+            guidance: self.guidance,
             on_text: request.on_text,
             now,
             messages,
@@ -157,6 +166,12 @@ impl Agent {
             done: Vec::new(),
         });
         self.drive(executor)
+    }
+
+    /// The offered modules of the last turn whose guidance had no room in the instruction
+    /// ([`guidance::MAX_OFFERED_TOKENS`]): their ids, for the log.
+    pub fn guidance_left_out(&self) -> &[String] {
+        &self.left_out
     }
 
     /// Whether a turn waits for the user to confirm an action.
@@ -292,21 +307,37 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     }
 }
 
-/// Adds the tools of the modules a `load_module` call asks for. Unknown or already loaded modules: `not_found`.
+/// Adds the tools of the modules a `load_module` call asks for; the result names them and carries the modules' guidance.
+/// Unknown or already loaded modules: `not_found`.
 fn load(s: &mut Session, arguments: &str) -> Value {
-    let Some(wanted) = select::requested(arguments) else { return json!({"ok": false, "error": "invalid"}) };
+    let Some(asked) = select::requested(arguments) else { return json!({"ok": false, "error": "invalid"}) };
+    // a module named twice is loaded once: a request may hold a tool only once
+    let mut wanted: Vec<String> = Vec::new();
+    for m in asked {
+        if !wanted.contains(&m) {
+            wanted.push(m);
+        }
+    }
     if wanted.is_empty() || wanted.iter().any(|m| !s.loadable.iter().any(|(l, _)| l == m)) {
         return json!({"ok": false, "error": "not_found"});
     }
     let mut names = Vec::new();
+    let mut guidance = Map::new();
     for m in &wanted {
         for t in s.all.iter().filter(|t| t.id.split('.').next() == Some(m.as_str())) {
             names.push(t.name.clone());
             s.tools.push(t.clone());
         }
+        if let Some(text) = (s.guidance)(m) {
+            guidance.insert(m.clone(), json!(text));
+        }
     }
     s.loadable.retain(|(l, _)| !wanted.contains(l));
-    json!({"ok": true, "tools": names})
+    let mut result = json!({"ok": true, "tools": names});
+    if !guidance.is_empty() {
+        result["guidance"] = Value::Object(guidance);
+    }
+    result
 }
 
 fn run(s: &mut Session, call: &ToolCall, checked: Checked, executor: &dyn Executor) {

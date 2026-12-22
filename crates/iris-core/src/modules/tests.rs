@@ -74,8 +74,20 @@ fn a_module_that_does_not_fit_its_directory_is_refused() {
     let arg = parse("kettle", KETTLE, &[("en", "[args]\n\"kettle.boil.litre\" = \"x\"\n")], None).unwrap_err();
     assert!(arg.contains("no argument"), "{arg}");
     assert!(parse("kettle", KETTLE, &[], Some("Boil.")).unwrap_err().contains("front matter"));
+    for empty in ["---\nname: kettle\ndescription: Tea.\n---", "---\nname: kettle\ndescription: Tea.\n---\n \n"] {
+        assert!(parse("kettle", KETTLE, &[], Some(empty)).unwrap_err().contains("a text after it"));
+    }
     assert!(parse("kettle", &KETTLE.replace("[\"mobile\"]", "[]"), &[], None).unwrap_err().contains("no profile"));
     assert!(parse("kettle", &KETTLE.replace("profiles", "profile"), &[], None).is_err());
+}
+
+#[test]
+fn guidance_that_begins_with_a_list_keeps_its_first_dash() {
+    for newline in ["\n", "\r\n"] {
+        let text = ["---", "name: kettle", "description: Tea.", "---", "", "- Boil first.", "- Then brew.", ""].join(newline);
+        let module = parse("kettle", KETTLE, &[], Some(&text)).unwrap();
+        assert_eq!(module.skill.unwrap().body, ["- Boil first.", "- Then brew."].join(newline));
+    }
 }
 
 #[test]

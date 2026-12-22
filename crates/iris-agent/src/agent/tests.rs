@@ -6,6 +6,7 @@ use iris_cloud::{HttpRequest, HttpResponse};
 use std::sync::Mutex;
 
 mod days;
+mod guidance;
 mod rounds;
 
 /// Answers each request with the next of a list of replies and keeps the requests.

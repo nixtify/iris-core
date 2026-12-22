@@ -47,9 +47,10 @@ refused: they have no native tool calls.
 ### What the model gets
 
 The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks and how she addresses the
-user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools), the
-memory the app sends (at most 8 KiB, only what the user let Iris keep and only with the memory setting on), the last 12 user and assistant
-texts the app sends, the sentence, the tools on offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
+user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
+guidance of the modules on offer, below), the memory the app sends (at most 8 KiB, only what the user let Iris keep and
+only with the memory setting on), the last 12 user and assistant texts the app sends, the sentence, the tools on
+offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
 what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
@@ -62,6 +63,17 @@ hourly)"). A `load_module` call adds those tools for the rest of the turn and co
 tool that was not sent is checked and carried out like any other, so a guess of the network never forbids anything.
 Measured with `crates/iris-agent/examples/tool_tokens.rs` and `scripts/count-tokens.py` on twelve example requests:
 system prompt and tools went from 10 357 to 1 542 input tokens on average (o200k_base; Qwen2.5: 10 872 to 1 650).
+
+**A module's guidance** (`iris_agent::guidance`, the text of `modules/<id>/SKILL.md`, rules for writing it in
+`modules/README.md`) says how its tools work together. The model gets it with the module's tools and once: for the
+modules offered from the start in the system instruction, after the rules and before the memory, one paragraph per module
+with its id in front; for a module it loads, in the result of that call:
+`{"ok":true,"tools":["school_homework", …],"guidance":{"school":"…"}}`. The instruction does not change during a turn. A
+module without guidance adds nothing, one whose actions the phone cannot carry out now is not on offer and brings none.
+In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
+and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
+those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (117 tokens by
+that count) and `reminder` (141) have guidance, so nothing is ever left out.
 
 ### The loop (`Agent`)
 

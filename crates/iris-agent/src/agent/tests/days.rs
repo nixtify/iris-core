@@ -51,6 +51,28 @@ fn an_action_the_user_confirmed_is_read_the_same_way() {
 }
 
 #[test]
+fn a_call_that_is_refused_names_the_days_too() {
+    // the title fits nothing: the reminders there are come back, for a call that runs at once and for one the user confirms
+    let there = json!({"ok": false, "error": "not_found", "reminders": [{"title": "Müll", "at": "2026-11-19T16:00"}, {"title": "Zahnarzt", "at": "2026-11-20T09:00"}]});
+    let expected = json!({"ok": false, "error": "not_found", "reminders": [{"title": "Müll", "at": "2026-11-19T16:00", "at_day": "thu tomorrow"}, {"title": "Zahnarzt", "at": "2026-11-20T09:00", "at_day": "fri"}]});
+    let phone = Fixed(there.clone());
+    let (m, actions) = (model(), every());
+    for (tool, args) in [("reminder_rename", json!({"title": "Muell", "new_title": "Papiermüll"})), ("reminder_delete", json!({"title": "Muell"}))] {
+        let script = Script::new(vec![calls(&[(tool, args)]), text("Die finde ich nicht.")]);
+        let mut agent = Agent::new(script.clone());
+        let mut outcome = agent.start(request("Die Erinnerung an den Müll", &m, &actions), &phone);
+        if tool == "reminder_delete" {
+            assert!(matches!(outcome, Outcome::Confirm { .. }), "{outcome:?}");
+            outcome = agent.confirm(true, &phone);
+        }
+        let Outcome::Answer { done, .. } = outcome else { panic!("{tool}: {outcome:?}") };
+        let read = script.sent()[1]["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().to_string();
+        assert_eq!(serde_json::from_str::<Value>(&read).unwrap(), expected, "{tool}");
+        assert_eq!(done[0].result, there, "{tool}");
+    }
+}
+
+#[test]
 fn today_is_the_users_date_not_that_of_utc() {
     // the same instant, 2026-11-18T11:30Z: already Thursday in Auckland; and 2026-11-19T04:00Z, still Wednesday in New York
     let dates = ["2026-11-18T20:00", "2026-11-19T20:00"];
