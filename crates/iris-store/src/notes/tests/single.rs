@@ -13,7 +13,7 @@ fn a_note_keeps_its_text_as_it_is() {
     let id = f.note(Some(&folder), " Was? Wann: a/b ", text);
     assert_eq!(f.body(&id), text);
     let note = f.look(|r| contents(r, Some(&folder), Sort::default())).notes.remove(0);
-    let expected = Note { id, folder_id: Some(folder), title: "Was? Wann: a/b".into(), pinned: false, created_at: note.created_at, modified_at: note.created_at };
+    let expected = Note { id, folder_id: Some(folder), title: "Was? Wann: a/b".into(), pinned: false, tags: vec![], created_at: note.created_at, modified_at: note.created_at };
     assert_eq!(note, expected);
 }
 

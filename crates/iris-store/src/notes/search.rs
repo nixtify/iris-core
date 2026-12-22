@@ -1,7 +1,8 @@
-//! Finding notes by words, or parts of words, in their title and text.
+//! Finding notes by words, or parts of words, in their title and text, and by a tag.
 
 use super::listing::Note;
 use crate::refusal::{Refusal, Result};
+use crate::tags;
 use crate::text::fold_search;
 use crate::workspace::Reader;
 use std::collections::BTreeSet;
@@ -20,9 +21,8 @@ pub fn search(r: &Reader, query: &str) -> Result<Vec<Note>> {
     if words.is_empty() {
         return Err(Refusal::invalid("query").into());
     }
-    let sql = format!("SELECT {} FROM note ORDER BY note.modified_at DESC, note.position, note.id", Note::COLUMNS);
     let (mut by_title, mut by_text) = (Vec::new(), Vec::new());
-    for note in r.rows(&sql, [], Note::from_row)? {
+    for note in Note::select(r, "ORDER BY modified_at DESC, position, id", [])? {
         let title = fold_search(&note.title);
         if words.iter().all(|(word, _)| title.contains(word)) {
             by_title.push(note);
@@ -32,6 +32,13 @@ pub fn search(r: &Reader, query: &str) -> Result<Vec<Note>> {
     }
     by_title.append(&mut by_text);
     Ok(by_title)
+}
+
+/// The notes that carry the tag called `tag`, the one changed last first.
+pub fn tagged(r: &Reader, tag: &str) -> Result<Vec<Note>> {
+    let tag = tags::find(r, tag)?.ok_or_else(|| Refusal::not_found("tag", tag))?;
+    let carried = "WHERE id IN (SELECT note_id FROM note_tag WHERE tag_id = ?1) ORDER BY modified_at DESC, position, id";
+    Note::select(r, carried, [tag.id])
 }
 
 /// The ids of the notes the index finds for a word, in title or text.
