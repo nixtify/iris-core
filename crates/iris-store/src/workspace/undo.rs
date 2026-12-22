@@ -39,7 +39,8 @@ impl Workspace {
     /// Takes the step `id` back. It is refused when a column the step changed has another value by now, when a row it
     /// added is no longer as it left it, or when the result would break a rule, for example because a folder of the
     /// step now holds a new note. Only a deleted tag does not stand in the way: what had it comes back without it (see
-    /// [`TakenBack::lost`]). An import is never taken back: the host has deleted its own copy since.
+    /// [`TakenBack::lost`]), and what got it from the step goes. The tag itself stays deleted. An import is never taken
+    /// back: the host has deleted its own copy since.
     pub fn undo(&self, id: &str) -> Result<TakenBack> {
         let now = (self.clock)();
         self.transact(|tx| {
@@ -59,6 +60,9 @@ impl Workspace {
             let mut writer = Writer::new(tx, &by);
             let mut unlinked = BTreeSet::new();
             for entry in entries.iter().rev() {
+                if entry.table == Table::Tag && stays_deleted(tx, entry)? {
+                    continue;
+                }
                 let link = (entry.table, entry.id.as_str());
                 if entry.before.is_none() {
                     // the step made the link itself, so nothing is missing without it
@@ -113,9 +117,16 @@ fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
         rows.entry(row).or_default().write(entry.after.as_ref());
     }
     let reader = Reader::new(conn);
+    let gone = tags_gone(&reader, &rows)?;
     let mut problems = Vec::new();
     for ((table, id), left) in rows {
         let now = reader.get(table, id)?;
+        if left.there && now.is_none() {
+            let tag = linked(table, id)?.map(|(_, _, tag)| tag).or((table == Table::Tag).then(|| id.to_string()));
+            if tag.is_some_and(|tag| gone.contains(&tag)) {
+                continue; // it went with the tag, so nothing of it is left to take back
+            }
+        }
         if changed.contains(&(table, id)) || !left.fits(now.as_ref()) {
             let name = match now {
                 Some(row) => table.label_of(&row),
@@ -125,6 +136,19 @@ fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
         }
     }
     if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
+}
+
+/// The tags the step linked to something, or took off it, that no longer exist.
+fn tags_gone(reader: &Reader, rows: &BTreeMap<(Table, &str), Left>) -> Result<BTreeSet<String>> {
+    let mut gone = BTreeSet::new();
+    for (table, id) in rows.keys() {
+        if let Some((_, _, tag)) = linked(*table, id)? {
+            if reader.get(Table::Tag, &tag)?.is_none() {
+                gone.insert(tag);
+            }
+        }
+    }
+    Ok(gone)
 }
 
 /// Lets a row that the step changed several times go back in one write, the first one on the way back. What the values
@@ -145,6 +169,11 @@ fn oldest_values_first(entries: &mut [Entry]) {
             entries[i].before.get_or_insert_default().extend(go);
         }
     }
+}
+
+/// Whether the step wrote to a tag that someone else has deleted since. That deletion stands, whatever the step did.
+fn stays_deleted(conn: &Connection, entry: &Entry) -> Result<bool> {
+    Ok(Reader::new(conn).get(Table::Tag, &entry.id)?.is_none() && journal::deleted(conn, Table::Tag, &entry.id)?)
 }
 
 /// Whether the way back leads over a link to a tag that no longer exists, while the note or the item is there. The step

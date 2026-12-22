@@ -16,7 +16,7 @@ pub(super) fn filled() -> Fixture {
         e.insert(Table::Task, row(json!({"id": "Milch", "list_id": "Einkauf", "section_id": "Aldi", "place_id": "p", "title": "Milch",
             "quantity": 0.1 + 0.2, "unit": "l", "due_date": "2027-01-15", "due_time": "08:00", "due_zone": "Europe/Berlin"})))?;
         task(e, "Dose", "Einkauf", None, Some("Milch"))?;
-        e.insert(Table::Tag, row(json!({"id": "eilig", "name": "eilig", "color": "red"})))?;
+        e.insert(Table::Tag, row(json!({"id": "eilig", "name": "Eilig", "color": "red"})))?;
         e.insert(Table::NoteTag, row(json!({"note_id": "Idee", "tag_id": "eilig"})))?;
         e.insert(Table::TaskTag, row(json!({"task_id": "Milch", "tag_id": "eilig"})))
     });
