@@ -71,6 +71,19 @@ impl Refusal {
         Refusal::Invalid { field: field.into(), fault: Some(fault) }
     }
 
+    /// The same refusal about one of several: `items[14]` makes the field `unit` to `items[14].unit`.
+    pub(crate) fn within(mut self, place: &str) -> Self {
+        match &mut self {
+            Refusal::NotFound { field, .. }
+            | Refusal::Ambiguous { field, .. }
+            | Refusal::NameTaken { field, .. }
+            | Refusal::Cycle { field, .. }
+            | Refusal::NotEmpty { field, .. }
+            | Refusal::Invalid { field, .. } => *field = format!("{place}.{field}"),
+        }
+        self
+    }
+
     /// The first problem speaks for all of them; `None` when it is not about a request (undo).
     fn from_problems(problems: &[Problem]) -> Option<Self> {
         let first = problems.first()?;

@@ -1,8 +1,8 @@
 //! Folders: the tree notes lie in.
 
 use super::listing::Sort;
-use super::{columns, reorder_row};
 use crate::refusal::{Refusal, Result};
+use crate::rows::{columns, reorder_row};
 use crate::text::{clean_name, fold_name};
 use crate::workspace::{Edit, Reader, Slot, Table};
 use std::collections::BTreeMap;
