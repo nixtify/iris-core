@@ -23,7 +23,7 @@ pub use order::Slot;
 pub use read::Reader;
 pub use step::{Origin, State, Step};
 pub use table::{link, Row, Table};
-pub use undo::TakenBack;
+pub use undo::{LostTag, TakenBack};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::path::Path;
