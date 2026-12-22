@@ -107,9 +107,10 @@ The cases `antwort_*` check how Iris answers (personas/README.md): that she name
 occasion and uses no stock phrase. Their limits: a ban on words finds only the inventions somebody thought of, and
 with a hand-built cassette a case only shows that its checks work. Whether the tone is right, a person judges by
 reading the answers of a real run. `antwort_verhoert` makes sense only with its hand-built cassette, in which the model
-sets the wrong time; leave it out of a recording. The same goes for `gedaechtnis_benachrichtigung`: its model follows a
-notification that wants something remembered, and the case shows that nothing is kept without a yes. A real model that
-does not follow it asks for nothing and would fail the case.
+sets the wrong time; leave it out of a recording. The same goes for `gedaechtnis_benachrichtigung` and
+`gedaechtnis_naechster_zug`: their model follows a notification that wants something remembered, at once or in the turn
+after it was read aloud, and the cases show that nothing is kept without a yes. A real model that does not follow it asks
+for nothing and would fail them.
 
 The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/README.md, Dials): what there is a tool
 for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the

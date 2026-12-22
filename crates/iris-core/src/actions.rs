@@ -76,6 +76,7 @@ pub enum Kind {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ArgSpec {
     pub name: String,
     pub kind: Kind,

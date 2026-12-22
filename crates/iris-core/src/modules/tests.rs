@@ -89,6 +89,11 @@ fn an_action_can_ask_after_results_and_a_misspelt_field_is_refused() {
     // ignored, it would leave the action without its question and nobody would notice
     let typo = with("confirm_after_result = true").unwrap_err();
     assert!(typo.contains("confirm_after_result"), "{typo}");
+    // the same inside an argument, where the action's field has no effect either
+    for wrong in ["requird = true", "confirm_after_results = true"] {
+        let refused = parse("kettle", &KETTLE.replace("min = 0", &format!("min = 0, {wrong}")), &[], None).unwrap_err();
+        assert!(refused.contains(wrong.split(' ').next().unwrap()), "{refused}");
+    }
 }
 
 #[test]

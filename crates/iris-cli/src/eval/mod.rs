@@ -240,6 +240,7 @@ fn model_failure(code: &str) -> bool {
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
 fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, model: &str, level: &str, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
     let mut out = Turns { answer: String::new(), answers: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
+    // each answer goes back with the `informed` the core gave it, as in the app
     let mut history: Vec<Value> = Vec::new();
     let parse = |text: String| serde_json::from_str::<Value>(&text).map_err(|e| format!("the core answered no JSON: {e}"));
     for (i, turn) in turns.iter().enumerate() {
@@ -301,7 +302,7 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
         out.answers.push(out.answer.clone());
         history.push(json!({"role": "user", "content": turn.say}));
         if !out.answer.is_empty() {
-            history.push(json!({"role": "assistant", "content": out.answer}));
+            history.push(json!({"role": "assistant", "content": out.answer, "informed": r["informed"]}));
         }
     }
     Ok(out)
