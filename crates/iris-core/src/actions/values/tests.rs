@@ -1,5 +1,5 @@
-//! The kinds for content, `line` and `markdown`. No shipped module uses them yet (the notes move to them with package
-//! 2.1), so a module only these tests declare proves schema and checking.
+//! The kinds for content, `line` and `markdown`, and `id`. No shipped module uses the first two yet (the notes move to
+//! them with package 2.1), so a module only these tests declare proves schema and checking.
 
 use super::super::{Args, Checked, Registry};
 use super::*;
@@ -17,6 +17,7 @@ exec = "host"
 args = [
   { name = "title", kind = "line", required = true, max = 20 },
   { name = "body", kind = "markdown", max_bytes = 6144 },
+  { name = "id", kind = "id" },
 ]
 "#;
 
@@ -61,6 +62,18 @@ fn a_line_is_one_line_with_something_in_it() {
 fn a_line_is_measured_in_characters() {
     assert!(title(&"ü".repeat(20)).is_ok());
     assert_eq!(title(&"ü".repeat(21)), Err(at(Reject::Text, "title")));
+}
+
+#[test]
+fn an_id_is_one_word() {
+    let id = |id: &str| write(&json!({"title": "x", "id": id})).map(|c| Args(&c.args).text("id").unwrap().to_string());
+    assert_eq!(id(" k7m2 ").unwrap(), "k7m2");
+    // something else than an id passes: the executor finds nothing with it and says what there is
+    assert_eq!(id("Zahnarzt").unwrap(), "Zahnarzt");
+    for t in ["", " ", "k7 m2", "k7\nm2", &"k".repeat(17)] {
+        assert_eq!(id(t), Err(at(Reject::Text, "id")), "{t:?}");
+    }
+    assert_eq!(write(&json!({"title": "x", "id": 4711})), Err(at(Reject::Malformed, "id")));
 }
 
 #[test]

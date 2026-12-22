@@ -20,28 +20,28 @@ id = "timer.cancel"
 risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
-args = [{ name = "label", kind = "text", max = 80 }, { name = "all", kind = "bool" }]
+args = [{ name = "label", kind = "text", max = 80 }, { name = "id", kind = "id" }, { name = "all", kind = "bool" }]
 
 [[action]]
 id = "timer.pause"
 risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
-args = [{ name = "label", kind = "text", max = 80 }]
+args = [{ name = "label", kind = "text", max = 80 }, { name = "id", kind = "id" }]
 
 [[action]]
 id = "timer.resume"
 risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
-args = [{ name = "label", kind = "text", max = 80 }]
+args = [{ name = "label", kind = "text", max = 80 }, { name = "id", kind = "id" }]
 
 [[action]]
 id = "timer.extend"
 risk = "act"
 exec = "skill:timer"
 need = ["schedule"]
-args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }]
+args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }, { name = "id", kind = "id" }]
 
 [[action]]
 id = "timer.show"
