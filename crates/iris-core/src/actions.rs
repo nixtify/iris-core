@@ -104,6 +104,7 @@ pub struct ArgSpec {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Action {
     pub id: String,
     /// `skill:<id>`, `core` (the engine itself, such as undo) or `host`.
@@ -112,6 +113,10 @@ pub struct Action {
     pub need: Vec<Capability>,
     #[serde(default)]
     pub confirm: bool,
+    /// The user confirms it once the model has read a result in the same turn: the wish may then come from the words
+    /// of others (a notification, a web page) and not from the user. For what goes into every later request.
+    #[serde(default)]
+    pub confirm_after_results: bool,
     /// What carrying it out can do (see [`crate::tool::Risk`]). Required, so no action is added without deciding it.
     pub risk: crate::tool::Risk,
     /// `[date argument, time argument, date optional]`.

@@ -94,6 +94,14 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
 3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
    `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
    The skill does not ask a second time (`Cx::confirmed`).
+   **After a result the model has read, `memory.remember` waits too** (`confirm_after_results` in module.toml). What it
+   keeps goes with every later request, and the wish may come from a notification or a research answer instead of the
+   user. The question carries the literal `fact`, its `risk` stays `act`. Every result of this turn counts, whichever
+   tool it came from, and so does the answer to a call that was looked up but could not be asked about (its `choices`
+   can quote a notification). What does not count: the results of calls in the same answer, which the model had not read
+   yet; a call the check refused; a no; `load_module`. So "Merk dir …" alone runs without a question. A yes to another
+   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. Not covered:
+   text of others that Iris quoted in an earlier answer and that stands in the history.
    **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
    of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
    `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or
@@ -123,7 +131,8 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    first, what stands behind it waits. An error or a no concerns only its own call, the others go on. Each call that
    needs a yes is asked about by itself. A turn that is dropped (a new request, `agent_cancel`) carries out none of the
    calls that still waited.
-6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app.
+6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app. `done` lists
+   what was carried out, `[{"id","risk","args","result"}]`; by `risk` the app tells a lookup (`read`) from a change.
 
 **Permissions and confirmations stay.** Android's runtime permissions are checked by the same device code as for a
 spoken request. A calendar entry, a reply to a notification, dismissing an alarm and deleting are confirmed by the user
@@ -137,7 +146,7 @@ existing entries stay, and nothing is created from the half-finished request.
 Each action belongs to a feature module (`modules/<id>/`, format in `modules/README.md`); the table is the sum of
 all modules. `exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
 capabilities the host must report (`Phone.has_capability`). Risk: `read`, `act`, `send`, `delete`, `pay`; the last three
-wait for the user, and so does an action marked "(asks)" and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a description in each of its module's language files
+wait for the user, and so does an action marked "(asks)", one marked "(asks after a result)" as said in "The loop", and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a description in each of its module's language files
 (`modules/<id>/lang/<code>.toml`) and an example sentence in its module's `specs.toml` that
 `crates/iris-ffi/tests/agent_tools.rs` plays through the boundary to its executor; each family has tests against the
 real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are optional.
@@ -221,7 +230,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `settings.state` | panel | host (`Phone::call`) | device | read |
 | `favorite.list` | – | host (`Phone::call`) | favorites | read |
 | `favorite.run` | name | host (`Phone::call`) | favorites | act |
-| `memory.remember` | fact | host (`Phone::call`) | memory | act |
+| `memory.remember` | fact | host (`Phone::call`) | memory | act (asks after a result) |
 | `memory.recall` | about? | host (`Phone::call`) | memory | read |
 | `memory.forget` | fact | host (`Phone::call`) | memory | delete |
 | `reminder.rename` | title, id?, new_title | reminder | – | act |

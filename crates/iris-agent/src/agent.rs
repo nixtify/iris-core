@@ -76,6 +76,8 @@ pub struct Request<'a> {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Done {
     pub id: String,
+    /// The action's own risk: whether it only looked something up or changed something.
+    pub risk: Risk,
     pub args: Map<String, Value>,
     pub result: Value,
 }
@@ -116,6 +118,10 @@ struct Session {
     waiting: Option<(ToolCall, Checked)>,
     rounds: usize,
     done: Vec<Done>,
+    /// Something an action returned or a lookup found is among the messages. It may hold words of other people.
+    results: bool,
+    /// [`Session::results`] when the model was last asked: whether it knew such words when it made the queued calls.
+    informed: bool,
 }
 
 /// The agent of one conversation: at most one turn at a time, which may wait for a confirmation.
@@ -172,6 +178,8 @@ impl Agent {
             waiting: None,
             rounds: 0,
             done: Vec::new(),
+            results: false,
+            informed: false,
         });
         self.drive(executor)
     }
@@ -217,6 +225,7 @@ impl Agent {
                 return failed(Error::Steps, done);
             }
             s.rounds += 1;
+            s.informed = s.results;
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
             let (transport, m) = (self.transport.as_ref(), &s.model);
@@ -304,14 +313,19 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     };
     let tool = s.all.iter().find(|t| t.id == checked.id);
     let risk = tool.map_or(Risk::Act, |t| t.risk);
-    if tool.is_some_and(|t| t.confirm) || executor.asks_first(&checked) {
+    let action = registry().get(&checked.id);
+    let after_results = s.informed && action.is_some_and(|a| a.confirm_after_results);
+    if after_results || tool.is_some_and(|t| t.confirm) || executor.asks_first(&checked) {
         return match executor.resolve(checked) {
             Ok(checked) => Step::Confirm(checked, risk),
-            Err(result) => Step::Refuse(result),
+            Err(result) => {
+                // it can offer choices that quote other people, such as the beginning of a notification
+                s.results = true;
+                Step::Refuse(result)
+            }
         };
     }
-    let host = registry().get(&checked.id).is_some_and(|a| a.exec == "host");
-    if host && risk == Risk::Read {
+    if action.is_some_and(|a| a.exec == "host") && risk == Risk::Read {
         Step::Read(checked)
     } else {
         Step::Run(checked)
@@ -371,7 +385,9 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
 
 fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value) {
     tell(s, call, &result);
-    s.done.push(Done { id: checked.id, args: checked.args, result });
+    s.results = true;
+    let risk = registry().get(&checked.id).map_or(Risk::Act, |a| a.risk);
+    s.done.push(Done { id: checked.id, risk, args: checked.args, result });
 }
 
 /// What the model reads about a call that did not pass the check: the reason and, where one argument or entry is at

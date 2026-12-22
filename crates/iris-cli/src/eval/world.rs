@@ -2,8 +2,8 @@
 //! can look at the end state. Only data is simulated; nothing here decides for the model.
 
 use super::answers;
-use super::case::World;
-use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask};
+use super::case::{Notification, World};
+use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask, Notice};
 use iris_ffi::Phone;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
@@ -206,8 +206,13 @@ impl Phone for EvalPhone {
     fn now_playing(&self) -> Option<String> {
         None
     }
-    fn notifications(&self, _from: String) -> Option<String> {
-        Some("[]".into())
+    fn notifications(&self, from: String) -> Option<String> {
+        let s = self.0.lock().unwrap();
+        let from = from.to_lowercase();
+        let fits = |n: &&Notification| [&n.app, &n.from].iter().any(|name| name.to_lowercase().contains(&from));
+        let notice = |(i, n): (usize, &Notification)| Notice { key: format!("notice-{}", i + 1), app: n.app.clone(), title: n.from.clone(), text: n.text.clone(), can_reply: false };
+        let notices: Vec<Notice> = s.world.notifications.iter().enumerate().filter(|(_, n)| fits(n)).map(notice).collect();
+        serde_json::to_string(&notices).ok()
     }
     fn reply_to(&self, _key: String, _message: String) -> bool {
         false

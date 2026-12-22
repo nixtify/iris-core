@@ -11,6 +11,7 @@ memory_remember = {}
 id = "memory.remember"
 exec = "host"
 risk = "act"
+confirm_after_results = true
 need = ["memory"]
 args = [{ name = "fact", kind = "text", required = true, max = 200 }]
 

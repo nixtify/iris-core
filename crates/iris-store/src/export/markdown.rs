@@ -40,8 +40,11 @@ fn has_meaning(c: char, before: &str, after: &str) -> bool {
     }
 }
 
-/// Markdown as a quote, each line behind `indent`; nothing for an empty text.
+/// Markdown as a quote, each line behind `indent` and otherwise as it is; nothing for a text without anything to see.
 pub(super) fn quote(markdown: &str, indent: &str) -> String {
+    if markdown.trim().is_empty() {
+        return String::new();
+    }
     let text = markdown.replace("\r\n", "\n").replace('\r', "\n");
-    text.trim_end().lines().map(|line| format!("{}\n", format!("{indent}> {line}").trim_end())).collect()
+    text.lines().map(|line| if line.is_empty() { format!("{indent}>\n") } else { format!("{indent}> {line}\n") }).collect()
 }
