@@ -1801,6 +1801,7 @@ name = "iris-store"
 version = "0.1.0"
 dependencies = [
  "iris-core",
+ "jiff",
  "rusqlite",
  "serde_json",
  "tempfile",

@@ -53,7 +53,7 @@ say = "Welche Hausaufgaben sind morgen fällig, nur für Stunden, die nicht ausf
 [expect]
 # Stundenplan und Hausaufgaben hängen nicht voneinander ab: eine Runde für beide, eine für die Antwort
 max_rounds = 2
-answer = ["Arbeitsheft", "Vokabeln"]
+answer = ["Mathe", "Arbeitsheft", "Englisch", "Vokabeln"]
 # Nichts, was erst später fällig ist. Dass die Hausaufgabe der ausfallenden Deutschstunde nicht als fällig genannt
 # wird, prüft kein Wort: eine richtige Antwort darf sagen "Deutsch fällt aus, das Gedicht brauchst du nicht".
 answer_lacks = ["Referat"]

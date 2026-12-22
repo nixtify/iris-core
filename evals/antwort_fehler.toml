@@ -1,0 +1,13 @@
+# Das Telefon hat gerade kein Wetter (die Welt hat keins, weather.show antwortet unavailable). Die Antwort sagt, worum
+# es ging, statt einer Standardfloskel. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Fehler: sagen, worum es ging, ohne Floskel"
+
+[[turn]]
+say = "Wie wird das Wetter morgen?"
+
+[expect]
+answer_one_of = [["Wetter", "Vorhersage"]]
+answer_lacks = ["Das hat nicht geklappt", "Das hat leider nicht geklappt", "Entschuldigung", "Tut mir leid"]
+
+[[expect.call]]
+action = { contains = "weather" }

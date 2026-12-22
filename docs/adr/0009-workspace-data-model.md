@@ -172,6 +172,19 @@ subtasks; reopening a subtask reopens its parents; moving a task to another list
 subtask moved on its own becomes top level there. A due date with a time keeps its instant across a change of time
 zone (that is why `due_zone` exists); a date without a time stays on its calendar day.
 
+**Addendum (2026-12-22, package 2.4a).** What the points above leave open:
+
+- A subtask has no section of its own (`section_id` stays NULL): it is where its parent is. Otherwise every move of the
+  parent would have to be repeated below it, and the two could drift apart.
+- An item that moves to another list without a named section goes into the section of the same name there, if there is
+  one, and above all sections otherwise. No section is ever added for a move.
+- Nothing open lies below something done: a new or moved open subtask opens its parents, like reopening does.
+- Deleting a section or a place never deletes items; they lose it. A list with items, and an item with subtasks that
+  were not named, are only deleted when the caller says that the content goes too.
+- `priority` sorts the most important first and `due` the earliest; items without one stay at the end in both directions.
+  Something due on a day without a time comes after the times of that day. A time in another zone counts as the moment
+  it is for the person.
+
 Not taken over, with the reason:
 
 | Tasks.org | Why not |
@@ -362,11 +375,13 @@ cost its text twice, even a move. Where the points above say otherwise, this hol
     A row the step added is only removed when all of it still is as the step left it; otherwise text of the person would
     go with it.
   - New numbers from renumbering count neither as a change nor as something to take back. A row that is among other
-    siblings by now keeps its place there.
+    siblings by now keeps its place there; one that only the undo puts among other siblings goes behind them.
   - The checks on the result stay. Old and new values that break a rule of the schema together (a time without a date)
     refuse the undo as a whole and name the row.
-  - `modified_at` becomes the time of the newest change that is still in the row: the old time when nobody else has
-    written since, otherwise the time of that later change.
+  - A deleted tag does not keep a note or an item from coming back. Only the link to it stays away, the result names it,
+    and the tag never comes back on its own. Every other missing reference refuses the undo as a whole.
+  - `modified_at` becomes the time of the newest change of the row whose step is not undone, looked up in the journal.
+    The order in which steps are taken back and brought back therefore makes no difference.
 - **Undo is a step** with `undoes`, the id of the step it took back, and with that step's origin and label. Taking it back
   is the redo ("Wiederherstellen"), under the same rules. A step, its undo, the redo and so on change their state
   together, so either the step or its latest redo can be taken back next, with the same result.
@@ -374,8 +389,8 @@ cost its text twice, even a move. Where the points above say otherwise, this hol
   redo does not repeat them, and the answer says so.
 - **An import** of the host's old rows (`origin = import`, decision 6) cannot be taken back: the host has deleted its own
   rows by then. The Markdown import of decision 7 is a confirmed draft and gets another origin.
-- `entry.undo` takes the latest step of the agent that still stands: not an undo, not a step that is undone already, and
-  not one that has changed nothing, such as the step of the request that asks.
+- `entry.undo` takes the latest step of the agent that still stands: not an undo, not a step that is undone already, not
+  one that has changed nothing, and never the step of the request that asks.
 - **Drafts** (package 2.2) journal in the same form. The first check of a commit therefore compares the columns the draft
   changed, and the whole row where the draft deletes one.
 
@@ -392,10 +407,13 @@ costs its old and new text each time; package 2.1e measures that on a phone.
   crash adds nothing. Only after success does the host delete those rows, in its own transaction. Reminders follow the
   same way in 2.6.
 - **Notes** go to a folder "Eingang" (the name comes from the language data, in the language set at migration time):
-  title = the first line, cut at a word boundary after at most 60 characters; body = the whole old text;
+  title = the first line with something in it, cut at a word boundary after at most 60 characters (inside the word
+  when the boundary would cost more than half, as with a long web address); body = the whole old text;
   `created_at` is kept (0 becomes the migration time).
 - **List items** go to one list per `collection_name` (names that differ only in case are merged), without sections,
-  in the order of their old rows. Done items get the migration time as `completed_at`, because the old rows do not
+  in the order of their old rows. Two names that would become one (cut to 80 characters, or an empty one beside a list
+  called like the default) stay two lists, the later with a number; a later run finds the list of each name through the
+  items that are there already. Done items get the migration time as `completed_at`, because the old rows do not
   record when they were ticked. "15 Brötchen" stays a title: the migration does not split quantities out of text (0007:
   executors do not re-parse sentences).
 - **Desktop:** the core migrates the `entries` table of the file `iris-store` used so far itself; there is only one

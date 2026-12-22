@@ -1,0 +1,19 @@
+# Daten zuerst bei einer Liste: Die Einträge und die Liste stehen in der Antwort. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Einkaufsliste: Einträge und Liste nennen"
+
+[[turn]]
+say = "Milch und Eier auf die Einkaufsliste"
+
+[expect]
+answer = ["Milch", "Eier", "Einkauf"]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "list_item"
+title = "Milch"
+list = "Einkauf"
+
+[[expect.entry]]
+kind = "list_item"
+title = "Eier"
+list = "Einkauf"

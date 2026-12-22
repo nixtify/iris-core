@@ -83,6 +83,23 @@ fn several_connections_can_create_and_write_the_file_at_once() {
     assert_eq!(positions.len(), 30, "no write worked on a stale order");
 }
 
+/// The moment the test above only hits by chance: someone else is writing while the new file changes over to WAL.
+#[test]
+fn opening_a_new_file_waits_for_whoever_is_creating_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = Connection::open(dir.path().join(crate::workspace::FILE)).unwrap();
+    other.execute_batch("BEGIN IMMEDIATE").unwrap();
+    std::thread::scope(|s| {
+        let opened = s.spawn(|| Workspace::open(dir.path()).map(drop));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!opened.is_finished(), "it did not wait: {:?}", opened.join());
+        other.execute_batch("ROLLBACK").unwrap();
+        opened.join().unwrap().unwrap();
+    });
+    let mode: String = other.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
+    assert_eq!(mode, "wal");
+}
+
 /// `Table` describes the schema by hand; this is what keeps the two equal.
 #[test]
 fn the_tables_are_described_as_they_are() {

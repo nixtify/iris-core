@@ -38,7 +38,8 @@ pub fn clean_name(raw: &str, max: usize) -> Result<String, NameFault> {
 }
 
 /// Like [`clean_name`], but for old data, which must not get lost over its name: control characters become spaces,
-/// those that reverse text go, and a long name ends after the last word that fits. `None` when nothing is left.
+/// those that reverse text go, and a long name ends after the last word that fits, unless that would cost more than half
+/// of it. `None` when nothing is left.
 pub fn repair_name(raw: &str, max: usize) -> Option<String> {
     if let Ok(name) = clean_name(raw, max) {
         return Some(name);
@@ -48,8 +49,7 @@ pub fn repair_name(raw: &str, max: usize) -> Option<String> {
     let end = match words.char_indices().nth(max) {
         None => words.len(),
         Some((limit, ' ')) => limit,
-        // a single long word has no better place to end
-        Some((limit, _)) => words[..limit].rfind(' ').unwrap_or(limit),
+        Some((limit, _)) => words[..limit].rfind(' ').filter(|end| end * 2 >= limit).unwrap_or(limit),
     };
     Some(words[..end].to_string()).filter(|name| !name.chars().all(is_blank))
 }
@@ -63,23 +63,41 @@ fn reverses_text(c: char) -> bool {
     matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
-/// White space, and characters without a picture of their own. Next to others they are fine (an emoji of a family is
-/// held together by them), but a name of nothing else looks empty.
+/// Nothing to see. Next to other characters these are fine, but a name of nothing else looks empty.
 fn is_blank(c: char) -> bool {
-    c.is_whitespace()
-        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{2064}'
-            | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}')
+    is_space(c) || is_invisible(c)
 }
 
-/// Two names are the same when their folded forms are: the case does not count ("Straße" and "STRASSE"), nor how an
-/// accent is encoded. The accent itself does: "Cafe" and "Café" are two names.
+/// White space, and the characters that look like it.
+fn is_space(c: char) -> bool {
+    c.is_whitespace() || matches!(c, '\u{2800}' | '\u{3164}' | '\u{ffa0}')
+}
+
+/// Characters without a picture of their own: Unicode's Default_Ignorable_Code_Point, without the two that take up room.
+/// An emoji of a family is held together by one of them, and some flags are written with others.
+fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
+        | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}'
+        | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// Two names are the same when their folded forms are. What does not count: the case ("Straße" and "STRASSE"), how an
+/// accent is encoded, invisible characters, and which and how much white space there is. The accent itself does count:
+/// "Cafe" and "Café" are two names.
 pub fn fold_name(name: &str) -> String {
-    fold_case(name.nfd())
+    fold(name, |_| true)
 }
 
 /// The form in which a search compares: like [`fold_name`], and without accents, so "kase" finds "Käse".
 pub fn fold_search(text: &str) -> String {
-    fold_case(text.nfd().filter(|c| !matches!(c, '\u{300}'..='\u{36f}')))
+    fold(text, |c| !matches!(c, '\u{300}'..='\u{36f}'))
+}
+
+/// `counts` says which characters of the decomposed text stay.
+fn fold(text: &str, counts: impl Fn(char) -> bool) -> String {
+    let seen = text.chars().filter(|c| !is_invisible(*c));
+    let folded = fold_case(seen.nfd().filter(|c| counts(*c)));
+    folded.split(is_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// Unicode's full case folding. The way over upper case is what makes "ß" the same as "ss" and "ς" the same as "σ".
@@ -101,7 +119,6 @@ fn fold_case(decomposed: impl Iterator<Item = char>) -> String {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct NaturalKey {
     parts: Vec<Part>,
-    folded: String,
     name: String,
 }
 
@@ -124,7 +141,7 @@ pub fn natural_key(name: &str) -> NaturalKey {
             rest = &rest[end..];
         }
     }
-    NaturalKey { parts, folded: fold_name(name), name: name.to_string() }
+    NaturalKey { parts, name: name.to_string() }
 }
 
 #[cfg(test)]
@@ -154,6 +171,21 @@ mod tests {
         for nothing in ["", "   ", "\u{a0}", "\u{200b}", "\u{2060}\u{feff}", " \u{ad} ", "\u{3164}", "\u{2800} \u{2800}", "\u{200d}\u{fe0f}"] {
             assert_eq!(clean_name(nothing, 80), Err(NameFault::Empty));
         }
+    }
+
+    /// Alone they are nothing to see, however many there are. Next to something they stay in the name.
+    #[test]
+    fn invisible_characters_make_no_name() {
+        let invisible: Vec<char> = ('\0'..=char::MAX).filter(|c| is_invisible(*c) && !reverses_text(*c)).collect();
+        // Unicode 17 lists 4174: without the 9 that reverse text and the 2 that look like a space
+        assert_eq!(invisible.len(), 4163);
+        for c in &invisible {
+            assert_eq!(clean_name(&c.to_string(), 80), Err(NameFault::Empty), "{c:?}");
+        }
+        let hidden: String = "Hinweis".chars().map(|c| char::from_u32(0xe0000 + c as u32).unwrap()).collect();
+        assert_eq!(clean_name(&hidden.repeat(20), 80), Err(NameFault::Empty));
+        let scotland = "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}";
+        assert_eq!(clean_name(scotland, 80).unwrap(), scotland);
     }
 
     #[test]
@@ -189,7 +221,10 @@ mod tests {
         assert_eq!(repaired("Brot und Käse", 8), "Brot und");
         assert_eq!(repaired("Brot und Käse", 9), "Brot und");
         assert_eq!(repaired("Brot und Käse", 13), "Brot und Käse");
+        // no word that fits, or only so short a one that most of the room would be wasted
         assert_eq!(repaired(&"ü".repeat(100), 80), "ü".repeat(80));
+        assert_eq!(repaired("Rezept: https://example.org/kartoffelsuppe", 30), "Rezept: https://example.org/ka");
+        assert_eq!(repaired(&format!("\u{feff} {}", "a".repeat(81)), 80), format!("\u{feff} {}", "a".repeat(78)));
         for nothing in ["", " \n ", "\0", "\u{200b}\n", "\u{202e}"] {
             assert_eq!(repair_name(nothing, 80), None);
         }
@@ -210,6 +245,13 @@ mod tests {
         for (a, b) in [("Straße", "STRASSE"), ("STRAẞE", "strasse"), ("Übung", "ÜBUNG"), (COMPOSED, DECOMPOSED), ("ΟΔΟΣ", "οδος"), ("ΟΔΟΣ", "οδοσ")] {
             assert_eq!(fold_name(a), fold_name(b), "{a} {b}");
         }
+        // hidden characters, other spaces, and two accents in either order
+        for other in ["\u{feff}Einkauf", "Einkauf\u{200b}", "Ein\u{ad}kauf", "Einkauf\u{e0061}", " Einkauf ", "\u{2060} EINKAUF"] {
+            assert_eq!(fold_name(other), "einkauf", "{other:?}");
+        }
+        assert_eq!(fold_name("Schule \u{a0} Mathe"), fold_name("Schule Mathe"));
+        assert_ne!(fold_name("Schule Mathe"), fold_name("SchuleMathe"));
+        assert_eq!(fold_name("a\u{323}\u{301}"), fold_name("a\u{301}\u{323}"));
         for (a, b) in [("Cafe", COMPOSED), ("Käse", "Kase"), ("Käse", "Kaese"), ("ısı", "isi"), ("Notiz 1", "Notiz 01")] {
             assert_ne!(fold_name(a), fold_name(b), "{a} {b}");
         }
@@ -217,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_search_ignores_accents_too() {
-        for (a, b) in [("Ä", "a"), ("KÄSE", "kase"), (COMPOSED, "cafe"), (DECOMPOSED, "CAFE"), ("Straße", "strasse"), ("Ệ", "e")] {
+        for (a, b) in [("Ä", "a"), ("KÄSE", "kase"), (COMPOSED, "cafe"), (DECOMPOSED, "CAFE"), ("Straße", "strasse"), ("Ệ", "e"), ("Do\u{ad}nau", "donau")] {
             assert_eq!(fold_search(a), fold_search(b), "{a} {b}");
         }
         // a mark that is part of the letter and no accent stays
@@ -239,7 +281,7 @@ mod tests {
     fn numbers_and_accents_sort_as_a_person_expects() {
         let expected = [
             "", "007", "7", "7a", "Apfel", "apfel", "Äpfel", "Apfel 2", "Notiz", "Notiz 1.9", "Notiz 1.10", "Notiz 2",
-            "notiz 10", "Notiz 18446744073709551616", "Notiz a", "Straße 3", "Strasse 20", "Übung", "Zucker",
+            "notiz 10", "Notiz 18446744073709551616", "Notiz a", "\u{feff}Salz", "Straße 3", "Strasse 20", "Übung", "Zucker",
         ];
         let mut names = expected;
         names.reverse();

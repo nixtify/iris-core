@@ -193,6 +193,26 @@ fn rows(f: &Fixture) -> Rows {
     rows
 }
 
+fn new_tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+    let id = format!("{:08x}", dice.roll(1 << 32));
+    e.insert(Table::Tag, row(json!({"id": id, "name": id}))).map(drop)
+}
+
+/// Puts a tag on a note or takes it off, and now and then deletes such a note or a tag or adds a new one.
+fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+    let some = |table: Table| e.rows(&format!("SELECT id FROM {} ORDER BY id LIMIT 6", table.name()), [], |r| r.get::<_, String>(0));
+    let (tags, notes) = (some(Table::Tag)?, some(Table::Note)?);
+    let what = dice.roll(10);
+    let (Some(tag), Some(note)) = (dice.pick(&tags), dice.pick(&notes)) else { return new_tag(e, dice) };
+    match what {
+        0 => new_tag(e, dice),
+        1 | 2 => e.delete(Table::Tag, &tag),
+        3 | 4 => e.delete(Table::Note, &note),
+        _ if e.get(Table::NoteTag, &link(&note, &tag))?.is_some() => e.delete(Table::NoteTag, &link(&note, &tag)),
+        _ => e.insert(Table::NoteTag, row(json!({"note_id": note, "tag_id": tag}))).map(drop),
+    }
+}
+
 /// Changes a few columns that structure does not depend on, so that steps often meet in one row.
 fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let table = [Table::Note, Table::Task][dice.roll(2)];
@@ -213,13 +233,13 @@ fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
 
 #[test]
 fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
-    let (mut done, mut beside, mut conflicts, mut rules) = (0, 0, 0, 0);
-    for seed in 7..15 {
+    let (mut done, mut beside, mut untagged, mut conflicts, mut rules) = (0, 0, 0, 0, 0);
+    for seed in 13..21 {
         let f = fixture();
         let mut dice = Dice(seed);
         f.user(|e| (0..8).try_for_each(|n| note(e, &format!("n{n}"), None).map(drop)));
         f.user(|e| list(e, "L").and((0..8).try_for_each(|n| task(e, &format!("t{n}"), "L", None, None).map(drop))));
-        let mut steps = Vec::new();
+        let (mut steps, mut times) = (Vec::new(), Vec::new());
         for _ in 0..30 {
             // three hands with a step each take turns
             let mut open = [Origin::Agent, Origin::Agent, Origin::User]
@@ -228,9 +248,18 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                 f.pass(1_000);
                 let hand = &mut open[dice.roll(3)];
                 let before = rows(&f);
-                let written = f.edit(&hand.step, |e| if dice.roll(3) == 0 { change(e, &mut dice) } else { scribble(e, &mut dice) });
+                let written = f.edit(&hand.step, |e| match dice.roll(4) {
+                    0 => change(e, &mut dice),
+                    1 => tag(e, &mut dice),
+                    _ => scribble(e, &mut dice),
+                });
                 match written {
-                    Ok(()) => hand.writes.push((before, rows(&f))),
+                    Ok(()) => {
+                        let after = rows(&f);
+                        let changed = after.iter().filter(|(key, row)| before.get(key) != Some(row));
+                        times.extend(changed.map(|(key, _)| (key.clone(), hand.step.clone(), f.now.load(Ordering::Relaxed))));
+                        hand.writes.push((before, after));
+                    }
                     Err(Error::Refused(_)) => assert_eq!(rows(&f), before),
                     Err(other) => panic!("{other}"),
                 }
@@ -251,7 +280,22 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
             match f.undo(&watched.step) {
                 Ok(undone) => {
                     let without = picture(&f);
-                    assert_eq!(Some(rows(&f)), expected, "seed {seed}");
+                    // only links whose tag is gone may stay away, and each of them is named
+                    let mut expected = expected.unwrap_or_else(|| panic!("seed {seed}: not refused"));
+                    let missing = |key: &(Table, String), row: &Row| {
+                        key.0 == Table::NoteTag && !without.0.contains_key(&(Table::Tag, row["tag_id"].as_str().unwrap().into()))
+                    };
+                    let lost: Vec<String> = undone.lost.iter().map(|lost| link(&lost.id, &lost.tag)).collect();
+                    let left_out: Vec<&String> = expected.iter().filter(|(key, row)| missing(key, row)).map(|(key, _)| &key.1).collect();
+                    assert_eq!(lost.iter().collect::<Vec<_>>(), left_out, "seed {seed}");
+                    untagged += usize::from(!lost.is_empty());
+                    expected.retain(|key, row| !missing(key, row));
+                    assert_eq!(rows(&f), expected, "seed {seed}");
+                    for (key, row) in without.0.iter().filter(|(_, row)| row.contains_key("modified_at")) {
+                        let stands = |step: &str| f.step(step).unwrap().state != State::Undone;
+                        let newest = times.iter().rev().find(|(changed, step, _)| changed == key && stands(step));
+                        assert_eq!(row["modified_at"], newest.map_or(START, |(_, _, time)| *time), "seed {seed}: {key:?}");
+                    }
                     done += 1;
                     // there and back again, and once more
                     let redone = f.undo(&undone.by).unwrap();
@@ -274,5 +318,6 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
         assert_eq!(f.read(|r| super::super::check::problems(r, &everything)).unwrap(), []);
         assert_sound(&f.raw());
     }
-    assert!(done > 60 && beside > 10 && conflicts > 30 && rules > 0, "{done} done, {beside} beside, {conflicts} conflicts, {rules} rules");
+    let counts = format!("{done} done, {beside} beside, {untagged} untagged, {conflicts} conflicts, {rules} rules");
+    assert!(done > 60 && beside > 10 && untagged > 0 && conflicts > 30 && rules > 0, "{counts}");
 }

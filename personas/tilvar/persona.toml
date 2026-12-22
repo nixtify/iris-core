@@ -1,0 +1,6 @@
+# The second character: a matter-of-fact secretary. An invented figure; he shows that another pack needs no code.
+id = "tilvar"
+name = "Tilvar"
+address = "formal"
+self_will = 0
+languages = ["de", "en"]

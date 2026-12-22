@@ -5,7 +5,7 @@ use super::journal::{self, Entry, MODIFIED};
 use super::order::{self, Back};
 use super::table::same;
 use super::write::Writer;
-use super::{step, Error, Origin, Problem, Reason, Result, Row, Slot, State, Step, Table, Workspace};
+use super::{step, Error, Origin, Problem, Reader, Reason, Result, Row, Slot, State, Step, Table, Workspace};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,12 +19,27 @@ pub struct TakenBack {
     pub step: Step,
     /// The id of the step that did it. Taking that one back brings the change back.
     pub by: String,
+    /// What is not as it was before the step, because the person has deleted these tags since.
+    pub lost: Vec<LostTag>,
+}
+
+/// A note or an item that came back without one of its tags.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LostTag {
+    /// [`Table::Note`] or [`Table::Task`].
+    pub table: Table,
+    pub id: String,
+    /// The title it has now.
+    pub name: String,
+    /// The name the tag had.
+    pub tag: String,
 }
 
 impl Workspace {
     /// Takes the step `id` back. It is refused when a column the step changed has another value by now, when a row it
     /// added is no longer as it left it, or when the result would break a rule, for example because a folder of the
-    /// step now holds a new note. An import is never taken back: the host has deleted its own copy since.
+    /// step now holds a new note. Only a deleted tag does not stand in the way: what had it comes back without it (see
+    /// [`TakenBack::lost`]). An import is never taken back: the host has deleted its own copy since.
     pub fn undo(&self, id: &str) -> Result<TakenBack> {
         let now = (self.clock)();
         self.transact(|tx| {
@@ -39,13 +54,24 @@ impl Workspace {
             require_unchanged(tx, &entries)?;
             oldest_values_first(&mut entries);
             let by = step::begin_undo(tx, &step, now)?;
+            // first, because it says which changes stand from here on
+            step::switch(tx, id)?;
             let mut writer = Writer::new(tx, &by);
+            let mut unlinked = BTreeSet::new();
             for entry in entries.iter().rev() {
-                take_back(&mut writer, entry).map_err(|e| name_the_row(&writer, entry, e))?;
+                let link = (entry.table, entry.id.as_str());
+                if entry.before.is_none() {
+                    // the step made the link itself, so nothing is missing without it
+                    unlinked.remove(&link);
+                } else if only_the_tag_is_gone(&writer.reader(), entry)? {
+                    unlinked.insert(link);
+                    continue;
+                }
+                take_back(tx, &mut writer, entry).map_err(|e| name_the_row(&writer, entry, e))?;
             }
             writer.settle()?;
-            step::switch(tx, id)?;
-            Ok(TakenBack { step: Step { state: State::Undone, ..step }, by })
+            let lost = unlinked.into_iter().filter_map(|(table, id)| lost_tag(tx, table, id).transpose()).collect::<Result<_>>()?;
+            Ok(TakenBack { step: Step { state: State::Undone, ..step }, by, lost })
         })
     }
 }
@@ -86,7 +112,7 @@ fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
         }
         rows.entry(row).or_default().write(entry.after.as_ref());
     }
-    let reader = super::Reader::new(conn);
+    let reader = Reader::new(conn);
     let mut problems = Vec::new();
     for ((table, id), left) in rows {
         let now = reader.get(table, id)?;
@@ -114,46 +140,63 @@ fn oldest_values_first(entries: &mut [Entry]) {
             let references = entries[i].table.shape().references;
             let stays = |c: &str| c == "position" || references.iter().any(|(r, _)| *r == c);
             let before = entries[earlier].before.take().unwrap_or_default();
-            let (stay, mut go): (Row, Row) = before.into_iter().partition(|(c, _)| stays(c));
+            let (stay, go): (Row, Row) = before.into_iter().partition(|(c, _)| stays(c));
             entries[earlier].before = Some(stay);
-            let left = entries[earlier].after.as_ref().and_then(|row| row.get(MODIFIED)).cloned();
-            let (before, after) = (entries[i].before.get_or_insert_default(), entries[i].after.get_or_insert_default());
-            match (before.get(MODIFIED), left) {
-                // someone else has changed the row in between, and that change stays
-                (Some(found), Some(left)) if *found != left => drop(go.remove(MODIFIED)),
-                (None, Some(left)) => drop(after.insert(MODIFIED.into(), left)),
-                _ => {}
-            }
-            before.extend(go);
+            entries[i].before.get_or_insert_default().extend(go);
         }
     }
 }
 
-fn take_back(writer: &mut Writer, entry: &Entry) -> Result<()> {
+/// Whether the way back leads over a link to a tag that no longer exists, while the note or the item is there. The step
+/// has not deleted that tag itself, or it would be back by now.
+fn only_the_tag_is_gone(reader: &Reader, entry: &Entry) -> Result<bool> {
+    let Some((owner, id, tag)) = linked(entry.table, &entry.id)? else { return Ok(false) };
+    Ok(reader.get(owner, &id)?.is_some() && reader.get(Table::Tag, &tag)?.is_none())
+}
+
+/// What a link connects: the table and the id of the owner, and the id of the tag. `None` for a row that is no link.
+fn linked(table: Table, id: &str) -> Result<Option<(Table, String, String)>> {
+    let owner = match table {
+        Table::NoteTag => Table::Note,
+        Table::TaskTag => Table::Task,
+        _ => return Ok(None),
+    };
+    let [id, tag] = <[String; 2]>::try_from(table.key_of(id)?).expect("a link has two keys");
+    Ok(Some((owner, id, tag)))
+}
+
+/// The tag of a link that was left out; `None` when the note or the item has gone with the undo as well.
+fn lost_tag(conn: &Connection, link: Table, id: &str) -> Result<Option<LostTag>> {
+    let Some((table, id, tag)) = linked(link, id)? else { return Ok(None) };
+    let Some(owner) = Reader::new(conn).get(table, &id)? else { return Ok(None) };
+    let tag = journal::last_name(conn, Table::Tag, &tag)?.unwrap_or_default();
+    Ok(Some(LostTag { table, id, name: table.label_of(&owner), tag }))
+}
+
+fn take_back(conn: &Connection, writer: &mut Writer, entry: &Entry) -> Result<()> {
     let Entry { table, id, .. } = entry;
     let Some(before) = &entry.before else { return writer.write(*table, id, None) };
     let reader = writer.reader();
     let current = reader.get(*table, id)?;
     let mut row = current.clone().unwrap_or_default();
     row.extend(before.clone());
-    if let (Some(current), Some(after)) = (&current, &entry.after) {
-        // the time of the newest change that is still in the row: the old one, unless someone has written since
-        if after.contains_key(MODIFIED) && current[MODIFIED] != after[MODIFIED] {
-            row.insert(MODIFIED.into(), current[MODIFIED].clone());
+    if table.has(MODIFIED) && before.keys().any(|c| c != "position") {
+        // not the time from before the step: that change may be gone too by now, or one behind the step may stand
+        if let Some(time) = journal::modified(conn, *table, id)? {
+            row.insert(MODIFIED.into(), time.into());
         }
     }
-    if let Some(stood) = &entry.stood {
-        let position = if order::group_id(*table, &row).as_ref() == Some(&stood.group) {
-            match order::place_back(&reader, *table, &row, stood.prev.as_deref())? {
+    if table.has("position") {
+        let stays = current.filter(|current| order::same_group(*table, current, &row));
+        let old = entry.stood.as_ref().filter(|stood| order::group_id(*table, &row).as_ref() == Some(&stood.group));
+        let position = match (old, stays) {
+            (Some(old), _) => match order::place_back(&reader, *table, &row, old.prev.as_deref())? {
                 Back::Exactly(position) => position.into(),
                 Back::Behind(prev) => writer.make_room(*table, &row, Slot::behind(prev.as_deref()))?.into(),
-            }
-        } else {
-            // someone has put it among other siblings since, where the old place means nothing
-            match current.filter(|current| order::same_group(*table, current, &row)) {
-                Some(current) => current["position"].clone(),
-                None => writer.make_room(*table, &row, Slot::Last)?.into(),
-            }
+            },
+            // the step did not move it, or someone has put it among other siblings since, where the old place means nothing
+            (None, Some(current)) => current["position"].clone(),
+            (None, None) => writer.make_room(*table, &row, Slot::Last)?.into(),
         };
         row.insert("position".into(), position);
     }

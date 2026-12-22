@@ -10,9 +10,10 @@ mod redo;
 mod rules;
 mod search;
 mod steps;
+mod tags;
 mod undo;
 
-use super::{link, Edit, Error, Origin, Problem, Reason, Result, Row, Slot, State, Table, Workspace};
+use super::{link, Edit, Error, LostTag, Origin, Problem, Reason, Result, Row, Slot, State, Table, Workspace};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
