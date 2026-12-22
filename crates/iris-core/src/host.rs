@@ -212,7 +212,7 @@ pub trait Host: Send + Sync {
     fn set_alarm(&self, _alarm: &AlarmRequest) -> Result<bool, HostError> {
         Err(HostError::Unavailable)
     }
-    /// The time of the next alarm that will ring, in milliseconds.
+    /// The time of the next alarm that will ring, in milliseconds. One that rings now is no longer the next.
     fn next_alarm(&self) -> Option<i64> {
         None
     }

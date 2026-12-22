@@ -100,8 +100,15 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    tool it came from, and so does the answer to a call that was looked up but could not be asked about (its `choices`
    can quote a notification). What does not count: the results of calls in the same answer, which the model had not read
    yet; a call the check refused; a no; `load_module`. So "Merk dir …" alone runs without a question. A yes to another
-   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. Not covered:
-   text of others that Iris quoted in an earlier answer and that stands in the history.
+   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. The result
+   of `memory.remember` itself does not count, so several wishes in a row run without a question.
+   **The same holds over several turns** (`informed`). Iris may repeat what she looked up, and her answer then stands in
+   the history. So the result of `agent_turn` and `agent_confirm` says whether the model had read a result in this turn or
+   the turn began with such an answer: `"informed": true`. The app keeps it with the answer and gives it
+   back: `{"role":"assistant","content":"…","informed":true}`. **A missing field counts as true**: an answer of the phone,
+   of another model or of an older app may quote anybody. Only `false` says that it does not. Only the messages that go to
+   the model count (the last 12). The field itself does not go to the model. Words of others that the user puts into the
+   own message count as the user's.
    **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
    of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
    `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or
@@ -121,6 +128,13 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
    the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
    call asks with the real name.
+
+   **An alarm** is known to Iris only by when it rings: the phone's next one, or the next time the clock shows the `time`
+   the user named (the question does not say which day that is). When that moment has come by the yes, nothing is
+   dismissed and the result is `not_found`: the alarm may be ringing or already turned off by hand, Iris cannot tell
+   which, and after the second the clock app would take the alarm of the next day. Rather an alarm too many than one too
+   few. The offline dialog does the same. Still open: when an alarm rings already at the time of the question, the phone
+   names the one after it as the next (roadmap 1.17d, part 2).
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
@@ -359,7 +373,7 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
-| `alarm.dismiss` | `time?`, `confirmed: false` | |
+| `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, the `time` or `at` of the alarm the user confirmed, `may_be_ringing: true` when that has come, `next?` |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
 | `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |
