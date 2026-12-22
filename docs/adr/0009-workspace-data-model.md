@@ -3,7 +3,8 @@
 Status: accepted (2026-12-21). Builds on 0008 (decisions 4, 5, 11, 13 and 16). It replaces the storage
 half of 0006 ("on Android the host owns storage"); the narrow JSON boundary of 0006 stays. Package 2.0 of the plan in
 iris-android `docs/ROADMAP.md`. No code: this record fixes tables, fields and rules for packages 2.1, 2.2, 2.4, 2.6,
-2.7, J6a and J6b. Its previews follow the open confirmation of package 0.5a (J7).
+2.7, J6a and J6b. Its previews follow the open confirmation of package 0.5a (J7). Undo in decision 5 was changed on the
+same day by package 2.1f; the addendum there says how.
 
 ## Context
 
@@ -317,7 +318,8 @@ commits it. A new request, a timeout or a tool result never does.
 **Undo: a journal of row changes per step.**
 
 - Two tables: `step` (`id`, `origin` agent, user, import or system, `turn_id`, `label`, `at`, `state` kept or undone)
-  and `journal` (`step_id`, `seq`, `table`, `row_id`, `before` JSON or NULL, `after` JSON or NULL).
+  and `journal` (`step_id`, `seq`, `table`, `row_id`, `before` JSON or NULL, `after` JSON or NULL). The addendum below
+  adds columns to both.
 - The store layer writes the journal in the same transaction as the change. Tools never write it, so no tool can
   forget it.
 - A step is one request of the user to the agent, from the first tool call to `done`, or one committed draft. In the
@@ -331,6 +333,7 @@ commits it. A new request, a timeout or a tool result never does.
 - Undo applies the `before` images in reverse order, but only if every row still equals its `after` image (system
   fields and `position` aside) and the result passes the same checks as a commit (references, uniqueness, no cycles).
   Otherwise the undo is refused as a whole and names the rows. Half an undo of data would leave a state nobody made.
+  (Since the addendum below, this holds for the columns the step changed, not for whole rows.)
   Device changes are not data: if a step's restore token has expired (`undo_ttl_ms`), the data part is still undone,
   and the answer names the device change that could not be taken back ("die Lautstärke konnte ich nicht
   zurückstellen").
@@ -346,6 +349,39 @@ would have to merge it. `VACUUM INTO` copies the file in one command and gives a
 `lang_vacuum`), but it also copies the journal, and an interrupted run can leave a damaged file; the copy of the data
 tables under a temporary name avoids both. SQLite's session extension (invertible changesets, `rusqlite` feature `session`) would give
 undo with less code, but its changesets are binary, so the preview would have to decode them anyway.
+
+**Addendum (2026-12-21, package 2.1f): undo by column.** With whole rows, a title set by Iris and a text typed by the
+person in the same note blocked each other: neither step could be taken back any more. Every change of a long note also
+cost its text twice, even a move. Where the points above say otherwise, this holds:
+
+- **Journal.** A change keeps only the columns that changed in `before` and `after`; a row that came or went is kept as a
+  whole. `modified_at` goes along with a change but never counts as one. A change of place in the manual order also keeps
+  where the row stood: `old_prev`, the sibling before it, and `old_group`, the siblings it was among.
+- **Undo** puts back the columns the step changed and leaves the others alone.
+  - It is refused when one of these columns no longer has the value the step left, now or between two writes of the step.
+    A row the step added is only removed when all of it still is as the step left it; otherwise text of the person would
+    go with it.
+  - New numbers from renumbering count neither as a change nor as something to take back. A row that is among other
+    siblings by now keeps its place there.
+  - The checks on the result stay. Old and new values that break a rule of the schema together (a time without a date)
+    refuse the undo as a whole and name the row.
+  - `modified_at` becomes the time of the newest change that is still in the row: the old time when nobody else has
+    written since, otherwise the time of that later change.
+- **Undo is a step** with `undoes`, the id of the step it took back, and with that step's origin and label. Taking it back
+  is the redo ("Wiederherstellen"), under the same rules. A step, its undo, the redo and so on change their state
+  together, so either the step or its latest redo can be taken back next, with the same result.
+- **Effects outside** (host entries, restore tokens) are handed out once, by the first undo, and stay recorded there. A
+  redo does not repeat them, and the answer says so.
+- **An import** of the host's old rows (`origin = import`, decision 6) cannot be taken back: the host has deleted its own
+  rows by then. The Markdown import of decision 7 is a confirmed draft and gets another origin.
+- `entry.undo` takes the latest step of the agent that still stands: not an undo, not a step that is undone already, and
+  not one that has changed nothing, such as the step of the request that asks.
+- **Drafts** (package 2.2) journal in the same form. The first check of a commit therefore compares the columns the draft
+  changed, and the whole row where the draft deletes one.
+
+What this accepts: two columns that belong together in meaning, such as a title and the text below it, can end up from
+different moments. Both are still there, and the alternative was to refuse. A long note that is appended to often still
+costs its old and new text each time; package 2.1e measures that on a phone.
 
 ### 6. Migration
 

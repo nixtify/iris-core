@@ -29,6 +29,9 @@ pub enum Error {
     StepClosed(String),
     #[error("step {0} is undone already")]
     Undone(String),
+    /// What an import brought cannot be taken back: the host has deleted its own copy since.
+    #[error("step {0} is an import")]
+    Imported(String),
     #[error("a read tried to write: {0}")]
     NotARead(String),
     #[error(transparent)]
@@ -51,8 +54,10 @@ pub struct Problem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reason {
-    /// Undo: the row is no longer what the step left behind.
+    /// Undo: what the step changed in the row is no longer as the step left it.
     Changed,
+    /// Undo: the old values and what was written since break this rule of the schema together (see [`Error::Invalid`]).
+    Breaks { rule: String },
     /// The row `column` points at does not exist.
     Missing { column: &'static str },
     /// The row cannot go, because row `id` of `table` still points at it.

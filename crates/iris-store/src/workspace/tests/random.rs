@@ -1,5 +1,5 @@
 //! Many random steps: undone backwards they give every earlier state again, and undone in any order each undo is
-//! either whole or refused.
+//! either whole or refused. With a second hand that writes in between, an undo takes back the step and nothing else.
 
 use super::*;
 
@@ -25,19 +25,21 @@ fn change(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let (folders, notes, lists, sections, tasks) = (all(Table::Folder)?, all(Table::Note)?, all(Table::List)?, all(Table::Section)?, all(Table::Task)?);
     let maybe = |dice: &mut Dice, from: &[String]| if dice.roll(3) == 0 { None } else { dice.pick(from) };
     let name = format!("Name {}", dice.roll(60));
+    // not a random UUID, because the ids decide what the dice pick
+    let new = format!("{:08x}", dice.roll(1 << 32));
     let ordered = [(Table::Folder, &folders), (Table::Note, &notes), (Table::List, &lists), (Table::Section, &sections), (Table::Task, &tasks)];
     let (table, ids) = ordered[dice.roll(ordered.len())];
     match dice.roll(12) {
-        0 => e.insert(Table::Folder, row(json!({"parent_id": maybe(dice, &folders), "name": name}))).map(drop),
-        1 | 2 => e.insert(Table::Note, row(json!({"folder_id": maybe(dice, &folders), "title": name, "body": "Hafermilch"}))).map(drop),
-        3 => e.insert(Table::List, row(json!({"name": name}))).map(drop),
+        0 => e.insert(Table::Folder, row(json!({"id": new, "parent_id": maybe(dice, &folders), "name": name}))).map(drop),
+        1 | 2 => e.insert(Table::Note, row(json!({"id": new, "folder_id": maybe(dice, &folders), "title": name, "body": "Hafermilch"}))).map(drop),
+        3 => e.insert(Table::List, row(json!({"id": new, "name": name}))).map(drop),
         4 => {
             let Some(list) = dice.pick(&lists) else { return Ok(()) };
-            e.insert(Table::Section, row(json!({"list_id": list, "name": name}))).map(drop)
+            e.insert(Table::Section, row(json!({"id": new, "list_id": list, "name": name}))).map(drop)
         }
         5 => {
             let Some(list) = dice.pick(&lists) else { return Ok(()) };
-            let new = json!({"list_id": list, "section_id": maybe(dice, &sections), "parent_id": maybe(dice, &tasks), "title": name});
+            let new = json!({"id": new, "list_id": list, "section_id": maybe(dice, &sections), "parent_id": maybe(dice, &tasks), "title": name});
             e.insert(Table::Task, row(new)).map(drop)
         }
         6 => {
@@ -132,4 +134,145 @@ fn undone_in_any_order_each_step_goes_whole_or_not_at_all() {
         assert_sound(&f.raw());
     }
     assert!(done > 30 && refused > 30, "{done} done, {refused} refused");
+}
+
+type Rows = BTreeMap<(Table, String), Row>;
+
+/// The state right before and right after each write of a step. What the step changed is read off these, not off the
+/// journal, so the journal cannot vouch for itself.
+struct Watched {
+    step: String,
+    writes: Vec<(Rows, Rows)>,
+}
+
+impl Watched {
+    /// What must be there when the step goes back from `now`, or `None` when it must be refused because something the
+    /// step wrote is not as it left it.
+    fn without(&self, mut now: Rows) -> Option<Rows> {
+        for (before, after) in self.writes.iter().rev() {
+            for key in before.keys().chain(after.keys()).collect::<std::collections::BTreeSet<_>>() {
+                match (before.get(key), after.get(key)) {
+                    (Some(before), Some(after)) => {
+                        for (column, left) in after.iter().filter(|(c, left)| before[*c] != **left) {
+                            let value = now.get_mut(key)?.get_mut(column)?;
+                            if value != left {
+                                return None;
+                            }
+                            *value = before[column].clone();
+                        }
+                    }
+                    (None, Some(after)) => {
+                        if now.remove(key)? != *after {
+                            return None;
+                        }
+                    }
+                    (Some(before), None) => {
+                        if now.insert(key.clone(), before.clone()).is_some() {
+                            return None;
+                        }
+                    }
+                    (None, None) => {}
+                }
+            }
+        }
+        Some(now)
+    }
+
+    /// Whether another hand has changed a row of the step after the step's last write to anything.
+    fn written_since(&self, now: &Rows) -> bool {
+        let (_, last) = self.writes.last().expect("a kept step has written");
+        let changed = |key: &(Table, String)| self.writes.iter().any(|(before, after)| before.get(key) != after.get(key));
+        last.iter().any(|(key, row)| changed(key) && now.get(key) != Some(row))
+    }
+}
+
+/// All rows without `modified_at`, which is no content.
+fn rows(f: &Fixture) -> Rows {
+    let mut rows = picture(f).0;
+    rows.values_mut().for_each(|row| drop(row.remove("modified_at")));
+    rows
+}
+
+/// Changes a few columns that structure does not depend on, so that steps often meet in one row.
+fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+    let table = [Table::Note, Table::Task][dice.roll(2)];
+    let ids: Vec<String> = e.rows(&format!("SELECT id FROM {} ORDER BY id LIMIT 6", table.name()), [], |r| r.get(0))?;
+    let Some(id) = dice.pick(&ids) else { return Ok(()) };
+    let n = dice.roll(4);
+    let day = ["2027-01-01", "2027-01-02"][n % 2];
+    let changes = match (table, dice.roll(4)) {
+        (_, 0) => json!({"title": format!("Titel {n}")}),
+        (Table::Note, 1) => json!({"pinned": n % 2}),
+        (Table::Note, _) => json!({"body": format!("Text {n}")}),
+        (_, 1) => json!({"priority": n}),
+        (_, 2) => json!({"due_date": day, "due_time": null, "due_zone": null}),
+        _ => json!({"due_date": day, "due_time": "10:00", "due_zone": "Europe/Berlin"}),
+    };
+    set(e, table, &id, changes)
+}
+
+#[test]
+fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
+    let (mut done, mut beside, mut conflicts, mut rules) = (0, 0, 0, 0);
+    for seed in 7..15 {
+        let f = fixture();
+        let mut dice = Dice(seed);
+        f.user(|e| (0..8).try_for_each(|n| note(e, &format!("n{n}"), None).map(drop)));
+        f.user(|e| list(e, "L").and((0..8).try_for_each(|n| task(e, &format!("t{n}"), "L", None, None).map(drop))));
+        let mut steps = Vec::new();
+        for _ in 0..30 {
+            // three hands with a step each take turns
+            let mut open = [Origin::Agent, Origin::Agent, Origin::User]
+                .map(|origin| Watched { step: f.begin_step(origin, None, "").unwrap(), writes: Vec::new() });
+            for _ in 0..8 {
+                f.pass(1_000);
+                let hand = &mut open[dice.roll(3)];
+                let before = rows(&f);
+                let written = f.edit(&hand.step, |e| if dice.roll(3) == 0 { change(e, &mut dice) } else { scribble(e, &mut dice) });
+                match written {
+                    Ok(()) => hand.writes.push((before, rows(&f))),
+                    Err(Error::Refused(_)) => assert_eq!(rows(&f), before),
+                    Err(other) => panic!("{other}"),
+                }
+            }
+            for watched in open {
+                if f.end_step(&watched.step).unwrap() {
+                    steps.push(watched);
+                }
+            }
+            // take back one of the last few, so that some of what it wrote still stands
+            let near = steps.len().saturating_sub(5);
+            let watched = &steps[near + dice.roll(steps.len() - near)];
+            if f.step(&watched.step).unwrap().state == State::Undone {
+                continue;
+            }
+            let (before, now) = (picture(&f), rows(&f));
+            let expected = watched.without(now.clone());
+            match f.undo(&watched.step) {
+                Ok(undone) => {
+                    let without = picture(&f);
+                    assert_eq!(Some(rows(&f)), expected, "seed {seed}");
+                    done += 1;
+                    // there and back again, and once more
+                    let redone = f.undo(&undone.by).unwrap();
+                    assert_eq!(picture(&f), before, "seed {seed}");
+                    f.undo(&redone.by).unwrap();
+                    assert_eq!(picture(&f), without, "seed {seed}");
+                    beside += usize::from(watched.written_since(&now));
+                }
+                Err(Error::Refused(problems)) => {
+                    assert_eq!(picture(&f), before);
+                    // a conflict is named as one; without one a rule must be the reason
+                    let changed = problems.iter().any(|p| p.reason == Reason::Changed);
+                    assert!(changed || expected.is_some(), "seed {seed}: {problems:?}");
+                    if changed { conflicts += 1 } else { rules += 1 }
+                }
+                Err(other) => panic!("{other}"),
+            }
+        }
+        let everything = picture(&f).0.into_keys().collect();
+        assert_eq!(f.read(|r| super::super::check::problems(r, &everything)).unwrap(), []);
+        assert_sound(&f.raw());
+    }
+    assert!(done > 60 && beside > 10 && conflicts > 30 && rules > 0, "{done} done, {beside} beside, {conflicts} conflicts, {rules} rules");
 }

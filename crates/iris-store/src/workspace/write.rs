@@ -1,31 +1,24 @@
 //! The one place that writes data tables. It checks references, writes, and journals what it did, all inside the
 //! caller's transaction.
 
+use super::journal::{self, Entry, Place};
 use super::read::Param;
 use super::table::same;
 use super::{check, order, Error, Reader, Reason, Result, Row, Slot, Table};
-use rusqlite::{params, params_from_iter, Connection};
+use rusqlite::{params_from_iter, Connection};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-/// What a write belongs to.
-pub(super) enum Cause<'a> {
-    /// A step, which journals it.
-    Step(&'a str),
-    /// Taking a step back. That is not journaled: the step's own journal says what was taken back, and there is no redo.
-    Undo,
-}
-
-/// The writes of one transaction.
+/// The writes of one transaction, all for one step.
 pub(super) struct Writer<'a> {
     conn: &'a Connection,
-    cause: Cause<'a>,
+    step: &'a str,
     touched: BTreeSet<(Table, String)>,
 }
 
 impl<'a> Writer<'a> {
-    pub fn new(conn: &'a Connection, cause: Cause<'a>) -> Self {
-        Self { conn, cause, touched: BTreeSet::new() }
+    pub fn new(conn: &'a Connection, step: &'a str) -> Self {
+        Self { conn, step, touched: BTreeSet::new() }
     }
 
     pub fn reader(&self) -> Reader<'a> {
@@ -33,16 +26,30 @@ impl<'a> Writer<'a> {
     }
 
     /// Brings the row `id` to `target`: inserts it, changes the columns of `target` that differ, or deletes it (`None`).
-    /// `moved` says that this changes the row's place in the manual order, not only the number that stands for it.
-    pub fn write(&mut self, table: Table, id: &str, target: Option<&Row>, moved: bool) -> Result<()> {
+    pub fn write(&mut self, table: Table, id: &str, target: Option<&Row>) -> Result<()> {
+        self.put(table, id, target, false)
+    }
+
+    /// `renumbering` says that a new `position` is only another number for the same place among the siblings.
+    fn put(&mut self, table: Table, id: &str, target: Option<&Row>, renumbering: bool) -> Result<()> {
         let reader = self.reader();
         let before = reader.get(table, id)?;
+        let target = target.map(|columns| {
+            let mut row = before.clone().unwrap_or_default();
+            row.extend(columns.clone());
+            row
+        });
+        let moved = !renumbering
+            && match (&before, &target) {
+                (Some(old), Some(row)) => old.get("position") != row.get("position") || !order::same_group(table, old, row),
+                _ => table.has("position"),
+            };
         // where it stood has to be read before the write
-        let old_prev = match &before {
-            Some(row) if moved => order::previous(&reader, table, row)?,
-            _ => None,
+        let stood = match before.as_ref().filter(|_| moved).and_then(|row| Some((row, order::group_id(table, row)?))) {
+            Some((row, group)) => Some(Place { group, prev: order::previous(&reader, table, row)? }),
+            None => None,
         };
-        let written = match (&before, target) {
+        let written = match (&before, &target) {
             (None, None) => false,
             (None, Some(row)) => self.insert(table, row)?,
             (Some(old), Some(row)) => self.update(table, id, old, row)?,
@@ -52,17 +59,12 @@ impl<'a> Writer<'a> {
             return Ok(());
         }
         self.touched.insert((table, id.to_string()));
-        let Cause::Step(step) = self.cause else { return Ok(()) };
         // the row as SQLite stored it, defaults and conversions included: undo compares with this
         let after = reader.get(table, id)?;
-        let json = |row: &Option<Row>| row.as_ref().map(serde_json::to_string).transpose();
-        self.conn
-            .prepare_cached(
-                "INSERT INTO journal(step_id, seq, table_name, row_id, before, after, moved, old_prev)
-                 VALUES (?1, (SELECT coalesce(max(seq), 0) + 1 FROM journal WHERE step_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7)",
-            )?
-            .execute(params![step, table.name(), id, json(&before)?, json(&after)?, moved, old_prev])?;
-        Ok(())
+        match Entry::of(table, id, before, after, moved, stood) {
+            Some(entry) => journal::record(self.conn, self.step, &entry),
+            None => Ok(()),
+        }
     }
 
     fn insert(&self, table: Table, row: &Row) -> Result<bool> {
@@ -133,7 +135,7 @@ impl<'a> Writer<'a> {
         }
         for (n, mut sibling) in (1..).zip(order::everyone(&reader, table, row)?) {
             sibling.insert("position".into(), Value::from(n * order::GAP));
-            self.write(table, &table.id_of(&sibling), Some(&sibling), false)?;
+            self.put(table, &table.id_of(&sibling), Some(&sibling), true)?;
         }
         order::position_at(&reader, table, row, slot)?.ok_or(Error::Invalid { rule: "position".into() })
     }
