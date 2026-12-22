@@ -18,6 +18,21 @@ re = '\b(?:which|show|list|all|what)\b.*\balarms\b'
 intent = "set"
 re = '\b(?:set|create|make|add|new|start)\b.*\balarm\b|\bwake me\b|\bwake up call\b|\balarm (?:for|at|in|tomorrow|tonight)\b|^alarm$'
 
+# what may be a request to turn one off; `off` below decides
+[[pattern]]
+intent = "off"
+re = '^(?:(?:can|could|would) you )?(?:please )?(?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove|clear|get rid of)\b.*\balarm\b|\balarm\b.*\boff$|\bneed\b.*\balarm\b|^no\b.*\balarm\b'
+
+[expressions]
+# a request to turn an alarm off, once the time is taken out of the sentence
+off = '''(?x)
+  ^(?:(?:can|could|would)\ you\ )?(?:please\ )?
+   (?:(?:turn|switch|shut)\ off|dismiss|stop|cancel|skip|disable|delete|remove|clear|get\ rid\ of)\ (?:(?:the|my|this|next)\ )*(?:\S+\ )?alarm(?:\ off)?$
+ |^(?:(?:can|could|would)\ you\ )?(?:please\ )?(?:(?:turn|switch|shut)\ )?(?:(?:the|my|this|next)\ )*(?:\S+\ )?alarm\ off$
+ |^(?:i\ )?(?:don't|dont|do\ not)\ (?:need|want)\ (?:(?:the|my|an|any)\ )*alarm(?:\ (?:anymore|any\ more))?$
+ |^no\ alarm$
+'''
+
 [messages]
 set = "The alarm is set for {when}."
 handed_over = "Alarm for {when} sent to the clock app. Android has not confirmed it."

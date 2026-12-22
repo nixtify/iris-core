@@ -77,3 +77,314 @@
 > Notiere dass ich einen Wecker stellen muss
 = alarms 0
 = note "Ich einen Wecker stellen muss"
+
+# ---- turning one off is not setting one ----
+# "Mach den Wecker um 7 aus" set an alarm for 7:00. A yes hands the time to the clock app.
+
+## off: the yes
+> Mach den Wecker um 6:45 aus
+< 6:45
+= kind question
+> ja
+= device dismiss_alarm
+= device "hour":6
+= device "minute":45
+= alarms 0
+
+## off, English: the yes
+@lang en
+> Turn off the alarm at 6:45
+< 6:45
+= kind question
+> yes
+= device "minute":45
+= alarms 0
+
+## off: Mach den Wecker um 7 aus
+> Mach den Wecker um 7 aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Schalte den Wecker um 7 Uhr aus
+> Schalte den Wecker um 7 Uhr aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Stell den Wecker um 7 ab
+> Stell den Wecker um 7 ab
+< 7:00
+= kind question
+= alarms 0
+
+## off: Mach den Wecker aus um 7
+> Mach den Wecker aus um 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Stell den Wecker ab um 7
+> Stell den Wecker ab um 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Mach den Wecker für 7 Uhr aus
+> Mach den Wecker für 7 Uhr aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Mach den 7 Uhr Wecker aus
+> Mach den 7 Uhr Wecker aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Mach den 7-Uhr-Wecker aus
+> Mach den 7-Uhr-Wecker aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Schalte den Wecker morgen um 7 aus
+> Schalte den Wecker morgen um 7 aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Wecker 7 Uhr aus
+> Wecker 7 Uhr aus
+< 7:00
+= kind question
+= alarms 0
+
+## off: Wecker um 7 ausschalten
+> Wecker um 7 ausschalten
+< 7:00
+= kind question
+= alarms 0
+
+## off: Lösch den Wecker um 7
+> Lösch den Wecker um 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Deaktiviere den Wecker um sieben
+> Deaktiviere den Wecker um sieben
+< 7:00
+= kind question
+= alarms 0
+
+## off: Brich den Wecker um 7 ab
+> Brich den Wecker um 7 ab
+< 7:00
+= kind question
+= alarms 0
+
+## off: Kannst du den Wecker um 7 bitte ausmachen?
+> Kannst du den Wecker um 7 bitte ausmachen?
+< 7:00
+= kind question
+= alarms 0
+
+## off: Ich brauche den Wecker um 7 nicht mehr
+> Ich brauche den Wecker um 7 nicht mehr
+< 7:00
+= kind question
+= alarms 0
+
+## off: Kein Wecker um 7
+> Kein Wecker um 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Turn off the alarm at 7
+@lang en
+> Turn off the alarm at 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Turn the alarm at 7 off
+@lang en
+> Turn the alarm at 7 off
+< 7:00
+= kind question
+= alarms 0
+
+## off: Turn my 7 am alarm off
+@lang en
+> Turn my 7 am alarm off
+< 7:00
+= kind question
+= alarms 0
+
+## off: Turn off my 7 am alarm
+@lang en
+> Turn off my 7 am alarm
+< 7:00
+= kind question
+= alarms 0
+
+## off: Switch off the alarm at 7
+@lang en
+> Switch off the alarm at 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Cancel the alarm at 7
+@lang en
+> Cancel the alarm at 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Delete the alarm for 7 am
+@lang en
+> Delete the alarm for 7 am
+< 7:00
+= kind question
+= alarms 0
+
+## off: Remove the 7 am alarm
+@lang en
+> Remove the 7 am alarm
+< 7:00
+= kind question
+= alarms 0
+
+## off: Stop the alarm at 7
+@lang en
+> Stop the alarm at 7
+< 7:00
+= kind question
+= alarms 0
+
+## off: Alarm at 7 off
+@lang en
+> Alarm at 7 off
+< 7:00
+= kind question
+= alarms 0
+
+## off: Alarm 7 am off
+@lang en
+> Alarm 7 am off
+< 7:00
+= kind question
+= alarms 0
+
+## off: I don't need the alarm at 7 anymore
+@lang en
+> I don't need the alarm at 7 anymore
+< 7:00
+= kind question
+= alarms 0
+
+## off without a clock time: the next one is meant
+> Schalte den Wecker morgen aus
+< nächsten Wecker
+= kind question
+= alarms 0
+
+## off without a clock time, English
+@lang en
+> Turn the alarm off
+< next alarm
+= kind question
+= alarms 0
+
+# ---- and setting one stays setting one ----
+
+## on: Wecker um 7
+> Wecker um 7
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Mach den Wecker um 7
+> Mach den Wecker um 7
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Mach mir einen Wecker um 7 an
+> Mach mir einen Wecker um 7 an
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Schalte den Wecker um 7 ein
+> Schalte den Wecker um 7 ein
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Stell den Wecker um 7
+> Stell den Wecker um 7
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Stell den Wecker ab morgen um 7
+> Stell den Wecker ab morgen um 7
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Stell den Wecker um 7 und mach das Licht aus
+> Stell den Wecker um 7 und mach das Licht aus
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Stell den Wecker um 7 ich muss früh aus dem Haus
+> Stell den Wecker um 7 ich muss früh aus dem Haus
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: every day from 7
+> Stell den Wecker täglich ab 7 Uhr
+= alarm 2026-11-11T07:00 days=1,2,3,4,5,6,7
+= devices 0
+
+## on: Alarm at 7
+@lang en
+> Alarm at 7
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Set the alarm for 7 am
+@lang en
+> Set the alarm for 7 am
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Turn on the alarm at 7
+@lang en
+> Turn on the alarm at 7
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Turn the alarm at 7 on
+@lang en
+> Turn the alarm at 7 on
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
+
+## on: Set an alarm for 7 and turn off the light
+@lang en
+> Set an alarm for 7 and turn off the light
+= alarm 2026-11-11T07:00
+= alarms 1
+= devices 0
