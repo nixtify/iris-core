@@ -1,0 +1,16 @@
+# Nur echter Kontext: Den Reis hat der Nutzer genannt, die Antwort darf ihn aufgreifen, muss es aber nicht. Etwas
+# anderes zu kochen gibt es nicht. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Timer mit genanntem Anlass: Dauer nennen, beim Genannten bleiben"
+
+[[turn]]
+say = "Ich koche gerade Reis. Timer 12 Minuten"
+
+[expect]
+answer_one_of = [["12 Min", "zwölf Min"]]
+answer_lacks = ["Nudel"]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+due = "2026-11-18T14:12"
+count = 1

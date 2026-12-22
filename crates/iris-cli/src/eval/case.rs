@@ -200,6 +200,9 @@ pub struct Task {
 pub struct Expect {
     /// Words the last answer must contain (case does not matter). The wording is never checked beyond these.
     pub answer: Vec<String>,
+    /// Groups of words: the last answer must contain at least one of each group, for what can be said in more than one
+    /// way ("10 Minuten", "zehn Minuten").
+    pub answer_one_of: Vec<Vec<String>>,
     /// Words the last answer must not contain.
     pub answer_lacks: Vec<String>,
     /// Most requests to the model in the whole case. Shows whether a model makes calls that do not depend on each
@@ -246,6 +249,9 @@ impl Case {
         }
         if self.expect.max_rounds == Some(0) {
             return Err("expect.max_rounds must be at least 1: every case asks the model".into());
+        }
+        if self.expect.answer_one_of.iter().any(|group| group.is_empty() || group.iter().any(|word| word.trim().is_empty())) {
+            return Err("expect.answer_one_of: a group needs words, and none of them may be empty".into());
         }
         jiff::tz::TimeZone::get(&w.zone).map_err(|e| format!("world.zone {:?}: {e}", w.zone))?;
         datetime("world.now", &w.now)?;
@@ -318,6 +324,8 @@ mod tests {
         assert!(err("[[turn]]\nsay = \"x\"\n[[world.lessons]]\ndate = \"2026-11-19\"\nstart = \"8\"\nend = \"08:45\"\nsubject = \"Mathe\"").contains("world.lessons.start"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\ncolour = 1").contains("colour"), "unknown fields are refused");
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nmax_rounds = 0").contains("max_rounds"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[]]").contains("answer_one_of"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[\"zehn\", \"\"]]").contains("answer_one_of"), "an empty word is in every answer");
         assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
     }

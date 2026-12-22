@@ -77,6 +77,7 @@ answer = ["Zahnarzt"]                  # optional: words this turn's answer must
 
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
+answer_one_of = [["10 Uhr", "zehn Uhr"]]   # groups: at least one word of each, for what can be said in several ways
 answer_lacks = ["Samstag"]             # words it must not contain
 max_rounds = 3                         # optional: most requests to the model in the whole case
 
@@ -93,7 +94,13 @@ Checks: `entry` (kind, title, list, due, done, repeat), `call` (the phone's own 
 tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
 list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
 names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). Times are
-local `YYYY-MM-DDTHH:MM`. The wording of an answer is never checked beyond single required words.
+local `YYYY-MM-DDTHH:MM`. The wording of an answer is never checked beyond single words.
+
+The cases `antwort_*` check how Iris answers (personas/README.md): that she names what was really entered, makes up no
+occasion and uses no stock phrase. Their limits: a ban on words finds only the inventions somebody thought of, and
+with a hand-built cassette a case only shows that its checks work. Whether the tone is right, a person judges by
+reading the answers of a real run. `antwort_verhoert` makes sense only with its hand-built cassette, in which the model
+sets the wrong time; leave it out of a recording.
 
 `max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one
 round for the calls, one for the answer. Loading a module (`load_module`) costs a round of its own. With a hand-built
@@ -123,7 +130,7 @@ the system instruction (`lang/agent/`) or to a case's memory does show, as a mis
   To build one, write the answers with `"request": null` and run the case with `--rebuild`: the answers are played
   back in order and the requests written as they are now. After a change to the system instruction, the memory or
   what a tool returns, `cargo run -p iris-cli -- eval all --rebuild` brings every hand-built cassette up to date
-  without a model; read the diff and the report, since an answer may no longer fit. Recorded cassettes are refused.
+  without a model (and `eval crates/iris-cli/tests/evals/termin_falsch.toml --rebuild` the one of the tests); read the diff and the report, since an answer may no longer fit. Recorded cassettes are refused.
 - `recorded`: answers of a real model, with the model, the reasoning level, its price from the catalog and the time of
   recording.
 

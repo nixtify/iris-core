@@ -1,5 +1,5 @@
-# Die technischen Regeln der Systemanweisung, auf Deutsch. Davor steht der Text des Charakter-Pakets (personas/README.md),
-# danach das Gedächtnis. Wer Iris ist und wie sie spricht, gehört ins Paket, nicht hierher. Platzhalter: {weekday},
+# Die technischen Regeln der Systemanweisung, auf Deutsch. Davor steht der Text des Charakter-Pakets (personas/README.md)
+# mit dem Satz zur Anrede (unten, [address]), danach das Gedächtnis. Wer Iris ist und wie sie spricht, gehört ins Paket, nicht hierher. Platzhalter: {weekday},
 # {today}, {time}, {zone}.
 code = "de"
 weekdays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
@@ -19,3 +19,8 @@ memory = "Was du über den Nutzer weißt:"
 # Das Werkzeug load_module: Es lädt Module, deren Werkzeuge in dieser Anfrage noch nicht angeboten sind. Danach folgt die Liste "Modul (Werkzeuge)".
 load_module = "Lädt weitere Werkzeuge, wenn keins der angebotenen passt; danach heißen sie modul_verb (etwa weather_forecast). Ladbar:"
 load_module_arg = "Die Module, die du brauchst."
+
+# Wie das Paket den Nutzer anredet (`address` in persona.toml). Der passende Satz steht direkt hinter dem Pakettext.
+[address]
+informal = "Du duzt den Nutzer, auch wenn er dich siezt."
+formal = "Du siezt den Nutzer, auch wenn er dich duzt."
