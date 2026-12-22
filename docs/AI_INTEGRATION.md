@@ -114,10 +114,10 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | Action | Arguments | exec | Needs | Risk |
 |---|---|---|---|---|
 | `timer.set` | seconds, label? | timer | schedule | act |
-| `timer.cancel` | label?, all? | timer | schedule | act |
-| `timer.pause` | label? | timer | schedule | act |
-| `timer.resume` | label? | timer | schedule | act |
-| `timer.extend` | seconds, label? | timer | schedule | act |
+| `timer.cancel` | label?, id?, all? | timer | schedule | act |
+| `timer.pause` | label?, id? | timer | schedule | act |
+| `timer.resume` | label?, id? | timer | schedule | act |
+| `timer.extend` | seconds, label?, id? | timer | schedule | act |
 | `timer.show` | label? | timer | – | read |
 | `alarm.set` | time, date?, repeat? | alarm | alarm | act |
 | `alarm.next` | – | alarm | alarm | read |
@@ -125,8 +125,8 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `alarm.dismiss` | time? | alarm | alarm | delete |
 | `reminder.create` | title, date, time, repeat?, days? | reminder | schedule | act |
 | `reminder.show` | – | reminder | – | read |
-| `reminder.delete` | title | reminder | schedule | delete |
-| `reminder.move` | title, date, time | reminder | schedule | act |
+| `reminder.delete` | title, id? | reminder | schedule | delete |
+| `reminder.move` | title, id?, date, time | reminder | schedule | act |
 | `list.add` | list, items | lists | – | act |
 | `list.show` | list? | lists | – | read |
 | `list.check` | item, list? | lists | – | act |
@@ -154,7 +154,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `search.web` | query | device | device | act |
 | `music.playing` | – | device | media | read |
 | `notification.read` | from? | device | notifications | read |
-| `notification.reply` | message, from? | device | notifications | send |
+| `notification.reply` | message, from?, id? | device | notifications | send |
 | `music.control` | action, query? | host (`Phone::call`) | media | act |
 | `app.open` | app | host (`Phone::call`) | apps | act |
 | `navigation.start` | place | host (`Phone::call`) | maps | act |
@@ -193,7 +193,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `memory.remember` | fact | host (`Phone::call`) | memory | act |
 | `memory.recall` | about? | host (`Phone::call`) | memory | read |
 | `memory.forget` | fact | host (`Phone::call`) | memory | delete |
-| `reminder.rename` | title, new_title | reminder | – | act |
+| `reminder.rename` | title, id?, new_title | reminder | – | act |
 | `list.move` | item, list?, to | lists | – | act |
 | `list.rename` | item, list?, new_text | lists | – | act |
 | `note.edit` | text, new_text | notes | – | act |
@@ -284,6 +284,17 @@ app that does not say whether it did it. A skill that gives no data still sends 
 `own_notifications` means that Iris may show her own notifications, for timers and reminders; `notifications` is the
 access to those of other apps, for `notification.*` and `music.playing`.
 
+**Which one is meant** (`iris-skills`, `choice.rs`). Every entry of `choices`, and of the lists a `not_found` comes with,
+carries an `id`: four letters and digits, more only where two would begin the same way. The same call with that `id`
+reaches exactly this entry, so two reminders of the same name, a timer without one, or Sam beside Samira can all be
+chosen. The `id` decides alone: the name beside it is not looked at, and when nothing has it any more the result is
+`not_found` with what there is now, never the entry the name would fit. It is worked out from the entry's own key for
+every call and nothing is remembered. The model does not see the results of earlier turns, so when the user answers
+in the next turn, it makes the call again, gets the choices with their `id` and picks one (`evals/erinnerung_welche.toml`).
+Without an `id`, a reminder or a sender of exactly the name goes before one that only contains it. `text` stands with a
+notification only when another choice has the same sender and app: its first 60 characters. The key of a notification
+stays on the phone.
+
 **Whether it will ring.** The phone can refuse an alert, or take one that nobody would hear (`Phone::schedule` answers
 false). The core then asks `has_capability("ring_timer")` or `has_capability("ring_reminder")`, by the kind of the entry,
 since the user can switch them off separately: false means the permission is missing, true that something else went
@@ -303,14 +314,14 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `timer.set` | `label?, seconds, ends_at, may_ring_late?` | `denied` names the `permission` |
 | `timer.show` | `timers`: `[{label?, left_seconds, ends_at}]`, a paused one with `paused: true` in place of `ends_at` | `not_found` with the `timers` there are |
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
-| `timer.cancel` | `cancelled`: timers as above | the same |
+| `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
-| `alarm.next` | `next`: a time or null | |
-| `alarm.show` | `opened: "clock_app"`, `next` (Android tells no other alarm) | |
+| `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
+| `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
-| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found`, `ambiguous` with `choices` (reminders) |
+| `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |
 | `reminder.delete` | the deleted reminder | the same |
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
@@ -324,7 +335,7 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `search.web` | `query`, `opened: "browser"` | |
 | `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
-| `notification.reply` | `to`, `confirmed: false` | `not_found`, `ambiguous` with `choices` (names) |
+| `notification.reply` | `to`, `confirmed: false` | `not_found`, after an `id` with the `choices` there are; `ambiguous` with `choices`: `[{id, from, app, text?}]`, at most 20, `more` |
 | `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it

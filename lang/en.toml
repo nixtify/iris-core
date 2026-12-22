@@ -175,6 +175,7 @@ texts = "Short phrases without verbs or punctuation."
 expression = "Digits and + - * / ^ ( ) . , % only."
 message = "Free text in full sentences, exactly as it is to be sent."
 line = "One line, punctuation allowed."
+id = "id from a result (choices); it alone decides."
 markdown = "Markdown with line breaks: headings, lists, - [ ] for a checkbox, **bold**."
 weekdays = "Days of the week as mon, tue, wed, thu, fri, sat, sun."
 

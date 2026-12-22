@@ -1,0 +1,37 @@
+# Zwei Erinnerungen mit gleichem Namen: Iris fragt nach, und die Antwort kommt erst im nächsten Zug. Die Ergebnisse
+# des ersten Zugs sieht das Modell dann nicht mehr. Es ruft das Werkzeug noch einmal auf, bekommt die Möglichkeiten
+# samt id und wählt im selben Zug. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Erinnerung verschieben, zwei heißen gleich, Auswahl im nächsten Zug"
+
+[[world.entries]]
+kind = "reminder"
+title = "Zahnarzt"
+due = "2026-11-20T09:00"
+
+[[world.entries]]
+kind = "reminder"
+title = "Zahnarzt"
+due = "2026-11-23T10:00"
+
+[[turn]]
+say = "Verschieb die Erinnerung Zahnarzt auf 11 Uhr."
+answer = ["Freitag", "Montag"]
+
+[[turn]]
+say = "Die am Montag."
+
+[expect]
+answer = ["Montag", "11"]
+max_rounds = 5
+
+[[expect.entry]]
+kind = "reminder"
+title = "Zahnarzt"
+due = "2026-11-20T09:00"
+count = 1
+
+[[expect.entry]]
+kind = "reminder"
+title = "Zahnarzt"
+due = "2026-11-23T11:00"
+count = 1

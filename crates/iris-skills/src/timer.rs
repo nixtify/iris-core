@@ -1,6 +1,6 @@
 //! Timers: set, ask how long is left, cancel. Several can run at once, each with a name.
 
-use crate::data;
+use crate::{choice, data};
 use iris_core::time::{describe, describe_duration, resolve, scan, scan_duration, HalfDay};
 use iris_core::actions::Args;
 use iris_core::{ring, Card, Cx, Entry, EntryKind, HostError, Reply, Ring, Skill};
@@ -32,15 +32,14 @@ impl Skill for Timer {
                 // timers run, but none of that name: the model learns which ones do
                 let missed = shown.is_empty() && !timers.is_empty();
                 let reply = show(cx, shown);
-                if missed { reply.with_error("not_found", facts(cx, "timers", &timers)) } else { reply }
+                if missed { reply.with_error("not_found", choices(cx, "timers", &timers)) } else { reply }
             }
-            "timer.cancel" => match chosen(cx, label.as_deref(), args.flag("all").unwrap_or(false)) {
+            "timer.cancel" => match chosen(cx, args, args.flag("all").unwrap_or(false)) {
                 Ok(targets) => remove(cx, targets),
                 Err(reply) => *reply,
             },
-            "timer.pause" | "timer.resume" | "timer.extend" => match chosen(cx, label.as_deref(), false) {
-                Ok(targets) if targets.len() == 1 => apply(cx, targets[0].clone(), &action["timer.".len()..], secs),
-                Ok(several) => unclear(cx, &several),
+            "timer.pause" | "timer.resume" | "timer.extend" => match chosen(cx, args, false) {
+                Ok(mut one) => apply(cx, one.remove(0), &action["timer.".len()..], secs),
                 Err(reply) => *reply,
             },
             _ => return None,
@@ -196,6 +195,13 @@ fn facts(cx: &Cx, key: &str, timers: &[Entry]) -> Value {
     json!({ key: timers.iter().map(|t| fact(cx, t)).collect::<Vec<_>>() })
 }
 
+/// Timers the model can choose from: as in `facts`, each with the `id` that names it.
+fn choices(cx: &Cx, key: &str, timers: &[Entry]) -> Value {
+    let running = running(cx);
+    let choice = |t: &Entry| data::with(json!({"id": choice::id(&t.id, running.iter().map(|r| r.id.as_str()))}), fact(cx, t));
+    json!({ key: timers.iter().map(choice).collect::<Vec<_>>() })
+}
+
 fn query(cx: &mut Cx) -> Reply {
     let mut timers = running(cx);
     if timers.is_empty() {
@@ -271,33 +277,31 @@ fn remove(cx: &mut Cx, targets: Vec<Entry>) -> Reply {
 
 /// Several timers fit what the action names: nothing happens, and the model learns between which to ask.
 fn unclear(cx: &Cx, timers: &[Entry]) -> Reply {
-    Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", facts(cx, "choices", timers))
+    Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", choices(cx, "choices", timers))
 }
 
 fn same_name(title: &str, label: &str) -> bool {
     title.trim().to_lowercase() == label.trim().to_lowercase()
 }
 
-/// The running timers an action means: all of them, the one named `label`, or the only one. Several without a name
-/// are unclear: nothing happens and the user is told so.
-fn chosen(cx: &Cx, label: Option<&str>, all: bool) -> Result<Vec<Entry>, Box<Reply>> {
+/// The running timers an action means: the one with the `id`, whatever name stands beside it; otherwise those named
+/// `label`, or all when there is no name. Several are meant only with `all`. Without it they are unclear: nothing
+/// happens, and the model learns between which to ask.
+fn chosen(cx: &Cx, args: &Args, all: bool) -> Result<Vec<Entry>, Box<Reply>> {
     let timers = running(cx);
     if timers.is_empty() {
-        return Err(Box::new(Reply::done(cx.msg("none", &[])).with_error("not_found", facts(cx, "timers", &[]))));
+        return Err(Box::new(Reply::done(cx.msg("none", &[])).with_error("not_found", choices(cx, "timers", &[]))));
     }
-    if all {
-        return Ok(timers);
-    }
-    match label {
-        Some(l) => {
-            let named: Vec<Entry> = timers.iter().filter(|t| same_name(&t.title, l)).cloned().collect();
-            if named.is_empty() {
-                return Err(Box::new(Reply::failed(cx.msg("not_found", &[])).with_error("not_found", facts(cx, "timers", &timers))));
-            }
-            Ok(named)
-        }
-        None if timers.len() == 1 => Ok(timers),
-        None => Err(Box::new(unclear(cx, &timers))),
+    let (fitting, all): (Vec<Entry>, bool) = match (args.text("id"), args.text("label")) {
+        (Some(id), _) => (choice::named(&timers, |t| &t.id, id).into_iter().cloned().collect(), false),
+        (None, Some(label)) => (timers.iter().filter(|t| same_name(&t.title, label)).cloned().collect(), all),
+        (None, None) => (timers.clone(), all),
+    };
+    match fitting.len() {
+        0 => Err(Box::new(Reply::failed(cx.msg("not_found", &[])).with_error("not_found", choices(cx, "timers", &timers)))),
+        1 => Ok(fitting),
+        _ if all => Ok(fitting),
+        _ => Err(Box::new(unclear(cx, &fitting))),
     }
 }
 

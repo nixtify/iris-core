@@ -1,7 +1,7 @@
 //! The checking of values: every argument, and every field of an entry of an [`Kind::Objects`] list, by the rules of its
 //! kind.
 
-use super::{objects, ArgSpec, Kind, Reject, Rejection, DEFAULT_COUNT, DEFAULT_MARKDOWN_BYTES, WEEKDAYS};
+use super::{objects, ArgSpec, Kind, Reject, Rejection, DEFAULT_COUNT, DEFAULT_ID_CHARS, DEFAULT_MARKDOWN_BYTES, WEEKDAYS};
 use jiff::civil::{Date, Time};
 use jiff::{ToSpan, Zoned};
 use serde_json::{json, Map, Value};
@@ -118,6 +118,14 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
         Kind::Line => {
             let text = raw.as_str().ok_or(Reject::Malformed)?;
             Ok(json!(line(text, spec.max.unwrap_or(80) as usize).ok_or(Reject::Text)?))
+        }
+        Kind::Id => {
+            let id = raw.as_str().ok_or(Reject::Malformed)?.trim();
+            let one_word = !id.is_empty() && !id.chars().any(|c| c.is_whitespace() || c.is_control());
+            if !one_word || id.chars().count() > spec.max.unwrap_or(DEFAULT_ID_CHARS) as usize {
+                return Err(Reject::Text.into());
+            }
+            Ok(json!(id))
         }
         Kind::Markdown => {
             let text = raw.as_str().ok_or(Reject::Malformed)?;
