@@ -1,0 +1,68 @@
+//! What the model reads about the dates in a result ([`crate::days`]): "today" is the turn's clock in the zone of the
+//! request, and only the model's text carries the days.
+
+use super::*;
+
+/// Answers every call with the same result.
+struct Fixed(Value);
+
+impl Executor for Fixed {
+    fn execute(&self, _: &Checked) -> Value {
+        self.0.clone()
+    }
+}
+
+/// What the model reads and what the app gets when a lookup at `now` (local time with its zone) returns `result`.
+fn read_at(now: &str, result: Value) -> (Value, Value) {
+    let now: Zoned = now.parse().unwrap();
+    let script = Script::new(vec![calls(&[("calendar_show", json!({}))]), text("Hier.")]);
+    let (m, actions) = (model(), every());
+    let request = Request { now_ms: now.timestamp().as_millisecond(), zone: now.time_zone().iana_name().unwrap(), ..request("Was steht an?", &m, &actions) };
+    let Outcome::Answer { done, .. } = Agent::new(script.clone()).start(request, &Fixed(result)) else { panic!("no answer") };
+    let read = script.sent()[1]["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap().to_string();
+    (serde_json::from_str(&read).unwrap(), done[0].result.clone())
+}
+
+/// The days the model reads for `dates`.
+fn days_at(now: &str, dates: &[&str]) -> Vec<String> {
+    let events: Vec<Value> = dates.iter().map(|d| json!({ "at": d })).collect();
+    let (read, _) = read_at(now, json!({"ok": true, "events": events}));
+    read["events"].as_array().unwrap().iter().map(|e| e["at_day"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn the_model_reads_the_day_and_the_app_gets_the_result_as_it_was() {
+    let result = json!({"ok": true, "events": [{"date": "2026-11-20", "title": "Zahnarzt"}]});
+    let (read, kept) = read_at("2026-11-19T14:00[Europe/Berlin]", result.clone());
+    assert_eq!(read, json!({"ok": true, "events": [{"date": "2026-11-20", "day": "fri tomorrow", "title": "Zahnarzt"}]}));
+    assert_eq!(kept, result);
+}
+
+#[test]
+fn an_action_the_user_confirmed_is_read_the_same_way() {
+    let script = Script::new(vec![calls(&[("reminder_delete", json!({"title": "Müll"}))]), text("Gelöscht.")]);
+    let (m, actions) = (model(), every());
+    let phone = Fixed(json!({"ok": true, "title": "Müll", "at": "2026-11-19T16:00"}));
+    let mut agent = Agent::new(script.clone());
+    assert!(matches!(agent.start(request("Lösch die Erinnerung an den Müll", &m, &actions), &phone), Outcome::Confirm { .. }));
+    assert!(matches!(agent.confirm(true, &phone), Outcome::Answer { .. }));
+    let read = script.sent()[1]["messages"].as_array().unwrap().last().unwrap()["content"].clone();
+    assert_eq!(read, r#"{"ok":true,"title":"Müll","at":"2026-11-19T16:00","at_day":"thu tomorrow"}"#);
+}
+
+#[test]
+fn today_is_the_users_date_not_that_of_utc() {
+    // the same instant, 2026-11-18T11:30Z: already Thursday in Auckland; and 2026-11-19T04:00Z, still Wednesday in New York
+    let dates = ["2026-11-18T20:00", "2026-11-19T20:00"];
+    assert_eq!(days_at("2026-11-18T12:30[Europe/Berlin]", &dates), ["wed today", "thu tomorrow"]);
+    assert_eq!(days_at("2026-11-19T00:30[Pacific/Auckland]", &dates), ["wed yesterday", "thu today"]);
+    assert_eq!(days_at("2026-11-18T23:00[America/New_York]", &dates), ["wed today", "thu tomorrow"]);
+}
+
+#[test]
+fn a_day_of_23_or_25_hours_is_one_day() {
+    // the clocks go back on 2026-10-25 and forward on 2027-03-28; "tomorrow" is the next date, not the next 24 hours
+    assert_eq!(days_at("2026-10-24T23:30[Europe/Berlin]", &["2026-10-25T23:45", "2026-10-26T00:15"]), ["sun tomorrow", "mon"]);
+    assert_eq!(days_at("2026-10-25T00:15[Europe/Berlin]", &["2026-10-24T23:59", "2026-10-26T00:00"]), ["sat yesterday", "mon tomorrow"]);
+    assert_eq!(days_at("2027-03-27T23:30[Europe/Berlin]", &["2027-03-28T03:00", "2027-03-29T00:00"]), ["sun tomorrow", "mon"]);
+}

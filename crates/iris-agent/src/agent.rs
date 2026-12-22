@@ -1,5 +1,6 @@
 //! The tool loop: model, checked tool calls, confirmation, results, until the model answers in text.
 
+use crate::days;
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
@@ -171,7 +172,7 @@ impl Agent {
         if yes {
             run(session, &call, checked, executor);
         } else {
-            session.messages.push(tool_result(&call, &json!({"ok": false, "error": "declined"})));
+            tell(session, &call, &json!({"ok": false, "error": "declined"}));
         }
         self.drive(executor)
     }
@@ -248,10 +249,10 @@ fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<Outcome> {
         }
         match step {
             Step::Read(checked) => reads.push((call, checked)),
-            Step::Refuse(result) => s.messages.push(tool_result(&call, &result)),
+            Step::Refuse(result) => tell(s, &call, &result),
             Step::Load => {
                 let result = load(s, &call.function.arguments);
-                s.messages.push(tool_result(&call, &result));
+                tell(s, &call, &result);
             }
             Step::Run(checked) => run(s, &call, checked, executor),
             Step::Confirm(checked, risk) => {
@@ -327,7 +328,7 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
 }
 
 fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value) {
-    s.messages.push(tool_result(call, &result));
+    tell(s, call, &result);
     s.done.push(Done { id: checked.id, args: checked.args, result });
 }
 
@@ -341,8 +342,11 @@ fn refusal(rejection: &Rejection) -> Value {
     result
 }
 
-fn tool_result(call: &ToolCall, result: &Value) -> Message {
-    Message::Tool { tool_call_id: call.id.clone(), content: result.to_string() }
+/// Answers a call: the model reads `result` with the days beside its dates ([`days::named`]). Every result passes here,
+/// so none goes without them; what the app gets ([`Done`]) stays as it was.
+fn tell(s: &mut Session, call: &ToolCall, result: &Value) {
+    let content = days::named(result, s.now.date()).to_string();
+    s.messages.push(Message::Tool { tool_call_id: call.id.clone(), content });
 }
 
 fn failed(error: Error, done: Vec<Done>) -> Outcome {
