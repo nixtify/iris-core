@@ -1,0 +1,214 @@
+//! Drafts: a larger rebuild is made in a copy of the workspace, and lands as a whole or not at all. The steps, the file
+//! and the numbers are described in `DRAFTS.md` of this crate.
+
+mod build;
+mod changes;
+mod file;
+mod fault;
+mod land;
+mod notice;
+mod record;
+mod scope;
+mod sweep;
+
+pub use fault::DraftFault;
+pub use notice::{BroughtBack, DraftNotice, Named, Why};
+pub use record::{Draft, DraftState};
+pub use scope::Scope;
+
+pub(super) use fault::in_file;
+#[cfg(test)]
+pub(super) use land::bring_back;
+pub(super) use land::outdated;
+pub(super) use record::{forbid, waits};
+pub(super) use scope::is_outside;
+
+use super::journal::Entry;
+use super::{journal, step, Edit, Error, Reader, Result, State, Workspace};
+use std::path::{Path, PathBuf};
+
+/// How much data a draft may copy, and how large its file may become.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Limits {
+    pub data: i64,
+    /// In pages of the draft's file; `None` for as much as there is space.
+    pub pages: Option<i64>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self { data: 64 * 1024 * 1024, pages: None }
+    }
+}
+
+/// An open draft, to read and to change like the workspace itself. Get one for each call and let it go afterwards:
+/// [`Workspace::open_draft`] is what looks whether the draft still exists.
+pub struct OpenDraft {
+    /// The draft's file is a workspace of its own, with the step under the same id.
+    pub(super) copy: Workspace,
+    step: String,
+    scope: Option<Scope>,
+}
+
+impl OpenDraft {
+    /// Like [`Workspace::read`].
+    pub fn read<T>(&self, f: impl FnOnce(&Reader) -> Result<T>) -> Result<T> {
+        self.copy.read(f)
+    }
+
+    /// Like [`Workspace::edit`], for the step the draft belongs to. A draft that is previewed refuses it.
+    pub fn edit<T>(&self, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
+        self.copy.edit(&self.step, f)
+    }
+
+    /// Like [`Workspace::try_read`].
+    pub fn try_read<T>(&self, f: impl FnOnce(&Reader) -> crate::refusal::Result<T>) -> crate::refusal::Result<T> {
+        self.copy.try_read(f)
+    }
+
+    /// Like [`Workspace::try_edit`].
+    pub fn try_edit<T>(&self, f: impl FnOnce(&mut Edit) -> crate::refusal::Result<T>) -> crate::refusal::Result<T> {
+        self.copy.try_edit(&self.step, f)
+    }
+
+    /// The part of the workspace it holds, `None` for all of it.
+    pub fn scope(&self) -> Option<&Scope> {
+        self.scope.as_ref()
+    }
+
+    /// What the draft makes of the workspace, one line per row, in the order in which they can be written.
+    fn changes(&self) -> Result<Vec<Entry>> {
+        let mut conn = self.copy.lock();
+        let tx = conn.transaction()?;
+        let lines = changes::of(&tx, &journal::entries(&tx, &self.step)?)?;
+        if self.scope.is_some() { scope::last_where_nothing_is_known(&tx, lines) } else { Ok(lines) }
+    }
+
+    fn set_state(&self, state: State) -> Result<()> {
+        self.copy.transact(|tx| step::set_state(tx, &self.step, state))
+    }
+}
+
+impl Workspace {
+    /// Begins a draft for the open step `step`. What the step has changed so far moves from the workspace into the
+    /// draft. `near` is where the rebuild begins; only a workspace too large to be copied needs it, the draft then holds
+    /// that part alone.
+    ///
+    /// When this fails, nothing has changed.
+    pub fn begin_draft(&self, step: &str, near: Option<&Scope>) -> Result<Draft> {
+        self.sweep()?;
+        let home = self.home()?;
+        {
+            let conn = self.lock();
+            step::require_open(&conn, step)?;
+            if record::load(&conn)?.is_some() {
+                return Err(DraftFault::Exists.into());
+            }
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let now = (self.clock)();
+        let begun = build::build(home, &id, step, near, self.limits)
+            .and_then(|built| self.transact(|tx| land::withdraw(tx, &id, step, &built, now)))
+            .map_err(fault::told);
+        if begun.is_err() {
+            file::remove(home, &id);
+        }
+        begun
+    }
+
+    /// The draft that is being built or waits for a decision. There is at most one.
+    pub fn draft(&self) -> Result<Option<Draft>> {
+        record::load(&self.lock())
+    }
+
+    /// Opens the draft `id` to read or to go on building it.
+    pub fn open_draft(&self, id: &str) -> Result<OpenDraft> {
+        let draft = record::need(&self.lock(), id)?;
+        let mut copy = file::open(self.home()?, &draft, self.limits)?;
+        copy.clock = self.clock.clone();
+        Ok(OpenDraft { copy, step: draft.step_id, scope: draft.scope })
+    }
+
+    /// Ends the building: from here on the draft cannot change, and this revision of it can be committed.
+    pub fn freeze_draft(&self, id: &str) -> Result<Draft> {
+        let open = self.open_draft(id)?;
+        // the file first: after a crash in between the draft counts as half built
+        open.set_state(State::Kept)?;
+        self.transact(|tx| record::freeze(tx, id))
+    }
+
+    /// Goes on building a draft the person wants changed. Its preview is void.
+    pub fn resume_draft(&self, id: &str) -> Result<Draft> {
+        let open = self.open_draft(id)?;
+        let draft = self.transact(|tx| record::resume(tx, id))?;
+        open.set_state(State::Open)?;
+        Ok(draft)
+    }
+
+    /// Brings what the draft changed into the workspace, all of it or nothing: when something stands in the way, the
+    /// error names every row ([`DraftFault::Conflicts`]) and the draft stays. `revision` is the one the person said yes
+    /// to. The step ends with it and is the latest one from then on. Returns whether there is something to undo.
+    pub fn commit_draft(&self, id: &str, revision: i64) -> Result<bool> {
+        self.sweep()?;
+        record::previewed(&self.lock(), id, Some(revision))?;
+        // frozen, so what is read here still holds in the transaction
+        let lines = self.open_draft(id)?.changes()?;
+        let now = (self.clock)();
+        let kept = self
+            .transact(|tx| {
+                let draft = record::previewed(tx, id, Some(revision))?;
+                land::commit(tx, &draft, &lines, now)
+            })
+            .map_err(fault::full)?;
+        self.remove_draft_file(id);
+        Ok(kept)
+    }
+
+    /// The person said no to the preview: nothing of the step's data stays. Returns what the step had changed in the
+    /// workspace before the draft began, because the person may not expect that to go too. The step ends with it.
+    pub fn reject_draft(&self, id: &str) -> Result<Vec<Named>> {
+        let now = (self.clock)();
+        let gone = self.transact(|tx| {
+            let draft = record::previewed(tx, id, None)?;
+            land::reject(tx, &draft, now)
+        })?;
+        self.remove_draft_file(id);
+        Ok(gone)
+    }
+
+    /// Ends a draft the person has not decided about, because the model failed or the work was stopped. What the step had
+    /// changed before the draft began comes back, except for rows the person has changed since. The step stays open.
+    pub fn abort_draft(&self, id: &str) -> Result<BroughtBack> {
+        let now = (self.clock)();
+        let back = self
+            .transact(|tx| {
+                let draft = record::need(tx, id)?;
+                land::bring_back(tx, &draft, now)
+            })
+            .map_err(fault::full)?;
+        self.remove_draft_file(id);
+        Ok(back)
+    }
+
+    fn home(&self) -> Result<&Path> {
+        self.home.as_deref().ok_or_else(|| std::io::Error::from(std::io::ErrorKind::Unsupported).into())
+    }
+
+    /// Only tidying: a file without a row is deleted with the next start.
+    fn remove_draft_file(&self, id: &str) {
+        if let Some(home) = &self.home {
+            file::remove(home, id);
+        }
+    }
+}
+
+/// The directory of the drafts inside that of the workspace.
+fn directory(home: &Path) -> PathBuf {
+    home.join("drafts")
+}
+
+impl From<DraftFault> for Error {
+    fn from(fault: DraftFault) -> Self {
+        Error::Draft(fault)
+    }
+}

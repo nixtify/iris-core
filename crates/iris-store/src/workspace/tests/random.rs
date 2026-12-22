@@ -5,23 +5,23 @@ use super::*;
 use std::collections::BTreeSet;
 
 /// A small generator with a fixed seed, so that a failure can be repeated.
-struct Dice(u64);
+pub(super) struct Dice(pub u64);
 
 impl Dice {
-    fn roll(&mut self, sides: usize) -> usize {
+    pub fn roll(&mut self, sides: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 % sides as u64) as usize
     }
 
-    fn pick(&mut self, from: &[String]) -> Option<String> {
+    pub fn pick(&mut self, from: &[String]) -> Option<String> {
         (!from.is_empty()).then(|| from[self.roll(from.len())].clone())
     }
 }
 
 /// One random change. Many are refused (a cycle, a folder in use); those must leave nothing behind.
-fn change(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+pub(super) fn change(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let all = |table: Table| e.rows(&format!("SELECT id FROM {} ORDER BY id", table.name()), [], |r| r.get::<_, String>(0));
     let (folders, notes, lists, sections, tasks) = (all(Table::Folder)?, all(Table::Note)?, all(Table::List)?, all(Table::Section)?, all(Table::Task)?);
     let maybe = |dice: &mut Dice, from: &[String]| if dice.roll(3) == 0 { None } else { dice.pick(from) };
@@ -137,7 +137,7 @@ fn undone_in_any_order_each_step_goes_whole_or_not_at_all() {
     assert!(done > 30 && refused > 30, "{done} done, {refused} refused");
 }
 
-type Rows = BTreeMap<(Table, String), Row>;
+pub(super) type Rows = BTreeMap<(Table, String), Row>;
 
 /// The state right before and right after each write of a step. What the step changed is read off these, not off the
 /// journal, so the journal cannot vouch for itself.
@@ -220,7 +220,7 @@ fn tag_of(link: &Row) -> &str {
 }
 
 /// All rows without `modified_at`, which is no content.
-fn rows(f: &Fixture) -> Rows {
+pub(super) fn rows(f: &Workspace) -> Rows {
     let mut rows = picture(f).0;
     rows.values_mut().for_each(|row| drop(row.remove("modified_at")));
     rows
@@ -232,7 +232,7 @@ fn new_tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
 }
 
 /// Puts a tag on a note or takes it off, and now and then deletes such a note or a tag, or adds or paints a tag.
-fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+pub(super) fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let some = |table: Table| e.rows(&format!("SELECT id FROM {} ORDER BY id LIMIT 6", table.name()), [], |r| r.get::<_, String>(0));
     let (tags, notes) = (some(Table::Tag)?, some(Table::Note)?);
     let what = dice.roll(10);
@@ -248,7 +248,7 @@ fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
 }
 
 /// Changes a few columns that structure does not depend on, so that steps often meet in one row.
-fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+pub(super) fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let table = [Table::Note, Table::Task][dice.roll(2)];
     let ids: Vec<String> = e.rows(&format!("SELECT id FROM {} ORDER BY id LIMIT 6", table.name()), [], |r| r.get(0))?;
     let Some(id) = dice.pick(&ids) else { return Ok(()) };

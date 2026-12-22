@@ -6,7 +6,7 @@ use super::section::{self, Section};
 use super::sort::{arrange, Sort};
 use crate::refusal::Result;
 use crate::text::natural_key;
-use crate::workspace::Reader;
+use crate::workspace::{Reader, Table};
 use jiff::tz::TimeZone;
 use std::collections::BTreeMap;
 
@@ -32,6 +32,7 @@ pub struct Listing {
 /// A list with its sections, all its items and theirs, sorted as the list says, on every level. Sections keep the order
 /// a person gave them. `zone` is where the person is.
 pub fn contents(r: &Reader, list_id: &str, zone: &TimeZone) -> Result<Listing> {
+    r.require_known(Table::List, Some(list_id))?;
     let list = List::load(r, list_id)?;
     let mut tags = tags(r, list_id)?;
     let (mut top, mut below) = (Siblings::new(), Siblings::new());

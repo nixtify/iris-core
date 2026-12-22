@@ -27,7 +27,7 @@ fn runs_the_cores_own_sqlite_with_its_settings() {
     assert_eq!(conn.query_row("SELECT sqlite_version()", [], |r| r.get::<_, String>(0)).unwrap(), "3.46.0");
     assert_eq!(pragma("foreign_keys"), 1);
     assert_eq!(pragma("synchronous"), 2);
-    assert_eq!(pragma("user_version"), 1);
+    assert_eq!(pragma("user_version"), 2);
     assert_eq!(conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
 }
 
@@ -45,7 +45,7 @@ fn sqlite_restricts_deleting_a_row_in_use() {
 
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
-    for version in [2, -1] {
+    for version in [3, -1] {
         let f = fixture();
         f.agent(|e| note(e, "Mathe", None));
         f.raw().pragma_update(None, "user_version", version).unwrap();
@@ -54,7 +54,7 @@ fn leaves_a_file_of_an_unknown_version_alone() {
         drop(ws);
         let before = std::fs::read(&path).unwrap();
         match Workspace::open(dir.path()).err() {
-            Some(Error::UnknownVersion { found, known: 1 }) => assert_eq!(found, version),
+            Some(Error::UnknownVersion { found, known: 2 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
         assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -121,7 +121,7 @@ fn the_tables_are_described_as_they_are() {
         assert_eq!(Table::from_name(name), Some(table));
         assert_eq!(super::super::order::group(table, &Row::new()).is_some(), table.has("position"), "{name}");
     }
-    let known: Vec<&str> = Table::ALL.iter().map(|t| t.name()).chain(["step", "journal", "meta"]).collect();
+    let known: Vec<&str> = Table::ALL.iter().map(|t| t.name()).chain(["step", "journal", "meta", "draft"]).collect();
     let tables = strings("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name NOT LIKE 'sqlite_%'");
     let unknown: Vec<&String> = tables.iter().filter(|t| !known.contains(&t.as_str())).collect();
     assert!(unknown.is_empty(), "not journaled: {unknown:?}");
