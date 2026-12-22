@@ -8,11 +8,12 @@
 //! Nothing here talks to the network by itself: the host carries every request ([`Transport`], the same one the
 //! Venice client uses), adds the API key for the provider's own host and keeps TLS. API keys never reach this crate.
 //! No word of a spoken language is written in the code: the system prompt is the persona pack (`core/personas/`,
-//! [`persona`]) followed by the language data in `core/lang/agent/<code>.toml`.
+//! [`persona`]) followed by the language data in `core/lang/agent/<code>.toml` and the modules' [`guidance`].
 #![forbid(unsafe_code)]
 
 mod agent;
 mod days;
+pub mod guidance;
 pub mod persona;
 pub mod prompt;
 pub mod provider;

@@ -131,4 +131,26 @@ description: When to load this guidance, in one sentence.
 How the model should use the module's tools.
 ```
 
-`name` is the module id.
+`name` is the module id, `description` says what the guidance is about; only the text after the front matter goes to the
+model. It gets that text when it gets the module's tools, and once (`crates/iris-agent/src/guidance.rs`):
+
+- For a module on offer from the start, in the system instruction after the rules and before the memory, with the
+  module's id in front (`timer: …`).
+- For a module loaded with `load_module`, in the result of that call: `"guidance": {"timer": "…"}`.
+- Not at all while the host can carry out none of the module's actions.
+
+Write it for the model, never for the user:
+
+- **In English, for every language.** The user never sees it, and one text cannot drift apart from a second one. Iris
+  still answers in the user's language; the system instruction says so.
+- **Only what the tools do today**, and only what a tool's description cannot say: which lookups belong together, when
+  another module fits better. What the model must know before it has chosen a module belongs in `rules` in
+  `lang/agent/<code>.toml`.
+- **No** example sentences to repeat, nothing about a real person, no rule about tone or about asking for a yes (that is
+  `risk` and `confirm`).
+- **At most 300 tokens**, counted as one per three bytes (`crates/iris-agent/src/tokens.rs`); a test refuses a longer
+  one. In the system instruction all guidance together has 800 tokens. When the modules on offer have more, the likeliest
+  come first and the rest is left out; `agent_turn` names those modules in `guidance_left_out`.
+
+It is part of every request that offers the module, so each sentence has to earn its place. After a change, bring the
+cassettes up to date (`evals/README.md`).

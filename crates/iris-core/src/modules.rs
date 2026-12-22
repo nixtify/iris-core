@@ -63,7 +63,8 @@ pub struct Label {
     pub context: Option<String>,
 }
 
-/// A module's `SKILL.md` (the Agent Skills format): a name, when to load it, and the guidance itself.
+/// A module's `SKILL.md` (the Agent Skills format): a name, what it is about, and the guidance itself, which the model
+/// gets with the module's tools (`iris_agent::guidance`).
 #[derive(Debug, Clone)]
 pub struct SkillDoc {
     pub name: String,
@@ -151,7 +152,7 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
         }
         words.insert(code.to_string(), w);
     }
-    let skill = skill.map(|s| skill_doc(s).ok_or_else(|| format!("modules/{dir}/SKILL.md: needs a front matter with name and description"))).transpose()?;
+    let skill = skill.map(|s| skill_doc(s).ok_or_else(|| format!("modules/{dir}/SKILL.md: needs a front matter with name and description, and a text after it"))).transpose()?;
     if let Some(s) = &skill {
         if s.name != id {
             return Err(format!("modules/{dir}/SKILL.md: name {:?} is not the module id", s.name));
@@ -163,12 +164,14 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
     Ok(Module { id, group: file.module.group, base: file.module.base, profiles: file.module.profiles, labels: file.labels, actions, words, skill })
 }
 
-/// `---\nname: x\ndescription: y\n---\nbody`.
+/// `---\nname: x\ndescription: y\n---\nbody`. None of the three may be empty.
 fn skill_doc(text: &str) -> Option<SkillDoc> {
     let rest = text.strip_prefix("---")?.trim_start_matches(['\r', '\n']);
     let (head, body) = rest.split_once("\n---")?;
+    // the body starts on the next line; it may begin with a dash of its own (a list)
+    let body = Some(body.split_once('\n')?.1.trim()).filter(|b| !b.is_empty())?;
     let field = |name: &str| head.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':').map(|v| v.trim().to_string())).filter(|v| !v.is_empty());
-    Some(SkillDoc { name: field("name")?, description: field("description")?, body: body.trim_start_matches(['-', '\r', '\n']).trim().to_string() })
+    Some(SkillDoc { name: field("name")?, description: field("description")?, body: body.to_string() })
 }
 
 /// The modules compiled into the engine.

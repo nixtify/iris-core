@@ -1,6 +1,6 @@
 # The technical rules of the system instruction, in English. Also used for every language without its own file. The
 # character pack's text comes before them (personas/README.md) with the sentence on the form of address (below,
-# [address]), the memory after them. Who Iris is and how she speaks belongs in the pack, not here. Placeholders: {weekday}, {today}, {time}, {zone}.
+# [address]), the modules' guidance (modules/README.md) and the memory after them. Who Iris is and how she speaks belongs in the pack, not here. Placeholders: {weekday}, {today}, {time}, {zone}.
 code = "en"
 weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 rules = """You work on the user's Android phone. Today is {weekday}, {today}, the time is {time} (time zone {zone}).

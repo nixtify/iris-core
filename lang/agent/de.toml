@@ -1,5 +1,5 @@
 # Die technischen Regeln der Systemanweisung, auf Deutsch. Davor steht der Text des Charakter-Pakets (personas/README.md)
-# mit dem Satz zur Anrede (unten, [address]), danach das Gedächtnis. Wer Iris ist und wie sie spricht, gehört ins Paket, nicht hierher. Platzhalter: {weekday},
+# mit dem Satz zur Anrede (unten, [address]), danach die Anleitungen der Module (modules/README.md) und das Gedächtnis. Wer Iris ist und wie sie spricht, gehört ins Paket, nicht hierher. Platzhalter: {weekday},
 # {today}, {time}, {zone}.
 code = "de"
 weekdays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
