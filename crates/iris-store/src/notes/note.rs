@@ -39,23 +39,25 @@ pub fn delete(e: &mut Edit, id: &str) -> Result<()> {
 
 /// Adds `text` at the end, on a line of its own.
 pub fn append(e: &mut Edit, id: &str, text: &str) -> Result<()> {
-    let mut body = body(e, id)?;
+    let (mut body, text) = (unix(&body(e, id)?), unix(text));
     if !text.is_empty() && !body.is_empty() && !body.ends_with('\n') {
         body.push('\n');
     }
-    set_body(e, id, body + text)
+    set_body(e, id, body + &text)
 }
 
-/// Replaces `passage`, which must occur exactly once, so that no other place than the one that was meant changes.
+/// Replaces `passage`, which must occur exactly once, so that no other place than the one that was meant changes. How
+/// lines end does not count.
 pub fn replace(e: &mut Edit, id: &str, passage: &str, with: &str) -> Result<()> {
-    let body = body(e, id)?;
+    let body = unix(&body(e, id)?);
     if passage.is_empty() {
         return Err(Refusal::invalid("passage").into());
     }
-    let places = occurrences(&body, passage);
+    let (sought, with) = (unix(passage), unix(with));
+    let places = occurrences(&body, &sought);
     match places[..] {
         [] => Err(Refusal::not_found("passage", passage).into()),
-        [at] => set_body(e, id, [&body[..at], with, &body[at + passage.len()..]].concat()),
+        [at] => set_body(e, id, [&body[..at], &with, &body[at + sought.len()..]].concat()),
         _ => Err(Refusal::Ambiguous { field: "passage".into(), count: places.len() }.into()),
     }
 }
@@ -82,6 +84,12 @@ pub fn read(r: &Reader, id: &str, first: usize, count: usize) -> Result<Lines> {
 /// Where `passage` begins in `text`, also where two occurrences share characters.
 fn occurrences(text: &str, passage: &str) -> Vec<usize> {
     text.char_indices().map(|(at, _)| at).filter(|at| text[*at..].starts_with(passage)).collect()
+}
+
+/// The text with `\n` at the end of its lines. A note keeps the `\r\n` it came with until its text changes; from then on
+/// it has one form, and a passage fits whichever of the two it was sent with.
+fn unix(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
 fn body(r: &Reader, id: &str) -> Result<String> {

@@ -3,7 +3,8 @@
 use crate::refusal::{Refusal, Result};
 use crate::text::natural_key;
 use crate::workspace::Reader;
-use rusqlite::Row;
+use rusqlite::types::Type;
+use rusqlite::{Params, Row};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortBy {
@@ -53,6 +54,8 @@ pub struct Note {
     pub folder_id: Option<String>,
     pub title: String,
     pub pinned: bool,
+    /// The names of its tags, in the order of [`natural_key`].
+    pub tags: Vec<String>,
     pub created_at: i64,
     pub modified_at: i64,
 }
@@ -72,10 +75,20 @@ impl Folder {
 }
 
 impl Note {
-    pub(super) const COLUMNS: &str = "note.id, note.folder_id, note.title, note.pinned, note.created_at, note.modified_at";
-
-    pub(super) fn from_row(r: &Row) -> rusqlite::Result<Self> {
-        Ok(Self { id: r.get(0)?, folder_id: r.get(1)?, title: r.get(2)?, pinned: r.get(3)?, created_at: r.get(4)?, modified_at: r.get(5)? })
+    /// The notes that `rest` (a condition and an order) selects, with `params` as `?1` and following.
+    pub(super) fn select(r: &Reader, rest: &str, params: impl Params) -> Result<Vec<Self>> {
+        let sql = format!(
+            "SELECT id, folder_id, title, pinned, created_at, modified_at,
+                (SELECT json_group_array(tag.name) FROM note_tag JOIN tag ON tag.id = note_tag.tag_id WHERE note_tag.note_id = note.id)
+             FROM note {rest}"
+        );
+        let notes = r.rows(&sql, params, |r| {
+            let mut tags: Vec<String> = serde_json::from_str(r.get_ref(6)?.as_str()?)
+                .map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, Type::Text, e.into()))?;
+            tags.sort_by_cached_key(|name| natural_key(name));
+            Ok(Self { id: r.get(0)?, folder_id: r.get(1)?, title: r.get(2)?, pinned: r.get(3)?, tags, created_at: r.get(4)?, modified_at: r.get(5)? })
+        })?;
+        Ok(notes)
     }
 }
 
@@ -94,8 +107,7 @@ pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Lis
         None => top_level,
     };
     let mut folders = Folder::select(r, "parent_id IS ?1 ORDER BY position, id", folder)?;
-    let sql = format!("SELECT {} FROM note WHERE folder_id IS ?1 ORDER BY position, id", Note::COLUMNS);
-    let mut notes = r.rows(&sql, [folder], Note::from_row)?;
+    let mut notes = Note::select(r, "WHERE folder_id IS ?1 ORDER BY position, id", [folder])?;
     arrange(&mut folders, sort, |f| (&f.name, f.created_at, f.modified_at));
     arrange(&mut notes, sort, |n| (&n.title, n.created_at, n.modified_at));
     notes.sort_by_key(|n| !n.pinned);
