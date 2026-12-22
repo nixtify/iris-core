@@ -9,10 +9,6 @@ use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeE
 use iris_core::{AlarmRequest, Cx, HostError, Reply, Skill, Target};
 use serde_json::{json, Value};
 
-/// How long after its time an alarm is taken to be ringing still. The clock app does not say when one ends; the one of
-/// Android silences it after ten minutes unless the user set something else.
-const RINGS_MS: i64 = 10 * 60_000;
-
 pub struct Alarm;
 
 impl Skill for Alarm {
@@ -48,7 +44,7 @@ impl Skill for Alarm {
                 let when = if days.is_empty() {
                     describe(at, &cx.now, cx.lang, false)
                 } else {
-                    let time = cx.lang.format.clock.replace("{h}", &hour.to_string()).replace("{mm}", &format!("{minute:02}"));
+                    let time = clock(cx, hour, minute);
                     let repeat = cx.msg(match args.text("repeat") { Some("daily") => "repeat.daily", Some("weekdays") => "repeat.weekdays", _ => "repeat.weekly" }, &[]);
                     cx.msg("repeating_when", &[("repeat", &repeat), ("time", &time)])
                 };
@@ -56,22 +52,28 @@ impl Skill for Alarm {
             }
             "alarm.next" => next(cx),
             "alarm.show" => show(cx),
-            "alarm.dismiss" if cx.target().is_some() => dismiss_confirmed(cx)?,
-            "alarm.dismiss" => {
-                let at = args.text("time").and_then(|t| t.split_once(':')).and_then(|(h, m)| Some((h.parse::<u8>().ok()?, m.parse::<u8>().ok()?)));
-                ask_dismiss(cx, at)
-            }
+            "alarm.dismiss" => match cx.target() {
+                Some(confirmed) => {
+                    let due = confirmed.first().and_then(|ms| ms.parse().ok());
+                    dismiss_confirmed(cx, named_time(args), due)
+                }
+                None => ask_dismiss(cx, named_time(args)),
+            },
             _ => return None,
         })
     }
 
-    /// "Turn my alarm off" means the next one: the question says when that rings, if the phone tells.
+    /// "Turn my alarm off" means the next one: the question says when that rings, if the phone tells. For a time the user
+    /// named it does not say the day: whether the alarm of that time rings today, the phone does not tell.
     fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
-        if action != "alarm.dismiss" || args.text("time").is_some() {
+        if action != "alarm.dismiss" {
             return None;
         }
-        let next = cx.host.next_alarm();
-        Some(Ok(Target::new(next_key(next)?, json!({}), json!({"at": data::local(cx, next?)?}))))
+        let time = named_time(args);
+        let due = due(cx, time);
+        let at = due.filter(|_| time.is_none()).and_then(|ms| data::local(cx, ms));
+        // without a key the phone named no alarm, and one it names after the yes was not in the question
+        Some(Ok(Target::new(due.iter().map(i64::to_string).collect(), json!({}), data::known(json!({"at": at})))))
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -87,9 +89,9 @@ impl Skill for Alarm {
             "dismiss.confirm" if cx.lang.dialog.is_no(&cx.utt.norm) => Some(Reply::done(cx.lang.messages.get("cancelled", &[]))),
             "dismiss.confirm" if !cx.lang.dialog.is_yes(&cx.utt.norm) => None,
             "dismiss.confirm" => {
-                let hour = cx.state["hour"].as_u64().map(|h| h as u8);
-                let minute = cx.state["minute"].as_u64().map(|m| m as u8);
-                Some(dismiss(cx, hour, minute))
+                let part = |name: &str| cx.state[name].as_u64().map(|n| n as u8);
+                let (time, due) = (part("hour").zip(part("minute")), cx.state["due"].as_i64());
+                Some(dismiss_confirmed(cx, time, due))
             }
             "list" => Some(show(cx)),
             _ => None,
@@ -104,9 +106,19 @@ fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Timestamp>
     Some(at.timestamp())
 }
 
-/// The next alarm as the key of a target: the phone names it only by its time.
-fn next_key(at: Option<i64>) -> Option<Vec<String>> {
-    at.map(|ms| vec![ms.to_string()])
+/// The time of an alarm the assistant was told, as hour and minute.
+fn named_time(args: &Args) -> Option<(u8, u8)> {
+    let (hour, minute) = args.text("time")?.split_once(':')?;
+    Some((hour.parse().ok()?, minute.parse().ok()?))
+}
+
+/// When the alarm a question is about rings: the next time the clock shows `time`, or the phone's next alarm. The phone
+/// names an alarm only by this moment, so this is what tells it from others.
+fn due(cx: &Cx, time: Option<(u8, u8)>) -> Option<i64> {
+    match time {
+        Some((hour, minute)) => next_time(&cx.now, hour, minute).map(|at| at.as_millisecond()),
+        None => cx.host.next_alarm(),
+    }
 }
 
 /// The next alarm as a language model sees it, `at` the time the phone reports: without `next` when it reports none.
@@ -146,20 +158,33 @@ fn no_clock(cx: &Cx, error: &HostError) -> Reply {
     Reply::failed(cx.msg("no_clock", &[])).with_error(data::host_error(error), json!({}))
 }
 
-/// Dismisses the alarm the question named, as long as it is still the next one. Once it rings it no longer is: the phone
-/// then names a later one. The clock app is asked for it by its time, so that an alarm of another time stays when the
-/// user has turned this one off by hand. Any other alarm was not in the question, and nothing is dismissed.
-fn dismiss_confirmed(cx: &mut Cx) -> Option<Reply> {
-    let confirmed: i64 = cx.target()?.first()?.parse().ok()?;
+/// Dismisses the alarm the user said yes to: the one at `time`, or the next one. `due` is when it rings, as [`due`] said
+/// for the question. Once that has passed it may be ringing or already turned off by hand. The core cannot tell which, and
+/// after the second the clock app would take the alarm of the next day. So nothing is dismissed then, nor when another
+/// alarm is the next one by now: rather an alarm too many than one too few. The model learns why.
+fn dismiss_confirmed(cx: &mut Cx, time: Option<(u8, u8)>, due: Option<i64>) -> Reply {
     let next = cx.host.next_alarm();
-    if next == Some(confirmed) {
-        return Some(dismiss(cx, None, None));
+    let has_come = due.is_some_and(|at| at <= cx.now.timestamp().as_millisecond());
+    let still_meant = if time.is_some() { due.is_some() } else { due == next };
+    if still_meant && !has_come {
+        return dismiss(cx, time.map(|t| t.0), time.map(|t| t.1));
     }
-    if (0..RINGS_MS).contains(&(cx.now.timestamp().as_millisecond() - confirmed)) {
-        let at = jiff::Timestamp::from_millisecond(confirmed).ok()?.to_zoned(cx.now.time_zone().clone());
-        return Some(dismiss(cx, Some(at.hour() as u8), Some(at.minute() as u8)));
-    }
-    Some(Reply::failed(cx.msg("none", &[])).with_error("not_found", upcoming(cx, next)))
+    let at = due.and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()).map(|at| at.to_zoned(cx.now.time_zone().clone()));
+    let text = match at.filter(|_| has_come) {
+        Some(at) => cx.msg("dismiss_too_late", &[("time", &clock(cx, at.hour() as u8, at.minute() as u8))]),
+        None => cx.msg("dismiss_other_next", &[]),
+    };
+    let which = match time {
+        Some((hour, minute)) => json!({"time": data::clock(hour, minute)}),
+        None => json!({"at": due.and_then(|ms| data::local(cx, ms))}),
+    };
+    let why = json!({"dismissed": false, "may_be_ringing": has_come.then_some(true)});
+    Reply::failed(text).with_error("not_found", data::with(data::with(data::known(which), why), upcoming(cx, next)))
+}
+
+/// A time as the language writes it.
+fn clock(cx: &Cx, hour: u8, minute: u8) -> String {
+    cx.lang.format.clock.replace("{h}", &hour.to_string()).replace("{mm}", &format!("{minute:02}"))
 }
 
 fn dismiss(cx: &mut Cx, hour: Option<u8>, minute: Option<u8>) -> Reply {
@@ -179,12 +204,9 @@ fn ask_dismiss(cx: &mut Cx, at: Option<(u8, u8)>) -> Reply {
     if cx.confirmed() {
         return dismiss(cx, at.map(|a| a.0), at.map(|a| a.1));
     }
-    cx.ask("dismiss.confirm", json!({ "hour": at.map(|a| a.0), "minute": at.map(|a| a.1) }));
+    cx.ask("dismiss.confirm", json!({ "hour": at.map(|a| a.0), "minute": at.map(|a| a.1), "due": due(cx, at) }));
     Reply::question(match at {
-        Some((h, m)) => {
-            let time = cx.lang.format.clock.replace("{h}", &h.to_string()).replace("{mm}", &format!("{m:02}"));
-            cx.msg("dismiss_ask_at", &[("time", &time)])
-        }
+        Some((h, m)) => cx.msg("dismiss_ask_at", &[("time", &clock(cx, h, m))]),
         None => cx.msg("dismiss_ask", &[]),
     })
     .with_error("needs_confirmation", data::known(json!({"time": at.map(|(h, m)| data::clock(h, m))})))
@@ -213,7 +235,7 @@ fn set(cx: &mut Cx) -> Reply {
     let when = if days.is_empty() {
         describe(resolved.at, &cx.now, cx.lang, false)
     } else {
-        let time = cx.lang.format.clock.replace("{h}", &z.hour().to_string()).replace("{mm}", &format!("{:02}", z.minute()));
+        let time = clock(cx, z.hour() as u8, z.minute() as u8);
         let repeat = match &resolved.repeat {
             Some(Repeat::Daily) => cx.msg("repeat.daily", &[]),
             Some(Repeat::Weekdays) => cx.msg("repeat.weekdays", &[]),

@@ -108,12 +108,18 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
 
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
    (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
-   the result is `not_found` and nothing is sent or deleted. An alarm that began to ring since the question is no longer
-   the next one for Android; for ten minutes the yes still counts, and the clock app is asked for the alarm of that time. Something new that fits the name better changes nothing. The
+   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
    note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
    resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
    the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
    call asks with the real name.
+
+   **An alarm** is known to Iris only by when it rings: the phone's next one, or the next time the clock shows the `time`
+   the user named (the question does not say which day that is). When that moment has come by the yes, nothing is
+   dismissed and the result is `not_found`: the alarm may be ringing or already turned off by hand, Iris cannot tell
+   which, and after the second the clock app would take the alarm of the next day. Rather an alarm too many than one too
+   few. The offline dialog does the same. Still open: when an alarm rings already at the time of the question, the phone
+   names the one after it as the next (roadmap 1.17d, part 2).
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
@@ -351,7 +357,7 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
-| `alarm.dismiss` | `time?`, `confirmed: false` | |
+| `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, the `time` or `at` of the alarm the user confirmed, `may_be_ringing: true` when that has come, `next?` |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
 | `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |
