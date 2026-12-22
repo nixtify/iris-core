@@ -50,6 +50,10 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   string with its quotes, because an escape doubles a character; the schema tells the model half as many characters.
 - `id` is the short id of one thing, as an earlier result of the same request named it (`choices`): one word, at most
   `max` characters (16 when not given). The executor finds the thing with it, and with nothing else when it is given.
+- `unless` names another, optional argument of the same action that says the same more exactly: `title` has
+  `unless = "id"`. In a call with that one, this one is neither needed nor looked at, so a title the model cannot repeat
+  as `text` ("Version 2.0") does not stand in the way of its `id`. The schema does not list it as required; a call with
+  neither is still refused with `missing_field` when it has `required = true`.
 - `objects`: many structured entries in one call. `fields` are declared like arguments, with any other kind and its
   limits; a field is never `objects` itself (one level only, the loader refuses more). Each entry is checked by its
   fields' rules, and one entry that does not fit rejects the whole call; nothing is dropped. The executor reads the
@@ -78,6 +82,9 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `moment`: `[date argument, time argument, date optional]`. The pair is one point in time on the turn's clock, which
   must lie more than a minute ahead; the core hands the executor its `at_ms`.
 - `confirm`: the user confirms before it is carried out, whatever its risk.
+- An action that waits for the user's yes and names a thing of the core (a reminder, a conversation) has a
+  `Skill::resolve`: it finds the thing before the question, so that the question carries its real name, and the action
+  then acts on `Cx::target` alone.
 - `risk`: `read` (only looks), `act` (changes something on the phone that the user can see and undo), `send` (reaches
   another person), `delete` (removes the user's data), `pay` (costs money). send, delete and pay are only carried out
   after the user confirmed them, whoever proposed them.

@@ -35,6 +35,13 @@ pub trait Executor {
         actions.iter().map(|a| self.execute(a)).collect()
     }
 
+    /// Looks up what an action that waits for the user's yes is about, before the user is asked, and changes nothing: the
+    /// question then names the real thing, and `execute` acts on it alone. The error is the result the model reads; the
+    /// user is not asked. By default the action stays as the model made it.
+    fn resolve(&self, action: Checked) -> Result<Checked, Value> {
+        Ok(action)
+    }
+
     /// Whether this call must wait for the user's yes although its tool does not always (a favorite the user marked
     /// "ask first"). The tool's own confirmation is decided by its risk; this can only add one, never remove it.
     fn asks_first(&self, _action: &Checked) -> bool {
@@ -79,7 +86,8 @@ pub struct Done {
 pub enum Outcome {
     /// The model answered in text. `done`: the actions carried out on the way.
     Answer { text: String, done: Vec<Done>, truncated: bool },
-    /// The model wants an action the user must confirm first ([`Agent::confirm`]).
+    /// The model wants an action the user must confirm first ([`Agent::confirm`]). `args` name what it is really about
+    /// ([`Checked::shown`]), whatever the model called it.
     Confirm { id: String, args: Map<String, Value>, risk: Risk, done: Vec<Done> },
     /// The turn ended without an answer. `error` is a stable code ([`Error`]).
     Failed { error: String, done: Vec<Done> },
@@ -271,7 +279,7 @@ fn answer_calls(s: &mut Session, executor: &dyn Executor) -> Option<Outcome> {
             }
             Step::Run(checked) => run(s, &call, checked, executor),
             Step::Confirm(checked, risk) => {
-                let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.args.clone(), risk, done: s.done.clone() };
+                let outcome = Outcome::Confirm { id: checked.id.clone(), args: checked.shown(), risk, done: s.done.clone() };
                 s.waiting = Some((call, checked));
                 return Some(outcome);
             }
@@ -297,7 +305,10 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     let tool = s.all.iter().find(|t| t.id == checked.id);
     let risk = tool.map_or(Risk::Act, |t| t.risk);
     if tool.is_some_and(|t| t.confirm) || executor.asks_first(&checked) {
-        return Step::Confirm(checked, risk);
+        return match executor.resolve(checked) {
+            Ok(checked) => Step::Confirm(checked, risk),
+            Err(result) => Step::Refuse(result),
+        };
     }
     let host = registry().get(&checked.id).is_some_and(|a| a.exec == "host");
     if host && risk == Risk::Read {

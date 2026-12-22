@@ -137,3 +137,27 @@ fn the_loader_takes_markdown_that_leaves_room_for_the_rest() {
     let default = parse("journal", &JOURNAL.replace(", max_bytes = 6144", ""), &[], None).unwrap();
     assert_eq!(crate::actions::largest_object(&default.actions[0].args), largest);
 }
+
+#[test]
+fn an_argument_that_another_one_stands_for_is_neither_needed_nor_looked_at() {
+    let registry = Registry { actions: parse("journal", &JOURNAL.replace("max = 20 }", "max = 20, unless = \"id\" }"), &[], None).unwrap().actions };
+    let now = "2026-11-18T14:00[Europe/Berlin]".parse().unwrap();
+    let write = |arguments: Value| registry.check_call("journal_write", &arguments.to_string(), &["journal.write".to_string()], &now).map(|c| Value::Object(c.args));
+    assert_eq!(write(json!({"id": "x7k2"})), Ok(json!({"id": "x7k2"})));
+    assert_eq!(write(json!({"id": "x7k2", "title": "eins\nzwei"})), Ok(json!({"id": "x7k2"})));
+    assert_eq!(write(json!({"title": "Garten"})), Ok(json!({"title": "Garten"})));
+    // without either it is missing as ever, and an id that is none does not stand for anything
+    for nothing in [json!({}), json!({"id": null}), json!({"title": null, "id": null})] {
+        assert_eq!(write(nothing), Err(at(Reject::MissingField, "title")));
+    }
+    assert_eq!(write(json!({"title": "Garten", "id": ""})), Err(at(Reject::Text, "id")));
+}
+
+#[test]
+fn an_argument_can_only_give_way_to_an_optional_one_beside_it() {
+    for (other, problem) in [("nummer", "no other argument"), ("title", "no other argument"), ("body", "required itself")] {
+        let journal = JOURNAL.replace("max = 20 }", &format!("max = 20, unless = \"{other}\" }}")).replace("max_bytes = 6144", "max_bytes = 6144, required = true");
+        let refused = parse("journal", &journal, &[], None).err().unwrap();
+        assert!(refused.contains("argument title: unless") && refused.contains(problem), "{other}: {refused}");
+    }
+}

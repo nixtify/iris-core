@@ -11,7 +11,7 @@ mod act;
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
-use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill};
+use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target};
 use serde_json::{json, Value};
 
 pub struct Reminder;
@@ -31,6 +31,10 @@ impl Skill for Reminder {
 
     fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
         act::act(action, args, cx)
+    }
+
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        act::resolve(action, args, cx)
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {

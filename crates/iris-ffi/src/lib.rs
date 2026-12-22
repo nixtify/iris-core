@@ -371,7 +371,8 @@ impl IrisCore {
     ///   (the user is told).
     /// - `answer`: `text` (the model's answer), `truncated`.
     /// - `confirm`: the model wants `id` with `args` (`risk`: `send`, `delete`, `pay`); the app asks the user and calls
-    ///   `agent_confirm`.
+    ///   `agent_confirm`. `args` name the real recipient or entry, with what tells it from others
+    ///   (docs/AI_INTEGRATION.md, "The loop"), so the question is built from them.
     /// - `failed`: `error` (a stable code: `authentication`, `credits`, `rate_limit`, `network`, `cancelled`, `model`,
     ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
     ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user).

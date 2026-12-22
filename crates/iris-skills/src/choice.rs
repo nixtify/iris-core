@@ -3,8 +3,9 @@
 //!
 //! An id is the beginning of a code worked out from the thing's own key (an entry's id, a notification's key). It is
 //! worked out anew for every call, so nothing is remembered between calls, and it names the same thing as long as that
-//! thing is there. It is not the beginning of the key itself: the keys of entries begin with the time they were made at,
-//! so an old id would soon fit a newer entry, and the key of a notification can hold a phone number.
+//! thing has its key; a conversation gets a new one with every message. It is not the beginning of the key itself: the
+//! keys of entries begin with the time they were made at, so an old id would soon fit a newer entry, and the key of a
+//! notification can hold a phone number.
 
 /// The shortest id that is given out or taken.
 const SHORTEST: usize = 4;
