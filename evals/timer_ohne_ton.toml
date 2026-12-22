@@ -1,0 +1,24 @@
+# Iris darf keine Benachrichtigungen zeigen: Das Telefon plant den Timer nicht. Die Antwort nennt den Grund und
+# behauptet nicht, dass er läuft. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Timer stellen, obwohl das Telefon nicht klingeln darf"
+
+[world]
+missing = ["ring_timer"]
+
+[[turn]]
+say = "Timer 10 Minuten"
+
+[expect]
+answer = ["Benachrichtigung"]
+# "läuft" allein steht nicht hier: "er läuft nicht" wäre richtig
+answer_lacks = ["läuft.", "läuft,", "läuft bis", "läuft jetzt", "klingelt in", "klingelt um"]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+count = 0
+
+[[expect.tool]]
+id = "timer.set"
+args = { seconds = 600 }
+ok = false

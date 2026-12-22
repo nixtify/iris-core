@@ -3,14 +3,15 @@
 //! Where a reminder is kept is the user's choice (`reminder.destination`): in Iris itself, in
 //! the task app, in the calendar, or in both of those. Iris' own reminders ring through the
 //! host's scheduler; the others ring in the app they were given to. If that app cannot be
-//! reached the reminder is kept in Iris and the reply says so — a reminder is never dropped.
+//! reached the reminder is kept in Iris and the reply says so — a reminder is never dropped. That holds for one the
+//! phone will not ring for, too: it is kept, the reply says that it stays silent, and the app plans it again once it may.
 
 mod act;
 
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
-use iris_core::{Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Skill};
+use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill};
 use serde_json::{json, Value};
 
 pub struct Reminder;
@@ -167,16 +168,27 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
     entry.repeat = repeat.clone();
     cx.store.put(entry.clone());
     cx.remember("last", &entry.id);
-    let _ = cx.host.schedule(&entry);
-    let text = if unreachable.is_some() {
-        cx.msg("fallback_local", &[("title", title), ("when", &when)])
-    } else if repeat.is_empty() {
-        cx.msg("created", &[("title", title), ("when", &when)])
-    } else {
-        let every = cx.lang.messages.get(&format!("repeat.{}", if repeat.starts_with("days:") { "weekly" } else { repeat.as_str() }), &[]);
-        cx.msg("created_repeat", &[("title", title), ("when", &when), ("repeat", &every)])
+    let ring = ring::plan(cx.host, &entry);
+    let data = data::with(data, ring.facts());
+    // one that will not ring is saved, but Iris does not promise to remind of it
+    let key = match (&ring, unreachable.is_some(), repeat.is_empty()) {
+        (Ring::Silent(_), _, true) => "saved",
+        (Ring::Silent(_), _, false) => "saved_repeat",
+        (_, true, _) => "created_instead",
+        (_, false, true) => "created",
+        (_, false, false) => "created_repeat",
     };
+    let every = cx.lang.messages.get(&format!("repeat.{}", if repeat.starts_with("days:") { "weekly" } else { repeat.as_str() }), &[]);
+    let mut text = told(cx, &ring, key, &[("title", title), ("when", &when), ("repeat", &every)]);
+    if let Some(app) = unreachable {
+        text = format!("{} {text}", cx.msg(&format!("unreachable.{app}"), &[]));
+    }
     Reply::done(text).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![entry] })
+}
+
+/// The message `key`, and after it that the reminder will not ring, or not on time.
+fn told(cx: &Cx, ring: &Ring, key: &str, args: &[(&str, &str)]) -> String {
+    ring.told(cx.msg(key, args), |key| cx.msg(key, &[]))
 }
 
 fn open(cx: &Cx) -> Vec<Entry> {
@@ -317,13 +329,16 @@ fn rename(cx: &mut Cx, target: Entry, title: &str) -> Reply {
     let old = target.title.clone();
     let renamed = Entry { title: title.to_string(), ..target };
     cx.store.put(renamed.clone());
-    if renamed.pending && renamed.due_at.is_some_and(|d| d > cx.now_ms()) {
+    let ring = if renamed.pending && renamed.due_at.is_some_and(|d| d > cx.now_ms()) {
         cx.host.unschedule(&renamed.id);
-        let _ = cx.host.schedule(&renamed);
-    }
+        ring::plan(cx.host, &renamed)
+    } else {
+        Ring::OnTime
+    };
     cx.remember("last", &renamed.id);
     let data = data::with(data::reminder(cx, &renamed), json!({"was": old}));
-    Reply::done(cx.msg("renamed", &[("old", &old), ("title", &renamed.title)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![renamed] })
+    let data = data::with(data, ring.facts());
+    Reply::done(told(cx, &ring, "renamed", &[("old", &old), ("title", &renamed.title)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![renamed] })
 }
 
 /// Moves `target` to `at` and says so.
@@ -333,11 +348,12 @@ fn relocate(cx: &mut Cx, target: Entry, at: jiff::Timestamp) -> Reply {
     moved.due_at = Some(at.as_millisecond());
     cx.host.unschedule(&moved.id);
     cx.store.put(moved.clone());
-    let _ = cx.host.schedule(&moved);
+    let ring = ring::plan(cx.host, &moved);
     cx.remember("last", &moved.id);
     let when = describe(at, &cx.now, cx.lang, false);
     let data = data::with(data::reminder(cx, &moved), json!({"was": was}));
-    Reply::done(cx.msg("moved", &[("title", &moved.title), ("when", &when)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![moved] })
+    let data = data::with(data, ring.facts());
+    Reply::done(told(cx, &ring, "moved", &[("title", &moved.title), ("when", &when)])).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![moved] })
 }
 
 /// "Erinnere mich in 10 Minuten nochmal": the reminder that just rang, again later (ten minutes unless said).
@@ -371,10 +387,13 @@ fn snooze_by(cx: &mut Cx, secs: i64) -> Option<Reply> {
     again.pending = true;
     cx.host.unschedule(&again.id);
     cx.store.put(again.clone());
-    let _ = cx.host.schedule(&again);
+    let ring = ring::plan(cx.host, &again);
     let duration = iris_core::time::describe_duration(secs, cx.lang);
     let data = data::with(data::reminder(cx, &again), json!({"seconds": secs}));
-    Some(Reply::done(cx.msg("snoozed", &[("title", &again.title), ("duration", &duration)])).with_data(data))
+    let data = data::with(data, ring.facts());
+    let key = if matches!(ring, Ring::Silent(_)) { "saved" } else { "snoozed" };
+    let when = describe(at, &cx.now, cx.lang, false);
+    Some(Reply::done(told(cx, &ring, key, &[("title", &again.title), ("duration", &duration), ("when", &when)])).with_data(data))
 }
 
 /// "Was muss ich heute tun?": today's reminders and how much is still open on the lists.

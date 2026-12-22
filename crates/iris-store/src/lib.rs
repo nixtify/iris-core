@@ -1,7 +1,12 @@
-//! The core's own data in SQLite. [`Workspace`] holds notes and task lists, with undo. [`SqliteStore`] is the older
-//! store of entries for the desktop: its table is the one of the Android app (`entries`, version 3), so a database
-//! written by either side can be read by the other.
+//! The core's own data in SQLite. [`Workspace`] holds notes and task lists, with undo; [`notes`] is what one does with
+//! the notes in it, [`tags`] are what notes and lists share, [`refusal`] is how it says no, and [`text`] what names have
+//! in common. [`SqliteStore`] is the older store of entries for the desktop: its table is the one of the Android app
+//! (`entries`, version 3), so a database written by either side can be read by the other.
 
+mod color;
+pub mod notes;
+pub mod refusal;
+pub mod tags;
 pub mod text;
 pub mod workspace;
 
@@ -53,6 +58,15 @@ impl SqliteStore {
     fn with(conn: Connection) -> rusqlite::Result<Self> {
         conn.execute_batch(SCHEMA)?;
         Ok(Self(Mutex::new(conn)))
+    }
+
+    /// The entries of one kind in the order they were stored, for [`notes::import`]. Unlike [`Store::all`] it fails when
+    /// a row cannot be read: whoever deletes the old rows after an import must know that none is missing.
+    pub fn export(&self, kind: EntryKind) -> rusqlite::Result<Vec<Entry>> {
+        let conn = self.0.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT * FROM entries WHERE kind = ?1 ORDER BY rowid")?;
+        let rows = stmt.query_map(params![kind_name(kind)], row)?;
+        rows.filter_map(Result::transpose).collect()
     }
 }
 

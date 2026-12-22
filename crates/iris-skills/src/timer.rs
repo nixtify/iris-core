@@ -3,7 +3,7 @@
 use crate::data;
 use iris_core::time::{describe, describe_duration, resolve, scan, scan_duration, HalfDay};
 use iris_core::actions::Args;
-use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill};
+use iris_core::{ring, Card, Cx, Entry, EntryKind, HostError, Reply, Ring, Skill};
 use serde_json::{json, Value};
 
 pub struct Timer;
@@ -113,7 +113,8 @@ fn set(cx: &mut Cx, answering: Option<String>) -> Option<Reply> {
     Some(start(cx, secs, name, until))
 }
 
-/// Starts the timer and says so.
+/// Starts the timer and says so, or says why the phone will not ring for it. Such a timer is not kept: it would run
+/// out unnoticed.
 fn start(cx: &mut Cx, secs: i64, name: String, until: Option<jiff::Timestamp>) -> Reply {
     let now = cx.now_ms();
     let title = if name.is_empty() { cx.msg("default_name", &[]) } else { name.clone() };
@@ -121,19 +122,34 @@ fn start(cx: &mut Cx, secs: i64, name: String, until: Option<jiff::Timestamp>) -
     entry.due_at = Some(now + secs * 1000);
     entry.duration_ms = secs * 1000;
     cx.store.put(entry.clone());
-    let _ = cx.host.schedule(&entry);
+    let ring = ring::plan(cx.host, &entry);
     let duration = match until {
         Some(at) => describe(at, &cx.now, cx.lang, false),
         None => describe_duration(secs, cx.lang),
     };
+    if let Ring::Silent(error) = &ring {
+        // the host may have planned part of it
+        cx.host.unschedule(&entry.id);
+        cx.store.delete(&entry.id);
+        let denied = *error == HostError::Denied;
+        let key = match (denied, until.is_some()) {
+            (true, false) => "not_set_denied",
+            (true, true) => "not_set_until_denied",
+            (false, false) => "not_set",
+            (false, true) => "not_set_until",
+        };
+        let data = data::known(json!({"permission": denied.then_some(ring::PERMISSION)}));
+        return Reply::failed(cx.msg(key, &[("duration", &duration)])).with_error(data::host_error(error), data);
+    }
     let key = match (until.is_some(), name.is_empty()) {
         (false, true) => "set",
         (false, false) => "set_named",
         (true, true) => "set_until",
         (true, false) => "set_until_named",
     };
-    let text = cx.msg(key, &[("name", &name), ("duration", &duration)]);
+    let text = ring.told(cx.msg(key, &[("name", &name), ("duration", &duration)]), |key| cx.msg(key, &[]));
     let data = data::known(json!({"label": label(cx, &entry), "seconds": secs, "ends_at": entry.due_at.and_then(|at| data::local(cx, at))}));
+    let data = data::with(data, ring.facts());
     Reply::done(text).with_data(data).with_card(Card::Timer { entry })
 }
 
@@ -344,15 +360,19 @@ fn apply(cx: &mut Cx, target: Entry, action: &str, extra: Option<i64>) -> Reply 
     cx.store.put(entry.clone());
     // the host plans a running timer's alarm and shows a paused one as paused (remaining_ms > 0)
     let changed = !matches!(key, "already_paused" | "not_paused");
-    if changed {
+    let ring = if changed {
         cx.host.unschedule(&entry.id);
-        let _ = cx.host.schedule(&entry);
-    }
+        ring::plan(cx.host, &entry)
+    } else {
+        Ring::OnTime
+    };
     let more = extra.map(|s| describe_duration(s, cx.lang)).unwrap_or_default();
     let left = describe_duration(data::left_seconds(cx, &entry), cx.lang);
     // a timer that already was as asked: the model must not claim to have changed it
     let data = data::with(fact(cx, &entry), json!({"added_seconds": extra, "changed": (!changed).then_some(false)}));
+    let data = data::with(data, ring.facts());
     let duration = describe_duration(entry.duration_ms / 1000, cx.lang);
     let name = entry.title.clone();
-    Reply::done(cx.msg(key, &[("name", &name), ("left", &left), ("more", &more), ("duration", &duration)])).with_data(data).with_card(Card::Timer { entry })
+    let text = ring.told(cx.msg(key, &[("name", &name), ("left", &left), ("more", &more), ("duration", &duration)]), |key| cx.msg(key, &[]));
+    Reply::done(text).with_data(data).with_card(Card::Timer { entry })
 }

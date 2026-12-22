@@ -11,6 +11,7 @@ use crate::entry::EntryKind;
 use crate::host::Host;
 use crate::lang::{LangPack, Messages};
 use crate::reply::{Reply, ReplyKind};
+use crate::ring;
 use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slots};
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
@@ -475,7 +476,8 @@ impl Engine {
         let Some((_, journal, restore)) = self.undo.take().filter(|(at, _, _)| now_ms - at <= self.undo_ttl_ms) else {
             return Reply::done(lang.messages.get("nothing_to_undo", &[])).with_error("nothing_to_undo", serde_json::json!({}));
         };
-        let data = undo::data(&journal, self.store.as_ref(), !restore.is_empty());
+        let changes = undo::changes(&journal, self.store.as_ref());
+        let mut rings = Vec::new();
         let mut restored = true;
         for token in restore.iter().rev() {
             restored &= self.host.restore(token).is_ok();
@@ -485,7 +487,7 @@ impl Engine {
             match before {
                 Some(entry) => {
                     if entry.pending && entry.due_at.is_some() && matches!(entry.kind, EntryKind::Reminder | EntryKind::Timer) {
-                        let _ = self.host.schedule(&entry);
+                        rings.push((id, ring::plan(self.host.as_ref(), &entry)));
                     }
                     self.store.put(entry);
                 }
@@ -494,11 +496,13 @@ impl Engine {
                 }
             }
         }
+        let data = undo::data(changes, &rings, !restore.is_empty());
+        let told = |key: &str| undo::worst(&rings).told(lang.messages.get(key, &[]), |key| lang.messages.get(key, &[]));
         if restored {
-            Reply::done(lang.messages.get("undone", &[])).with_data(data)
+            Reply::done(told("undone")).with_data(data)
         } else {
             // the entries are back as they were, the phone's setting is not
-            Reply::failed(lang.messages.get("undo_failed", &[])).with_error("setting_not_restored", data)
+            Reply::failed(told("undo_failed")).with_error("setting_not_restored", data)
         }
     }
 
@@ -520,6 +524,8 @@ impl Engine {
             Some(at) => {
                 entry.due_at = Some(at.as_millisecond());
                 entry.pending = true;
+                // nobody listens here, so a refusal is passed over on purpose: the entry stays open, and the app plans
+                // its open entries again at the next start
                 let _ = self.host.schedule(&entry);
             }
             None => entry.pending = false,
