@@ -1,8 +1,8 @@
 //! Opening the file: its version, its settings, its migrations.
 
 use super::{Error, Result};
-use rusqlite::{Connection, TransactionBehavior};
-use std::time::Duration;
+use rusqlite::{Connection, ErrorCode, TransactionBehavior};
+use std::time::{Duration, Instant};
 
 /// One script per version; the script at index `n` brings version `n` to `n + 1`. A script never changes once
 /// released. One that changes a data table also brings the row images in `journal` along, or undo of older steps
@@ -22,9 +22,24 @@ pub(super) fn prepare(conn: &mut Connection) -> Result<()> {
     conn.pragma_update(None, "foreign_keys", true)?;
     // WAL lets a second connection read during a write. FULL syncs every commit: after `import_legacy` the host
     // deletes its own rows, so a commit that was reported must survive a power cut.
-    conn.pragma_update_and_check(None, "journal_mode", "wal", |_| Ok(()))?;
+    use_wal(conn)?;
     conn.pragma_update(None, "synchronous", "full")?;
     migrate(conn)
+}
+
+/// Switches the file to WAL. While others open the new file at the same moment, SQLite answers "busy" at once instead of
+/// waiting: the switch already holds a read lock when it asks for the exclusive one, and two that waited like that would
+/// wait for each other. Trying again is safe, because a failed switch has let go of its lock.
+fn use_wal(conn: &Connection) -> Result<()> {
+    let give_up = Instant::now() + BUSY;
+    loop {
+        match conn.pragma_update_and_check(None, "journal_mode", "wal", |_| Ok(())) {
+            Err(e) if e.sqlite_error_code() == Some(ErrorCode::DatabaseBusy) && Instant::now() < give_up => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            result => return Ok(result?),
+        }
+    }
 }
 
 fn migrate(conn: &mut Connection) -> Result<()> {
