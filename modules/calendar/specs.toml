@@ -6,6 +6,10 @@ text = "Trag mir Freitag um drei einen Zahnarzttermin für eine Stunde ein"
 calls = [{ tool = "calendar_event", args = { title = "Zahnarzt", date = "2026-11-20", time = "15:00", minutes = 60 } }]
 
 [[case]]
+text = "Trag für Montag um zehn ein: Mathe: Klausur Nr. 2"
+calls = [{ tool = "calendar_event", args = { title = "Mathe: Klausur Nr. 2", date = "2026-11-23", time = "10:00" } }]
+
+[[case]]
 text = "Was habe ich diese Woche für Termine?"
 calls = [{ tool = "calendar_show", args = { date = "2026-11-18", days = 5 } }]
 
