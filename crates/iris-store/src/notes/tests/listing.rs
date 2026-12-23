@@ -69,3 +69,33 @@ fn orders_have_names() {
     }
     assert_eq!(SortBy::from_name("due"), None);
 }
+
+#[test]
+fn a_folder_counts_the_notes_at_every_depth() {
+    let f = fixture();
+    let deep = f.folder("Schule/Mathe/Klausuren");
+    let math = f.folder("Schule/Mathe");
+    let school = f.folder("Schule");
+    f.folder("Leer/Auch leer");
+    for folder in [None, Some(&school), Some(&deep), Some(&deep)] {
+        f.note(folder.map(String::as_str), "x", "");
+    }
+    let counts = |folder: Option<&str>| {
+        let lines = f.look(|r| contents(r, folder, sorted(SortBy::Name, false))).folders;
+        lines.into_iter().map(|line| (line.folder.name, line.notes)).collect::<Vec<_>>()
+    };
+    let expected = |lines: &[(&str, usize)]| lines.iter().map(|(name, notes)| (name.to_string(), *notes)).collect::<Vec<_>>();
+    assert_eq!(counts(None), expected(&[("Leer", 0), ("Schule", 3)]));
+    assert_eq!(counts(Some(&school)), expected(&[("Mathe", 2)]));
+    assert_eq!(counts(Some(&math)), expected(&[("Klausuren", 2)]));
+    assert_eq!(counts(Some(&deep)), []);
+}
+
+#[test]
+fn deep_folders_are_no_problem() {
+    let f = fixture();
+    let deep = f.folder(&vec!["a"; 300].join("/"));
+    f.note(Some(&deep), "x", "Milch");
+    assert_eq!(f.look(|r| contents(r, None, Sort::default())).folders[0].notes, 1);
+    assert_eq!(f.look(|r| hits(r, "milch")).first[0].path, vec!["a"; 300]);
+}

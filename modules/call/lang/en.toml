@@ -2,7 +2,7 @@
 "call.start" = "Call a contact. The user is asked first."
 
 [args]
-"call.start.contact" = "Name of the contact."
+"call.start.contact" = "Name of the contact; if a result has it, word for word from there."
 
 [labels]
 call = { title = "Call", name = "calling someone" }

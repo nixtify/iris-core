@@ -13,10 +13,12 @@
 //! [`Workspace::try_read`]: crate::Workspace::try_read
 
 mod content;
+mod due;
 mod import;
 pub mod item;
 pub mod list;
 mod listing;
+mod overview;
 pub mod place;
 mod search;
 pub mod section;
@@ -29,8 +31,9 @@ pub use import::import;
 pub use item::Item;
 pub use list::List;
 pub use listing::{contents, Line, Listing};
+pub use overview::{overview, Overview};
 pub use place::Place;
-pub use search::search;
+pub use search::{hits, search};
 pub use section::Section;
 pub use sort::{Sort, SortBy};
 pub use target::Target;

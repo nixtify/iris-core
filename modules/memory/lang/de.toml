@@ -6,7 +6,7 @@
 [args]
 "memory.remember.fact" = "Was gemerkt wird, als kurze Aussage über den Nutzer."
 "memory.recall.about" = "Worum es geht; ohne Angabe alles."
-"memory.forget.fact" = "Das Gemerkte, das vergessen wird."
+"memory.forget.fact" = "Der Eintrag aus dem Gedächtnis, wörtlich, ohne „fact_1:“ davor."
 
 [labels]
 memory_recall = { title = "Gemerktes abrufen", name = "dein Gedächtnis abfragen" }

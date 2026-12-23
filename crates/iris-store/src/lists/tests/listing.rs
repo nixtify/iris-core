@@ -8,7 +8,7 @@ fn due(date: &str, time: Option<(&str, &str)>) -> Option<Due> {
 /// The titles at the top level, in the order `sort` gives for a person in `zone`.
 fn sorted(f: &Fixture, list: &str, by: SortBy, desc: bool, zone: &TimeZone) -> Vec<String> {
     f.change(|e| list::set_sort(e, list, Sort { by, desc }));
-    f.look(|r| contents(r, list, zone)).items.into_iter().map(|line| line.item.content.title).collect()
+    f.look(|r| contents(r, list, zone, None)).items.into_iter().map(|line| line.item.content.title).collect()
 }
 
 #[test]
