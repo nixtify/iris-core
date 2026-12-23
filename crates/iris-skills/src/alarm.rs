@@ -78,7 +78,11 @@ impl Skill for Alarm {
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         match intent {
-            "set" | "set.time" => Some(set(cx)),
+            // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
+            "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
+            "set" => Some(turn_off(cx).unwrap_or_else(|| set(cx))),
+            "set.time" => Some(set(cx)),
+            "off" => turn_off(cx),
             "next" => Some(next(cx)),
             "dismiss" | "delete" => {
                 // a time names the alarm ("Lösche den Wecker für 15 Uhr"); without one it is the next alarm
@@ -212,9 +216,36 @@ fn ask_dismiss(cx: &mut Cx, at: Option<(u8, u8)>) -> Reply {
     .with_error("needs_confirmation", data::known(json!({"time": at.map(|(h, m)| data::clock(h, m))})))
 }
 
+/// "Mach den Wecker um 7 aus": the question about turning it off, `None` when the sentence asks for something else.
+fn turn_off(cx: &mut Cx) -> Option<Reply> {
+    let clock = about(cx, "off")?.clock;
+    Some(ask_dismiss(cx, clock.map(|c| (c.hour, c.minute))))
+}
+
+/// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence
+/// without the time must be nothing but that request, as the language's expression of that name describes it.
+fn about(cx: &Cx, what: &str) -> Option<TimeExpr> {
+    let said = cx.rewrite(&cx.utt.norm);
+    let words: Vec<&str> = said.split(' ').collect();
+    let scan = scan(&words, cx.lang);
+    let marker = |i: usize| words.get(i).is_some_and(|w| cx.lang.time.clock_markers.iter().any(|m| m == w));
+    // "ab morgen", but not "ab um 7": the word in front of a time belongs to it, unless the time has its own
+    let of_time = |i: usize| scan.used[i] || (marker(i) && !marker(i + 1) && scan.used.get(i + 1) == Some(&true));
+    let rest: Vec<&str> = (0..words.len()).filter(|i| !of_time(*i)).map(|i| words[i]).collect();
+    cx.expr(what)?.is_match(&rest.join(" ")).then_some(scan.expr)
+}
+
+/// "nicht auf 7 sondern auf 8": whether the first time in the sentence, the one `scan` takes, is the one not meant.
+fn rules_out_time(cx: &Cx) -> bool {
+    let Some(said) = cx.expr("not_this_time").and_then(|re| re.captures(&cx.utt.norm)) else { return false };
+    let has_time = |part: &str| said.name(part).is_some_and(|m| scan(&m.as_str().split_whitespace().collect::<Vec<_>>(), cx.lang).expr.clock.is_some());
+    !has_time("before") && has_time("ruled_out")
+}
+
 fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
-    let expr: TimeExpr = scan(&norms, cx.lang).expr;
+    // with the time ruled out there is none left to set, and it asks
+    let expr: TimeExpr = if rules_out_time(cx) { TimeExpr::default() } else { scan(&norms, cx.lang).expr };
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {

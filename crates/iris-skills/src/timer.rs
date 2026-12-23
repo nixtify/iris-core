@@ -60,6 +60,7 @@ impl Skill for Timer {
                 Some(start(cx, secs, name, None))
             }
             "query" => Some(query(cx)),
+            "keep" => Some(Reply::done(cx.msg(if running(cx).is_empty() { "none" } else { "kept" }, &[]))),
             "pause" | "resume" | "extend" | "restart" => Some(control(cx, intent, false)),
             "control.which" => {
                 let action = cx.state["action"].as_str().unwrap_or("pause").to_string();
