@@ -129,6 +129,25 @@ fn no_action_is_called_none() {
     assert!(iris_core::actions::registry().get(NO_ACTION).is_none());
 }
 
+/// Text from a web page has them within words, and an emoji of a family is held together by one.
+#[test]
+fn characters_nobody_sees_hide_no_word() {
+    let f = fixture();
+    let id = f.begin();
+    for c in ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{feff}'] {
+        let text = "Hafermilch 👨👩👧".chars().flat_map(|letter| [letter, c]).collect::<String>();
+        let said = f.say(&id, &text);
+        assert_eq!(said.content.text, text, "the message itself keeps them");
+        for word in ["Hafermilch", "👨👩👧"] {
+            assert_eq!(f.found(word), [said.place], "{word} {c:?}");
+        }
+        assert_sound(&f.raw());
+        f.write(|w| w.forget_message(&said.id)).unwrap();
+        assert!(f.found("Hafermilch").is_empty());
+        assert_sound(&f.raw());
+    }
+}
+
 /// The rule goes by the name of the module; this notices when it is called something else.
 #[test]
 fn the_module_with_messages_of_others_exists() {

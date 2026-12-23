@@ -432,6 +432,7 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   understand". Results of tools outside the core (0008, MCP) need a rule of their own before they can be kept.
 - What is said belongs to the conversation that goes on, unless the last message is more than 30 minutes old
   (`PAUSE_MS`) or it may go to another provider than the one the conversation was held with (`Writer::go_on`).
+- The search index leaves out the characters nobody sees, as the one of the workspace does. The message keeps them.
 - A message is never changed, and there is no undo. Deleting one also deletes what the model made from it: the summary of
   its conversation, and the summary and the title of its topic, unless the person gave the title. The runs that made them
   are due again. No run that was under way at that moment can save its result, whichever conversation it is for
