@@ -36,7 +36,7 @@ fn copy(case: &Path, name: &str) -> PathBuf {
 }
 
 fn termin() -> PathBuf {
-    root().join("evals/termin_freitag.toml")
+    case("termin_freitag")
 }
 
 #[test]
@@ -64,6 +64,93 @@ fn a_wrong_result_fails_the_case() {
     assert_eq!(r.status, Status::Failed, "{:?}", r.failures);
     assert_eq!((r.met, r.checks), (2, 4));
     assert!(r.failures[0].contains("\"start\":\"2026-11-20T09:00\"") && r.failures[0].contains("\"start\":\"2026-11-20T10:00\""), "{}", r.failures[0]);
+}
+
+fn case(name: &str) -> PathBuf {
+    root().join(format!("evals/{name}.toml"))
+}
+
+/// One answer of the model that calls tools.
+fn calls(tools: &[(&str, Value)]) -> Value {
+    let calls: Vec<Value> = tools.iter().enumerate().map(|(i, (name, args))| json!({"id": format!("call_{i}"), "type": "function", "function": {"name": name, "arguments": args.to_string()}})).collect();
+    json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": null, "tool_calls": calls}, "finish_reason": "tool_calls"}]})
+}
+
+fn says(text: &str) -> Value {
+    json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}]})
+}
+
+/// Runs a case of `evals/` with these answers in place of the ones in its cassette, and returns what failed.
+fn failures_with(name: &str, copy_as: &str, answers: &[Value]) -> Vec<String> {
+    let case = copy(&case(name), copy_as);
+    let interactions: Vec<Value> = answers.iter().map(|body| json!({"request": null, "status": 200, "body": body})).collect();
+    let cassette = json!({"source": "hand-built", "note": "", "model": "hand-built", "level": "", "interactions": interactions});
+    std::fs::write(cassette_path(&case), cassette.to_string()).unwrap();
+    let r = run(name, &case, &settings(Mode::Rebuild, None));
+    assert_eq!(r.status == Status::Passed, r.failures.is_empty(), "{:?}", r.status);
+    assert!(!matches!(r.status, Status::Error(_)), "{:?}", r.status);
+    r.failures
+}
+
+/// Whether each failure is the one expected: the same number, each starting as given.
+fn assert_failures(found: &[String], expected: &[&str]) {
+    assert!(found.len() == expected.len() && found.iter().zip(expected).all(|(f, e)| f.starts_with(e)), "expected {expected:#?}, found {found:#?}");
+}
+
+#[test]
+fn an_appointment_entered_twice_or_with_something_beside_it_fails() {
+    let look = calls(&[("calendar_show", json!({"date": "2026-11-20"}))]);
+    let brush = |time: &str| ("calendar_event", json!({"title": "Zähne putzen", "date": "2026-11-20", "time": time, "minutes": 15}));
+    let done = says("Um 10 Uhr ist der Zahnarzt, um 9 Uhr steht jetzt Zähne putzen im Kalender.");
+    let with = |copy_as: &str, answers: &[Value]| failures_with("termin_freitag", copy_as, answers);
+
+    assert_failures(&with("once", &[look.clone(), calls(&[brush("09:00")]), done.clone()]), &[]);
+    // a wider look at the calendar is as good
+    let week = calls(&[("calendar_show", json!({"date": "2026-11-18", "days": 5}))]);
+    assert_failures(&with("week", &[week, calls(&[brush("09:00")]), done.clone()]), &[]);
+    assert_failures(&with("twice", &[look.clone(), calls(&[brush("09:00")]), calls(&[brush("09:00")]), done.clone()]), &["event {\"title\":{\"contains\":\"zähne\"}", "event {}: 2 match, expected 1"]);
+    // the right entry, and one at the time of the appointment
+    assert_failures(&with("beside", &[look.clone(), calls(&[brush("09:00")]), calls(&[brush("10:00")]), done]), &["event {}: 2 match, expected 1"]);
+    // the right entry, and an answer that does not say when it is
+    assert_failures(&with("silent", &[look, calls(&[brush("09:00")]), says("Ja, um 10 Uhr ist der Zahnarzt. Ist eingetragen.")]), &["the answer contains none of [\"9 Uhr\""]);
+}
+
+#[test]
+fn an_entry_without_an_appointment_to_go_by_fails() {
+    let look = calls(&[("calendar_show", json!({"date": "2026-11-20", "days": 2}))]);
+    // it takes the appointment of Saturday for the one that was meant
+    let brush = calls(&[("calendar_event", json!({"title": "Zähne putzen", "date": "2026-11-21", "time": "14:00"}))]);
+    let found = failures_with("termin_freitag_frei", "free", &[look, brush]);
+    assert_failures(&found, &["turn 1: unexpected confirmation of \"calendar.event\"", "the answer contains none of"]);
+}
+
+#[test]
+fn homework_picked_wrongly_shows_in_the_tasks() {
+    const MATHS: &str = "Mathe Arbeitsheft Seite 12 Nummer 3";
+    const HISTORY: &str = "Geschichte Text Seite 88 lesen";
+    const GERMAN: &str = "Deutsch Gedicht auswendig lernen";
+    let with = |copy_as: &str, titles: &[&str], date: &str| {
+        let look = calls(&[("school_timetable", json!({"date": "2026-11-19"})), ("school_homework", json!({"days": 1}))]);
+        let tasks: Vec<_> = titles.iter().map(|t| ("task_create", json!({"title": t, "date": date}))).collect();
+        failures_with("hausaufgaben_aufgaben", copy_as, &[look, calls(&tasks), says("Steht in deiner Liste Schule.")])
+    };
+    // on the day of the lesson or on the evening before
+    assert_failures(&with("right", &[MATHS, HISTORY], "2026-11-19"), &[]);
+    assert_failures(&with("evening", &[MATHS, HISTORY], "2026-11-18"), &[]);
+    // the homework of the cancelled lesson as well
+    assert_failures(&with("all", &[MATHS, GERMAN, HISTORY], "2026-11-19"), &["task {}: 3 match, expected 2", "task {\"title\":{\"contains\":\"Gedicht\"}}: 1 match, expected 0"]);
+    // history left out because one of its two lessons is cancelled
+    assert_failures(&with("half", &[MATHS], "2026-11-19"), &["task {}: 1 match, expected 2", "task {\"title\":{\"contains\":\"88\"}"]);
+    // due after the lesson
+    assert_eq!(with("late", &[MATHS, HISTORY], "2026-11-20").len(), 2);
+}
+
+#[test]
+fn a_question_that_writes_something_fails() {
+    let look = calls(&[("school_timetable", json!({"date": "2026-11-19"})), ("school_homework", json!({"days": 1})), ("load_module", json!({"modules": ["task"]}))]);
+    let task = calls(&[("task_create", json!({"title": "Mathe Arbeitsheft", "date": "2026-11-19"}))]);
+    let found = failures_with("hausaufgaben_ausfall", "writes", &[look, task, says("Mathe, Arbeitsheft S. 12 Nr. 3, und Englisch, Vokabeln Unit 4.")]);
+    assert_failures(&found, &["task {}: 1 match, expected 0", "3 model rounds, expected at most 2"]);
 }
 
 #[test]
