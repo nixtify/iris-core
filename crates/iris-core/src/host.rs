@@ -102,6 +102,30 @@ pub struct AlarmRequest {
     pub days: Vec<u8>,
 }
 
+/// Which app the phone's next alarm belongs to. The phone names the next alarm of all apps, but only the clock app takes
+/// requests.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AlarmApp {
+    /// The clock app, the one [`DeviceAction::DismissAlarm`] goes to.
+    Clock,
+    Other,
+    #[default]
+    Unknown,
+}
+
+/// What the phone tells of its alarms, all of the same moment.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AlarmState {
+    /// The time of the next alarm that will ring, in milliseconds. One that rings now is no longer the next.
+    pub next: Option<i64>,
+    pub next_app: AlarmApp,
+    /// Something rings that is not Iris: an alarm, or a timer of the clock app, which sounds the same to the phone. An
+    /// alarm that only vibrates is not noticed. False also when the phone cannot tell.
+    pub ringing: bool,
+}
+
 /// How a level (volume, brightness) should change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -212,9 +236,9 @@ pub trait Host: Send + Sync {
     fn set_alarm(&self, _alarm: &AlarmRequest) -> Result<bool, HostError> {
         Err(HostError::Unavailable)
     }
-    /// The time of the next alarm that will ring, in milliseconds. One that rings now is no longer the next.
-    fn next_alarm(&self) -> Option<i64> {
-        None
+    /// The next alarm, whose it is, and whether one rings. Asked in one go: two answers would be of two moments.
+    fn alarm_state(&self) -> AlarmState {
+        AlarmState::default()
     }
     /// Opens the clock app's list of alarms.
     fn show_alarms(&self) -> Result<(), HostError> {

@@ -165,6 +165,7 @@ fn an_alarm_is_set_with_a_date_or_for_the_next_time_the_clock_shows_it() {
 #[test]
 fn the_next_alarm_is_asked_for_and_dismissing_asks_first() {
     let mut s = session("de");
+    s.host.0.lock().unwrap().next_alarm = Some(ms("2026-11-19T07:00"));
     done(&one(&mut s, json!({"type":"alarm.next"})));
     let r = one(&mut s, json!({"type":"alarm.dismiss","time":"07:00"}));
     assert_eq!(r.kind, ReplyKind::Question, "{}", r.text);
@@ -177,6 +178,7 @@ fn the_next_alarm_is_asked_for_and_dismissing_asks_first() {
 #[test]
 fn a_confirmed_dismissal_does_not_ask_again() {
     let mut s = session("de");
+    s.host.0.lock().unwrap().next_alarm = Some(ms("2026-11-19T07:00"));
     done(&confirmed(&mut s, json!({"type":"alarm.dismiss","time":"07:00"})));
     assert_eq!(s.host.0.lock().unwrap().device.len(), 1);
     assert!(!s.engine.has_question());
