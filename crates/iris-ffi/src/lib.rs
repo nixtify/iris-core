@@ -5,7 +5,7 @@
 //! JSON strings in the shapes `iris-core` serialises, so the generated bindings stay the same
 //! when a field is added.
 
-use iris_core::{Capability, Classifier, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, Notice, NowPlaying, Prediction, Store};
+use iris_core::{AlarmState, Capability, Classifier, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, Notice, NowPlaying, Prediction, Store};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -73,8 +73,11 @@ pub trait Phone: Send + Sync {
     /// Asks the clock app for an alarm (JSON `{"at_ms","hour","minute"}`). `None`: no clock app took it;
     /// `Some(true)`: the device confirmed it; `Some(false)`: handed over, no receipt.
     fn set_alarm(&self, alarm: String) -> Option<bool>;
-    /// Time of the next alarm that will ring, in milliseconds.
-    fn next_alarm(&self) -> Option<i64>;
+    /// The phone's alarms at this moment, as JSON `{"next", "next_app", "ringing"}`. `next`: the time of the next alarm
+    /// that will ring, in milliseconds, or null. `next_app`: `"clock"` when it belongs to the clock app that dismissals go
+    /// to, `"other"`, or `"unknown"`. `ringing`: something rings as an alarm that is not Iris; false when that cannot be
+    /// told. What is missing or cannot be read counts as no alarm, `"unknown"` and false.
+    fn alarm_state(&self) -> String;
     /// Opens the clock app's alarm list. False when there is none.
     fn show_alarms(&self) -> bool;
 
@@ -132,8 +135,10 @@ impl Host for Bridge {
         let json = serde_json::to_string(alarm).map_err(|e| HostError::Failed(e.to_string()))?;
         self.0.set_alarm(json).ok_or(HostError::Unavailable)
     }
-    fn next_alarm(&self) -> Option<i64> {
-        self.0.next_alarm()
+    fn alarm_state(&self) -> AlarmState {
+        // an object, and nothing else: serde would also read a list, value by value
+        let object: Option<serde_json::Map<String, serde_json::Value>> = serde_json::from_str(&self.0.alarm_state()).ok();
+        object.and_then(|state| serde_json::from_value(state.into()).ok()).unwrap_or_default()
     }
     fn show_alarms(&self) -> Result<(), HostError> {
         self.0.show_alarms().then_some(()).ok_or(HostError::Unavailable)

@@ -27,6 +27,11 @@ pub struct World {
     /// The notifications of other apps, as `Phone::notifications` gives them.
     pub notices: Vec<Value>,
     pub next_alarm: Option<i64>,
+    /// `next_app` of `Phone::alarm_state`: the clock app when empty.
+    pub next_app: &'static str,
+    pub ringing: bool,
+    /// Answers `Phone::alarm_state` in place of the three fields above.
+    pub alarm_state: Option<&'static str>,
     /// How long after `NOW` it is, in milliseconds.
     pub later: i64,
     /// What `device` was asked to do.
@@ -121,8 +126,10 @@ impl Phone for Fake {
     fn set_alarm(&self, _alarm: String) -> Option<bool> {
         self.can().then_some(true)
     }
-    fn next_alarm(&self) -> Option<i64> {
-        self.0.lock().unwrap().next_alarm
+    fn alarm_state(&self) -> String {
+        let w = self.0.lock().unwrap();
+        let app = if w.next_app.is_empty() { "clock" } else { w.next_app };
+        w.alarm_state.map_or_else(|| json!({"next": w.next_alarm, "next_app": app, "ringing": w.ringing}).to_string(), str::to_string)
     }
     fn show_alarms(&self) -> bool {
         self.can()
@@ -237,3 +244,34 @@ pub fn setup_with(answers: Vec<(u16, Value)>, every_capability: bool) -> (Arc<Ir
     (core, fake)
 }
 
+/// The user says `text` in the mode without the offline skills.
+pub fn turn(core: &IrisCore, text: &str) -> Value {
+    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
+    let request = json!({
+        "text": text,
+        "lang": "de",
+        "online": true,
+        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
+        "options": {"deny_data_collection": true},
+    });
+    serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
+}
+
+pub fn yes(core: &IrisCore) -> Value {
+    serde_json::from_str(&core.agent_confirm(true)).unwrap()
+}
+
+/// The model makes the call `name` and then answers; the phone shows `notices`.
+pub fn asked(name: &str, args: Value, notices: Vec<Value>) -> (Arc<IrisCore>, Fake) {
+    let (core, fake) = setup_with(vec![(200, calls(&[(name, args)])), (200, text("Erledigt."))], true);
+    fake.0.lock().unwrap().notices = notices;
+    (core, fake)
+}
+
+/// The result of the last tool call as the model read it.
+pub fn told(fake: &Fake) -> Value {
+    let w = fake.0.lock().unwrap();
+    let last = w.requests.last().unwrap()["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["role"], "tool", "{last}");
+    serde_json::from_str(last["content"].as_str().unwrap()).unwrap()
+}
