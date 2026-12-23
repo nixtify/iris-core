@@ -12,7 +12,7 @@ fn a_note_keeps_its_text_as_it_is() {
     let text = "  **fett** \"/\\\r\n\t- [ ] 👨‍👩‍👧\n\n";
     let id = f.note(Some(&folder), " Was? Wann: a/b ", text);
     assert_eq!(f.body(&id), text);
-    let note = f.look(|r| contents(r, Some(&folder), Sort::default())).notes.remove(0);
+    let note = f.look(|r| names(r, Some(&folder), Sort::default())).1.remove(0);
     let expected = Note { id, folder_id: Some(folder), title: "Was? Wann: a/b".into(), pinned: false, tags: vec![], created_at: note.created_at, modified_at: note.created_at };
     assert_eq!(note, expected);
 }
@@ -25,11 +25,11 @@ fn a_note_is_renamed_moved_pinned_and_deleted() {
     f.change(|e| note::rename(e, &id, "Binomische Formeln"));
     f.change(|e| note::move_to(e, &id, Some(&folder)));
     f.change(|e| note::set_pinned(e, &id, true));
-    let note = f.look(|r| contents(r, Some(&folder), Sort::default())).notes.remove(0);
+    let note = f.look(|r| names(r, Some(&folder), Sort::default())).1.remove(0);
     assert_eq!((note.title.as_str(), note.pinned), ("Binomische Formeln", true));
     f.change(|e| note::set_pinned(e, &id, false));
     f.change(|e| note::move_to(e, &id, None));
-    let note = f.look(|r| contents(r, None, Sort::default())).notes.remove(0);
+    let note = f.look(|r| names(r, None, Sort::default())).1.remove(0);
     assert_eq!((note.folder_id, note.pinned), (None, false));
     assert_eq!(f.body(&id), "a² + 2ab + b²");
     f.change(|e| note::delete(e, &id));

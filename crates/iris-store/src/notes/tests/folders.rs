@@ -6,7 +6,7 @@ fn a_folder_is_created_renamed_and_moved() {
     let f = fixture();
     let school = f.folder("Schule");
     let maths = f.change(|e| folder::create(e, None, "  Mathe ", sorted(SortBy::Name, true)));
-    let made = f.look(|r| contents(r, None, Sort::default())).folders;
+    let made = f.look(|r| names(r, None, Sort::default())).0;
     assert_eq!((made[1].name.as_str(), made[1].sort), ("Mathe", sorted(SortBy::Name, true)));
     f.change(|e| folder::rename(e, &maths, "Mathematik"));
     f.change(|e| folder::move_to(e, &maths, Some(&school)));
@@ -82,7 +82,7 @@ fn a_folder_with_content_goes_only_when_told_to() {
     let before = f.everything();
     let step = f.ws.begin_step(Origin::Agent, None, "").unwrap();
     assert_eq!(f.ws.try_edit(&step, |e| folder::delete(e, &school, true)).unwrap(), content);
-    assert_eq!(f.look(|r| contents(r, None, Sort::default())).notes[0].id, kept);
+    assert_eq!(f.look(|r| names(r, None, Sort::default())).1[0].id, kept);
     assert_eq!(f.everything().len(), 1);
     // it was one change of one step
     f.ws.undo(&step).unwrap();

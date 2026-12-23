@@ -1,8 +1,10 @@
 //! What the tests share: a workspace with a clock they set, and short ways to change and look.
 
 mod folders;
+mod hits;
 mod import;
 mod listing;
+mod preview;
 mod search;
 mod single;
 mod tagging;
@@ -70,7 +72,9 @@ impl Fixture {
 
     /// The names of the folders and then the titles of the notes in a folder.
     fn names(&self, folder: Option<&str>, top_level: Sort) -> Vec<String> {
-        let Listing { folders, notes } = self.look(|r| contents(r, folder, top_level));
+        let (folders, notes) = self.look(|r| names(r, folder, top_level));
+        let Listing { folders: folder_lines, notes: note_lines } = self.look(|r| contents(r, folder, top_level));
+        assert!(folder_lines.iter().map(|line| &line.folder).eq(&folders) && note_lines.iter().map(|line| &line.note).eq(&notes));
         folders.into_iter().map(|f| f.name).chain(notes.into_iter().map(|n| n.title)).collect()
     }
 
