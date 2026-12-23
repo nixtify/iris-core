@@ -191,7 +191,8 @@ impl Agent {
     }
 
     /// Whether the model's last reply may repeat words of others: it had read a result in this turn, or the turn began
-    /// with an answer of which that is true. The host keeps it with the answer and gives it back ([`Earlier::informed`]).
+    /// with an answer of which that is true. For [`Outcome::Confirm`]: whether the question may, which names what was looked
+    /// up although the model has not read it. The host keeps it with the answer and gives it back ([`Earlier::informed`]).
     pub fn informed(&self) -> bool {
         self.informed
     }
@@ -222,7 +223,8 @@ impl Agent {
     fn drive(&mut self, executor: &dyn Executor) -> Outcome {
         let Some(s) = self.session.as_mut() else { return failed(Error::Protocol, Vec::new()) };
         loop {
-            if let Some(confirm) = answer_calls(s, executor) {
+            if let Some((confirm, informed)) = answer_calls(s, executor) {
+                self.informed = informed;
                 return confirm;
             }
             if s.rounds >= MAX_ROUNDS {
