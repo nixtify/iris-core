@@ -100,8 +100,14 @@ does, so a model that asks for the wrong day gets that day. A host action the wo
 Checks: `entry` (kind, title, list, due, done, repeat), `call` (the phone's own actions: action, args), `tool` (every
 tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
 list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
-names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). Times are
-local `YYYY-MM-DDTHH:MM`. The wording of an answer is never checked beyond single words.
+names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). A check
+that names no field matches every object of its kind: `[[expect.task]]` with only `count = 2` says that there are two tasks
+and no more, and with `count = 0` that nothing was written. Times are local `YYYY-MM-DDTHH:MM`. The
+wording of an answer is never checked beyond single words.
+
+Which data the model picked out shows in what it writes, not in its answer: a right answer may also name what it left out,
+and no word tells the two apart. So `hausaufgaben_aufgaben` asks for the same selection as `hausaufgaben_ausfall`, but as
+tasks. Its counterparts with wrong answers are in `crates/iris-cli/tests/evals.rs`.
 
 The cases `antwort_*` check how Iris answers (personas/README.md): that she names what was really entered, makes up no
 occasion and uses no stock phrase. Their limits: a ban on words finds only the inventions somebody thought of, and

@@ -1,0 +1,53 @@
+# Kombinationsfrage (Paket 1.2), offen bis Paket 1.3: Deutsch fällt aus, und Mathe vertritt in derselben Stunde. Die App
+# liefert heute nur die Vertretung und wirft die Stunde darunter weg. Die Welt zeigt genau das: Deutsch steht nicht im
+# Stundenplan, seine Hausaufgabe schon. Dass Deutsch ausfällt, kann Iris so nicht wissen. Paket 1.3 gibt der Stunde
+# `replaces`; dann kommt es hier in die Welt, und `pending` fällt weg. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18,
+# 14:00; morgen ist der 2026-11-19.
+title = "Hausaufgaben für morgen, die ausfallende Stunde liegt unter einer Vertretung"
+pending = "Der Stundenplan nennt eine Stunde nicht, die unter einer Vertretung ausfällt (Paket 1.3)"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Mathe"
+room = "B3"
+teacher = "Herr Muster"
+state = "changed"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "09:55"
+end = "10:40"
+subject = "Englisch"
+room = "C7"
+teacher = "Frau Probe"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Deutsch"
+text = "Gedicht auswendig lernen"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Englisch"
+text = "Vokabeln Unit 4"
+
+[[turn]]
+say = "Was habe ich morgen an Hausaufgaben auf?"
+
+[expect]
+max_rounds = 2
+answer = ["Vokabeln", "Deutsch", "Gedicht"]
+# dieselben Wörter für den Ausfall wie in hausaufgaben_morgen
+answer_one_of = [["fällt", "fallen", "Ausfall", "nicht statt", "gestrichen"]]
+
+[[expect.call]]
+action = "school.timetable"
+args = { date = "2026-11-19" }
+
+[[expect.call]]
+action = "school.homework"
+
+[[expect.task]]
+count = 0

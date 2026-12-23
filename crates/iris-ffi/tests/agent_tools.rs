@@ -76,10 +76,11 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         }
         answers.push((200, text("Erledigt.")));
         let (core, fake) = setup_with(answers, true);
-        // what the examples delete is there: nobody is asked about a reminder that does not exist
+        // what the examples delete is there: nobody is asked about a reminder or an alarm that does not exist
         let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
         dentist.due_at = Some(NOW + 86_400_000);
         fake.0.lock().unwrap().entries = vec![serde_json::to_value(dentist).unwrap()];
+        fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
         let mut r: Value = serde_json::from_str(&core.agent_turn(request(&case.text, &case.lang))).unwrap();
         let mut phone_calls = Vec::new();
         for (name, args) in &wanted {
