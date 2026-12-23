@@ -21,8 +21,8 @@ pub enum Error {
     /// The conversation was held with another provider, which is not told what this one said.
     #[error("conversation {0} has another receiver")]
     OtherReceiver(String),
-    /// The conversation is no longer what the run after it has read ([`super::Writer::conclude`]).
-    #[error("conversation {0} has changed")]
+    /// The run after the conversation may have read something that is no longer so ([`super::Writer::conclude`]).
+    #[error("what the run for conversation {0} has read has changed")]
     Changed(String),
     #[error(transparent)]
     Io(#[from] std::io::Error),

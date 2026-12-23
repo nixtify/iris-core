@@ -502,7 +502,8 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   their wording, so it is kept without its text. The answer to `notification.reply` holds the person's own words and stays.
 - A message is never changed, and there is no undo. Deleting one also deletes what the model made from it: the summary of
   its conversation, and the summary and the title of its topic, unless the person gave the title. The runs that made them
-  are due again. A run that was under way at that moment cannot save its result (`revision`).
+  are due again. No run that was under way at that moment can save its result, whichever conversation it is for
+  (`revision`): to file one, it may have read any topic.
 - Deleted text leaves the bytes of the file too. `secure_delete` alone does not do that: SQLite leaves old copies of rows
   in the free part of a page when it spreads rows over other pages. So a deletion rewrites the file (`VACUUM`) and empties
   the write-ahead log. If that is cut short, a row in `traces` makes the next start finish it.

@@ -93,17 +93,61 @@ fn a_run_that_was_overtaken_keeps_nothing() {
     overtaken(&|w, seen| w.file(&seen.id, Some(&other)));
 }
 
-/// It may have read the topic's old summary, which rests on what was deleted.
+/// To file a conversation, its run reads the topics there are, whichever it lies in itself. While the model writes, what
+/// they rest on is deleted or moved away. Whatever the run then wants to save, in that topic or in another, may bring it back.
 #[test]
-fn a_run_for_a_neighbour_of_something_deleted_keeps_nothing_either() {
-    let f = fixture();
-    let topic = f.new_topic();
-    let deleted = f.concluded("weg damit", &topic);
-    let id = ended(&f, "bleibt").id;
-    f.write(|w| w.file(&id, Some(&topic))).unwrap();
-    let seen = f.conversation(&id);
-    f.write(|w| w.forget_conversation(&deleted)).unwrap();
-    assert!(matches!(f.write(|w| w.conclude(&seen, &digest(&topic, "Titel"))), Err(Error::Changed(_))));
+fn a_run_cannot_bring_back_what_it_read_in_a_topic() {
+    type Way = (&'static str, fn(&mut Writer, &str, &str) -> Result<()>);
+    let ways: [Way; 4] = [
+        ("message", |w, told, _| {
+            let first = w.page(Scope::Conversation(told), true, None, 9)?.messages[0].id.clone();
+            w.forget_message(&first)
+        }),
+        ("conversation", |w, told, _| w.forget_conversation(told)),
+        ("topic", |w, _, topic| w.forget_topic(topic)),
+        ("moved, then deleted", |w, told, _| w.file(told, None)),
+    ];
+    for (way, change) in ways {
+        for lies_in in ["none", "same", "other"] {
+            let f = fixture();
+            let (topic, other) = (f.new_topic(), f.new_topic());
+            f.write(|w| w.rename_topic(&other, "Anderes")).unwrap();
+            // the topic has heard of the secret from one conversation, and has another one
+            let told = f.begin();
+            f.say(&told, "Geheimnis");
+            f.say(&told, "und mehr");
+            f.write(|w| {
+                w.end()?;
+                let about = TopicDigest { id: &topic, title: "Geheimnis", summary: "Es geht um ein Geheimnis" };
+                w.conclude(&w.conversation(&told)?, &Digest { summary: "Geheimnis", topic: Some(about) })
+            })
+            .unwrap();
+            let id = ended(&f, "neu").id;
+            let place = match lies_in {
+                "none" => None,
+                "same" => Some(topic.as_str()),
+                _ => Some(other.as_str()),
+            };
+            // where its topic is deleted, it goes too, and there is nothing left to conclude
+            if way == "topic" && lies_in == "same" {
+                continue;
+            }
+            f.write(|w| w.file(&id, place)).unwrap();
+            let (seen, read) = f.read(|r| Ok((r.conversation(&id)?, r.topic(&topic)?))).unwrap();
+            f.write(|w| change(w, &told, &topic)).unwrap();
+            for into in [&topic, &other] {
+                let about = TopicDigest { id: into, title: read.title.as_deref().unwrap(), summary: read.summary.as_deref().unwrap() };
+                let result = f.write(|w| w.conclude(&seen, &Digest { summary: "neu", topic: Some(about) }));
+                assert!(matches!(result, Err(Error::Changed(_))), "{way}, {lies_in}: {result:?}");
+            }
+            if way == "moved, then deleted" {
+                f.write(|w| w.forget_conversation(&told)).unwrap();
+            }
+            assert!(!f.on_disk("Geheimnis"), "{way}, {lies_in}");
+            // read again, it can be concluded
+            f.write(|w| w.conclude(&w.conversation(&id)?, &digest(&other, "Titel"))).unwrap();
+        }
+    }
 }
 
 #[test]

@@ -43,7 +43,7 @@ impl<'a> Writer<'a> {
                 self.conn.execute("UPDATE conversation SET ended_at = ?2 WHERE id = ?1", params![running.id, at])?;
                 Ok(())
             }
-            None => self.forget_conversation(&running.id),
+            None => self.drop_empty(&running),
         }
     }
 

@@ -21,7 +21,7 @@ CREATE TABLE topic(
 
 -- `receiver` is the provider the conversation was held with, NULL while everything stayed on the device. `processed` is
 -- about the run after the conversation, which files and sums it up. `revision` counts what such a run must not miss while
--- it waits for the model: a message that came or went, a move to another topic, a summary that was dropped.
+-- it waits for the model: a message that came, a move to another topic, and whatever was deleted, here or elsewhere.
 CREATE TABLE conversation(
     id TEXT PRIMARY KEY NOT NULL,
     topic_id TEXT REFERENCES topic(id) ON DELETE RESTRICT,

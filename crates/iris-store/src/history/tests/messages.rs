@@ -162,6 +162,9 @@ fn one_conversation_goes_on_at_a_time() {
     f.write(|w| w.end()).unwrap();
     assert_eq!(f.read(|r| r.running()).unwrap(), None);
     missing(f.read(|r| r.conversation(&second)), Table::Conversation);
+    // no text went with it, so the file is not written anew
+    let deletions: i64 = f.raw().query_row("SELECT count(*) FROM sqlite_sequence WHERE name = 'traces'", [], |r| r.get(0)).unwrap();
+    assert_eq!(deletions, 0);
 }
 
 #[test]

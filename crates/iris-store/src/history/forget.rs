@@ -12,7 +12,7 @@ impl Writer<'_> {
             return self.forget_conversation(&conversation.id);
         }
         // a run that was given up stays given up: there is less to read than before, not more
-        let sql = "UPDATE conversation SET summary = NULL, processed = iif(processed = 'done', 'open', processed), revision = revision + 1 WHERE id = ?1";
+        let sql = "UPDATE conversation SET summary = NULL, processed = iif(processed = 'done', 'open', processed) WHERE id = ?1";
         self.conn.execute(sql, [&conversation.id])?;
         self.left(&conversation)
     }
@@ -20,8 +20,13 @@ impl Writer<'_> {
     pub fn forget_conversation(&mut self, id: &str) -> Result<()> {
         let conversation = self.conversation(id)?;
         self.drop_messages("conversation_id = ?1", id)?;
-        self.conn.execute("DELETE FROM conversation WHERE id = ?1", [id])?;
-        self.left(&conversation)
+        self.drop_empty(&conversation)
+    }
+
+    /// Deletes a conversation without messages.
+    pub(super) fn drop_empty(&mut self, conversation: &Conversation) -> Result<()> {
+        self.conn.execute("DELETE FROM conversation WHERE id = ?1", [&conversation.id])?;
+        self.left(conversation)
     }
 
     /// Deletes a topic with all its conversations.
@@ -55,6 +60,13 @@ impl Writer<'_> {
         if rebuild {
             self.conn.execute("INSERT INTO message_fts(message_fts) VALUES ('rebuild')", [])?;
         }
+        self.restart_runs()
+    }
+
+    /// No run that is under way may save its result: it may have read what has just gone, whichever conversation it is
+    /// for. To file one, a run reads the titles and summaries of any topic.
+    fn restart_runs(&self) -> Result<()> {
+        self.conn.execute("UPDATE conversation SET revision = revision + 1", [])?;
         Ok(())
     }
 
@@ -66,8 +78,7 @@ impl Writer<'_> {
         if conversation.summary.is_some() {
             self.forgot = true;
             self.conn.execute("UPDATE topic SET summary = NULL, title = iif(named_by_user, title, NULL) WHERE id = ?1", [topic])?;
-            // a run that is under way for another conversation may have read the old summary
-            self.conn.execute("UPDATE conversation SET revision = revision + 1 WHERE topic_id = ?1", [topic])?;
+            self.restart_runs()?;
             // the run after the latest conversation gives the topic a new title and summary
             let sql = "UPDATE conversation SET processed = 'open' WHERE id = (SELECT id FROM conversation
                 WHERE topic_id = ?1 AND ended_at IS NOT NULL AND processed <> 'given_up' ORDER BY ended_at DESC, rowid DESC LIMIT 1)";

@@ -24,6 +24,8 @@ pub struct TopicDigest<'a> {
     pub id: &'a str,
     /// Ignored when the person has named the topic, or when nothing of it can be a title.
     pub title: &'a str,
+    /// Sums up what the topic's summary said until now and this conversation, and nothing of other topics, or deleting
+    /// something there would not reach it.
     pub summary: &'a str,
 }
 
@@ -70,9 +72,10 @@ impl Writer<'_> {
         self.refresh_activity(topic)
     }
 
-    /// Keeps what the run after a conversation made of `seen`, the conversation as it was when the run read it. If a
-    /// message has come or gone since, or it was moved, that is [`Error::Changed`] and nothing is kept: a summary must
-    /// not bring back what was deleted while the model was writing it.
+    /// Keeps what the run after a conversation made of `seen`, the conversation as it was when the run read it: in the same
+    /// [`super::History::read`] as its messages and everything about topics that the run goes by. If a message was added
+    /// since, or the conversation was moved, or anything at all was deleted, that is [`Error::Changed`] and nothing is
+    /// kept: a summary must not bring back what was deleted while the model was writing it. The run then starts over.
     pub fn conclude(&mut self, seen: &Conversation, digest: &Digest) -> Result<()> {
         if self.conversation(&seen.id)?.revision != seen.revision {
             return Err(Error::Changed(seen.id.clone()));
