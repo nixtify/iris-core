@@ -12,6 +12,9 @@ pub enum DraftFault {
     Exists,
     /// No draft was made: someone else has changed these rows since the step did.
     Failed(Vec<Problem>),
+    /// The change needs a draft, so that the person sees it first, and nothing of it was made. See
+    /// [`crate::Workspace::edit_directly`].
+    Needed,
     /// The draft does not hold this part of the workspace (see [`super::Scope`]).
     Scope,
     /// Too much data for a draft, also with one folder or list alone.
@@ -36,6 +39,7 @@ impl DraftFault {
         match self {
             DraftFault::Exists => "draft_exists",
             DraftFault::Failed(_) => "draft_failed",
+            DraftFault::Needed => "draft_needed",
             DraftFault::Scope => "draft_scope",
             DraftFault::TooLarge => "too_large",
             DraftFault::NoSpace => "no_space",

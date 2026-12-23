@@ -10,6 +10,7 @@ drafts alike, is `src/workspace/replay.rs`.
 |---|---|
 | `begin_draft(step, near)` | Copies the workspace into the draft's file. Then, in one transaction, takes what the step has changed so far out of the workspace and writes the row in `draft`. |
 | `open_draft(id)` | Gives `read`, `edit`, `try_read` and `try_edit` as on the workspace. Everything built on `Reader` and `Edit` (notes, lists, search) works in it unchanged. |
+| `OpenDraft::deletions()` | The rows a yes would delete, see below. |
 | `freeze_draft(id)` | Ends the building. The draft gets a new `revision` and cannot change any more. |
 | `resume_draft(id)` | Goes on building after the person asked for something else. The old revision is void. |
 | `commit_draft(id, revision)` | The yes: writes the changes of that revision into the workspace, all or nothing. |
@@ -96,6 +97,35 @@ Once per process and directory, at the first `Workspace::open`; `begin_draft` wa
 `Workspace` in the same process leaves a draft that is being built alone. A second process would not: only one may open the
 file. If the clean-up fails, the workspace opens all the same, and the next draft tries again before it begins.
 
+## Without a draft
+
+`edit_directly(step, f)` is `edit` for a change that the person has seen no preview of. It answers `draft_needed` and keeps
+nothing of the change when
+
+- the step would have changed more than **3** rows that were there before it. The change is made, counted and rolled back,
+  so what a call would touch need not be guessed. Counted is what the whole step has changed, each row once: title, text,
+  folder, list, section, parent, tags (as a change of the note or the item), pin, fields of an item, deletion. New rows,
+  ticks and the manual order are not counted, nor are subtasks that go along when their item moves to another list;
+- `note::replace` gets an old passage of more than **1,024 bytes**, about a paragraph or two, or of more than half of the
+  text. The half does not matter in a text of up to **200 characters**: a preview for "Milch" to "Hafermilch" would only
+  be in the way, and undo takes it back;
+- `notes::merge` is called, also with `edit`: only a draft remembers what went where.
+
+The three numbers are proposals that nothing has tested yet; the eval of package 2.2b checks them. The answer to `draft_needed`
+is always the same: `begin_draft`, then the same change in the draft.
+
+## What a yes deletes
+
+`deletions` names every row that was there before the step and is gone after the yes. With any of them the draft is of
+the class `delete` and the yes has to name the deletion, otherwise it is of the class `act`. A tag taken from something
+that stays is no deletion.
+
+A merged note is none either, as long as its title and its text, as they were before the step, stand word for word in the
+note it went into. If that one was merged too, the next one counts, and so on. The table `merged` in the draft's file has
+the way; `workspace.db` does not know it, because after the yes nobody asks. Blanks around the text do not matter, and a
+word does not stand in a longer one. The title may be the one of the note it went into. When a later change of the draft
+drops or rewrites some of it, the note is a deletion again.
+
 ## A part of the workspace
 
 Above the limit below, a draft holds one folder with everything under it, or one list (`near` says which). It also has all
@@ -123,6 +153,7 @@ The table `outside` in its file names what it does not know in full.
 | Code | |
 |---|---|
 | `draft_exists` | There is a draft already; also when its step is to be undone or to change the workspace beside it. |
+| `draft_needed` | Nothing was changed, because the change needs a draft (`edit_directly`, `notes::merge`). |
 | `draft_failed` | No draft was made, the person has changed the rows named. |
 | `draft_scope` | The draft does not hold this part. |
 | `too_large` | Also the folder or the list alone is above the limit, or none was named. |
@@ -155,14 +186,10 @@ A draft begins
 
 - with the tool `entry.draft`;
 - before a call of a tool with `preview = true` in `module.toml`;
-- before a `note.edit` whose old passage is longer than **1,024 bytes** or more than half of the text. That is about a
-  paragraph or two; a proposal that nothing has tested yet;
-- before the call with which the step would have changed more than **3** existing rows directly. Also a proposal, the eval
-  of 2.2b checks it. Counted are rows whose content changes: title, text, folder, list, section, parent, tags, pin, fields
-  of an item. New rows, ticks and changes of `position` alone are not.
+- when any other call answers `draft_needed`: all of them run with `edit_directly`.
 
 The order is fixed: `begin_draft`; report `changed`, so the app plans the alarms of what was taken back anew; run the call
-in the draft. When `begin_draft` fails, the call does not run, and the model says what was done and what was not.
+in the draft, for the second time if it has answered `draft_needed`. When `begin_draft` fails, the call does not run, and the model says what was done and what was not.
 
 While the step builds a draft, a tool outside the workspace that needs a confirmation of its own is refused with
 `draft_confirming`: one question at a time, the model asks after the decision. Every other tool runs at once and is listed
