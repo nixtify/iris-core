@@ -137,6 +137,10 @@ impl Engine {
         (self.host.now_ms(), self.host.zone())
     }
 
+    fn phone_zone(&self) -> TimeZone {
+        TimeZone::get(&self.host.zone()).unwrap_or(TimeZone::UTC)
+    }
+
     pub fn has_question(&self) -> bool {
         self.pending.is_some()
     }
@@ -454,8 +458,7 @@ impl Engine {
         let reg = &self.skills[index];
         let loaded = reg.langs.get(&lang.code)?;
         let now_ms = self.host.now_ms();
-        let tz = TimeZone::get(&self.host.zone()).unwrap_or(TimeZone::UTC);
-        let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(tz);
+        let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.phone_zone());
         let recording = RecordingStore::new(self.store.as_ref());
         let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
         let handled = call(reg.skill.as_ref(), &mut cx);
@@ -520,7 +523,9 @@ impl Engine {
     pub fn fired(&mut self, id: &str) {
         let Some(mut entry) = self.store.get(id) else { return };
         let now = Timestamp::from_millisecond(self.host.now_ms()).unwrap_or(Timestamp::UNIX_EPOCH);
-        let next = entry.due_at.and_then(|d| Timestamp::from_millisecond(d).ok()).and_then(|due| next_occurrence(due, &entry.repeat, &entry.zone, now));
+        // An entry does not carry its wished time of day yet, so that of `due` counts. It rang, so its time is over, whatever
+        // the clock says now.
+        let next = entry.due_at.and_then(|d| Timestamp::from_millisecond(d).ok()).and_then(|due| next_occurrence(due, "", &entry.repeat, &entry.zone, &self.phone_zone(), now.max(due)));
         if entry.kind == EntryKind::Reminder {
             self.memory.insert("reminder.fired".into(), (id.to_string(), self.host.now_ms()));
         }
