@@ -98,8 +98,10 @@ pub(crate) fn join(utt: &Utterance, tokens: &[usize]) -> String {
 /// only one that shares the most words with it ("Lösche die Erinnerung Müll" names "Müll rausbringen").
 /// Only words of four letters or more, or with a digit, count. `None` when no entry or several fit equally.
 pub(crate) fn named<'a>(items: &'a [iris_core::Entry], said: &str) -> Option<&'a iris_core::Entry> {
-    // a sentence has no punctuation at its words, so "Mathe: Übung 4" is looked for as "mathe übung 4"
-    let whole = items.iter().map(|e| (e, Utterance::words(&e.title).join(" "))).filter(|(_, title)| !title.is_empty() && said.contains(title.as_str()));
+    // a sentence has no punctuation at its words, so "Mathe: Übung 4" is looked for as "mathe übung 4"; as whole words, or
+    // "Teewurst" would name "Tee"
+    let sentence = format!(" {said} ");
+    let whole = items.iter().map(|e| (e, Utterance::words(&e.title).join(" "))).filter(|(_, title)| !title.is_empty() && sentence.contains(&format!(" {title} ")));
     // of two that sound the same, the one that is written as it was said
     if let Some((whole, _)) = whole.max_by_key(|(e, title)| (title.len(), said.contains(&e.title.to_lowercase()))) {
         return Some(whole);

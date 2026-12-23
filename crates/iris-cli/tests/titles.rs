@@ -167,3 +167,25 @@ fn offline_a_spoken_title_does_not_name_the_shorter_one_in_it() {
     s.say("Lösche die Erinnerung Oma");
     assert_eq!(left(&s), ["..."]);
 }
+
+#[test]
+fn offline_a_title_inside_another_word_is_not_named() {
+    // nothing asks before the offline path deletes
+    for (titles, said, kept) in [
+        (vec!["Tee.", "Teewurst kaufen"], "Teewurst", vec!["Tee."]),
+        (vec!["Tee", "Teewurst kaufen"], "Teewurst", vec!["Tee"]),
+        (vec!["Ei!", "Zahnarzt"], "Arbeit", vec!["Ei!", "Zahnarzt"]),
+        (vec!["Ei", "Zahnarzt"], "Arbeit", vec!["Ei", "Zahnarzt"]),
+        (vec!["Mathe!"], "Mathematik", vec!["Mathe!"]),
+        (vec!["1.", "Zahnarzt"], "Übung 12", vec!["1.", "Zahnarzt"]),
+        (vec!["A)", "Zahnarzt"], "Oma anrufen", vec!["A)", "Zahnarzt"]),
+        // the whole word, at the end of the sentence and inside it
+        (vec!["Tee.", "Teewurst kaufen"], "Tee", vec!["Teewurst kaufen"]),
+        (vec!["Tee.", "Zahnarzt"], "Tee bitte", vec!["Zahnarzt"]),
+    ] {
+        let mut s = session();
+        remind(&mut s, &titles);
+        s.say(&format!("Lösche die Erinnerung {said}"));
+        assert_eq!(left(&s), kept, "{titles:?}: {said}");
+    }
+}
