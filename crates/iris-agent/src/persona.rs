@@ -1,8 +1,9 @@
 //! Who Iris is and how she speaks: the persona pack (`personas/<id>/`, personas/README.md), data like language is.
 //!
-//! A pack is `persona.toml` (name, form of address, self-will, the bounds of the later disposition, placeholders for
-//! voice and avatar) and one `persona.<code>.md` per language, the text that opens the system instruction
-//! ([`crate::prompt`]). A language without its own text gets the English one.
+//! A pack is `persona.toml` (name, form of address, its [`Dial`]s, the bounds of the later disposition, placeholders
+//! for voice and avatar) and one `persona.<code>.md` per language, the text that opens the system instruction
+//! ([`crate::prompt`]). A language without its own text gets the English one. A turn speaks as a [`Character`]: a pack
+//! with the position of each dial.
 //!
 //! The core is fixed (docs/adr/0008, decision 17): this module only reads. The packs are compiled in by build.rs and
 //! handed out as `&'static` values without setters; no file path to them exists at run time, and no tool or module
@@ -13,10 +14,14 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
+mod character;
+mod dial;
+
+pub use character::{Character, NoSuchChoice};
+pub use dial::{Bounds, Dial, Problem, Step};
+
 /// The language every pack must have and every other language falls back to.
 pub const FALLBACK: &str = "en";
-/// The highest self-will level (0 matter-of-fact, 1 her opinion but done, 2 may decline minor things).
-pub const MAX_SELF_WILL: u8 = 2;
 /// The widest bounds a pack may give its disposition.
 pub const MAX_DISPOSITION_STEPS: u8 = 3;
 pub const MAX_DISPOSITION_SENTENCES: u8 = 5;
@@ -39,8 +44,9 @@ include!(concat!(env!("OUT_DIR"), "/personas.rs"));
 pub struct Config {
     /// The pack the agent speaks as until the user can choose one.
     pub standard: String,
-    /// Most estimated tokens ([`tokens::estimate`]) of one `persona.<code>.md`.
+    /// Most estimated tokens ([`tokens::estimate`]) of one `persona.<code>.md` with the longest text of every dial.
     pub max_tokens: usize,
+    pub dials: Bounds,
 }
 
 /// How the persona addresses the user.
@@ -74,7 +80,7 @@ pub struct Persona {
     id: String,
     name: String,
     address: Address,
-    self_will: u8,
+    dials: Vec<Dial>,
     disposition: Disposition,
     voice: Option<String>,
     avatar: Option<String>,
@@ -102,8 +108,12 @@ pub enum Error {
     Unlisted { pack: String, code: String },
     #[error("{pack}: persona.{code}.md is empty")]
     EmptyText { pack: String, code: String },
-    #[error("{pack}: persona.{code}.md has about {tokens} tokens, at most {max} are allowed")]
-    TooLong { pack: String, code: String, tokens: usize, max: usize },
+    /// `with`: the step of each dial that has the longest text, `id step`; empty for a pack without dials.
+    #[error("{pack}: persona.{code}.md with the longest step of each dial ({with}) has about {tokens} tokens, at most {max} are allowed")]
+    TooLong { pack: String, code: String, with: String, tokens: usize, max: usize },
+    /// `at`: the dial, the step and the field.
+    #[error("{pack}: persona.toml: {at} {problem}")]
+    Dial { pack: String, at: String, problem: Problem },
 }
 
 /// `persona.toml` as written; every field is checked by [`Persona::parse`].
@@ -113,7 +123,8 @@ struct Raw {
     id: Option<String>,
     name: Option<String>,
     address: Option<Address>,
-    self_will: Option<u8>,
+    #[serde(default)]
+    dial: Vec<dial::RawDial>,
     #[serde(default)]
     disposition: Disposition,
     voice: Option<String>,
@@ -139,9 +150,7 @@ impl Persona {
                 return Err(Error::Empty { pack: pack(), field });
             }
         }
-        let self_will = raw.self_will.unwrap_or(1);
         for (field, value, max) in [
-            ("self_will", self_will, MAX_SELF_WILL),
             ("disposition.steps", raw.disposition.steps, MAX_DISPOSITION_STEPS),
             ("disposition.sentences", raw.disposition.sentences, MAX_DISPOSITION_SENTENCES),
         ] {
@@ -161,13 +170,19 @@ impl Persona {
             if text.is_empty() {
                 return Err(Error::EmptyText { pack: pack(), code: code.clone() });
             }
-            let tokens = tokens::estimate(text);
-            if tokens > config.max_tokens {
-                return Err(Error::TooLong { pack: pack(), code: code.clone(), tokens, max: config.max_tokens });
-            }
             checked.insert(code.clone(), text.to_string());
         }
-        Ok(Self { id, name, address, self_will, disposition: raw.disposition, voice: raw.voice, avatar: raw.avatar, texts: checked })
+        let dials = dial::check(raw.dial, &languages, config).map_err(|(at, problem)| Error::Dial { pack: pack(), at, problem })?;
+        for (code, text) in &checked {
+            // every position of the dials must fit, so the longest one of each counts
+            let longest: Vec<(&Dial, usize)> = dials.iter().map(|d| (d, d.longest(code))).collect();
+            let tokens = tokens::estimate(&character::lines(text, longest.iter().map(|(d, n)| d.steps()[*n].text(code))));
+            if tokens > config.max_tokens {
+                let with = longest.iter().map(|(d, n)| format!("{} {n}", d.id())).collect::<Vec<_>>().join(", ");
+                return Err(Error::TooLong { pack: pack(), code: code.clone(), with, tokens, max: config.max_tokens });
+            }
+        }
+        Ok(Self { id, name, address, dials, disposition: raw.disposition, voice: raw.voice, avatar: raw.avatar, texts: checked })
     }
 
     pub fn id(&self) -> &str {
@@ -182,9 +197,9 @@ impl Persona {
         self.address
     }
 
-    /// 0 to [`MAX_SELF_WILL`]; without effect until package 1.13.
-    pub fn self_will(&self) -> u8 {
-        self.self_will
+    /// The dials in the order of the pack; none for a pack without them.
+    pub fn dials(&self) -> &[Dial] {
+        &self.dials
     }
 
     pub fn disposition(&self) -> Disposition {
@@ -206,7 +221,7 @@ impl Persona {
         self.texts.keys().map(String::as_str)
     }
 
-    /// The text for `lang`, trimmed; the English one for a language the pack has no text for.
+    /// The pack's own text for `lang`, without its dials ([`Character::text`]), trimmed; the English one for a language the pack has no text for.
     pub fn text(&self, lang: &str) -> &str {
         self.texts.get(lang).unwrap_or_else(|| &self.texts[FALLBACK])
     }

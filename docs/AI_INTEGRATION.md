@@ -46,8 +46,9 @@ refused: they have no native tool calls.
 
 ### What the model gets
 
-The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks and how she addresses the
-user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
+The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks, the steps of its dials
+and how she addresses the user; then the fixed rules that hold for every pack and the technical rules, both of
+`lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
 guidance of the modules on offer, below), the memory the app sends (at most 8 KiB, only what the user let Iris keep and
 only with the memory setting on), the last 12 user and assistant texts the app sends, the sentence, the tools on
 offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and

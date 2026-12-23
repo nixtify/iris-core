@@ -14,7 +14,7 @@
 - Direction of the rebuild (docs/adr/0007): every action becomes a typed tool with a schema, the LLM calls tools natively, executors get checked arguments and never re-parse sentences. The JSON plan of contract v2 is gone; the agent loop is `iris-agent`.
 - Direction after 0007: `docs/adr/0008` (the model is the default, workspace and memory in `iris-store`, MCP through `iris-mcp`). The phases are in iris-android `docs/ROADMAP.md`.
 - Notes, lists, reminders and memory are core data with typed tools; a host shows and edits them but does not own a second copy.
-- The persona is data (`personas/<id>/`: `persona.toml`, `persona.<code>.md`) like language is; no character-specific words or rules in Rust. No tool and no upkeep run may write a persona file.
+- The persona is data (`personas/<id>/`: `persona.toml`, `persona.<code>.md`) like language is; no character-specific words or rules in Rust, and no dial by its name. What must hold for every pack is in `fixed` of `lang/agent/*.toml`. No tool and no upkeep run may write a persona file.
 - One model slot, no tiers: difficulty picks the reasoning level, and levels come from the provider's catalog.
 - Every part of a request has a token budget (persona, profile, conversation, tools, tool results). A change that adds to the prompt says by how much.
 - Updates to the user during work are for phase changes with a concrete result, never one per tool call; keep that rule in the language data, not in code.

@@ -56,11 +56,14 @@ with several parts, combines data from several features and writes its own answe
     - Long work is a job with a live card and, on Android, a foreground service.
     There is no second model that chats while the first one works (decision 14).
 12. **Personality is a persona pack,** data like language: `persona.md` (identity, style, what to avoid; first in the
-    system instruction, after Hermes Agent's SOUL.md) and `persona.toml` (name, form of address, self-will level,
+    system instruction, after Hermes Agent's SOUL.md) and `persona.toml` (name, form of address, dials,
     later voice and avatar). No fixed sentences in AI mode; the template sentences stay for the Brain's offline
     replies only. The persona changes the tone, never the deed: tools, validation and confirmation decide what
-    happens, and Iris never claims an action no tool confirmed. Self-will has three levels; on every level
-    time-critical actions (timer, alarm, reminder, call) are carried out, and a no is said, never faked.
+    happens, and Iris never claims an action no tool confirmed. A pack describes its own dials, sliders with named
+    steps that each add a sentence; the code knows none by name (package 1.13). Self-will is a dial of Iris with three
+    steps. Rules for every pack stand after it in the instruction and come before it: name the data, use only real
+    context, carry out what there is a tool for, and say a no, never fake it. Only a step marked `may_decline` lets her
+    turn down a joke, a story or a role play, once.
 13. **Memory is also written after the conversation.** Besides "remember this" and tool calls during a turn, a cheap
     model run after a conversation writes a dated diary entry and brings profile and topic files up to date. What was
     newly kept is shown with undo. A persona may read a relationship file (shared history, running jokes).
@@ -82,7 +85,7 @@ with several parts, combines data from several features and writes its own answe
     writes it and memory upkeep does not read it. The disposition is a small bounded state (a few values and a few
     sentences) that follows how the user treats Iris; only the run after a conversation changes it, one step at most,
     and it drifts back to its baseline. The pack sets the bounds. It colours the tone and never withholds work beyond
-    the self-will level. Packs can be imported and exported.
+    what the chosen steps of the dials allow. The user sets the dials, no tool does. Packs can be imported and exported.
 
 ## Consequences
 
