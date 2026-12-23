@@ -90,3 +90,22 @@ fn characters_nobody_sees_hide_no_word() {
     }
     assert_eq!(f.look(|r| contents(r, None, Sort::default())).notes[0].preview, f.body(&f.look(|r| search(r, "reise"))[0].id));
 }
+
+/// An emoji may have a character that says how it is drawn. The index keeps that one, so a query must too.
+#[test]
+fn emoji_of_several_characters_are_found() {
+    for (body, query) in [
+        ("Grillen ❤\u{fe0f}\u{200d}🔥 heute", "❤\u{fe0f}\u{200d}🔥"),
+        ("Fest 🏳\u{fe0f}\u{200d}🌈 Samstag", "🏳\u{fe0f}\u{200d}🌈"),
+        ("Plan 1\u{fe0f}\u{20e3}2\u{fe0f}\u{20e3}3\u{fe0f}\u{20e3} los", "1\u{fe0f}\u{20e3}2\u{fe0f}\u{20e3}3\u{fe0f}\u{20e3}"),
+        ("Schritt 1\u{fe0f}\u{20e3} zuerst", "1\u{fe0f}\u{20e3}"),
+        ("☀\u{fe0f}Urlaub planen", "☀\u{fe0f}Urlaub"),
+        ("⚠\u{fe0f}⚠\u{fe0f} Ofen", "⚠\u{fe0f}⚠\u{fe0f}"),
+        ("🕵\u{fe0f}\u{200d}♂\u{fe0f} Krimi", "🕵\u{fe0f}\u{200d}♂\u{fe0f}"),
+        ("Idee ❤\u{fe0f}💡 gut", "❤\u{fe0f}💡"),
+    ] {
+        let f = fixture();
+        f.note(None, "Notiz", body);
+        assert_eq!(shown(&f, query), [pair("Notiz", &body.replace(query, &format!("[{query}]")))], "{query}");
+    }
+}
