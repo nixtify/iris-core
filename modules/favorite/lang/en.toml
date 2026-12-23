@@ -4,3 +4,6 @@
 
 [args]
 "favorite.run.name" = "Name of the favorite; if a result has it, word for word from there."
+
+[confirm]
+"favorite.run" = { words = ["open", "start", "run", "launch"] }

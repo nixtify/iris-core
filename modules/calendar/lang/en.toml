@@ -10,3 +10,6 @@
 [labels]
 calendar_create = { title = "Create an appointment …", name = "creating an appointment" }
 calendar_query = { title = "Appointments", name = "your appointments" }
+
+[confirm]
+"calendar.event" = { words = ["add", "creat", "event", "appointment", "sav"] }

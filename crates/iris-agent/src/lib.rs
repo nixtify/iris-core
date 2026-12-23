@@ -2,8 +2,8 @@
 //!
 //! A request goes to a language model with the actions of the registry as native tools ([`iris_core::tool`]). The
 //! model's tool calls are checked against the typed arguments before anything happens; a call whose risk needs the
-//! user's confirmation (sending, deleting, paying) pauses the loop until the user answered; the results go back to
-//! the model until it answers in text.
+//! user's confirmation (sending, deleting, paying) ends the turn with a question that stays open ([`Desk`]) until the
+//! user ticks it or answers in words; the results go back to the model until it answers in text.
 //!
 //! Nothing here talks to the network by itself: the host carries every request ([`Transport`], the same one the
 //! Venice client uses), adds the API key for the provider's own host and keeps TLS. API keys never reach this crate.
@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 mod agent;
+mod confirm;
 mod days;
 pub mod guidance;
 mod history;
@@ -25,7 +26,8 @@ mod thinking;
 pub mod tier;
 pub mod tokens;
 
-pub use agent::{Agent, Done, Executor, Outcome, Request};
+pub use agent::{Agent, Begun, Closed, Desk, Done, Executor, Outcome, Prepared, Request};
+pub use confirm::{Question, Refused};
 pub use history::{Earlier, MAX_HISTORY};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};

@@ -16,3 +16,7 @@
 "reminder.create.days" = "Only for a repetition on certain weekdays; date is the first of those days."
 "reminder.rename.title" = "The title of the existing reminder."
 "reminder.rename.new_title" = "The new title, as a short phrase."
+
+[confirm]
+"reminder.delete" = { words = ["delet", "remov"], yes = "Yes, delete it" }
+"reminder.clear" = { words = ["delet", "remov", "clear"], yes = "Yes, delete them all" }

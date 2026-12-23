@@ -12,3 +12,6 @@
 alarm_list = { title = "Meine Wecker", name = "deine Wecker" }
 alarm_next = { title = "Nächster Wecker", name = "deinen nächsten Wecker" }
 alarm_set = { title = "Wecker stellen …", name = "einen Wecker stellen" }
+
+[confirm]
+"alarm.dismiss" = { words = ["ausschalt", "schalt", "abschalt", "ausmach", "abstell", "lösch"], yes = "Ja, ausschalten" }

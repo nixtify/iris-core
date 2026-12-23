@@ -11,3 +11,7 @@
 [labels]
 memory_recall = { title = "Recall a memory", name = "asking your memory" }
 memory_remember = { title = "Remember this", name = "remembering something" }
+
+[confirm]
+"memory.forget" = { words = ["forget", "delet", "remov"], yes = "Yes, forget it" }
+"memory.remember" = { words = ["remember", "keep"] }

@@ -26,3 +26,8 @@ anime_progress = { title = "Record anime progress", name = "recording anime prog
 anime_refresh = { title = "Refresh the anime tracker", name = "refreshing the anime tracker" }
 anime_status = { title = "Change an anime status", name = "changing an anime status" }
 anime_title = { title = "Look up an anime", name = "an anime" }
+
+[confirm]
+"anime.progress" = { words = ["set", "updat", "progress"] }
+"anime.status" = { words = ["set", "updat", "chang", "status"] }
+"anime.refresh" = { words = ["refresh", "updat"] }

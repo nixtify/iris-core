@@ -93,7 +93,8 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   unnoticed. A misspelt field of an action or an argument is refused by the loader.
 - An action that waits for the user's yes and names a thing of the core (a reminder, a conversation) has a
   `Skill::resolve`: it finds the thing before the question, so that the question carries its real name, and the action
-  then acts on `Cx::target` alone.
+  then acts on `Cx::target` alone. For an action of the
+  phone the app does the same in `Phone::prepare` (docs/AI_INTEGRATION.md, "Before the question").
 - `risk`: `read` (only looks), `act` (changes something on the phone that the user can see and undo), `send` (reaches
   another person), `delete` (removes the user's data), `pay` (costs money). send, delete and pay are only carried out
   after the user confirmed them, whoever proposed them.
@@ -111,6 +112,16 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 [labels]
 timer_set = { title = "Set a timer …", name = "setting a timer" }
 ```
+
+```toml
+[confirm]
+"notification.reply" = { words = ["send", "reply", "answer"], yes = "Yes, send it to {from}" }
+```
+
+`[confirm]`: every action that can wait for the user's yes has an entry. `words` are the beginnings of words that name the
+action when the user agrees in a sentence. `yes` is the sentence the app offers for that, with `{argument}` for a value of
+the question; an action with risk `send`, `delete` or `pay` needs it, and one that sends names who gets it. The tests
+fail when an entry is missing or the core does not accept its own sentence.
 
 `[labels]`: when the local network is unsure, `title` is a heading to tap (no title: the label is not offered) and
 `name` names the function in a question back ("Do you mean setting a timer or …?"). Every label the network knows
