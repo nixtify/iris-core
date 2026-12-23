@@ -67,7 +67,7 @@ impl History {
     }
 
     fn with(mut conn: Connection) -> Result<Self> {
-        database::prepare(&mut conn, &MIGRATIONS)?;
+        database::prepare(&mut conn, &MIGRATIONS, |_| Ok::<_, Error>(()))?;
         // Deleted text is overwritten with zeros at once, instead of only being marked as free. That does not reach
         // everything: when SQLite spreads rows over other pages, their old copies stay in the free part of the page.
         conn.pragma_update_and_check(None, "secure_delete", true, |_| Ok(()))?;
