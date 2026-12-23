@@ -83,8 +83,9 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    with more than 32 calls ends the turn (`limit`). Every answer is
    streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
    without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
-   own a model may begin inside a thought without saying so; its text is held back until that is clear, so the first answer
-   after a start of the app comes in one piece (`iris_agent::thinking`). Tool calls are put
+   own a model may begin inside a thought without saying so; its text is held back until that is clear, so after
+   a start of the app the first answer to the user's words and the first one after tools come in one piece
+   (`iris_agent::thinking`). Tool calls are put
    together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
    which is read the same way. A call without an id, or with the id of an earlier call of the answer, gets one of its
    own.

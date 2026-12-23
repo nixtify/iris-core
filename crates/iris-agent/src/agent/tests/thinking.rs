@@ -51,10 +51,42 @@ fn a_thought_before_a_tool_is_not_shown_and_the_answer_after_it_waits() {
     let first = sse(&[json!({"content": THOUGHT}), json!({"content": "</think>Ich sehe nach."}), call]);
     // many templates open no thought after the result of a tool
     let turn = || vec![first.clone(), pieces("Morgen wird es sonnig.")];
-    for (seen, outcome) in shown(&m, vec![turn(), turn()]) {
-        assert_eq!(answer(&outcome), "Morgen wird es sonnig.");
-        assert_eq!(seen, ["Ich sehe nach.", "Morgen wird es sonnig."]);
+    let turns = shown(&m, vec![turn(), turn()]);
+    assert_eq!(turns[0].0, ["Ich sehe nach.", "Morgen wird es sonnig."]);
+    // the second time it is known that such an answer begins at once, and the thought before the tool still is not shown
+    assert_eq!(turns[1].0[0], "Ich sehe nach.");
+    assert!(turns[1].0.len() > 4 && turns[1].0[1..].iter().all(|t| "Morgen wird es sonnig.".starts_with(t.as_str())), "{:?}", turns[1].0);
+    assert!(turns.iter().all(|(_, outcome)| answer(outcome) == "Morgen wird es sonnig."));
+}
+
+#[test]
+fn an_answer_after_a_tool_streams_from_the_second_one_on_even_if_every_turn_has_one() {
+    let call = json!({"tool_calls": [{"index": 0, "id": "c0", "function": {"name": "clock_time", "arguments": "{}"}}]});
+    let turn = || vec![sse(std::slice::from_ref(&call)), pieces("Morgen wird es sonnig.")];
+    let turns = shown(&own_server("always-tools"), vec![turn(), turn(), turn()]);
+    assert_eq!(turns[0].0, ["Morgen wird es sonnig."]);
+    assert!(turns[1..].iter().all(|(seen, _)| seen.len() > 3), "{turns:?}");
+}
+
+/// Neither says that the model does not think, so neither is shown on the way nor makes the next thought appear.
+#[test]
+fn a_thought_that_breaks_off_or_ends_in_a_tool_call_teaches_nothing() {
+    let broken = format!("data: {}\n\n", json!({"choices": [{"delta": {"content": THOUGHT}}]}));
+    let calling = sse(&[json!({"content": THOUGHT}), json!({"tool_calls": [{"index": 0, "id": "c0", "function": {"name": "clock_time", "arguments": "{}"}}]})]);
+    for (server, first) in [("broken", vec![broken]), ("calling", vec![calling, pieces("Sonnig.")])] {
+        let turns = shown(&own_server(server), vec![first, vec![pieces("Noch ein Gedanke.</think>Sonnig.")]]);
+        for (seen, _) in turns {
+            assert!(seen.iter().all(|t| "Sonnig.".starts_with(t.as_str())), "{server}: {seen:?}");
+        }
     }
+}
+
+#[test]
+fn a_thought_cut_off_is_no_answer_once_the_model_is_known_to_begin_with_one() {
+    let cut = format!("data: {}\n\ndata: {}\n\n", json!({"choices": [{"delta": {"content": THOUGHT}}]}), json!({"choices": [{"delta": {}, "finish_reason": "length"}]}));
+    let turns = shown(&own_server("known"), vec![vec![pieces("Ein Gedanke.</think>Sonnig.")], vec![cut]]);
+    assert!(turns[1].0.is_empty());
+    assert!(matches!(&turns[1].1, Outcome::Failed { error, .. } if error == "protocol"), "{:?}", turns[1].1);
 }
 
 #[test]
