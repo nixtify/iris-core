@@ -55,6 +55,17 @@ fn a_draft_of_a_folder_holds_what_is_below_it() {
     assert_eq!(f.column(Table::Note, "Brüche", "folder_id"), "Mathe");
 }
 
+/// The notes in no folder are no part that a draft could hold, so it never knows them all.
+#[test]
+fn a_note_that_leaves_every_folder_goes_behind_the_others() {
+    let f = large();
+    let (draft, open) = begin(&f, &begin_step(&f), Scope::Folder("Schule".into()));
+    open.edit(|e| set(e, Table::Note, "Brüche", json!({"folder_id": null}))).unwrap();
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    assert_eq!(picture(&f).1["note folder_id=null"], ["Idee", "Brüche"]);
+}
+
 #[test]
 fn a_draft_of_a_list_holds_its_items() {
     let f = large();

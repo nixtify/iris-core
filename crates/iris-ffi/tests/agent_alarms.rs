@@ -259,3 +259,51 @@ fn an_answer_of_the_phone_that_cannot_be_read_counts_as_no_alarm() {
     turn(&core, "Schalte den Wecker aus");
     assert_eq!(told(&fake)["app_unknown"], true, "{}", told(&fake));
 }
+
+/// Up to Android 11 a running timer of Iris counts as the phone's next alarm, and what comes after it nobody learns.
+const HIDDEN: &str = r#"{"next": null, "next_app": "unknown", "hidden": true, "ringing": false}"#;
+const HIDDEN_RINGING: &str = r#"{"next": null, "next_app": "unknown", "hidden": true, "ringing": true}"#;
+
+#[test]
+fn an_own_timer_that_hides_the_next_alarm_is_not_taken_for_no_alarm() {
+    let hidden = json!({"reported": false, "hidden_by_timer": true});
+    for (tool, more) in [("alarm_next", json!({"ok": true})), ("alarm_show", json!({"ok": true, "opened": "clock_app"})), ("alarm_dismiss", not_found(json!({})))] {
+        let (core, fake) = asked(tool, json!({}), vec![]);
+        fake.0.lock().unwrap().alarm_state = Some(HIDDEN);
+        assert_eq!(turn(&core, "Was ist mit dem Wecker?")["kind"], "answer", "{tool}");
+        assert_eq!(told(&fake), with(&more, hidden.clone()), "{tool}");
+        assert!(fake.0.lock().unwrap().device.is_empty(), "{tool}");
+    }
+}
+
+#[test]
+fn behind_an_own_timer_a_named_time_and_a_ringing_alarm_can_still_be_turned_off() {
+    for (args, state, question) in [
+        // whether it rings today, nobody knows, as with any time that is not the next alarm's
+        (json!({"time": "06:45"}), HIDDEN, json!({"time": "06:45"})),
+        (json!({}), HIDDEN_RINGING, json!({"ringing": true, "hidden_by_timer": true})),
+        (json!({"time": "06:45"}), HIDDEN_RINGING, json!({"time": "06:45", "ringing": true})),
+    ] {
+        let (core, fake) = asked("alarm_dismiss", args.clone(), vec![]);
+        fake.0.lock().unwrap().alarm_state = Some(state);
+        assert_eq!(turn(&core, "Schalte den Wecker aus")["args"], question, "{args} {state}");
+        yes(&core);
+        assert_eq!(told(&fake)["ok"], true, "{args} {state}");
+        assert_eq!(fake.0.lock().unwrap().device.len(), 1, "{args} {state}");
+    }
+}
+
+/// The alarm of the question is no longer named because a timer of Iris was started: whether it is still set, nobody knows.
+#[test]
+fn a_timer_started_between_the_question_and_the_yes_hides_the_alarm() {
+    for (args, _) in both() {
+        let (core, fake) = asked("alarm_dismiss", args.clone(), vec![]);
+        set(&fake, quiet(ALARM - 10 * MINUTE, ALARM));
+        turn(&core, "Schalte den Wecker aus");
+        fake.0.lock().unwrap().alarm_state = Some(HIDDEN);
+        yes(&core);
+        let result = json!({"at": "2026-11-19T06:45", "at_day": "thu today", "reported": false, "hidden_by_timer": true});
+        assert_eq!(told(&fake), not_found(with(&args, result)), "{args}");
+        assert!(fake.0.lock().unwrap().device.is_empty(), "{args}");
+    }
+}

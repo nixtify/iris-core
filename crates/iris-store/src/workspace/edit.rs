@@ -15,6 +15,8 @@ pub struct Edit<'a> {
     now: i64,
     /// Set in a draft.
     copy: Option<Copy>,
+    /// See [`super::Workspace::edit_directly`].
+    directly: bool,
 }
 
 impl<'a> Deref for Edit<'a> {
@@ -26,9 +28,9 @@ impl<'a> Deref for Edit<'a> {
 }
 
 impl<'a> Edit<'a> {
-    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64, copy: Option<Copy>) -> Self {
+    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64, copy: Option<Copy>, directly: bool) -> Self {
         let reader = Reader::of(conn, copy.is_some_and(|copy| copy.partial));
-        Self { conn, reader, writer: Writer::new(conn, step), now, copy }
+        Self { conn, reader, writer: Writer::new(conn, step), now, copy, directly }
     }
 
     pub(super) fn finish(self) -> Result<()> {
@@ -147,6 +149,15 @@ impl<'a> Edit<'a> {
             }
         }
         Ok(())
+    }
+
+    pub(super) fn in_draft(&self) -> bool {
+        self.copy.is_some()
+    }
+
+    /// For a change so large that the person should see it first: refuses it when it is made directly.
+    pub(crate) fn require_preview(&self) -> Result<()> {
+        if self.directly { Err(DraftFault::Needed.into()) } else { Ok(()) }
     }
 
     /// The time of this change, in epoch milliseconds.
