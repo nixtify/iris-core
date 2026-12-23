@@ -4,17 +4,36 @@
 use crate::entry::{Entry, EntryKind};
 use crate::ring::Ring;
 use crate::sequence::Moved;
-use crate::store::{Store, Touched};
+use crate::store::Store;
 use serde_json::{json, Value};
 
-/// The entries a turn changed.
-pub(crate) type Journal = Vec<Touched>;
+mod steps;
+
+pub use steps::StepId;
+pub(crate) use steps::Steps;
+
+/// The entries a step changed.
+pub(crate) type Journal = Vec<Trace>;
+
+/// What a step did to one entry, all of its changes together. `None`: it was not there.
+pub(crate) struct Trace {
+    id: String,
+    /// As it was before the first change, made at `since_ms`.
+    before: Option<Entry>,
+    /// As the last change left it.
+    after: Option<Entry>,
+    since_ms: i64,
+    /// The number of the last change.
+    last: u64,
+    /// A timer sequence that went on by itself between two of the changes: no moment is left to go back to.
+    moved: bool,
+}
 
 /// How many entries are named, and how much of each title: emptying a long list is one change.
 const NAMED_MAX: usize = 10;
 const TITLE_CHARS: usize = 80;
 
-/// One entry a turn changed: its id, and `kind`, `title` and `was` (`created`, `deleted`, `changed`) for the model.
+/// One entry a step changed: its id, and `kind`, `title` and `was` (`created`, `deleted`, `changed`) for the model.
 pub(crate) struct Change {
     id: String,
     fact: Value,
@@ -24,7 +43,7 @@ pub(crate) struct Change {
 pub(crate) fn changes(journal: &Journal, store: &dyn Store) -> Vec<Change> {
     journal
         .iter()
-        .filter_map(|Touched { id, before, .. }| {
+        .filter_map(|Trace { id, before, .. }| {
             let now = store.get(id);
             let was = match (before, &now) {
                 (None, Some(_)) => "created",
@@ -39,12 +58,13 @@ pub(crate) fn changes(journal: &Journal, store: &dyn Store) -> Vec<Change> {
         .collect()
 }
 
-/// The entries of `journal`, a change made at `acted_ms`, as they are to be put back at `now_ms`; `None`: there was none.
-/// The error is the entry that cannot go back any more. Then nothing is put back.
-pub(crate) fn earlier(journal: &Journal, store: &dyn Store, acted_ms: i64, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Box<Entry>> {
-    let back = |t: &Touched| match &t.before {
+/// The entries of `journal` as they are to be put back at `now_ms`; `None`: there was none. The error is the entry that
+/// cannot go back any more. Then nothing is put back.
+pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Box<Entry>> {
+    let back = |t: &Trace| match &t.before {
         Some(before) if before.sequence.is_some() => {
-            let entry = sequence_back(before.clone(), t.after.as_ref(), store.get(&t.id), acted_ms, now_ms).ok_or_else(|| Box::new(before.clone()))?;
+            let entry = if t.moved { None } else { sequence_back(before.clone(), t.after.as_ref(), store.get(&t.id), t.since_ms, now_ms) };
+            let entry = entry.ok_or_else(|| Box::new(before.clone()))?;
             Ok((t.id.clone(), Some(entry)))
         }
         before => Ok((t.id.clone(), before.clone())),
@@ -59,17 +79,21 @@ pub(crate) fn earlier(journal: &Journal, store: &dyn Store, acted_ms: i64, now_m
 fn sequence_back(mut before: Entry, after: Option<&Entry>, stored: Option<Entry>, acted_ms: i64, now_ms: i64) -> Option<Entry> {
     let at = |entry: &Entry| entry.sequence.as_ref().map(|s| s.at);
     before.catch_up(acted_ms);
+    let mut stands = None;
     if let Some(after) = after {
         let mut now = stored?;
         if now.catch_up(now_ms) == Moved::Ended || now.waits() || at(&now) != at(after) {
             return None;
         }
+        stands = now.due_at;
     }
     let runs = |entry: &Entry| entry.remaining_ms == 0 && !entry.waits();
     if !runs(&before) {
         return Some(before);
     }
-    if after.is_some_and(|after| runs(after) && at(after) == at(&before)) {
+    if let Some(after) = after.filter(|after| runs(after) && at(after) == at(&before)) {
+        // off what stands now: a pause that was taken back before this has moved the end of the step
+        before.due_at = Some(stands? - (after.due_at? - before.due_at?));
         return before.due_at.is_some_and(|due| due > now_ms).then_some(before);
     }
     before.due_at = Some(now_ms + before.left_ms(acted_ms).max(1));
@@ -77,7 +101,7 @@ fn sequence_back(mut before: Entry, after: Option<&Entry>, stored: Option<Entry>
 }
 
 /// The entry that kept a change from being taken back, for the model.
-pub(crate) fn moved_on(entry: &Entry) -> Value {
+pub(crate) fn in_the_way(entry: &Entry) -> Value {
     json!({"kind": kind(entry.kind), "title": title(entry)})
 }
 
@@ -138,7 +162,7 @@ mod tests {
     #[test]
     fn an_entry_that_stays_silent_is_named_even_in_a_long_list() {
         let entry = |i: usize| Entry::new(format!("e{i}"), EntryKind::Reminder, format!("Ding {i}"), 0, "Europe/Berlin");
-        let journal: Journal = (1..=12).map(|i| Touched { id: format!("e{i}"), before: Some(entry(i)), after: None }).collect();
+        let journal: Journal = (1..=12).map(|i| Trace { id: format!("e{i}"), before: Some(entry(i)), after: None, since_ms: 0, last: 1, moved: false }).collect();
         let changes = changes(&journal, &MemoryStore::new());
         let rings = [("e3".to_string(), Ring::MayBeLate), ("e12".to_string(), Ring::Silent(HostError::Denied))];
         assert_eq!(worst(&rings), &rings[1].1);

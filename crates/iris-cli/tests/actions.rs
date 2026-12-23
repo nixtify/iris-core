@@ -485,10 +485,13 @@ fn the_last_change_is_taken_back() {
         assert!(all(&s, EntryKind::ListItem).is_empty(), "{lang}");
         done(&one(&mut s, json!({"type":"entry.undo"})));
         assert_eq!(all(&s, EntryKind::ListItem)[0].title, "Brot", "{lang}: the removal is undone");
+        // once more: the request before that one
+        done(&one(&mut s, json!({"type":"entry.undo"})));
+        assert!(all(&s, EntryKind::ListItem).is_empty(), "{lang}: the item was added by a request too");
         // nothing more to take back: said so, nothing changes
         let again = one(&mut s, json!({"type":"entry.undo"}));
         done(&again);
-        assert_eq!(all(&s, EntryKind::ListItem).len(), 1, "{lang}");
+        assert_eq!(again.tool_result()["error"], "nothing_to_undo", "{lang}");
     }
 }
 
