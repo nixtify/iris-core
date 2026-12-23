@@ -25,6 +25,7 @@ pub fn hits(r: &Reader, query: &str) -> Result<Hits<Note>> {
 /// The notes that carry the tag called `tag`, the one changed last first.
 pub fn tagged(r: &Reader, tag: &str) -> Result<Vec<Note>> {
     let tag = tags::find(r, tag)?.ok_or_else(|| Refusal::not_found("tag", tag))?;
+    r.require_known(Table::Tag, Some(&tag.id))?;
     let carried = "WHERE id IN (SELECT note_id FROM note_tag WHERE tag_id = ?1) ORDER BY modified_at DESC, position, id";
     Note::select(r, carried, [tag.id])
 }

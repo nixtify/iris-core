@@ -62,7 +62,12 @@ impl Item {
 }
 
 pub fn get(r: &Reader, id: &str) -> Result<Item> {
-    Ok(Item::select(r, "WHERE id = ?1", [id])?.pop().ok_or_else(|| Refusal::not_found("id", id))?)
+    if let Some(item) = Item::select(r, "WHERE id = ?1", [id])?.pop() {
+        return Ok(item);
+    }
+    // an error of its own when the draft of a part does not have it
+    r.get(Table::Task, id)?;
+    Err(Refusal::not_found("id", id).into())
 }
 
 /// Adds an item behind the others at `target` and returns its id. A subtask opens the items above it again.
