@@ -60,8 +60,11 @@ fn merging_keeps_every_word_and_deletes_nothing() {
 fn a_merged_note_whose_words_go_is_deleted() {
     type Change<'a> = &'a dyn Fn(&mut Edit) -> refusal::Result<()>;
     // a note in the middle counts with the text it had before the step, without what it took in
-    let after: [(&str, Change, &[&str]); 9] = [
-        ("around it", &|e| note::replace(e, "Idee", "Text von Idee", "Neu").and(note::append(e, "Idee", "Ende")), &[]),
+    let after: [(&str, Change, &[&str]); 12] = [
+        ("around it", &|e| note::replace(e, "Idee", "Text von Idee", "Vorweg: Text von Idee.").and(note::append(e, "Idee", "Ende")), &[]),
+        ("the text that was there first", &|e| note::replace(e, "Idee", "Text von Idee", "Neu"), &["Idee"]),
+        ("the title that was there first", &|e| note::rename(e, "Idee", "Plan").and(note::replace(e, "Idee", "Text von Idee", "Text")), &["Idee"]),
+        ("a new title, with the old one in the text", &|e| note::rename(e, "Idee", "Plan"), &[]),
         ("the blank lines", &|e| note::replace(e, "Idee", "3 Eier\n\n## Backen", "3 Eier\n## Backen"), &[]),
         ("the text", &|e| note::replace(e, "Idee", "3 Eier", "Eier"), &["a"]),
         ("in a word", &|e| note::replace(e, "Idee", "# Kuchen\n3 Eier", "# Kuchen\n3 Eiern"), &["a"]),
@@ -119,6 +122,27 @@ fn a_draft_that_only_changes_deletes_nothing() {
         tags::remove(e, Owner::Note, "a", "Süß")?;
         let new = note::create(e, None, "Entwurf", "")?;
         note::delete(e, &new)
+    });
+    assert_eq!(deleted(&open), [""; 0]);
+}
+
+/// The person hears the name the note has in the preview.
+#[test]
+fn a_note_that_lost_its_words_is_named_as_it_is_now() {
+    let f = notes();
+    let (_, open) = drafted(&f, |e| {
+        merge(e, &["a"], "Idee")?;
+        note::rename(e, "Idee", "Plan")?;
+        note::replace(e, "Idee", "Text von Idee", "")
+    });
+    assert_eq!(open.deletions().unwrap(), [Named { table: Table::Note, id: "Idee".into(), name: "Plan".into() }]);
+
+    // one that the step made had no words before it
+    let f = notes();
+    let (_, open) = drafted(&f, |e| {
+        let new = note::create(e, None, "Alles", "Vorläufig")?;
+        merge(e, &["a"], &new)?;
+        note::replace(e, &new, "Vorläufig", "")
     });
     assert_eq!(deleted(&open), [""; 0]);
 }

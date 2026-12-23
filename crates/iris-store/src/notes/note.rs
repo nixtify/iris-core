@@ -91,12 +91,13 @@ fn is_large(passage: &str, body: &str) -> bool {
 
 /// Replaces `count` lines from line `first` on, counted from 1, and returns how many lines the note has then. The lines
 /// must be there, so that nobody replaces some they have not read; only an empty note takes any text as its first line.
-/// An empty `text` removes them.
+/// An empty `text` removes them. When the change is made directly, it needs a draft.
 ///
 /// A line that is too long for one argument of a tool is refused, because nobody can have read it whole and sent it back.
 /// [`replace`] changes such a line piece by piece.
 pub fn rewrite(e: &mut Edit, id: &str, first: usize, count: usize, text: &str) -> Result<usize> {
     let (body, mut text) = (unix(&body(e, id)?), unix(text));
+    e.require_preview()?;
     let lines: Vec<&str> = body.split_inclusive('\n').collect();
     let start = first.checked_sub(1).filter(|start| *start < lines.len().max(1)).ok_or_else(|| Refusal::invalid("first"))?;
     let end = start.checked_add(count).filter(|end| count > 0 && *end <= lines.len().max(1)).ok_or_else(|| Refusal::invalid("count"))?;

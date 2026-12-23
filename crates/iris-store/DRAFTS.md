@@ -109,6 +109,7 @@ nothing of the change when
 - `note::replace` gets an old passage of more than **1,024 bytes**, about a paragraph or two, or of more than half of the
   text. The half does not matter in a text of up to **200 characters**: a preview for "Milch" to "Hafermilch" would only
   be in the way, and undo takes it back;
+- `note::rewrite` is called;
 - `notes::merge` is called, also with `edit`: only a draft remembers what went where.
 
 The three numbers are proposals that nothing has tested yet; the eval of package 2.2b checks them. The answer to `draft_needed`
@@ -125,6 +126,10 @@ note it went into. If that one was merged too, the next one counts, and so on. T
 the way; `workspace.db` does not know it, because after the yes nobody asks. Blanks around the text do not matter, and a
 word does not stand in a longer one. The title may be the one of the note it went into. When a later change of the draft
 drops or rewrites some of it, the note is a deletion again.
+
+The note that took others in is held to the same, because to the person it is all the same which one went into which: when
+its own title or text from before the step no longer stands in it, `deletions` names it, although the note stays. A note
+that took nothing in may be rewritten freely, that is a change.
 
 ## A part of the workspace
 

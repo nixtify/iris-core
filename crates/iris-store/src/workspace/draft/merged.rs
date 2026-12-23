@@ -5,6 +5,7 @@ use super::{changes, Named, OpenDraft};
 use crate::text::unix;
 use crate::workspace::{journal, DraftFault, Edit, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
+use serde_json::Value;
 
 /// Only the file of a draft has this table, as it has `outside`: after the yes or the no nobody asks any more.
 const TABLE: &str = "CREATE TABLE merged(note_id TEXT NOT NULL PRIMARY KEY, into_id TEXT NOT NULL) STRICT, WITHOUT ROWID";
@@ -27,15 +28,23 @@ impl Edit<'_> {
 impl OpenDraft {
     /// The rows of the workspace that are gone after a yes. With any, the yes has to name the deletion; without, the
     /// draft only changes things. Not among them are tags taken from something that stays, and merged notes whose title
-    /// and text, as they were before the step, still stand word for word in the note they went into.
+    /// and text, as they were before the step, still stand word for word in the note they went into. That note is held
+    /// to the same: it is named, although it stays, when words of its own are gone.
     pub fn deletions(&self) -> Result<Vec<Named>> {
         self.read(|r| {
             let mut gone = Vec::new();
             for line in changes::of(r.connection(), &journal::entries(r.connection(), &self.step)?)? {
-                let (None, Some(old)) = (&line.before, &line.after) else { continue };
+                let Some(old) = &line.after else { continue };
+                if line.before.is_some() && !(line.table == Table::Note && took_in(r, &line.id)?) {
+                    continue;
+                }
                 let link = matches!(line.table, Table::NoteTag | Table::TaskTag);
                 if !link && !(line.table == Table::Note && kept(r, &line.id, old)?) {
-                    gone.push(Named { table: line.table, name: line.table.label_of(old), id: line.id });
+                    let name = match &line.before {
+                        Some(_) => line.table.label_of(&r.need(line.table, &line.id)?),
+                        None => line.table.label_of(old),
+                    };
+                    gone.push(Named { table: line.table, name, id: line.id });
                 }
             }
             Ok(gone)
@@ -43,12 +52,19 @@ impl OpenDraft {
     }
 }
 
-/// Whether the words of the deleted note `id` stand in the note it went into, or in the one that went into, and so on.
+/// Whether another note went into this one.
+fn took_in(r: &Reader, id: &str) -> Result<bool> {
+    Ok(!r.rows("SELECT 1 FROM merged WHERE into_id = ?1 LIMIT 1", [id], |r| r.get::<_, i64>(0))?.is_empty())
+}
+
+/// Whether the words of the note `id` stand in the note it went into, or in the one that went into, and so on; for one
+/// that is still there, in itself.
 fn kept(r: &Reader, id: &str, old: &Row) -> Result<bool> {
     // a note is deleted once, so the way has an end; UNION keeps it so whatever the table says
     let sql = "WITH RECURSIVE way(id) AS (SELECT ?1 UNION SELECT into_id FROM merged JOIN way ON note_id = way.id)
         SELECT title, body FROM note WHERE id IN (SELECT id FROM way)";
-    let text = |column: &str| old[column].as_str().unwrap_or_default();
+    // of a changed row only the changed columns are here; a title that stayed is no loss
+    let text = |column: &str| old.get(column).and_then(Value::as_str).unwrap_or_default();
     // the note it went into has this form of line ends since then
     let (title, body) = (text("title"), unix(text("body")));
     let notes = r.rows(sql, [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;

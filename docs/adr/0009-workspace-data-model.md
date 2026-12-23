@@ -245,7 +245,7 @@ commits it. A new request, a timeout or a tool result never does.
 - **Decision** (0.5a and its rule per risk class): voice alone always works, the tick is never required. A draft counts as
   `delete` when it removes a row that is not merged; otherwise it counts as `act`. A row counts as merged when the note it
   was is removed by `note.merge` and, in the frozen draft, its title and its body still stand word for word in the note
-  it went into; the core checks that, not the model. A draft of class `delete` needs a yes that names the deletion ("ja,
+  it went into; the note that took it in must keep its own words in the same way. The core checks that, not the model. A draft of class `delete` needs a yes that names the deletion ("ja,
   löschen") or the tick. A yes commits exactly the frozen revision, never anything the model adds at that moment. A no
   discards the whole step and cannot fail; the answer names what the step had changed before the draft began. When the
   person wants something else ("lass den Schulordner in Ruhe"), the model goes on in the same draft, and the next preview

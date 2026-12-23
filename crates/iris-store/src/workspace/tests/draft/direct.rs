@@ -166,6 +166,16 @@ fn a_large_passage_needs_a_draft() {
 }
 
 #[test]
+fn rewriting_lines_needs_a_draft() {
+    let f = filled();
+    let step = begin_step(&f);
+    let rewritten = f.try_edit_directly(&step, |e| note::rewrite(e, "Idee", 1, 1, "x"));
+    assert!(matches!(rewritten, Err(refusal::Error::Store(Error::Draft(DraftFault::Needed)))), "{rewritten:?}");
+    assert_eq!(f.column(Table::Note, "Idee", "body"), "Text von Idee");
+    f.try_edit(&step, |e| note::rewrite(e, "Idee", 1, 1, "x")).unwrap();
+}
+
+#[test]
 fn while_another_preview_waits_the_call_does_not_run() {
     let f = many();
     let draft = previewed(&f, rebuild);
