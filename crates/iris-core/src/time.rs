@@ -130,7 +130,7 @@ pub fn scan_duration(tokens: &[&str], lang: &LangPack) -> Option<(i64, Vec<bool>
 }
 
 /// One "number unit" or fraction phrase at `i`: seconds and tokens covered.
-fn duration_at(t: &[&str], i: usize, lang: &LangPack) -> Option<(i64, usize)> {
+pub(crate) fn duration_at(t: &[&str], i: usize, lang: &LangPack) -> Option<(i64, usize)> {
     if let Some((secs, n)) = LangPack::lookup_at(t, i, &lang.time.fractions) {
         return Some((*secs, n));
     }

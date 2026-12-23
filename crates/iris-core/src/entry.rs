@@ -1,5 +1,6 @@
 //! What Iris keeps for the user: reminders, timers, notes and list items.
 
+use crate::sequence::{self, Sequence};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -39,6 +40,9 @@ pub struct Entry {
     /// Timers: the whole length.
     #[serde(default)]
     pub duration_ms: i64,
+    /// Timers: the steps of a timer sequence. The times above are then those of the step that runs.
+    #[serde(default, deserialize_with = "sequence::readable", skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
 }
 
 fn yes() -> bool {
@@ -47,7 +51,7 @@ fn yes() -> bool {
 
 impl Entry {
     pub fn new(id: String, kind: EntryKind, title: impl Into<String>, now_ms: i64, zone: &str) -> Self {
-        Self { id, kind, title: title.into(), collection: String::new(), due_at: None, zone: zone.to_string(), repeat: String::new(), pending: true, created_at: now_ms, remaining_ms: 0, duration_ms: 0 }
+        Self { id, kind, title: title.into(), collection: String::new(), due_at: None, zone: zone.to_string(), repeat: String::new(), pending: true, created_at: now_ms, remaining_ms: 0, duration_ms: 0, sequence: None }
     }
 
     /// Time left on a timer at `now_ms`.
@@ -57,5 +61,44 @@ impl Entry {
         } else {
             (self.due_at.unwrap_or(now_ms) - now_ms).max(0)
         }
+    }
+    /// Stops a running timer where it is. False when nothing runs: it is paused already, or its sequence waits.
+    pub fn pause(&mut self, now_ms: i64) -> bool {
+        if self.remaining_ms > 0 || self.waits() {
+            return false;
+        }
+        self.remaining_ms = self.left_ms(now_ms).max(1);
+        true
+    }
+
+    /// Lets a paused timer run on, and a sequence that waits begin its next step. False when it runs already.
+    pub fn resume(&mut self, now_ms: i64) -> bool {
+        if self.waits() {
+            return self.skip(now_ms);
+        }
+        if self.remaining_ms == 0 {
+            return false;
+        }
+        self.due_at = Some(now_ms + self.remaining_ms);
+        self.remaining_ms = 0;
+        true
+    }
+
+    /// Adds `more_ms` to what is left. A step of a sequence that is over and waits runs again for that long.
+    pub fn extend(&mut self, more_ms: i64, now_ms: i64) {
+        if self.remaining_ms > 0 {
+            self.remaining_ms += more_ms;
+        } else {
+            self.due_at = Some(self.due_at.unwrap_or(now_ms) + more_ms);
+        }
+    }
+
+    /// Starts a timer again with its whole length, a sequence with its first step.
+    pub fn restart(&mut self, now_ms: i64) {
+        if self.sequence.is_some() {
+            return self.play(0, now_ms);
+        }
+        self.due_at = Some(now_ms + self.duration_ms.max(1000));
+        self.remaining_ms = 0;
     }
 }

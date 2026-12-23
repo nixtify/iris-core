@@ -145,6 +145,6 @@ fn a_file_of_version_3_arrives_whole() {
     let note = |id: &str, text: &str, at| (id.to_string(), text.to_string(), text.to_string(), at);
     assert_eq!(arrived(&f), [note("n2", "Fahrrad: Kette ölen", 42), note("n1", "WLAN im Gartenhaus", 41)]);
     // a row that cannot be read is an error and does not go missing
-    raw.execute("INSERT INTO entries VALUES('n3', 'NOTE', x'ff', '', NULL, '', '', 1, '', 46, 0, 0)", []).unwrap();
+    raw.execute("INSERT INTO entries(id, kind, title, collection_name, zone, repeat_rule, pending, anchor_time) VALUES('n3', 'NOTE', x'ff', '', '', '', 1, '')", []).unwrap();
     assert!(store.export(EntryKind::Note).is_err());
 }

@@ -3,7 +3,8 @@
 //! [`refusal`] how they say no, and [`text`] what names have in common. [`History`] holds the conversations, in
 //! a file of its own.
 //! [`SqliteStore`] is the older store of entries for the desktop: its table is the one of the Android app (`entries`,
-//! version 3), so a database written by either side can be read by the other.
+//! version 3), so a database written by either side can be read by the other. `sequence` (the steps of a timer sequence as
+//! JSON, empty for everything else) came later: [`SqliteStore::open`] adds it to a table without it.
 
 mod color;
 mod database;
@@ -22,14 +23,14 @@ pub mod workspace;
 pub use history::History;
 pub use workspace::Workspace;
 
-use iris_core::{Entry, EntryKind, Store};
+use iris_core::{Entry, EntryKind, Sequence, Store};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use std::path::Path;
 use std::sync::Mutex;
 
 pub struct SqliteStore(Mutex<Connection>);
 
-const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, collection_name TEXT NOT NULL, due_at INTEGER, zone TEXT NOT NULL, repeat_rule TEXT NOT NULL, pending INTEGER NOT NULL, anchor_time TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL DEFAULT 0, remaining_ms INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0);
+const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, collection_name TEXT NOT NULL, due_at INTEGER, zone TEXT NOT NULL, repeat_rule TEXT NOT NULL, pending INTEGER NOT NULL, anchor_time TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL DEFAULT 0, remaining_ms INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0, sequence TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS entries_due ON entries(pending, due_at);";
 
 const KINDS: [(EntryKind, &str); 4] = [(EntryKind::Reminder, "REMINDER"), (EntryKind::Timer, "TIMER"), (EntryKind::Note, "NOTE"), (EntryKind::ListItem, "LIST_ITEM")];
@@ -53,7 +54,17 @@ fn row(r: &Row) -> rusqlite::Result<Option<Entry>> {
         created_at: r.get("created_at")?,
         remaining_ms: r.get("remaining_ms")?,
         duration_ms: r.get("duration_ms")?,
+        sequence: sequence(&r.get::<_, String>("sequence")?),
     }))
+}
+
+/// A stored sequence. One that cannot be read leaves a plain timer of the step that ran, and a note without its name.
+fn sequence(stored: &str) -> Option<Sequence> {
+    let read = Sequence::from_json(stored);
+    if read.is_none() && !stored.is_empty() {
+        eprintln!("iris-store: the steps of a timer cannot be read, it goes on as a plain timer");
+    }
+    read
 }
 
 impl SqliteStore {
@@ -67,6 +78,9 @@ impl SqliteStore {
 
     fn with(conn: Connection) -> rusqlite::Result<Self> {
         conn.execute_batch(SCHEMA)?;
+        if !conn.prepare("SELECT 1 FROM pragma_table_info('entries') WHERE name = 'sequence'")?.exists([])? {
+            conn.execute_batch("ALTER TABLE entries ADD COLUMN sequence TEXT NOT NULL DEFAULT ''")?;
+        }
         Ok(Self(Mutex::new(conn)))
     }
 
@@ -100,10 +114,11 @@ impl Store for SqliteStore {
     fn put(&self, e: Entry) {
         let conn = self.0.lock().unwrap();
         let anchor = String::new();
+        let sequence = e.sequence.as_ref().and_then(|s| serde_json::to_string(s).ok()).unwrap_or_default();
         let _ = conn.execute(
-            "INSERT INTO entries(id, kind, title, collection_name, due_at, zone, repeat_rule, pending, anchor_time, created_at, remaining_ms, duration_ms) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
-             ON CONFLICT(id) DO UPDATE SET kind=?2, title=?3, collection_name=?4, due_at=?5, zone=?6, repeat_rule=?7, pending=?8, created_at=?10, remaining_ms=?11, duration_ms=?12",
-            params![e.id, kind_name(e.kind), e.title, e.collection, e.due_at, e.zone, e.repeat, e.pending as i64, anchor, e.created_at, e.remaining_ms, e.duration_ms],
+            "INSERT INTO entries(id, kind, title, collection_name, due_at, zone, repeat_rule, pending, anchor_time, created_at, remaining_ms, duration_ms, sequence) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+             ON CONFLICT(id) DO UPDATE SET kind=?2, title=?3, collection_name=?4, due_at=?5, zone=?6, repeat_rule=?7, pending=?8, created_at=?10, remaining_ms=?11, duration_ms=?12, sequence=?13",
+            params![e.id, kind_name(e.kind), e.title, e.collection, e.due_at, e.zone, e.repeat, e.pending as i64, anchor, e.created_at, e.remaining_ms, e.duration_ms, sequence],
         );
     }
 
@@ -115,6 +130,7 @@ impl Store for SqliteStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iris_core::Step;
 
     fn entry(id: &str, kind: EntryKind, title: &str, due: Option<i64>) -> Entry {
         let mut e = Entry::new(id.into(), kind, title, 1_000, "Europe/Berlin");
@@ -177,5 +193,45 @@ mod tests {
         let s = SqliteStore::with(conn).unwrap();
         let e = s.get("x").unwrap();
         assert_eq!((e.title.as_str(), e.collection.as_str(), e.created_at, e.pending), ("Brot", "Einkauf", 42, true));
+    }
+
+    fn cooking() -> Entry {
+        let step = |name: &str, minutes: i64, wait| Step { name: name.into(), duration_ms: minutes * 60_000, wait };
+        let mut e = entry("s", EntryKind::Timer, "Kochen", Some(1_300_000));
+        e.duration_ms = 300_000;
+        e.sequence = Some(Sequence { at: 1, ..Sequence::new(vec![step("Nudeln", 10, true), step("ziehen lassen", 5, false)], 1).unwrap() });
+        e
+    }
+
+    #[test]
+    fn a_database_from_before_timer_sequences_keeps_its_entries_and_takes_one() {
+        let path = std::env::temp_dir().join(format!("iris-store-sequence-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        // the table as the version before wrote it
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch("CREATE TABLE entries(id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, collection_name TEXT NOT NULL, due_at INTEGER, zone TEXT NOT NULL, repeat_rule TEXT NOT NULL, pending INTEGER NOT NULL, anchor_time TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL DEFAULT 0, remaining_ms INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0);
+            CREATE INDEX entries_due ON entries(pending, due_at);
+            INSERT INTO entries VALUES('t','TIMER','Tee','',8000,'Europe/Berlin','',1,'',42,0,600000);").unwrap();
+        drop(old);
+        for _ in 0..2 {
+            // the second time there is nothing left to add
+            let s = SqliteStore::open(&path).unwrap();
+            let tea = s.get("t").unwrap();
+            assert_eq!((tea.title.as_str(), tea.due_at, tea.duration_ms, &tea.sequence), ("Tee", Some(8_000), 600_000, &None));
+            s.put(cooking());
+            assert_eq!(s.get("s").unwrap(), cooking());
+        }
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn steps_that_cannot_be_read_leave_a_plain_timer_and_every_other_entry() {
+        let s = SqliteStore::in_memory().unwrap();
+        s.put(cooking());
+        s.put(entry("b", EntryKind::Timer, "Tee", Some(2_000_000)));
+        for broken in ["{", "null", "{\"steps\":[],\"rounds\":1,\"at\":0}"] {
+            s.0.lock().unwrap().execute("UPDATE entries SET sequence = ?1 WHERE id = 's'", params![broken]).unwrap();
+            assert_eq!(s.all(Some(EntryKind::Timer)), [Entry { sequence: None, ..cooking() }, s.get("b").unwrap()], "{broken}");
+        }
     }
 }

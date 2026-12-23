@@ -1,0 +1,28 @@
+# Der erste Schritt wartet auf den Nutzer, und "nächster Schritt" geht sofort weiter, auch vor dem Ende. Alle Daten
+# erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Abfolge mit Warten, dann zum nächsten Schritt"
+
+[[turn]]
+say = "Timer: 8 Minuten Wasser kochen, dann warte auf mich, danach 10 Minuten Nudeln."
+
+[[turn]]
+say = "Nächster Schritt im Timer, das Wasser kocht schon."
+
+[expect]
+answer = ["Nudeln"]
+answer_one_of = [["10 Min", "zehn Min"]]
+
+[[expect.entry]]
+kind = "timer"
+count = 1
+
+[[expect.entry]]
+kind = "timer"
+due = "2026-11-18T14:10"
+step = 2
+steps = [{ seconds = 480, wait = true }, { seconds = 600, wait = false }]
+
+[[expect.tool]]
+id = "timer.skip"
+ok = true
+count = 1
