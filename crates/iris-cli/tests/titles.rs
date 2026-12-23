@@ -223,3 +223,15 @@ fn offline_a_yes_deletes_the_reminder_in_the_question_or_none() {
     s.say("Ja");
     assert_eq!(left(&s), ["Müll rausbringen"]);
 }
+
+#[test]
+fn offline_an_alarm_asks_the_clock_app_for_the_days_that_were_said() {
+    for (said, days) in [("Weck mich jeden Montag um 7", vec![1]), ("Weck mich jeden Tag außer Sonntag um 7", vec![1, 2, 3, 4, 5, 6]), ("Weck mich jeden Tag um 7 außer am Wochenende", vec![1, 2, 3, 4, 5]), ("Weck mich morgen um 7", vec![])] {
+        let mut s = session();
+        s.say(said);
+        assert_eq!(s.host.0.lock().unwrap().alarms.iter().map(|a| a.days.clone()).collect::<Vec<_>>(), [days], "{said}");
+    }
+    let mut s = session();
+    s.say("Weck mich jeden Tag um 7 außer in den Ferien");
+    assert!(s.host.0.lock().unwrap().alarms.is_empty());
+}

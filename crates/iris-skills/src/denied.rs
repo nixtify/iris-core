@@ -9,7 +9,11 @@ use iris_core::{Cx, Entry, Reply};
 /// `entries` are those whose title the sentence may say word for word.
 pub(crate) fn exception(cx: &Cx, entries: &[Entry]) -> Option<Reply> {
     let titles: Vec<&str> = entries.iter().map(|e| e.title.as_str()).collect();
-    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| Reply::failed(cx.lang.messages.get("exception", &[])))
+    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| left_out_unclear(cx))
+}
+
+pub(crate) fn left_out_unclear(cx: &Cx) -> Reply {
+    Reply::failed(cx.lang.messages.get("exception", &[]))
 }
 
 /// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence

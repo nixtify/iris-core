@@ -9,7 +9,7 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, exception, ruled_out};
+use crate::denied::{about, exception, left_out_unclear, ruled_out};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
@@ -93,6 +93,9 @@ struct Draft {
 fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     let norms = cx.utt.norms();
     let mut found = scan(&norms, cx.lang);
+    if found.unclear {
+        return left_out_unclear(cx);
+    }
     if let Some(end) = ruled_out(cx) {
         // with the time ruled out it asks; what it is about stands behind the other time
         found.expr = TimeExpr::default();
@@ -194,7 +197,7 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         (_, false, true) => "created",
         (_, false, false) => "created_repeat",
     };
-    let every = cx.lang.messages.get(&format!("repeat.{}", if repeat.starts_with("days:") { "weekly" } else { repeat.as_str() }), &[]);
+    let every = at.repeat.as_ref().map(|r| r.spoken(cx.lang)).unwrap_or_default();
     let mut text = told(cx, &ring, key, &[("title", title), ("when", &when), ("repeat", &every)]);
     if let Some(app) = unreachable {
         text = format!("{} {text}", cx.msg(&format!("unreachable.{app}"), &[]));

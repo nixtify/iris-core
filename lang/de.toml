@@ -116,6 +116,12 @@ night = ["nachts", "in der nacht", "nacht"]
 daily = ["täglich", "jeden tag"]
 weekdays = ["werktags", "an werktagen", "unter der woche"]
 weekly = ["wöchentlich", "jede woche"]
+# "jeden Tag außer Sonntag", "aber nicht am Wochenende", "sonntags nicht"
+except = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme von", "aber nicht", "nur nicht"]
+not = ["nicht"]
+day_fillers = ["am", "an", "den", "dem", "der"]
+day_endings = ["s", "e", "en"]
+weekend = ["wochenende", "wochenenden", "wochenends"]
 
 [dialog]
 fillers = ["bitte", "mal", "ähm", "äh", "hm", "doch", "eben", "halt", "iris", "hey", "hallo", "hi"]
@@ -198,6 +204,8 @@ action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 "repeat.daily" = "täglich"
 "repeat.weekdays" = "werktags"
 "repeat.weekly" = "wöchentlich"
+"repeat.days" = "jeden {days}"
+"repeat.daily_except" = "täglich außer {days}"
 # the Markdown export: its two directories, a file without a title, and the comma in "1,5 kg"
 "export.notes" = "Notizen"
 "export.lists" = "Listen"

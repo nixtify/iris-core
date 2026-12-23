@@ -130,6 +130,21 @@ pub struct RepeatWords {
     pub daily: Vec<String>,
     pub weekdays: Vec<String>,
     pub weekly: Vec<String>,
+    /// Words that leave days out ("außer"), words that do so only with a day behind them ("but"), and "nicht", which does so
+    /// only at the end of a sentence.
+    #[serde(default)]
+    pub except: Vec<String>,
+    #[serde(default)]
+    pub but: Vec<String>,
+    #[serde(default)]
+    pub not: Vec<String>,
+    /// Around the days: small words in front ("am"), what a weekday ends in ("sonntags"), and words for Saturday and Sunday.
+    #[serde(default)]
+    pub day_fillers: Vec<String>,
+    #[serde(default)]
+    pub day_endings: Vec<String>,
+    #[serde(default)]
+    pub weekend: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

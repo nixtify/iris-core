@@ -11,6 +11,9 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
 
+mod repeat;
+pub use repeat::Repeat;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Period {
@@ -36,28 +39,6 @@ pub struct Clock {
     pub minute: u8,
     /// Said in a way that leaves no doubt about the half of the day: "17 Uhr", "08:00", "5 pm".
     pub exact: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Repeat {
-    Daily,
-    Weekdays,
-    Weekly,
-    /// ISO weekdays.
-    Days(Vec<u8>),
-}
-
-impl Repeat {
-    /// The stored form, shared with the Android app's database.
-    pub fn code(&self) -> String {
-        match self {
-            Repeat::Daily => "daily".into(),
-            Repeat::Weekdays => "weekdays".into(),
-            Repeat::Weekly => "weekly".into(),
-            Repeat::Days(d) => format!("days:{}", d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
-        }
-    }
 }
 
 /// What was said about time, not yet tied to a date.
@@ -89,17 +70,23 @@ pub struct Scan {
     pub expr: TimeExpr,
     /// One flag per token: true where the token was part of the time expression.
     pub used: Vec<bool>,
+    /// It repeats with an exception that is not understood: "jeden Tag außer in den Ferien".
+    pub unclear: bool,
 }
 
 /// Finds everything about time in `tokens`.
 pub fn scan(tokens: &[&str], lang: &LangPack) -> Scan {
-    let mut s = Scanner { t: tokens, lang, expr: TimeExpr::default(), used: vec![false; tokens.len()] };
-    let mut i = 0;
-    while i < tokens.len() {
-        let n = s.step(i);
-        i += n.max(1);
-    }
-    Scan { expr: s.expr, used: s.used }
+    repeat::leave_out(tokens, lang, |out| {
+        let mut s = Scanner { t: tokens, lang, expr: TimeExpr::default(), used: vec![false; tokens.len()] };
+        let mut i = 0;
+        while i < tokens.len() {
+            i += if out[i] { 1 } else { s.step(i).max(1) };
+        }
+        if let Some(Repeat::Days(days)) = &s.expr.repeat {
+            s.expr.repeat = Repeat::on(days);
+        }
+        Scan { expr: s.expr, used: s.used, unclear: false }
+    })
 }
 
 /// A length of time ("5 minutes", "eine halbe Stunde", "1 hour 30 minutes") and the tokens it used.
@@ -173,14 +160,15 @@ impl Scanner<'_> {
             }
         }
         if self.word(i, &w.every_words) {
-            if let Some(dow) = self.t.get(i + 1).and_then(|x| w.weekdays.get(*x)) {
+            let (named, end, _) = repeat::days_at(self.t, i + 1, lang);
+            if !named.is_empty() {
                 let mut days = match self.expr.repeat.take() {
                     Some(Repeat::Days(d)) => d,
                     _ => Vec::new(),
                 };
-                days.push(*dow);
+                days.extend(named);
                 self.expr.repeat = Some(Repeat::Days(days));
-                return self.mark(i, 2);
+                return self.mark(i, end - i);
             }
         }
         // "heute morgen": a day word that means a part of the day once the day is known
