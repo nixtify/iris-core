@@ -66,6 +66,7 @@ dismiss_or_unknown = "Falls gerade etwas anderes klingelt, trifft es den nächst
 dismiss_or_that_time = "Falls gerade etwas anderes klingelt, trifft es den nächsten um diese Uhrzeit."
 dismiss_none = "Dein Handy meldet mir keinen Wecker. Ich habe nichts ausgeschaltet."
 dismiss_other_app = "Der nächste Wecker klingelt {when}, aber nicht in deiner Uhr-App. Ihn kann ich nicht ausschalten. Meinst du einen aus der Uhr-App, sag mir seine Uhrzeit."
+dismiss_other_app_at = "Der Wecker {when}, den dein Handy als nächsten meldet, ist nicht aus deiner Uhr-App. Ich habe nichts ausgeschaltet. Hast du dort auch einen um diese Zeit, schalte ihn bitte in der Uhr-App aus."
 dismiss_app_unknown = "Der nächste Wecker klingelt {when}. Ich weiß nicht, zu welcher App er gehört, und habe nichts ausgeschaltet. Meinst du einen aus der Uhr-App, sag mir seine Uhrzeit."
 dismiss_stopped = "Es klingelt nichts mehr. Ich habe nichts ausgeschaltet, damit es keinen späteren Wecker trifft."
 dismiss_rings_now = "Inzwischen klingelt etwas. Ich habe nichts ausgeschaltet. Ist es dein Wecker, schalte ihn bitte direkt aus."

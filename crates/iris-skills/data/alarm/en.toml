@@ -60,6 +60,7 @@ dismiss_or_unknown = "If something else is ringing right now, it hits the next o
 dismiss_or_that_time = "If something else is ringing right now, it hits the next one at that time."
 dismiss_none = "Your phone reports no alarm to me. I have not turned anything off."
 dismiss_other_app = "The next alarm rings {when}, but not in your clock app. I cannot turn that one off. If you mean one in the clock app, tell me its time."
+dismiss_other_app_at = "The alarm {when}, which your phone reports as the next one, is not from your clock app. I have not turned anything off. If you have one at that time there too, please turn it off in the clock app."
 dismiss_app_unknown = "The next alarm rings {when}. I do not know which app it belongs to and have not turned anything off. If you mean one in the clock app, tell me its time."
 dismiss_stopped = "Nothing is ringing any more. I have not turned anything off, so that no later alarm is hit."
 dismiss_rings_now = "Something is ringing by now. I have not turned anything off. If it is your alarm, please turn it off directly."

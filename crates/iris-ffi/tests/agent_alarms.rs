@@ -147,20 +147,20 @@ fn a_yes_after_the_time_of_the_alarm_turns_nothing_off_and_the_model_learns_why(
     let then = quiet(ALARM - MINUTE, ALARM);
     let ringing = json!({"may_be_ringing": true});
     for (args, _) in both() {
-        let named = if args == json!({}) { json!({"at": "2026-11-19T06:45", "at_day": "thu today"}) } else { args.clone() };
+        let named = with(&args, json!({"at": "2026-11-19T06:45", "at_day": "thu today"}));
         for (now, expected) in [
             // it rings, or only vibrates, or the user has turned it off by hand
             (rings(ALARM, FRIDAY), on_friday(ringing.clone())),
             (quiet(ALARM, FRIDAY), on_friday(ringing.clone())),
-            (rings(ALARM + 5 * MINUTE, None), ringing.clone()),
-            (quiet(ALARM + 5 * MINUTE, None), ringing.clone()),
+            (rings(ALARM + 5 * MINUTE, None), with(&ringing, json!({"reported": false}))),
+            (quiet(ALARM + 5 * MINUTE, None), with(&ringing, json!({"reported": false}))),
             // the phone still names it as the next one
             (quiet(ALARM, ALARM), json!({"may_be_ringing": true, "next": "2026-11-19T06:45", "next_day": "thu today"})),
             // snoozed
             (quiet(ALARM + 3 * MINUTE, ALARM + 10 * MINUTE), json!({"may_be_ringing": true, "next": "2026-11-19T06:55", "next_day": "thu today"})),
             // still ahead, but turned off by hand: the next one is another one
             (quiet(ALARM - 1, FRIDAY), on_friday(json!({}))),
-            (quiet(ALARM - 1, None), json!({})),
+            (quiet(ALARM - 1, None), json!({"reported": false})),
             // something else rings by now
             (rings(ALARM - 1, ALARM), json!({"may_be_ringing": true, "next": "2026-11-19T06:45", "next_day": "thu today"})),
             // the next one belongs to another app by now
@@ -175,19 +175,51 @@ fn a_yes_after_the_time_of_the_alarm_turns_nothing_off_and_the_model_learns_why(
     assert_eq!(confirmed(&json!({"time": "07:30"}), then, quiet(ALARM + 45 * MINUTE, FRIDAY)), (expected, vec![]));
 }
 
+/// Asked before 06:45 about the alarm of today, which the user then turns off by hand. The phone names another one, or tells no
+/// longer whose it is, and the clock app would look for the one of tomorrow.
+#[test]
+fn a_named_alarm_that_the_phone_no_longer_names_is_not_turned_off() {
+    let named = json!({"time": "06:45"});
+    let at = json!({"time": "06:45", "at": "2026-11-19T06:45", "at_day": "thu today"});
+    let now = ALARM - 5 * MINUTE;
+    let (today_at_8, friday_at_7) = (ALARM + 75 * MINUTE, FRIDAY + 15 * MINUTE);
+    let at_8 = json!({"next": "2026-11-19T08:00", "next_day": "thu today"});
+    for (now, expected) in [
+        (quiet(now, today_at_8), at_8.clone()),
+        (quiet(now, friday_at_7), json!({"next": "2026-11-20T07:00", "next_day": "fri tomorrow"})),
+        (of("other", quiet(now, today_at_8)), with(&at_8, json!({"other_app": true}))),
+        (of("unknown", quiet(now, today_at_8)), with(&at_8, json!({"app_unknown": true}))),
+        (quiet(now, FRIDAY), on_friday(json!({}))),
+        (of("other", quiet(now, FRIDAY)), on_friday(json!({"other_app": true}))),
+        (of("unknown", quiet(now, FRIDAY)), on_friday(json!({"app_unknown": true}))),
+        (of("unknown", quiet(now, ALARM)), json!({"app_unknown": true, "next": "2026-11-19T06:45", "next_day": "thu today"})),
+        (quiet(now, None), json!({"reported": false})),
+    ] {
+        assert_eq!(confirmed(&named, quiet(ALARM - 10 * MINUTE, ALARM), now), (not_found(with(&at, expected)), vec![]), "{now:?}");
+    }
+    // the other way round the same alarm is only known better by the yes: one that came before it is gone
+    let nine = json!({"time": "09:00"});
+    let sure = quiet(now, ALARM + 135 * MINUTE);
+    let request = json!({"action": "dismiss_alarm", "hour": 9, "minute": 0});
+    assert_eq!(confirmed(&nine, quiet(ALARM - 10 * MINUTE, ALARM), sure).1, vec![request]);
+    // but then the phone names the one of tomorrow: today's is off, or there was none
+    let tomorrow = quiet(now, ALARM + 135 * MINUTE + DAY);
+    assert_eq!(confirmed(&nine, quiet(ALARM - 10 * MINUTE, ALARM), tomorrow).1, Vec::<Value>::new());
+}
+
 #[test]
 fn an_alarm_that_rang_at_the_question_and_is_off_by_the_yes_does_not_take_the_next_one_with_it() {
     for (args, _) in both() {
         for (then, now, expected) in [
             (rings(ALARM + MINUTE, FRIDAY), quiet(ALARM + 2 * MINUTE, FRIDAY), on_friday(json!({"ringing_stopped": true}))),
-            (rings(ALARM + MINUTE, None), quiet(ALARM + 2 * MINUTE, None), json!({"ringing_stopped": true})),
+            (rings(ALARM + MINUTE, None), quiet(ALARM + 2 * MINUTE, None), json!({"ringing_stopped": true, "reported": false})),
             (rings(ALARM + MINUTE, None), quiet(ALARM + 2 * MINUTE, FRIDAY), on_friday(json!({"ringing_stopped": true}))),
             // it still rings, but the next one is not the one of the question, which named none here
             (rings(ALARM + MINUTE, None), of("other", rings(ALARM + 2 * MINUTE, FRIDAY)), on_friday(json!({"may_be_ringing": true, "other_app": true}))),
             (rings(ALARM + MINUTE, FRIDAY), rings(ALARM + 2 * MINUTE, ALARM + 9 * MINUTE), json!({"may_be_ringing": true, "next": "2026-11-19T06:54", "next_day": "thu today"})),
         ] {
-            // a named time stays the same alarm, whichever is the next one
-            if args != json!({}) && now.ringing {
+            // of a named time the question said "the next one at that time", and that is still true
+            if args != json!({}) && then.next.is_none() && now.ringing {
                 continue;
             }
             assert_eq!(confirmed(&args, then, now), (not_found(with(&args, expected)), vec![]), "{args}, {then:?}, {now:?}");
@@ -215,7 +247,7 @@ fn the_next_alarm_of_another_app_is_not_taken_for_the_one_of_the_clock_app() {
 
 #[test]
 fn an_answer_of_the_phone_that_cannot_be_read_counts_as_no_alarm() {
-    for answer in ["", "{}", "[]", "null", r#"{"next": "bald", "ringing": true}"#, r#"{"next_app": "clock"}"#] {
+    for answer in ["", "{}", "[]", "[1]", "null", r#"{"next": "bald", "ringing": true}"#, r#"{"next_app": "clock"}"#] {
         let (core, fake) = asked("alarm_dismiss", json!({}), vec![]);
         fake.0.lock().unwrap().alarm_state = Some(answer);
         assert_eq!(turn(&core, "Schalte den Wecker aus")["kind"], "answer", "{answer}");

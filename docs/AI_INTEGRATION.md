@@ -141,7 +141,8 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    follows the same rule (`alarm/dismiss.rs`).
    - *Nothing rings.* The question has `at` when the phone told it: for the next alarm, and for a named `time` when the
      next alarm of the clock app has exactly that time. For any other named time it has no day, and the next time the
-     clock shows it counts as its moment. When the moment has come by the yes, the alarm may be ringing or already be
+     clock shows it counts as its moment. An alarm named with `at` must still be the next one of the clock app at the yes:
+     when it was turned off by hand, the phone names another one or none, and nothing is dismissed. When the moment has come by the yes, the alarm may be ringing or already be
      turned off by hand, and Iris cannot tell which.
    - *Something rings* (`ringing: true`). Then that is meant. But the sound does not say what makes it, a timer of the
      clock app sounds the same, and there is no request for the ringing one alone. So the question must also say what else
@@ -383,7 +384,7 @@ wrong. No result claims an alert that will not come:
 A reminder that went to the task app or the calendar has none of these fields: that app reminds of it.
 
 **Why no alarm was turned off.** `not_found` of `alarm.dismiss` has the `time` when the user named one, and says what
-Iris knows. The first three come at once, without a question, the others after the yes:
+Iris knows. The first three also come at once, without a question, the others only after the yes:
 
 | Field | What it means |
 |---|---|

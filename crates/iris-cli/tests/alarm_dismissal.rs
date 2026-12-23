@@ -77,6 +77,25 @@ fn a_yes_after_the_alarm_does_not_turn_off_the_one_of_the_next_day() {
     assert!(text.contains("6:45") && text.contains("not turned anything off"), "{text}");
 }
 
+/// Turned off by hand before its time, and the phone names one at another time: the clock app would take tomorrow's at 6:45.
+#[test]
+fn a_named_alarm_that_the_phone_no_longer_names_is_not_turned_off() {
+    let asked = ("2026-11-19T06:39", Some("2026-11-19T06:45"), AlarmApp::Clock, false);
+    for (next, app) in [
+        (Some("2026-11-19T08:00"), AlarmApp::Clock),
+        (Some("2026-11-20T07:00"), AlarmApp::Clock),
+        (Some("2026-11-19T08:00"), AlarmApp::Other),
+        (Some("2026-11-19T08:00"), AlarmApp::Unknown),
+        (TOMORROW, AlarmApp::Clock),
+        (TOMORROW, AlarmApp::Unknown),
+        (None, AlarmApp::Unknown),
+    ] {
+        let (_, (kind, text), device) = dialog("de", "Mach den Wecker um 6:45 aus", asked, ("2026-11-19T06:40", next, app, false));
+        assert_eq!((kind, device), (ReplyKind::Failed, vec![]), "{next:?}, {app:?}");
+        assert!(text.contains("nicht mehr der nächste"), "{text}");
+    }
+}
+
 #[test]
 fn a_yes_does_not_turn_off_an_alarm_that_came_first_since_the_question() {
     let (kind, text, device) = yes_at("de", "Schalte den Wecker aus", "2026-11-19T06:44:10", Some("2026-11-19T06:44:40"));
@@ -138,7 +157,8 @@ fn nobody_is_asked_about_an_alarm_that_iris_cannot_turn_off() {
         (THAT_TIME, None, AlarmApp::Unknown, "meldet mir keinen Wecker"),
         (THIS_ONE, today, AlarmApp::Other, "klingelt um 6:45 Uhr, aber nicht in deiner Uhr-App"),
         (THIS_ONE, today, AlarmApp::Unknown, "Ich weiß nicht, zu welcher App er gehört"),
-        (THAT_TIME, today, AlarmApp::Other, "aber nicht in deiner Uhr-App"),
+        // the time was just named: to ask for it again would lead back here
+        (THAT_TIME, today, AlarmApp::Other, "Der Wecker um 6:45 Uhr, den dein Handy als nächsten meldet, ist nicht aus deiner Uhr-App. Ich habe nichts ausgeschaltet. Hast du dort auch einen um diese Zeit, schalte ihn bitte in der Uhr-App aus."),
     ] {
         let (_, (kind, text), device) = dialog("de", request, quiet(next, app), quiet(next, app));
         assert_eq!((kind, device), (ReplyKind::Failed, vec![]), "{request}, {next:?}, {app:?}");

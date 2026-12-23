@@ -20,6 +20,8 @@ pub(super) struct Meant {
     /// When the alarm rings that the clock app would turn off: the phone's next one, or the next time the clock shows the
     /// time the user named. `None`: nobody knows, which is enough only while one rings.
     pub due: Option<i64>,
+    /// The phone named the alarm at `due`, and so did the question. Otherwise `due` only follows from the time the user named.
+    pub told: bool,
     /// Something rings: then that is meant, and `due` is what the request takes when it was no alarm.
     pub ringing: bool,
     /// While something rings: the phone's next alarm is not surely the clock app's, and the question says that when that
@@ -27,18 +29,25 @@ pub(super) struct Meant {
     pub foreign: bool,
 }
 
+const TOLD: &str = "told";
 const RINGING: &str = "ringing";
 const FOREIGN: &str = "foreign";
 
 impl Meant {
     fn keys(&self) -> Vec<String> {
-        let marks = [(self.ringing, RINGING), (self.foreign, FOREIGN)].into_iter().filter(|(is, _)| *is).map(|(_, mark)| mark.to_string());
+        let marks = [(self.told, TOLD), (self.ringing, RINGING), (self.foreign, FOREIGN)].into_iter().filter(|(is, _)| *is).map(|(_, mark)| mark.to_string());
         self.due.map(|ms| ms.to_string()).into_iter().chain(marks).collect()
     }
 
     pub(super) fn from_keys(keys: &[String]) -> Self {
         let has = |mark: &str| keys.iter().any(|key| key == mark);
-        Self { due: keys.iter().find_map(|key| key.parse().ok()), ringing: has(RINGING), foreign: has(FOREIGN) }
+        Self { due: keys.iter().find_map(|key| key.parse().ok()), told: has(TOLD), ringing: has(RINGING), foreign: has(FOREIGN) }
+    }
+
+    /// Whether the yes to a question about `asked` still counts now that this is meant. An alarm the phone named must still be
+    /// named: turned off by hand it is gone, while the next time the clock shows its hour and minute stays the same moment.
+    fn is_still(&self, asked: &Self) -> bool {
+        (self.told || !asked.told) && *self == Self { told: self.told, ..*asked }
     }
 }
 
@@ -75,7 +84,8 @@ fn meant(cx: &Cx, state: &AlarmState, time: Time) -> Result<Meant, Nothing> {
     }
     let next_of_that_time = || time.and_then(|(hour, minute)| next_time(&cx.now, hour, minute)).map(|at| at.as_millisecond());
     let foreign = state.ringing && time.is_none() && state.next.is_some() && state.next_app != AlarmApp::Clock;
-    Ok(Meant { due: known(cx, state, time).or_else(next_of_that_time), ringing: state.ringing, foreign })
+    let known = known(cx, state, time);
+    Ok(Meant { due: known.or_else(next_of_that_time), told: known.is_some(), ringing: state.ringing, foreign })
 }
 
 /// Whose the phone's next alarm is, when it is not surely the clock app's.
@@ -88,9 +98,10 @@ fn named(time: Time) -> Value {
     json!({"time": time.map(|(hour, minute)| data::clock(hour, minute))})
 }
 
-/// The next alarm and whose it is, for a result in which nothing was turned off.
+/// The next alarm and whose it is, or that the phone names none, for a result in which nothing was turned off.
 fn left(cx: &Cx, state: &AlarmState) -> Value {
-    data::with(json!({"dismissed": false, "next": state.next.and_then(|ms| data::local(cx, ms))}), owner(state))
+    let reported = state.next.is_none().then_some(false);
+    data::with(json!({"dismissed": false, "next": state.next.and_then(|ms| data::local(cx, ms)), "reported": reported}), owner(state))
 }
 
 fn refuse(text: String, facts: Value) -> Reply {
@@ -101,13 +112,17 @@ fn refuse(text: String, facts: Value) -> Reply {
 fn nothing(cx: &Cx, state: &AlarmState, time: Time, why: Nothing) -> Reply {
     let text = match (why, state.next) {
         (Nothing::OfTheClockApp, Some(next)) => {
-            let key = if state.next_app == AlarmApp::Other { "dismiss_other_app" } else { "dismiss_app_unknown" };
+            let key = match state.next_app {
+                // the user named its time already: to ask for the time of another one would lead back here
+                AlarmApp::Other if time.is_some() => "dismiss_other_app_at",
+                AlarmApp::Other => "dismiss_other_app",
+                _ => "dismiss_app_unknown",
+            };
             cx.msg(key, &[("when", &when(cx, next))])
         }
         _ => cx.msg("dismiss_none", &[]),
     };
-    let reported = json!({"reported": state.next.is_none().then_some(false)});
-    refuse(text, data::with(data::with(named(time), left(cx, state)), reported))
+    refuse(text, data::with(named(time), left(cx, state)))
 }
 
 /// When an alarm rings, with the day unless it is today.
@@ -179,7 +194,7 @@ pub(super) fn ask_dismiss(cx: &mut Cx, time: Time) -> Reply {
 pub(super) fn dismiss_confirmed(cx: &mut Cx, time: Time, asked: Meant) -> Reply {
     let state = cx.host.alarm_state();
     let has_come = asked.due.is_some_and(|at| at <= cx.now.timestamp().as_millisecond());
-    if !has_come && meant(cx, &state, time).is_ok_and(|now| now == asked) {
+    if !has_come && meant(cx, &state, time).is_ok_and(|now| now.is_still(&asked)) {
         return dismiss(cx, time);
     }
     let stopped = asked.ringing && !state.ringing;
@@ -191,7 +206,7 @@ pub(super) fn dismiss_confirmed(cx: &mut Cx, time: Time, asked: Meant) -> Reply 
         None => cx.msg("dismiss_other_next", &[]),
     };
     // a moment that only follows from the named time is no alarm the phone told of
-    let at = asked.due.filter(|_| !asked.ringing && time.is_none());
+    let at = asked.due.filter(|_| !asked.ringing && asked.told);
     let why = json!({
         "at": at.and_then(|ms| data::local(cx, ms)),
         "ringing_stopped": stopped.then_some(true),

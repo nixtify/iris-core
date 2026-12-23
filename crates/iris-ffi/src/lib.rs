@@ -136,7 +136,9 @@ impl Host for Bridge {
         self.0.set_alarm(json).ok_or(HostError::Unavailable)
     }
     fn alarm_state(&self) -> AlarmState {
-        serde_json::from_str(&self.0.alarm_state()).unwrap_or_default()
+        // an object, and nothing else: serde would also read a list, value by value
+        let object: Option<serde_json::Map<String, serde_json::Value>> = serde_json::from_str(&self.0.alarm_state()).ok();
+        object.and_then(|state| serde_json::from_value(state.into()).ok()).unwrap_or_default()
     }
     fn show_alarms(&self) -> Result<(), HostError> {
         self.0.show_alarms().then_some(()).ok_or(HostError::Unavailable)
