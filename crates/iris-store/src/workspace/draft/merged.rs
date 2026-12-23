@@ -39,7 +39,7 @@ impl OpenDraft {
                     continue;
                 }
                 let link = matches!(line.table, Table::NoteTag | Table::TaskTag);
-                if !link && !(line.table == Table::Note && kept(r, &line.id, old)?) {
+                if !link && home(r, line.table, &line.id, old)?.is_none() {
                     let name = match &line.before {
                         Some(_) => line.table.label_of(&r.need(line.table, &line.id)?),
                         None => line.table.label_of(old),
@@ -53,22 +53,26 @@ impl OpenDraft {
 }
 
 /// Whether another note went into this one.
-fn took_in(r: &Reader, id: &str) -> Result<bool> {
+pub(super) fn took_in(r: &Reader, id: &str) -> Result<bool> {
     Ok(!r.rows("SELECT 1 FROM merged WHERE into_id = ?1 LIMIT 1", [id], |r| r.get::<_, i64>(0))?.is_empty())
 }
 
-/// Whether the words of the note `id` stand in the note it went into, or in the one that went into, and so on; for one
-/// that is still there, in itself.
-fn kept(r: &Reader, id: &str, old: &Row) -> Result<bool> {
+/// The note that a deleted one went into, or the one that went into, and so on; `None` if its words do not stand there,
+/// or if it was not merged. For a note that is still there it is that note itself.
+pub(super) fn home(r: &Reader, table: Table, id: &str, old: &Row) -> Result<Option<Named>> {
+    if table != Table::Note {
+        return Ok(None);
+    }
     // a note is deleted once, so the way has an end; UNION keeps it so whatever the table says
     let sql = "WITH RECURSIVE way(id) AS (SELECT ?1 UNION SELECT into_id FROM merged JOIN way ON note_id = way.id)
-        SELECT title, body FROM note WHERE id IN (SELECT id FROM way)";
-    // of a changed row only the changed columns are here; a title that stayed is no loss
+        SELECT id, title, body FROM note WHERE id IN (SELECT id FROM way)";
+    // of a changed row there may be only the changed columns; a title that stayed is no loss
     let text = |column: &str| old.get(column).and_then(Value::as_str).unwrap_or_default();
     // the note it went into has this form of line ends since then
     let (title, body) = (text("title"), unix(text("body")));
-    let notes = r.rows(sql, [id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
-    Ok(notes.iter().any(|(into, text)| (stands(into, title) || stands(text, title)) && stands(text, &body)))
+    let notes = r.rows(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    let has = |(_, into, text): &(String, String, String)| (stands(into, title) || stands(text, title)) && stands(text, &body);
+    Ok(notes.into_iter().find(has).map(|(id, name, _)| Named { table, id, name }))
 }
 
 /// Whether `words` are in `text`, and not as a part of other words: a note "3" is not kept by "30 Eier". Blanks around
