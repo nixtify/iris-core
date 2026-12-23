@@ -3,7 +3,7 @@
 //! and any server the user names (Custom).
 
 use crate::stream::{Assembler, TextSink};
-use crate::{Error, Result};
+use crate::{thinking, Error, Result};
 use iris_cloud::plain::{strip_thinking, validate_plain_model_id, Reasoning};
 use iris_cloud::{HttpRequest, Transport};
 use iris_core::tool::Tool;
@@ -259,10 +259,11 @@ fn call_ids(calls: &[Value]) -> Vec<String> {
     ids
 }
 
-/// Like [`complete`], streamed: `on_text` gets the answer text so far while the model writes it.
+/// Like [`complete`], streamed: `on_text` gets the answer text so far while the model writes it. The first reply of a model
+/// on a server of the user's own comes whole, until it is known that it does not begin inside a thought (`thinking.rs`).
 pub fn complete_streaming(transport: &dyn Transport, provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], options: &Options, on_text: TextSink) -> Result<Reply> {
     let body = body(provider, model, messages, tools, options, true)?;
-    let assembler = Arc::new(Mutex::new(Some(Assembler::new(on_text))));
+    let assembler = Arc::new(Mutex::new(Some(Assembler::holding(on_text, thinking::may_begin_in_a_thought(provider, model)))));
     let feed = assembler.clone();
     let response = transport.stream(
         HttpRequest {
@@ -275,7 +276,11 @@ pub fn complete_streaming(transport: &dyn Transport, provider: &Provider, model:
     )?;
     // taken out, so a host that hands over bytes after the end changes nothing
     let assembler = assembler.lock().unwrap().take().ok_or(Error::Protocol)?;
-    assembler.finish(response.status)
+    let (reply, text) = assembler.finish_with_text(response.status)?;
+    if !reply.truncated {
+        thinking::learn(provider, model, &text, matches!(messages.last(), Some(Message::User { .. })));
+    }
+    Ok(reply)
 }
 
 /// Sends one chat completion through the host and reads the answer.

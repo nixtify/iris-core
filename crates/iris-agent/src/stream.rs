@@ -3,15 +3,15 @@
 //! Network chunks may end anywhere, inside a line or a character.
 
 use crate::provider::{parse_reply, parse_value, status_error, MAX_REPLY_BYTES, MAX_REPLY_CALLS};
+use crate::thinking::certain;
 use crate::{Error, Reply, Result};
-use iris_cloud::plain::strip_thinking;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// Longest line of the event stream.
 const MAX_LINE: usize = 1024 * 1024;
 
-/// Gets the answer text so far, whole each time, without the model's thinking.
+/// Gets the answer text so far, whole each time, without the model's thinking (`thinking.rs`).
 pub type TextSink = Arc<dyn Fn(&str) + Send + Sync>;
 
 #[derive(Default)]
@@ -43,6 +43,8 @@ pub struct Assembler {
     events: usize,
     text: String,
     shown: String,
+    /// The text may begin inside a thought that nothing marks: it is not shown before that is clear.
+    held: bool,
     calls: Vec<Call>,
     finish: Option<String>,
     error: Option<u64>,
@@ -51,7 +53,12 @@ pub struct Assembler {
 
 impl Assembler {
     pub fn new(on_text: TextSink) -> Self {
-        Self { on_text, pending: Vec::new(), raw: Vec::new(), total: 0, data: String::new(), events: 0, text: String::new(), shown: String::new(), calls: Vec::new(), finish: None, error: None, over: false }
+        Self::holding(on_text, false)
+    }
+
+    /// `held`: the reply may begin inside a thought although it does not say so.
+    pub(crate) fn holding(on_text: TextSink, held: bool) -> Self {
+        Self { on_text, pending: Vec::new(), raw: Vec::new(), total: 0, data: String::new(), events: 0, text: String::new(), shown: String::new(), held, calls: Vec::new(), finish: None, error: None, over: false }
     }
 
     /// Takes the next bytes. `false`: stop reading, the reply is too large or broken.
@@ -124,20 +131,27 @@ impl Assembler {
             self.finish = Some(reason.to_string());
         }
         let Some(delta) = choice.get("delta") else { return };
+        // a server that sends the thinking in a field of its own leaves none in the text
+        if ["reasoning_content", "reasoning"].iter().any(|k| delta.get(k).and_then(Value::as_str).is_some_and(|t| !t.is_empty())) {
+            self.held = false;
+        }
         if let Some(text) = delta.get("content").and_then(Value::as_str) {
             self.text.push_str(text);
             if self.text.len() > MAX_REPLY_BYTES {
                 self.over = true;
                 return;
             }
-            let shown = strip_thinking(&self.text);
-            if shown != self.shown {
-                (self.on_text)(&shown);
-                self.shown = shown;
-            }
+            self.show(certain(&self.text, self.held));
         }
         for call in delta.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
             self.call(call);
+        }
+    }
+
+    fn show(&mut self, text: String) {
+        if text != self.shown {
+            (self.on_text)(&text);
+            self.shown = text;
         }
     }
 
@@ -197,7 +211,12 @@ impl Assembler {
     }
 
     /// The reply, once the response with `status` has ended.
-    pub fn finish(mut self, status: u16) -> Result<Reply> {
+    pub fn finish(self, status: u16) -> Result<Reply> {
+        self.finish_with_text(status).map(|(reply, _)| reply)
+    }
+
+    /// Like [`Assembler::finish`], with the text as it came: with what the model thought in it.
+    pub(crate) fn finish_with_text(mut self, status: u16) -> Result<(Reply, String)> {
         if !(200..=299).contains(&status) {
             return Err(status_error(status));
         }
@@ -218,14 +237,19 @@ impl Assembler {
             return Err(Error::Limit);
         }
         if self.events == 0 {
-            return parse_reply(&self.raw);
+            return Ok((parse_reply(&self.raw)?, String::new()));
         }
         if let Some(code) = self.error {
             return Err(if code > 0 { status_error(code as u16) } else { Error::Protocol });
         }
         let calls: Vec<Value> = self.calls.iter().map(|c| json!({"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}})).collect();
-        let text = if self.text.is_empty() { Value::Null } else { Value::String(self.text) };
-        parse_value(&json!({"choices": [{"message": {"content": text, "tool_calls": calls}, "finish_reason": self.finish}]}))
+        let text = if self.text.is_empty() { Value::Null } else { Value::String(self.text.clone()) };
+        let reply = parse_value(&json!({"choices": [{"message": {"content": text, "tool_calls": calls}, "finish_reason": self.finish}]}))?;
+        // what was held back is clear now, unless the token limit cut the reply off, perhaps in the middle of a thought
+        if !(self.held && reply.truncated) {
+            self.show(reply.text.clone().unwrap_or_default());
+        }
+        Ok((reply, self.text))
     }
 }
 
