@@ -118,6 +118,20 @@ pub struct Listing {
     pub notes: Vec<NoteLine>,
 }
 
+/// Every note with its whole text, whatever folder it is in, the one changed last first.
+pub fn all(r: &Reader) -> Result<Vec<(Note, String)>> {
+    let notes = Note::select(r, "ORDER BY modified_at DESC, position, id", [])?;
+    let mut texts: BTreeMap<String, String> = r.rows("SELECT id, body FROM note", [], |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect();
+    Ok(notes.into_iter().map(|note| (texts.remove(&note.id).unwrap_or_default(), note)).map(|(text, note)| (note, text)).collect())
+}
+
+/// One note with its whole text.
+pub fn get(r: &Reader, id: &str) -> Result<(Note, String)> {
+    let row = r.need(Table::Note, id)?;
+    let note = Note::select(r, "WHERE id = ?1", [id])?.pop().ok_or_else(|| Refusal::not_found("id", id))?;
+    Ok((note, row["body"].as_str().unwrap_or_default().to_string()))
+}
+
 /// The folders and notes directly in `folder` as a screen shows them, in the order of [`names`].
 pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Listing> {
     let (folders, notes) = names(r, folder, top_level)?;

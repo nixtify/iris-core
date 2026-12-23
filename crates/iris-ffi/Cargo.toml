@@ -24,6 +24,7 @@ iris-brain = { path = "../iris-brain" }
 iris-nlu = { path = "../iris-nlu" }
 iris-cloud = { path = "../iris-cloud" }
 iris-agent = { path = "../iris-agent" }
+iris-store = { path = "../iris-store" }
 thiserror = "2"
 jiff.workspace = true
 serde.workspace = true
@@ -32,3 +33,4 @@ uniffi = "0.29"
 
 [dev-dependencies]
 toml.workspace = true
+tempfile = "3"

@@ -12,6 +12,9 @@ mod steps;
 pub use steps::StepId;
 pub(crate) use steps::Steps;
 
+/// An entry as it is to be put back, by its id. `None`: there was none.
+pub(crate) type Earlier = (String, Option<Entry>);
+
 /// The entries a step changed.
 pub(crate) type Journal = Vec<Trace>;
 
@@ -67,6 +70,13 @@ pub(crate) fn lasting(action: &str, facts: Value) -> Value {
     fact
 }
 
+/// What a step has changed outside of the workspace, for when it cannot be taken back any more: the entries, the settings
+/// of the phone, and what never had a way back.
+pub(crate) fn outside(changes: Vec<Change>, phone_settings: bool, lasting: &[Value]) -> Vec<Value> {
+    let settings = phone_settings.then(|| json!({"kind": "phone_settings"}));
+    changes.into_iter().map(|change| change.fact).take(NAMED_MAX).chain(settings).chain(lasting.iter().take(NAMED_MAX).cloned()).collect()
+}
+
 /// Why an entry cannot go back.
 pub(crate) enum Blocked {
     /// Somebody else has changed or deleted it since: the person in the app, or the phone when it rang.
@@ -77,7 +87,7 @@ pub(crate) enum Blocked {
 
 /// The entries of `journal` as they are to be put back at `now_ms`; `None`: there was none. When one of them cannot go
 /// back, nothing is put back.
-pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Blocked> {
+pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<Earlier>, Blocked> {
     let back = |t: &Trace| match &t.before {
         Some(before) if before.sequence.is_some() => {
             let entry = if t.moved { None } else { sequence_back(before.clone(), t.after.as_ref(), store.get(&t.id), t.since_ms, now_ms) };
@@ -146,8 +156,8 @@ fn cut(text: &str) -> String {
 
 /// `undone` names the entries of `changes`, `more` counts those not named. `rings`: what became of the alerts of those
 /// that are back, by id. An entry that will not ring is named before the others, so a long list does not hide it.
-/// `phone_settings`: a setting of the phone was part of the change.
-pub(crate) fn data(changes: Vec<Change>, rings: &[(String, Ring)], phone_settings: bool) -> Value {
+/// `elsewhere` is what the workspace has taken back. `phone_settings`: a setting of the phone was part of the change.
+pub(crate) fn data(changes: Vec<Change>, elsewhere: Vec<Value>, rings: &[(String, Ring)], phone_settings: bool) -> Value {
     let (mut undone, mut audible) = (Vec::new(), Vec::new());
     for Change { id, mut fact } in changes {
         let ring = rings.iter().find(|(i, _)| *i == id).map(|(_, ring)| ring);
@@ -157,6 +167,7 @@ pub(crate) fn data(changes: Vec<Change>, rings: &[(String, Ring)], phone_setting
         if matches!(ring, Some(Ring::Silent(_))) { undone.push(fact) } else { audible.push(fact) }
     }
     undone.append(&mut audible);
+    undone.extend(elsewhere);
     let more = undone.len().saturating_sub(NAMED_MAX);
     undone.truncate(NAMED_MAX);
     let mut data = json!({"undone": undone});
@@ -201,7 +212,7 @@ mod tests {
         let changes = changes(&journal, &MemoryStore::new());
         let rings = [("e3".to_string(), Ring::MayBeLate), ("e12".to_string(), Ring::Silent(HostError::Denied))];
         assert_eq!(worst(&rings), &rings[1].1);
-        let data = data(changes, &rings, false);
+        let data = data(changes, Vec::new(), &rings, false);
         let named = data["undone"].as_array().unwrap();
         assert_eq!((named.len(), &data["more"]), (NAMED_MAX, &json!(2)));
         assert_eq!(named[0], json!({"kind": "reminder", "title": "Ding 12", "was": "deleted", "will_ring": false, "permission": "own_notifications"}));
