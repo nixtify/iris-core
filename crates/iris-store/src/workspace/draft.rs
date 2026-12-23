@@ -106,9 +106,11 @@ impl Workspace {
             }
         }
         let id = uuid::Uuid::new_v4().to_string();
-        let now = (self.clock)();
         let begun = build::build(home, &id, step, near, self.limits)
-            .and_then(|built| self.transact(|tx| land::withdraw(tx, &id, step, &built, now)))
+            .and_then(|built| {
+                let now = (self.clock)();
+                self.transact(|tx| land::withdraw(tx, &id, step, &built, now))
+            })
             .map_err(fault::told);
         if begun.is_err() {
             file::remove(home, &id);

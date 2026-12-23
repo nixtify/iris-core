@@ -64,7 +64,7 @@ impl Workspace {
     /// Drops the first `count` notices, those that were shown.
     pub fn forget_draft_notices(&self, count: usize) -> Result<()> {
         self.transact(|tx| {
-            let left = load(tx)?.split_off(count.min(load(tx)?.len()));
+            let left = load(tx)?.into_iter().skip(count).collect();
             store(tx, left)
         })
     }

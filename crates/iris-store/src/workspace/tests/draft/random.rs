@@ -157,7 +157,10 @@ fn beside_a_second_hand_a_draft_lands_whole_or_not_at_all() {
                 let named: BTreeSet<(Table, String)> = problems.iter().map(|p| (p.table, p.id.clone())).collect();
                 let missed: Vec<_> = against.iter().map(owner).filter(|row| !named.contains(row)).collect();
                 assert_eq!(missed, [], "seed {seed}: {problems:?}");
-                let wrongly = problems.iter().filter(|p| p.reason == Reason::Changed && !against.iter().any(|row| owner(row) == (p.table, p.id.clone())));
+                // the rows here have no place, so they do not tell that the draft had moved one that is gone
+                let moved = |p: &Problem| !now.contains_key(&(p.table, p.id.clone())) && base.contains_key(&(p.table, p.id.clone()));
+                let unexpected = |p: &&Problem| p.reason == Reason::Changed && !against.iter().any(|row| owner(row) == (p.table, p.id.clone()));
+                let wrongly = problems.iter().filter(unexpected).filter(|p| !moved(p));
                 assert_eq!(wrongly.count(), 0, "seed {seed}: {problems:?} {against:?}");
                 if against.is_empty() { rules += 1 } else { changed += 1 }
             }

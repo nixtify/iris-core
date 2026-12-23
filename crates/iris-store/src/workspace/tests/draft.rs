@@ -10,6 +10,7 @@ mod start;
 use super::undo::filled;
 use super::*;
 use crate::workspace::{BroughtBack, Draft, DraftFault, DraftNotice, DraftState, Named, OpenDraft, Scope, Why};
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 fn begin_step(f: &Fixture) -> String {
@@ -209,6 +210,7 @@ fn after_the_yes_its_step_is_the_latest() {
     f.commit_draft(&draft.id, 1).unwrap();
     let latest = |since| f.latest_step(Origin::Agent, since, None).unwrap().map(|step| step.id);
     assert_eq!(latest(f.now.load(Ordering::Relaxed)), Some(draft.step_id.clone()));
+    assert_eq!(latest(0), Some(draft.step_id.clone()));
     let (after, _) = f.agent(|e| note(e, "danach", None));
     assert_eq!(latest(0), Some(after.clone()));
     f.undo(&after).unwrap();
@@ -283,8 +285,27 @@ fn a_commit_writes_one_line_per_row_and_only_what_changed() {
     let lines = stmt.query_map([&draft.step_id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().collect::<rusqlite::Result<Vec<(String, String)>>>().unwrap();
     assert_eq!(lines.len(), 1, "{lines:?}");
     let after: Value = serde_json::from_str(&lines[0].1).unwrap();
-    let columns: Vec<&String> = after.as_object().unwrap().keys().collect();
-    assert_eq!(columns, ["folder_id", "modified_at", "position", "title"]);
+    let columns: BTreeSet<&str> = after.as_object().unwrap().keys().map(String::as_str).collect();
+    assert_eq!(columns, BTreeSet::from(["folder_id", "modified_at", "position", "title"]));
+}
+
+/// What lies in a row goes before it, whatever their ids are.
+#[test]
+fn a_commit_deletes_from_the_inside() {
+    let f = filled();
+    f.user(|e| {
+        folder(e, "a", None).and(folder(e, "b", Some("a"))).and(folder(e, "c", Some("b")))?;
+        task(e, "d", "Einkauf", None, None).and(task(e, "e", "Einkauf", None, Some("d"))).map(drop)
+    });
+    let draft = previewed(&f, |e| {
+        ["c", "b", "a"].into_iter().try_for_each(|id| e.delete(Table::Folder, id))?;
+        e.delete(Table::Task, "e").and(e.delete(Table::Task, "d"))
+    });
+    f.commit_draft(&draft.id, 1).unwrap();
+    assert!(!ids(&f, Table::Folder).contains(&"a".into()) && !ids(&f, Table::Task).contains(&"d".into()));
+    f.undo(&draft.step_id).unwrap();
+    assert_eq!(f.column(Table::Folder, "c", "parent_id"), "b");
+    assert_eq!(f.column(Table::Task, "e", "parent_id"), "d");
 }
 
 /// `meta` is not journaled, so a draft must not write it. The folder for offline notes is known by an id in there.

@@ -99,6 +99,18 @@ fn a_folder_the_draft_only_passed_through_may_go() {
     assert_eq!(f.column(Table::Note, "Idee", "folder_id"), "Mathe");
 }
 
+/// What the draft changed there and back is none of its changes, so it does not matter what became of it.
+#[test]
+fn a_row_the_draft_left_as_it_was_may_go() {
+    let f = filled();
+    let draft = begun(&f, |e| set(e, Table::Note, "Idee", json!({"title": "Plan"})));
+    f.open_draft(&draft.id).unwrap().edit(|e| set(e, Table::Note, "Idee", json!({"title": "Idee"}))).unwrap();
+    f.freeze_draft(&draft.id).unwrap();
+    f.user(|e| e.delete(Table::Note, "Idee"));
+    assert!(!f.commit_draft(&draft.id, 1).unwrap(), "nothing to undo");
+    assert_no_trace(&f);
+}
+
 #[test]
 fn what_the_person_changed_beside_the_draft_stays() {
     let f = filled();
@@ -130,6 +142,15 @@ fn a_column_both_have_changed_refuses_the_draft() {
     // and a row that is gone goes by the name it had
     let f = filled();
     assert_eq!(refused(&f, title("Plan"), |e| e.delete(Table::Note, "Idee")), [problem(Table::Note, "Idee", Reason::Changed)]);
+}
+
+/// The order alone is no conflict, but a row that is gone has no place: refused as in an undo.
+#[test]
+fn a_row_the_draft_only_moved_must_still_be_there() {
+    let f = filled();
+    f.user(|e| folder(e, "leer", None));
+    let rows = refused(&f, |e| e.reorder(Table::Folder, "leer", Slot::First), |e| e.delete(Table::Folder, "leer"));
+    assert_eq!(rows, [problem(Table::Folder, "leer", Reason::Changed)]);
 }
 
 /// The person has not seen their new text in the preview that deletes the note.
@@ -255,4 +276,38 @@ fn no_draft_begins_over_a_change_of_the_person() {
     assert!(f.end_step(&step).unwrap(), "what the step did is still a step");
     f.undo(&step).unwrap();
     assert_eq!(f.column(Table::Note, "Brüche", "title"), "Brüche");
+}
+
+/// Runs `change` after the copy is made and before the step's changes are taken back, then checks that there is no draft
+/// and that nothing else has happened.
+fn between(change: impl Fn(&Workspace, &str) + Send + Sync + 'static) -> DraftFault {
+    let f = filled();
+    let step = begin_step(&f);
+    f.edit(&step, |e| set(e, Table::Note, "Idee", json!({"title": "Plan"}))).unwrap();
+    let other = open(&f.dir, &f.now);
+    let (of, now) = (step.clone(), f.now.clone());
+    // the copy is whole when the time is asked for
+    let ws = open(&f.dir, &f.now).with_clock(move || {
+        change(&other, &of);
+        now.load(Ordering::Relaxed)
+    });
+    let fault = fault(ws.begin_draft(&step, None));
+    assert_no_trace(&f);
+    assert_ne!(f.column(Table::Note, "Idee", "title"), "Idee", "the step's change is still there");
+    assert!(f.end_step(&step).unwrap());
+    fault
+}
+
+#[test]
+fn no_draft_begins_over_a_change_made_during_the_copy() {
+    let by_hand = between(|ws, _| {
+        let step = ws.begin_step(Origin::User, None, "").unwrap();
+        ws.edit(&step, |e| set(e, Table::Note, "Idee", json!({"title": "Plan C"}))).unwrap();
+        ws.end_step(&step).unwrap();
+    });
+    let changed = Problem { name: "Plan C".into(), ..problem(Table::Note, "Idee", Reason::Changed) };
+    assert_eq!(by_hand, DraftFault::Failed(vec![changed]));
+    // the copy would lack it, and the commit lose it
+    let by_the_step = between(|ws, step| ws.edit(step, |e| set(e, Table::Note, "Brüche", json!({"title": "x"}))).unwrap());
+    assert_eq!(by_the_step, DraftFault::State);
 }

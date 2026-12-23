@@ -1,0 +1,166 @@
+# Drafts
+
+How a larger rebuild of notes and lists is made in a copy and lands as a whole or not at all. Why it is done this way is in
+`docs/adr/0009`, decision 5. The code is in `src/workspace/draft/`; the engine that writes rows back, for undo and for
+drafts alike, is `src/workspace/replay.rs`.
+
+## The way of a draft
+
+| Call | What happens |
+|---|---|
+| `begin_draft(step, near)` | Copies the workspace into the draft's file. Then, in one transaction, takes what the step has changed so far out of the workspace and writes the row in `draft`. |
+| `open_draft(id)` | Gives `read`, `edit`, `try_read` and `try_edit` as on the workspace. Everything built on `Reader` and `Edit` (notes, lists, search) works in it unchanged. |
+| `freeze_draft(id)` | Ends the building. The draft gets a new `revision` and cannot change any more. |
+| `resume_draft(id)` | Goes on building after the person asked for something else. The old revision is void. |
+| `commit_draft(id, revision)` | The yes: writes the changes of that revision into the workspace, all or nothing. |
+| `reject_draft(id)` | The no: nothing of the step's data stays. Returns what the step had changed before the draft, so the answer can say that it went too. What the step did outside the workspace stays recorded with it. |
+| `abort_draft(id)` | The model failed or the work was stopped: the draft goes, what the step had changed before it comes back. |
+
+There is one draft at a time. It never expires. Its step stays open as long as it does, cannot be undone meanwhile and is
+not cleared away with old steps. The commit makes the step the latest one, so "take that back" means the rebuild, however
+long it has waited.
+
+Between the copy and the transaction of `begin_draft` the workspace is not locked. If the person changes a row of the step
+in that time, there is no draft, the step keeps its changes, and the error names the rows (`draft_failed`). If the step
+itself goes on in that time, the answer is `draft_state`.
+
+## The file
+
+`drafts/<id>.db` beside `workspace.db`. It is a workspace of its own: the same tables, created by the same scripts, with a
+search index of its own, the data rows, `meta`, and the step under its id with its journal so far. The journal of other
+steps is not copied, so the cost grows with the data and not with the history. It has no WAL and is one file.
+
+It is written as `<id>.db.tmp`, synced and then renamed. A file under its final name is therefore always whole.
+
+## The row
+
+`draft` in `workspace.db`. The row decides: a file without one means nothing.
+
+| Column | |
+|---|---|
+| `id` | Names the file. It is also the id of a hidden step (`origin` system, `state` undone) whose journal keeps what was taken out of the workspace, one line per row. The file may get lost, so it must not be the only place. |
+| `step_id` | The step the draft belongs to. |
+| `state` | `building` or `previewing`. Only a draft in `previewing` can be committed or rejected. |
+| `revision` | Counts the previews, from 1. |
+| `scope` | `["folder", id]` or `["list", id]` for a draft of a part, otherwise NULL. |
+| `created_at` | |
+
+There is no column for the version of the schema, because no draft outlives a migration.
+
+## The commit
+
+Only the difference between the two ends counts: one line per row the draft left different, with the columns that differ.
+A folder the draft made and deleted again, or a title it changed there and back, is not in it.
+
+1. A column the draft changed must still have the value the draft found. Other columns of the row do not matter, they stay
+   as the person left them. A row the draft deletes must be unchanged as a whole.
+2. The lines are written: folders before what lies in them, deletions last. What moved goes behind the same neighbour as in
+   the draft. `position` and `modified_at` alone are never a conflict.
+3. The result has to keep the rules of the workspace: references, unique names, no circles, sections and subtasks in the
+   list of their item.
+4. The row in `draft` and its hidden step go in the same transaction, the file after it.
+
+Undo uses the same code for 1 to 3. Two things differ. A commit does not leave a deleted tag out but refuses, because the
+person has said yes to a note that has it. And a row's `modified_at` is the time it was changed in the draft, or that of
+the person's change if that is later.
+
+A refusal is `draft_conflicts` with one entry per row, up to 20, and the number of all. An entry has the table, the id,
+the present name and the reason (`Reason::code`). What only follows from another entry is left out, and a link to a tag goes
+by its note or item. The draft stays, and the same yes works once the way is free.
+
+Reminders come with package 2.6. The fields the system writes in them (`pending`, the next time) must not count as a change
+either; the place for that is `Left::write` in `replay.rs`.
+
+## Without a decision
+
+When a draft ends and the person has not said yes or no, what its step had changed before comes back, as a step that can
+be undone. This takes what it can get: a row the person has changed since stays as it is, what needs that row stays out with
+it, and the rest comes back. Writing it back and deleting the row in `draft` are one transaction, so after a crash it
+happens once.
+
+`abort_draft` returns the names of what came back and what did not. In the other cases nobody is there to be told, so a
+notice waits in `meta` (`draft_notices`) until `forget_draft_notices`:
+
+| `Why` | |
+|---|---|
+| `interrupted` | The app ended while the draft was `building`. |
+| `lost` | The file of a preview is missing or damaged. |
+| `outdated` | A migration changed the tables. The draft ends in the transaction of the migration, after its scripts: they bring the images in the journal along, the hidden step's too. |
+
+A change that did not come back is only named. Its text is not kept.
+
+## Clean-up
+
+Once per process and directory, at the first `Workspace::open`; `begin_draft` waits until it is done. A draft that is
+`building` or has lost its file ends as above; then every file in `drafts/` that belongs to no row is deleted. A second
+`Workspace` in the same process leaves a draft that is being built alone. A second process would not: only one may open the
+file. If the clean-up fails, the workspace opens all the same, and the next draft tries again before it begins.
+
+## A part of the workspace
+
+Above the limit below, a draft holds one folder with everything under it, or one list (`near` says which). It also has all
+folders, lists, sections, tags and places, so that things can move out of the part, and the rows the step changed before.
+The table `outside` in its file names what it does not know in full.
+
+- Changing, moving or deleting something outside, or reading what lies in it, returns `draft_scope`. A query of its own that
+  lists the content of a folder or a list calls `Reader::require_known` first, or it would show a full folder as empty.
+- What moves to a place outside goes last there.
+- The search finds only what is in the part, and the overview counts no items for the other lists.
+
+## Not possible
+
+- Writing `meta` (`draft_meta`), because it is not journaled. The folder for offline notes is known by an id in there: when
+  a tool needs it and it is missing, it has to be made in the workspace before the draft begins.
+- Drafts of a workspace in memory.
+
+## Codes
+
+`DraftFault::code`:
+
+| Code | |
+|---|---|
+| `draft_exists` | There is a draft already; also when its step is to be undone. |
+| `draft_failed` | No draft was made, the person has changed the rows named. |
+| `draft_scope` | The draft does not hold this part. |
+| `too_large` | Also the folder or the list alone is above the limit, or none was named. |
+| `no_space` | The disk is full. Nothing has changed. |
+| `draft_gone` | It was decided or has ended. |
+| `draft_state` | It is being built although the call needs a preview, or the other way round, or the preview is another revision. |
+| `draft_lost` | The file is missing or damaged. |
+| `draft_meta` | See above. |
+| `draft_conflicts` | Nothing was committed, the rows named are in the way. |
+
+## Numbers
+
+Up to **64 MiB** of data (`Limits`, the bytes of all values) a draft holds everything. Measured on 2026-12-23 on a server
+processor (Xeon, 2.1 GHz), release build, notes with invented text in 40 folders and 500 items, three runs each:
+
+| Text | Copy | File | Commit of 40 moves |
+|---|---|---|---|
+| 1,000 notes of 2 KB | 0.5 s | 10 MiB | 6 to 7 ms |
+| 16 MiB (8,000 notes) | 4.2 to 4.7 s | 79 MiB | 9 to 10 ms |
+| 63 MiB (8,000 notes) | 12 to 15 s | 208 MiB | 10 to 60 ms |
+
+Most of the time and of the file is the search index. The first line is what we expect of a person who writes a lot. The
+limit is 30 times that; at the limit a copy takes long, but nobody waits for it to read or write, and it is still smaller
+than what such a workspace takes itself (276 MiB). A phone will be slower; package 2.2d measures there and may lower the
+limit.
+
+## What the agent does with it (package 2.2b, not built yet)
+
+A draft begins
+
+- with the tool `entry.draft`;
+- before a call of a tool with `preview = true` in `module.toml`;
+- before a `note.edit` whose old passage is longer than **1,024 bytes** or more than half of the text. That is about a
+  paragraph or two; a proposal that nothing has tested yet;
+- before the call with which the step would have changed more than **3** existing rows directly. Also a proposal, the eval
+  of 2.2b checks it. Counted are rows whose content changes: title, text, folder, list, section, parent, tags, pin, fields
+  of an item. New rows, ticks and changes of `position` alone are not.
+
+The order is fixed: `begin_draft`; report `changed`, so the app plans the alarms of what was taken back anew; run the call
+in the draft. When `begin_draft` fails, the call does not run, and the model says what was done and what was not.
+
+While the step builds a draft, a tool outside the workspace that needs a confirmation of its own is refused with
+`draft_confirming`: one question at a time, the model asks after the decision. Every other tool runs at once and is listed
+as done in the preview. Later requests are not held back.

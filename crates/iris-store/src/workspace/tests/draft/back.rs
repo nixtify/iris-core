@@ -125,6 +125,21 @@ fn what_needs_a_row_that_cannot_come_back_stays_out_with_it() {
     assert_no_trace(&f);
 }
 
+/// The step had given a tag a color, and the person has deleted it before the draft began.
+#[test]
+fn a_tag_the_person_has_deleted_does_not_come_back() {
+    let f = filled();
+    let step = begin_step(&f);
+    f.edit(&step, |e| set(e, Table::Tag, "eilig", json!({"color": "blue"})).and(note(e, "frei", None).map(drop))).unwrap();
+    let (by_hand, _) = f.try_step(Origin::User, |e| e.delete(Table::Tag, "eilig")).unwrap();
+    let draft = f.begin_draft(&step, None).unwrap();
+    // it is there again, by the same hand, and must stay
+    f.undo(&by_hand).unwrap();
+    assert_eq!(f.abort_draft(&draft.id).unwrap(), BroughtBack { back: vec![named(Table::Note, "frei")], missing: vec![] });
+    assert_eq!(f.column(Table::Tag, "eilig", "id"), "eilig");
+    assert_no_trace(&f);
+}
+
 /// The row that breaks the rule is one of the person's; the item it hangs on is the one that has to stay.
 #[test]
 fn an_item_with_a_new_subtask_stays_in_the_list_of_that() {
