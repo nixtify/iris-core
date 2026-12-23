@@ -75,6 +75,29 @@ fn a_name_does_not_reach_into_a_number_and_a_number_not_into_a_name() {
 }
 
 #[test]
+fn a_contact_written_with_its_last_digits_comes_back_character_by_character() {
+    // as the phone names two contacts that only the last four or nine digits tell apart
+    let forms = [
+        (["Dr. Beispiel (Mobil, ...1234)", "Dr. Beispiel (Mobil, ...5678)"], ["[Kontakt 1] (Mobil, ...1234)", "[Kontakt 1] (Mobil, ...5678)"]),
+        (["Sam (...1234)", "Sam (...5678)"], ["[Kontakt 1] (...1234)", "[Kontakt 1] (...5678)"]),
+        (["Sam (...305550001)", "Sam (...405550001)"], ["[Kontakt 1] (...[Nummer 1])", "[Kontakt 1] (...[Nummer 2])"]),
+        (["Sam (Mobil, ...305550001)", "Sam (Mobil, ...405550001)"], ["[Kontakt 1] (Mobil, ...[Nummer 1])", "[Kontakt 1] (Mobil, ...[Nummer 2])"]),
+    ];
+    for (clear, shown) in forms {
+        let mut v = veil(&["Dr. Beispiel", "Sam"], &[]);
+        let result = json!({"ok": false, "error": "ambiguous", "choices": clear}).to_string();
+        let read: Value = serde_json::from_str(&v.hide_json(&result)).unwrap();
+        assert_eq!(read["choices"], json!(shown));
+        for (clear, shown) in clear.iter().zip(shown) {
+            let chosen = Reply { text: None, tool_calls: vec![call("a", "call_start", &json!({"contact": shown}).to_string())], truncated: false };
+            let arguments = v.reader().reply(chosen).tool_calls[0].function.arguments.clone();
+            assert_eq!(serde_json::from_str::<Value>(&arguments).unwrap(), json!({"contact": clear}));
+            assert!(!v.unresolved(&arguments));
+        }
+    }
+}
+
+#[test]
 fn whatever_the_text_it_comes_back_unchanged() {
     // every pair of awkward pieces beside each other
     let pieces = ["Anna", "anna", "ANNAS", "s", " ", "-", "ß", "İ", "é", "e\u{301}", "🍵", "[", "]", "+", "(", "0176 1234567", "2026-12-23", ":", "18:30", "\n", "a@b.example", "DE12345678901234567890", "\u{0}", "\"", "\\"];
