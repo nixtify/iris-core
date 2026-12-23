@@ -132,7 +132,7 @@ fn a_migration_ends_a_draft_and_brings_the_earlier_changes_back() {
     drop(ws);
     let path = dir.path().join(crate::workspace::FILE);
     let mut conn = Connection::open(&path).unwrap();
-    let next = [include_str!("../../schema_v1.sql"), include_str!("../../schema_v2.sql"), "ALTER TABLE task ADD COLUMN icon TEXT NOT NULL DEFAULT ''"];
+    let next = [&schema::MIGRATIONS[..], &["ALTER TABLE task ADD COLUMN icon TEXT NOT NULL DEFAULT ''"]].concat();
     schema::prepare_with(&mut conn, &next, START).unwrap();
     let ws = Workspace::over(conn);
     assert_eq!(ws.draft().unwrap(), None);

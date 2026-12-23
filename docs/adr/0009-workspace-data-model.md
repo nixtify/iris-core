@@ -119,7 +119,8 @@ milliseconds. Flags are 0/1. Every row has `created_at` and `modified_at`.
   ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation). Those
   are matched in Rust against titles only, after the same folding as the index (case and diacritics), not with SQL
   `LIKE`, which folds only ASCII letters and would miss "Ä" for "ä". The trigram index is larger than a word index; by
-  how much on our data is not measured.
+  how much on our data is not measured. The index gets the texts without characters nobody sees (soft hyphens and the
+  like), which text from web pages has within words; the notes themselves keep them.
 
 ### 3. Task lists, after the model of Tasks.org
 
