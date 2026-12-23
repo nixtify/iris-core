@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "persona/dial_tests.rs"]
+mod dials;
+
 const PROBE: &str = include_str!("../tests/data/personas/probe/persona.toml");
 const PROBE_EN: &str = include_str!("../tests/data/personas/probe/persona.en.md");
 
@@ -22,7 +25,6 @@ fn every_shipped_pack_loads_and_the_standard_one_exists() {
     assert!(!all().is_empty());
     for p in all() {
         assert!(p.languages().any(|l| l == FALLBACK), "{}", p.id());
-        assert!(p.self_will() <= MAX_SELF_WILL);
     }
     assert_eq!(standard().id(), config().standard);
 }
@@ -30,7 +32,7 @@ fn every_shipped_pack_loads_and_the_standard_one_exists() {
 #[test]
 fn the_probe_pack_loads_with_every_field() {
     let p = probe();
-    assert_eq!((p.id(), p.name(), p.address(), p.self_will()), ("probe", "Probe", Address::Formal, 0));
+    assert_eq!((p.id(), p.name(), p.address(), p.dials().len()), ("probe", "Probe", Address::Formal, 1));
     assert_eq!(p.disposition(), Disposition { steps: 1, sentences: 2 });
     assert_eq!((p.voice(), p.avatar()), (Some("probe-voice"), Some("probe.png")));
     assert_eq!(p.text("en"), PROBE_EN.trim());
@@ -40,7 +42,8 @@ fn the_probe_pack_loads_with_every_field() {
 fn optional_fields_take_their_defaults() {
     let toml = "id = \"probe\"\nname = \"Probe\"\naddress = \"informal\"\nlanguages = [\"en\"]\n";
     let p = parse(toml, &[("en", PROBE_EN)]).unwrap();
-    assert_eq!(p.self_will(), 1);
+    assert!(p.dials().is_empty(), "a pack without dials is valid");
+    assert_eq!(Character::new(&p).text("en"), PROBE_EN.trim());
     assert_eq!(p.disposition(), Disposition::default());
     assert_eq!((p.voice(), p.avatar()), (None, None));
 }
@@ -60,8 +63,9 @@ fn a_wrong_field_is_refused() {
     assert!(matches!(parse(&unknown, &[("en", PROBE_EN)]), Err(Error::Toml { .. })));
     let address = PROBE.replace("\"formal\"", "\"Sie\"");
     assert!(matches!(parse(&address, &[("en", PROBE_EN)]), Err(Error::Toml { .. })));
-    let will = PROBE.replace("self_will = 0", "self_will = 3");
-    assert_eq!(parse(&will, &[("en", PROBE_EN)]), Err(Error::Range { pack: "probe".into(), field: "self_will", value: 3, max: 2 }));
+    // self-will is a dial now, not a field of its own
+    let will = PROBE.replace("address =", "self_will = 0\naddress =");
+    assert!(matches!(parse(&will, &[("en", PROBE_EN)]), Err(Error::Toml { .. })));
     let steps = PROBE.replace("steps = 1", "steps = 4");
     assert!(matches!(parse(&steps, &[("en", PROBE_EN)]), Err(Error::Range { field: "disposition.steps", .. })));
     let name = PROBE.replace("name = \"Probe\"", "name = \" \"");
@@ -86,11 +90,12 @@ fn languages_and_texts_must_match_and_english_is_required() {
 
 #[test]
 fn a_text_over_the_budget_is_refused() {
+    let toml = "id = \"probe\"\nname = \"Probe\"\naddress = \"formal\"\nlanguages = [\"en\"]\n";
     let max = config().max_tokens;
     let fits = "a".repeat(max * 3);
-    assert!(parse(PROBE, &[("en", &fits)]).is_ok());
+    assert!(parse(toml, &[("en", &fits)]).is_ok());
     let long = "a".repeat(max * 3 + 1);
-    assert_eq!(parse(PROBE, &[("en", &long)]), Err(Error::TooLong { pack: "probe".into(), code: "en".into(), tokens: max + 1, max }));
+    assert_eq!(parse(toml, &[("en", &long)]), Err(Error::TooLong { pack: "probe".into(), code: "en".into(), with: String::new(), tokens: max + 1, max }));
 }
 
 #[test]

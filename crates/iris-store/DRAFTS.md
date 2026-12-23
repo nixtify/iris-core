@@ -105,7 +105,8 @@ The table `outside` in its file names what it does not know in full.
 - Changing, moving or deleting something outside, or reading what lies in it, returns `draft_scope`. A query of its own that
   lists the content of a folder or a list calls `Reader::require_known` first, or it would show a full folder as empty.
 - What moves to a place outside goes last there.
-- The search finds only what is in the part, and the overview counts no items for the other lists.
+- The search finds only what is in the part. An overview counts nothing for a list or a folder outside, so a 0 there means
+  that nobody looked (`lists::overview`, `notes::contents`).
 
 ## Not possible
 

@@ -143,6 +143,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         }
         Host::Record(_, rec) => (rec.model.clone(), settings.level.clone().unwrap_or_default(), Source::Recorded, rec.price),
     };
+    let character = match case.world.persona.character() {
+        Ok(c) => c,
+        Err(e) => return CaseResult::error(name, e),
+    };
     let state = match State::new(case.world) {
         Ok(s) => s,
         Err(e) => return CaseResult::error(name, e),
@@ -150,6 +154,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     let lang = state.world.lang.clone();
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
+    core.speak_as(character);
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),
@@ -190,7 +195,9 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     };
     let mut checked = check::evaluate(&case.expect, &phone.0.lock().unwrap(), &turns.answer, &turns.done);
     for (i, (turn, answer)) in case.turns.iter().zip(&turns.answers).enumerate() {
-        checked.words(&format!("the answer of turn {}", i + 1), answer, &turn.answer, &[]);
+        let which = format!("the answer of turn {}", i + 1);
+        checked.words(&which, answer, &turn.answer, &[]);
+        checked.one_of(&which, answer, &turn.answer_one_of);
     }
     checked.rounds(case.expect.max_rounds, interactions.len());
     let met = checked.total - checked.failures.len();

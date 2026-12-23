@@ -1,5 +1,6 @@
 //! What a list holds, in the order it is shown.
 
+use super::due::overdue;
 use super::item::Item;
 use super::list::List;
 use super::section::{self, Section};
@@ -8,6 +9,7 @@ use crate::refusal::Result;
 use crate::text::natural_key;
 use crate::workspace::{Reader, Table};
 use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use std::collections::BTreeMap;
 
 /// An item as a line of its list.
@@ -18,6 +20,8 @@ pub struct Line {
     pub depth: usize,
     /// The names of its tags, sorted.
     pub tags: Vec<String>,
+    /// Open, and due before the `now` of [`contents`]; `false` for a caller that gave none.
+    pub overdue: bool,
 }
 
 /// Every item stands directly before its subtasks.
@@ -30,8 +34,8 @@ pub struct Listing {
 }
 
 /// A list with its sections, all its items and theirs, sorted as the list says, on every level. Sections keep the order
-/// a person gave them. `zone` is where the person is.
-pub fn contents(r: &Reader, list_id: &str, zone: &TimeZone) -> Result<Listing> {
+/// a person gave them. `zone` is where the person is. `now` is for a caller that shows what is overdue.
+pub fn contents(r: &Reader, list_id: &str, zone: &TimeZone, now: Option<Timestamp>) -> Result<Listing> {
     r.require_known(Table::List, Some(list_id))?;
     let list = List::load(r, list_id)?;
     let mut tags = tags(r, list_id)?;
@@ -42,7 +46,7 @@ pub fn contents(r: &Reader, list_id: &str, zone: &TimeZone) -> Result<Listing> {
             parent => below.entry(parent.clone()).or_default().push(item),
         }
     }
-    let mut lines = |section: Option<&String>| lines(top.remove(&section.cloned()).unwrap_or_default(), &mut below, &mut tags, list.sort, zone);
+    let mut lines = |section: Option<&String>| lines(top.remove(&section.cloned()).unwrap_or_default(), &mut below, &mut tags, list.sort, zone, now);
     let items = lines(None);
     let sections = section::all(r, list_id)?.into_iter().map(|section| {
         let lines = lines(Some(&section.id));
@@ -56,7 +60,7 @@ pub fn contents(r: &Reader, list_id: &str, zone: &TimeZone) -> Result<Listing> {
 type Siblings = BTreeMap<Option<String>, Vec<Item>>;
 
 /// The items of one group and all below them. Not by calling itself, because items may be nested to any depth.
-fn lines(top: Vec<Item>, below: &mut Siblings, tags: &mut BTreeMap<String, Vec<String>>, sort: Sort, zone: &TimeZone) -> Vec<Line> {
+fn lines(top: Vec<Item>, below: &mut Siblings, tags: &mut BTreeMap<String, Vec<String>>, sort: Sort, zone: &TimeZone, now: Option<Timestamp>) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut waiting = Vec::new();
     let push = |waiting: &mut Vec<(Item, usize)>, mut items: Vec<Item>, depth| {
@@ -67,7 +71,8 @@ fn lines(top: Vec<Item>, below: &mut Siblings, tags: &mut BTreeMap<String, Vec<S
     while let Some((item, depth)) = waiting.pop() {
         push(&mut waiting, below.remove(&Some(item.id.clone())).unwrap_or_default(), depth + 1);
         let tags = tags.remove(&item.id).unwrap_or_default();
-        lines.push(Line { item, depth, tags });
+        let overdue = now.is_some_and(|now| overdue(item.completed_at, item.content.due.as_ref(), zone, now));
+        lines.push(Line { item, depth, tags, overdue });
     }
     lines
 }

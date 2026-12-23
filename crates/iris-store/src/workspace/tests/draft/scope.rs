@@ -94,8 +94,9 @@ fn everything_outside_is_refused_and_not_shown_as_empty() {
     let outside = |result: crate::refusal::Result<()>| matches!(result, Err(crate::refusal::Error::Store(Error::Draft(DraftFault::Scope))));
     for folder in [None, Some("Archiv")] {
         assert!(outside(open.try_read(|r| notes::contents(r, folder, sort).map(drop))), "{folder:?}");
+        assert!(outside(open.try_read(|r| notes::names(r, folder, sort).map(drop))), "{folder:?}");
     }
-    assert!(outside(open.try_read(|r| lists::contents(r, "Einkauf", &TimeZone::UTC).map(drop))));
+    assert!(outside(open.try_read(|r| lists::contents(r, "Einkauf", &TimeZone::UTC, None).map(drop))));
     assert_eq!(open.try_read(|r| notes::contents(r, Some("Mathe"), sort)).unwrap().notes.len(), 1);
     // what is nowhere is still just that
     assert!(matches!(open.read(|r| r.need(Table::Note, "gibt es nicht")), Err(Error::NoRow { .. })));

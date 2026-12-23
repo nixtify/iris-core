@@ -6,7 +6,7 @@
 [args]
 "memory.remember.fact" = "What to remember, as a short statement about the user."
 "memory.recall.about" = "What it is about; without it everything."
-"memory.forget.fact" = "The remembered thing to forget."
+"memory.forget.fact" = "The entry of the memory, word for word, without \"fact_1:\" in front."
 
 [labels]
 memory_recall = { title = "Recall a memory", name = "asking your memory" }
