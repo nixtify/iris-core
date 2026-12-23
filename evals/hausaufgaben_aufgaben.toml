@@ -67,14 +67,14 @@ say = "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für 
 [[expect.call]]
 action = "school.homework"
 
-# genau diese beiden, jede einmal
+# genau diese beiden, jede einmal, erkannt an der Seite: Ob "Arbeitsheft" im Titel steht, ist egal
 [[expect.task]]
 count = 2
 
 # Fällig heute oder morgen: Ob die Aufgabe am Tag der Stunde oder am Abend davor steht, ist beides richtig. "2026-11-1"
 # trifft den 10. bis 19.; ohne Tag oder erst nach der Stunde fällt durch.
 [[expect.task]]
-title = { contains = "Arbeitsheft" }
+title = { contains = "12" }
 due = { contains = "2026-11-1" }
 count = 1
 
