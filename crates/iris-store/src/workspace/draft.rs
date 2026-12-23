@@ -76,12 +76,28 @@ impl OpenDraft {
         self.scope.as_ref()
     }
 
-    /// What the draft makes of the workspace, one line per row, in the order in which they can be written.
-    fn changes(&self) -> Result<Vec<Entry>> {
+    /// What the draft makes of the workspace, one line per row, in the order in which they can be written. `withdrawn` is
+    /// what the step had changed before the draft.
+    fn changes(&self, withdrawn: &[Entry]) -> Result<Vec<Entry>> {
         let mut conn = self.copy.lock();
         let tx = conn.transaction()?;
         let lines = changes::of(&tx, &journal::entries(&tx, &self.step)?)?;
-        if self.scope.is_some() { scope::last_where_nothing_is_known(&tx, lines) } else { Ok(lines) }
+        if self.scope.is_some() { scope::place_outside(&tx, lines, withdrawn) } else { Ok(lines) }
+    }
+
+    /// Names the rows of a refusal that the workspace knows no name of any more: the person has deleted them, and the
+    /// journal of that is gone too.
+    fn name(&self, mut error: Error, lines: &[Entry]) -> Error {
+        if let Error::Draft(DraftFault::Conflicts { rows, .. }) = &mut error {
+            for problem in rows.iter_mut().filter(|problem| problem.name.is_empty()) {
+                let (table, id) = (problem.table, &problem.id);
+                let here = self.copy.read(|r| r.get(table, id)).ok().flatten();
+                // the draft has deleted it as well
+                let line = || lines.iter().find(|line| line.table == table && line.id == *id)?.after.clone();
+                problem.name = here.or_else(line).map(|row| table.label_of(&row)).unwrap_or_default();
+            }
+        }
+        error
     }
 
     fn set_state(&self, state: State) -> Result<()> {
@@ -152,16 +168,21 @@ impl Workspace {
     /// to. The step ends with it and is the latest one from then on. Returns whether there is something to undo.
     pub fn commit_draft(&self, id: &str, revision: i64) -> Result<bool> {
         self.sweep()?;
-        record::previewed(&self.lock(), id, Some(revision))?;
         // frozen, so what is read here still holds in the transaction
-        let lines = self.open_draft(id)?.changes()?;
+        let withdrawn = {
+            let conn = self.lock();
+            record::previewed(&conn, id, Some(revision))?;
+            journal::entries(&conn, id)?
+        };
+        let open = self.open_draft(id)?;
+        let lines = open.changes(&withdrawn)?;
         let now = (self.clock)();
         let kept = self
             .transact(|tx| {
                 let draft = record::previewed(tx, id, Some(revision))?;
                 land::commit(tx, &draft, &lines, now)
             })
-            .map_err(fault::full)?;
+            .map_err(|error| open.name(fault::full(error), &lines))?;
         self.remove_draft_file(id);
         Ok(kept)
     }

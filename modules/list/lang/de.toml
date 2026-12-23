@@ -23,3 +23,7 @@
 "list.rename.list" = "Die Liste, auf der er steht; ohne Angabe sucht Iris."
 "list.rename.new_text" = "Der neue Eintrag."
 "list.clear.list" = "Name der Liste."
+
+[confirm]
+"list.remove" = { words = ["lösch", "entfern", "streich"], yes = "Ja, löschen" }
+"list.clear" = { words = ["lösch", "entfern", "leer"], yes = "Ja, alles löschen" }

@@ -5,24 +5,7 @@
 mod common;
 
 use common::*;
-use iris_ffi::IrisCore;
 use serde_json::{json, Value};
-
-fn turn(core: &IrisCore, text: &str) -> Value {
-    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
-    let request = json!({
-        "text": text,
-        "lang": "de",
-        "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
-        "options": {"deny_data_collection": true},
-    });
-    serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
-}
-
-fn yes(core: &IrisCore) -> Value {
-    serde_json::from_str(&core.agent_confirm(true)).unwrap()
-}
 
 #[test]
 fn a_name_with_punctuation_is_asked_about_and_reaches_the_phone_word_for_word() {
@@ -38,7 +21,7 @@ fn a_name_with_punctuation_is_asked_about_and_reaches_the_phone_word_for_word() 
     ] {
         let (core, fake) = setup_with(vec![(200, calls(&[(tool, args.clone())])), (200, text("Erledigt."))], true);
         let r = turn(&core, "Mach das bitte");
-        assert_eq!((&r["kind"], &r["id"], &r["args"]), (&json!("confirm"), &json!(id), &args), "{r}");
+        assert_eq!((&r["kind"], &r["action"], &r["args"]), (&json!("confirm"), &json!(id), &args), "{r}");
         assert!(fake.0.lock().unwrap().calls.is_empty(), "{id}: nothing before the yes");
         yes(&core);
         assert_eq!(fake.0.lock().unwrap().calls, [(id.to_string(), args)]);

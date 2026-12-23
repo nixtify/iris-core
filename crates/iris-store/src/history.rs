@@ -13,10 +13,10 @@ mod words;
 mod write;
 
 pub use error::{Error, Result, Table};
-pub use message::{Completion, Content, Message, Omitted, Role, Source, MAX_RESULT};
+pub use message::{Completion, Content, Message, Omitted, Role, Source, MAX_RESULT, NO_ACTION};
 pub use read::{Conversation, Page, Processed, Reader, Scope, Topic};
 pub use topics::{Digest, TopicDigest, MAX_TITLE};
-pub use write::Writer;
+pub use write::{Writer, PAUSE_MS};
 
 use crate::database::{self, BUSY};
 use rusqlite::{Connection, TransactionBehavior};

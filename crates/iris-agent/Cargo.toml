@@ -15,6 +15,7 @@ regex.workspace = true
 jiff.workspace = true
 thiserror = "2"
 url = "2"
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 iris-brain = { path = "../iris-brain" }

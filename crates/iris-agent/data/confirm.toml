@@ -1,0 +1,14 @@
+# What a spoken yes needs, by the risk of the action. The tick in the app always counts.
+# clear: any clear yes to the question that was asked last.
+# named: the user's sentence must name the action, and what its yes sentence names ([confirm] in the module's language
+#        file), such as the recipient.
+[yes]
+read = "clear"
+act = "clear"
+send = "named"
+delete = "named"
+pay = "named"
+
+# A single action reaches out or deletes at once, so a yes to a question nobody remembers must not carry it out.
+[action]
+lapses_after_minutes = 10

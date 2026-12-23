@@ -4,3 +4,6 @@
 
 [args]
 "favorite.run.name" = "Name des Favoriten; steht er in einem Ergebnis, wörtlich von dort."
+
+[confirm]
+"favorite.run" = { words = ["öffn", "start", "ausführ", "führ"] }

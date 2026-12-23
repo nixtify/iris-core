@@ -6,3 +6,6 @@
 "notification.read.from" = "App or name of the sender."
 "notification.reply.from" = "App or name of the sender."
 "notification.reply.message" = "The answer, as it is sent."
+
+[confirm]
+"notification.reply" = { words = ["send", "repl", "answer"], yes = "Yes, send it to {from}" }

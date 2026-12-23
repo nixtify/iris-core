@@ -95,8 +95,9 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it. Where one value is at fault, `at`
    names it, so the model need not guess or send everything again: `{"ok":false,"error":"choice","at":"items[14].unit"}`
    for a field of the fifteenth entry, `"at":"seconds"` for an argument.
-3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
-   `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
+3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user: `agent_turn` answers
+   `confirm`, the app asks, and the user ticks (`agent_confirm(id, true)`), dismisses it (a no tells the model
+   `declined`) or says something ("Open confirmations" below).
    The skill does not ask a second time (`Cx::confirmed`).
    **After a result the model has read, `memory.remember` waits too** (`confirm_after_results` in module.toml). What it
    keeps goes with every later request, and the wish may come from a notification or a research answer instead of the
@@ -104,7 +105,7 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    tool it came from, and so does the answer to a call that was looked up but could not be asked about (its `choices`
    can quote a notification). What does not count: the results of calls in the same answer, which the model had not read
    yet; a call the check refused; a no; `load_module`. So "Merk dir …" alone runs without a question. A yes to another
-   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. The result
+   action changes nothing about this. `Phone::prepare` can add a question, never take this one away. The result
    of `memory.remember` itself does not count, so several wishes in a row run without a question.
    **The same holds over several turns** (`informed`). Iris may repeat what she looked up, and her answer then stands in
    the history. So the result of `agent_turn` and `agent_confirm` says whether the model had read a result in this turn or
@@ -116,7 +117,8 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    of another model or of an older app may quote anybody. Only `false` says that it does not. Only the messages that go to
    the model count (the last 12). The field itself does not go to the model. Words of others that the user puts into the
    own message count as the user's.
-   **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
+   **It is looked up first, then asked** (`Executor::prepare`: `Engine::resolve` and `Skill::resolve` in the core,
+   `Phone::prepare` on the phone). "Sam" can be a part
    of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
    `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or
    several things fit, the model gets `not_found` or `ambiguous` at once and nobody is asked:
@@ -131,9 +133,10 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
    (`Checked::target`). When it is gone, has another name or sender, or (for an alarm) is not as it was at the question,
    the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
-   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
-   resolve an action of the phone (`call.start`, `memory.forget`, `anime.progress`, `anime.status`, a favorite marked "ask
-   first"): the app keeps the yes to its target instead ("Only what was confirmed" below).
+   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. What an action of
+   the phone (`call.start`, `memory.forget`, `anime.progress`, `anime.status`, a favorite marked "ask first") is about only
+   the phone knows, so it says so before the question ("Before the question" below), and the app still keeps the yes to its
+   target ("Only what was confirmed" below).
 
    **An alarm** is known to Iris only by when it rings: the phone names the next one of all apps and no other, and the
    clock app takes two requests, "the next one" and "the one at this time". When the alarm of today is already off, both
@@ -157,15 +160,15 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    What is left: an alarm that only vibrates is not noticed. When something else rings at the question and at the yes,
    the request takes what the question named as the other possibility.
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
-   of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
+   of the phone goes to `Phone::call(action, args, consent)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
    answer.
 5. **Several calls in one answer.** They are carried out in their order, and each has exactly one result, in that order,
    before the model is asked again. Lookups that follow each other directly (actions of the phone with risk `read` that
    need no yes) run at the same time, at most four; every other call is a border: what stands before it is finished
    first, what stands behind it waits. An error or a no concerns only its own call, the others go on. Each call that
-   needs a yes is asked about by itself. A turn that is dropped (a new request, `agent_cancel`) carries out none of the
-   calls that still waited.
+   needs a yes is asked about by itself. Once the user says something else instead of ticking, the calls behind the
+   question are not carried out any more; the model reads them as `not_run` and makes them again if they are still wanted.
 6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app. `done` lists
    what was carried out, `[{"id","risk","args","result"}]`; by `risk` the app tells a lookup (`read`) from a change.
 
@@ -173,7 +176,66 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
 spoken request. A calendar entry, a reply to a notification, dismissing an alarm and deleting are confirmed by the user
 before they happen.
 
-**Dismissing a question.** `Engine::cancel_question` drops the open question and nothing else: running timers and
+#### Open confirmations (`iris_agent::Desk`, `crates/iris-agent/src/confirm`)
+
+A question stays open when the user goes on talking. Every result of `agent_turn`, `agent_confirm` and `agent_cancel`
+has it in `open`, and `agent_open` gives the same list when the app needs it:
+
+```json
+{"id": "mwm4pb40", "action": "notification.reply", "args": {"message": "Bin gleich da.", "from": "Sam", "app": "Messenger"},
+ "risk": "send", "asked": true, "opened_at": 1795006800000, "yes_text": "Ja, an Sam senden"}
+```
+
+`args` are the checked arguments with the real names, never words of the model, and exactly what is carried out. `asked`:
+Iris's last words were this question; the start of any request makes it false. `yes_text` is a sentence that agrees; the
+app shows it as it is. `needs_named`: the user agreed, but not in words that name the action. `confirmed`: ticked, and
+carried out as soon as the running turn ends. `consent`: see "Before the question".
+
+**In words.** While something is open, every request goes to the model (router reason `open_confirmation`; except in local
+mode, offline, or when a skill of the core waits for its answer). The instruction then ends with what is open, and there
+is one more tool, `confirm_decide(id, decision, named?)` with `yes`, `no` or `change`. It is no action of a module. The
+model judges what the sentence means, the core whether that may count:
+
+- Only in the first reply to a message of the user. Later the model has read results, and a notification may say "yes":
+  `too_late`. An unknown `id` is `not_found`, a ticked one `already_confirmed`.
+- A yes counts for the question that was `asked`. Otherwise the user's own sentence must name the action, and fit no
+  other open one.
+- `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
+  word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
+  for deleting. The tick needs no words.
+- A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
+- For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
+  now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
+  gives the reason is no such word:
+  "Ja, lösch sie, die brauche ich nicht mehr" deletes.
+- When a yes does not count, the turn ends with the same question again (`confirm`, same `id` and `opened_at`).
+- `no` and `change` close it. After `change` the model calls the action anew, which asks anew with a new `id`.
+- No decision: it stays open, and the turn is like any other.
+
+Which risk needs which yes, and how long a question counts, is in `crates/iris-agent/data/confirm.toml`; the words for
+the model, the doubts and the words that say no in `lang/confirm/<code>.toml`; the words and the `yes_text` of an action
+in its module (`[confirm]`, `modules/README.md`).
+
+**Ten minutes** after it was asked first, neither a sentence nor the tick carries it out (`expired`), by the phone's clock;
+also when that clock went back. Asking again gives no more time. The model reads once that it expired and can ask anew,
+with a target looked up afresh.
+
+**One at a time.** A new question closes the one before, unless that was ticked, and the model reads that it was closed
+(`closed`). After a restart of the app nothing is open.
+
+**While a turn runs.** The tick counts at once, with its time, and is carried out right after the running turn, before the
+next sentence, and once: whoever carries an action out takes it off the list first. A dismissal closes it at once. A
+second tick is `not_found`, a no after the tick `already_confirmed`. So the app may call `agent_confirm`,
+`agent_cancel` and `agent_open` while `agent_turn` runs; the last two never wait. When nothing happened the result is
+`{"kind":"failed","error":"not_found"|"expired"|"already_confirmed","open":[…]}`, without `fallback`.
+
+A question that may hold words of others (its `args` say something that was looked up, or something was read before it)
+makes a turn count as one after a result as long as it is open, whatever the history says.
+
+One open question costs about 400 input tokens in German (o200k_base: 203 for the instruction, 141 for the tool, about 50 for
+the entry; English 169 and 132). With nothing open it costs none.
+
+**Dismissing a question of the local brain.** `Engine::cancel_question` drops the open question and nothing else: running timers and
 existing entries stay, and nothing is created from the half-finished request.
 
 #### The actions (88)
@@ -181,7 +243,7 @@ existing entries stay, and nothing is created from the half-finished request.
 Each action belongs to a feature module (`modules/<id>/`, format in `modules/README.md`); the table is the sum of
 all modules. `exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
 capabilities the host must report (`Phone.has_capability`). Risk: `read`, `act`, `send`, `delete`, `pay`; the last three
-wait for the user, and so does an action marked "(asks)", one marked "(asks after a result)" as said in "The loop", and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a description in each of its module's language files
+wait for the user, and so does an action marked "(asks)", one marked "(asks after a result)" as said in "The loop", and a favorite the user marked "ask first" (`Phone::prepare`). Every action has a description in each of its module's language files
 (`modules/<id>/lang/<code>.toml`) and an example sentence in its module's `specs.toml` that
 `crates/iris-ffi/tests/agent_tools.rs` plays through the boundary to its executor; each family has tests against the
 real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are optional.
@@ -277,6 +339,28 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `reminder.clear` | – | reminder | schedule | delete |
 | `entry.undo` | – | engine | – | act |
 
+#### Before the question (`Phone::prepare`)
+
+Before each call of one of its own actions the phone is asked what it is about, and changes nothing:
+`prepare(action, args)` answers one JSON object.
+
+| Answer | What happens |
+|---|---|
+| `{"ask": false}` | It is carried out, unless the action itself needs a yes. |
+| `{"ask": true}` | The user is asked, also about an action that needs no yes (a favorite marked "ask first"). |
+| `args: {"contact": "Oma Erika"}` | The real names, for arguments of the action. The question shows them and `call` gets them. |
+| `facts: {"number": "…"}` | What else the question should say. `call` does not get it. |
+| `consent: "genius.com"` | This yes also lets the named service be used. Always asks; the question must name it. |
+| `{"ok": false, "error": "not_found"}` or `"ambiguous"` with `choices` | Nobody is asked and nothing is carried out; the model reads this. |
+
+`args` and `facts` count whenever the user is asked, whoever asks; so `call.start` answers
+`{"ask": false, "args": {"contact": "Oma Erika"}}`, and "Ruf Oma an" is asked about once. Any other answer is `failed`.
+
+**A yes to a service** goes back in the same call: `call(action, args, consent)` has the service after a yes to a question
+that named it, spoken or ticked, and nothing otherwise. The app stores the consent there, when it is the service of that
+action, and then acts; no other place stores one for the agent. Without it an action whose service has no consent
+answers `denied` before anything is sent. A spoken yes to a service counts only when the question was `asked`.
+
 #### What the phone returns (`Phone::call`)
 
 The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
@@ -333,7 +417,8 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer |
 
-**Only what was confirmed.** `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
+**Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
+same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
 first" act only when exactly one thing has exactly the name in the arguments, whatever its case, white space and Unicode
 form. What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
 next call, with the choice word for word, asks the user with the real name. So every choice must lead to one thing when it
