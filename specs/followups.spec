@@ -100,6 +100,7 @@
 = count note 1
 
 ## K4 deleting an alarm does not set one
+@next_alarm 2026-11-11T07:00
 > Lösche den Wecker für 15 Uhr
 < 15:00
 < ?
@@ -110,6 +111,7 @@
 = alarms 0
 
 ## K4 delete my alarm, without a time
+@next_alarm 2026-11-11T07:00
 > Lösche meinen Wecker
 < nächsten Wecker
 > nein

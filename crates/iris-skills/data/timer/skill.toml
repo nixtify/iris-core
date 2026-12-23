@@ -14,6 +14,10 @@ acts = ["timer_query"]
 id = "cancel"
 acts = ["timer_cancel"]
 
+# "nicht ausmachen": the timers run on
+[[intent]]
+id = "keep"
+
 [[intent]]
 id = "pause"
 

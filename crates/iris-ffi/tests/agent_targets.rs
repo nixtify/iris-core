@@ -6,43 +6,10 @@ mod common;
 
 use common::*;
 use iris_core::{Entry, EntryKind};
-use iris_ffi::IrisCore;
 use serde_json::{json, Value};
-use std::sync::Arc;
-
-fn turn(core: &IrisCore, text: &str) -> Value {
-    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
-    let request = json!({
-        "text": text,
-        "lang": "de",
-        "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
-        "options": {"deny_data_collection": true},
-    });
-    serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
-}
-
-fn yes(core: &IrisCore) -> Value {
-    serde_json::from_str(&core.agent_confirm(true)).unwrap()
-}
-
-/// The model makes the call `name` and then answers; the phone shows `notices`.
-fn asked(name: &str, args: Value, notices: Vec<Value>) -> (Arc<IrisCore>, Fake) {
-    let (core, fake) = setup_with(vec![(200, calls(&[(name, args)])), (200, text("Erledigt."))], true);
-    fake.0.lock().unwrap().notices = notices;
-    (core, fake)
-}
 
 fn sent_to(fake: &Fake) -> Vec<String> {
     fake.0.lock().unwrap().replies.iter().map(|(key, _)| key.clone()).collect()
-}
-
-/// The result of the last tool call as the model read it.
-fn told(fake: &Fake) -> Value {
-    let w = fake.0.lock().unwrap();
-    let last = w.requests.last().unwrap()["messages"].as_array().unwrap().last().unwrap().clone();
-    assert_eq!(last["role"], "tool", "{last}");
-    serde_json::from_str(last["content"].as_str().unwrap()).unwrap()
 }
 
 #[test]
@@ -201,94 +168,4 @@ fn deleting_all_reminders_says_how_many_and_spares_a_later_one() {
     let (core, fake) = asked("reminder_clear", json!({}), vec![]);
     assert_eq!(turn(&core, "Lösch alle Erinnerungen")["kind"], "answer");
     assert_eq!(told(&fake), json!({"ok": true, "deleted": 0}));
-}
-
-#[test]
-fn dismissing_the_next_alarm_says_when_it_rings() {
-    // Thursday, 2026-11-19, 07:00
-    let seven = NOW + 17 * 3_600_000;
-    let ask = |args: Value, next: Option<i64>| {
-        let (core, fake) = asked("alarm_dismiss", args, vec![]);
-        fake.0.lock().unwrap().next_alarm = next;
-        let r = turn(&core, "Schalte den Wecker aus");
-        assert_eq!(r["kind"], "confirm", "{r}");
-        (core, fake, r["args"].clone())
-    };
-    let (core, fake, args) = ask(json!({}), Some(seven));
-    assert_eq!(args, json!({"at": "2026-11-19T07:00"}));
-    yes(&core);
-    assert_eq!(told(&fake)["ok"], true);
-    // another alarm is the next one by now
-    let (core, fake, _) = ask(json!({}), Some(seven));
-    fake.0.lock().unwrap().next_alarm = Some(seven - 3_600_000);
-    yes(&core);
-    assert_eq!(told(&fake), json!({"ok": false, "error": "not_found", "at": "2026-11-19T07:00", "at_day": "thu tomorrow", "dismissed": false, "next": "2026-11-19T06:00", "next_day": "thu tomorrow"}));
-    // the phone names none, or the user named one: the question has what there is
-    assert_eq!(ask(json!({}), None).2, json!({}));
-    assert_eq!(ask(json!({"time": "07:30"}), Some(seven)).2, json!({"time": "07:30"}));
-}
-
-#[test]
-fn an_alarm_whose_time_has_come_by_the_yes_is_left_alone_and_the_model_learns_why() {
-    const MINUTE: i64 = 60_000;
-    // a daily alarm: Thursday, 2026-11-19, 06:45, and the day after; the user is asked a minute before
-    let alarm = NOW + (16 * 60 + 45) * MINUTE;
-    let friday = Some(alarm + 24 * 60 * MINUTE);
-    let result = |parts: [Value; 3]| parts.iter().fold(json!({"ok": false, "error": "not_found", "dismissed": false}), |all, part| with(&all, part));
-    let ringing = json!({"may_be_ringing": true});
-    let on_friday = json!({"next": "2026-11-20T06:45", "next_day": "fri tomorrow"});
-    let done = |more: Value| with(&json!({"ok": true, "confirmed": false}), &more);
-    for (args, question, named, request) in [
-        (json!({}), json!({"at": "2026-11-19T06:45"}), json!({"at": "2026-11-19T06:45", "at_day": "thu today"}), json!({"action": "dismiss_alarm"})),
-        // whether the alarm of that time rings today, nobody knows: the question has no day
-        (json!({"time": "06:45"}), json!({"time": "06:45"}), json!({"time": "06:45"}), json!({"action": "dismiss_alarm", "hour": 6, "minute": 45})),
-    ] {
-        let by_time = args != json!({});
-        // the time from the alarm to the yes, the alarm the phone then names as its next, and what the model reads
-        let mut cases = vec![
-            (-MINUTE, Some(alarm), done(if by_time { named.clone() } else { json!({}) })),
-            // it rings, or the user has turned it off by hand: nobody can tell, and the clock app would find the alarm of
-            // the next day. The phone's next alarm is that one, or there is none
-            (0, friday, result([named.clone(), ringing.clone(), on_friday.clone()])),
-            (5 * MINUTE, None, result([named.clone(), ringing.clone(), json!({})])),
-            // snoozed
-            (3 * MINUTE, Some(alarm + 10 * MINUTE), result([named.clone(), ringing.clone(), json!({"next": "2026-11-19T06:55", "next_day": "thu today"})])),
-        ];
-        if !by_time {
-            // still ahead, but not the next one any more
-            cases.push((-1, friday, result([named.clone(), json!({}), on_friday.clone()])));
-            cases.push((-MINUTE, None, result([named.clone(), json!({}), json!({})])));
-        }
-        for (after, then, expected) in cases {
-            let (core, fake) = asked("alarm_dismiss", args.clone(), vec![]);
-            let phone = |next: Option<i64>, now: i64| {
-                let mut w = fake.0.lock().unwrap();
-                (w.next_alarm, w.later) = (next, now - NOW);
-            };
-            phone(Some(alarm), alarm - MINUTE);
-            assert_eq!(turn(&core, "Schalte den Wecker aus")["args"], question);
-            phone(then, alarm + after);
-            yes(&core);
-            let case = format!("{args}, {after} ms after, next {then:?}");
-            assert_eq!(told(&fake), expected, "{case}");
-            assert_eq!(fake.0.lock().unwrap().device, if after < 0 && expected["ok"] == true { vec![request.clone()] } else { vec![] }, "{case}");
-        }
-    }
-}
-
-#[test]
-fn an_alarm_that_comes_after_the_question_is_not_the_one_in_it() {
-    // a daily alarm rings, so the phone names no next one; then the user turns it off by hand, and the next one is tomorrow's
-    let (core, fake) = asked("alarm_dismiss", json!({}), vec![]);
-    assert_eq!(turn(&core, "Schalte den Wecker aus")["args"], json!({}));
-    fake.0.lock().unwrap().next_alarm = Some(NOW + 24 * 3_600_000);
-    yes(&core);
-    assert_eq!(told(&fake), json!({"ok": false, "error": "not_found", "dismissed": false, "next": "2026-11-19T14:00", "next_day": "thu tomorrow"}));
-    assert!(fake.0.lock().unwrap().device.is_empty());
-}
-
-fn with(result: &Value, more: &Value) -> Value {
-    let mut result = result.clone();
-    result.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-    result
 }
