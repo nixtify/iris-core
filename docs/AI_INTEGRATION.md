@@ -196,7 +196,7 @@ out, and the words around a placeholder can still tell who is meant.
    first, what stands behind it waits. An error or a no concerns only its own call, the others go on. Each call that
    needs a yes is asked about by itself. Once the user says something else instead of ticking, the calls behind the
    question are not carried out any more; the model reads them as `not_run` and makes them again if they are still wanted.
-6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app. `done` lists
+6. The model's text is the answer; the replies of the skills to what worked (with their cards) go to the app. `done` lists
    what was carried out, `[{"id","risk","args","result"}]`; by `risk` the app tells a lookup (`read`) from a change.
 
 **Permissions and confirmations stay.** Android's runtime permissions are checked by the same device code as for a
@@ -278,6 +278,8 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | Action | Arguments | exec | Needs | Risk |
 |---|---|---|---|---|
 | `timer.set` | seconds, label? | timer | schedule | act |
+| `timer.sequence` | steps: [{name?, seconds, wait?}], rounds?, label? | timer | schedule, timer_sequence | act |
+| `timer.skip` | label?, id? | timer | schedule, timer_sequence | act |
 | `timer.cancel` | label?, id?, all? | timer | schedule | act |
 | `timer.pause` | label?, id? | timer | schedule | act |
 | `timer.resume` | label?, id? | timer | schedule | act |
@@ -446,7 +448,9 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 **Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
 same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
 first" act only when exactly one thing has exactly the name in the arguments, whatever its case, white space and Unicode
-form. What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
+form. When nothing has the name as it was said, quotes around it and `.`, `!` or `?` after it are passed over too, because
+models add them. Not for a show: two seasons can differ in the last sign only ("Rei!", "Rei!!").
+What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
 next call, with the choice word for word, asks the user with the real name. So every choice must lead to one thing when it
 comes back: two numbers of one contact are told apart by their label or last digits. These arguments are of the kind
 `line`, because names and facts carry punctuation ("Dr. Beispiel", "Termin am 3. Mai").
@@ -508,6 +512,28 @@ wrong. No result claims an alert that will not come:
 
 A reminder that went to the task app or the calendar has none of these fields: that app reminds of it.
 
+**Timer sequences** (`iris_core::sequence`). Steps that run one after the other are one entry of the kind `TIMER` with the
+field `sequence`: `{"steps": [{"name", "duration_ms", "wait"}], "rounds", "at"}`, `at` counted from 0 over all rounds. The
+`due_at`, `duration_ms` and `remaining_ms` of the entry are those of the step that runs. After a step with `wait` the
+sequence waits for the user: `due_at` is null and `remaining_ms` 0. An entry whose `sequence` cannot be read is a plain
+timer.
+
+- **The app moves a sequence on when it rings**, without the core. `specs/timer_sequence.json` holds the cases both sides
+  must fulfil: a step begins when the one before was to end, however late the alarm comes; a step that waits is never
+  passed; after a pause, a skip or a wait the clock counts from now. An app that does this answers
+  `has_capability("timer_sequence")` with true. Otherwise `timer.sequence` and `timer.skip` are not offered, because an app
+  that drops the field would ring for the first step only.
+- **For the model** a sequence has `step`: `{number, of, name?, left_seconds?, ends_at?}`, `round`: `{number, of}` with more
+  than one round, and `waiting: true` while it waits. `left_seconds` and `ends_at` beside `step` are of the whole and are
+  missing as long as a step still waits for the user. `timer.extend` is for the step that runs; the other actions are for
+  the sequence. The name of a step finds its sequence when no timer has that name.
+- **Undo.** Its start can always be taken back. A pause, a skip or an extension only while the sequence stands at the step
+  where the change left it, otherwise nothing happens and the error is `moved_on`. After a pause, a skip or a cancellation
+  is taken back, the step goes on with what was left of it then; without an extension it ends when it was to end, and if
+  that has passed, the error is `moved_on` too.
+- **Without a model** a running sequence can be handled, but not set up. A sentence with several lengths of time sets no
+  timer at all.
+
 **Why no alarm was turned off.** `not_found` of `alarm.dismiss` has the `time` when the user named one, and says what
 Iris knows. The first three also come at once, without a question, the others only after the yes:
 
@@ -524,6 +550,8 @@ Iris knows. The first three also come at once, without a question, the others on
 |---|---|---|
 | `timer.set` | `label?, seconds, ends_at, may_ring_late?` | `denied` names the `permission` |
 | `timer.show` | `timers`: `[{label?, left_seconds, ends_at}]`, a paused one with `paused: true` in place of `ends_at` | `not_found` with the `timers` there are |
+| `timer.sequence` | `label?, steps`: `[{name?, seconds, wait?}]`, `rounds?`, `seconds` of all rounds, `ends_at?`, `may_ring_late?` | as `timer.set`; `too_few_steps` with `min_steps`, `too_many_steps` with `steps, max_steps`, `too_long` with `seconds, max_seconds` |
+| `timer.skip` | the sequence as below, or `label?, finished: true` after the last step | as `timer.pause`, with sequences only |
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
@@ -547,13 +575,13 @@ Iris knows. The first three also come at once, without a question, the others on
 | `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
 | `notification.reply` | `to`, `confirmed: false` | `not_found`, after an `id` with the `choices` there are; `ambiguous` with `choices`: `[{id, from, app, text?}]`, at most 20, `more` |
-| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored` |
+| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored`, `moved_on` with `kind, title` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
 | Iris function (classifier label / skill) | Local | Tool | Remark |
 |---|---|---|---|
-| timer set / query / cancel / pause / resume / extend | yes | `timer.*` | |
+| timer set / query / cancel / pause / resume / extend / next step of a sequence | yes | `timer.*` | setting up a sequence needs the model |
 | alarm set / next / list / dismiss | yes | `alarm.*` | dismissing asks first |
 | reminder create / list / delete / move / snooze / rename / delete all | yes | `reminder.*` | repeats daily, on weekdays, weekly or on certain weekdays (`days`); snooze acts on the reminder that rang last |
 | lists: add / read / check / remove / check all / check common / move / rename / empty | yes | `list.*` | removing and emptying ask first |

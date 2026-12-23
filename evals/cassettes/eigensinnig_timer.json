@@ -16,8 +16,10 @@
           "timer_extend",
           "timer_pause",
           "timer_resume",
+          "timer_sequence",
           "timer_set",
-          "timer_show"
+          "timer_show",
+          "timer_skip"
         ],
         "messages": [
           {
@@ -66,8 +68,10 @@
           "timer_extend",
           "timer_pause",
           "timer_resume",
+          "timer_sequence",
           "timer_set",
-          "timer_show"
+          "timer_show",
+          "timer_skip"
         ],
         "messages": [
           {

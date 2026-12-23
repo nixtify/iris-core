@@ -264,7 +264,8 @@ pub struct Expect {
     /// Most requests to the model in the whole case. Shows whether a model makes calls that do not depend on each
     /// other in one reply.
     pub max_rounds: Option<usize>,
-    /// Entries the core keeps: `kind`, `title`, `list`, `due` (local time), `done`, `repeat`.
+    /// Entries the core keeps: `kind`, `title`, `list`, `due` (local time), `done`, `repeat`; of a timer
+    /// sequence also `steps` (`name`, `seconds`, `wait`), `rounds` and `step`, counted from 1 over all rounds.
     pub entry: Vec<Check>,
     /// The phone's own actions (`Phone::call`): `action`, `args`.
     pub call: Vec<Check>,

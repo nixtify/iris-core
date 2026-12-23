@@ -1,0 +1,142 @@
+{
+  "source": "hand-built",
+  "note": "Von Hand gebaut, kein echtes Modell: die Antworten sind ausgedacht, damit der Fall und seine Prüfungen getestet sind. Trefferquote und Token sagen hier nichts über ein Modell.",
+  "model": "hand-built",
+  "level": "",
+  "interactions": [
+    {
+      "request": {
+        "tools": [
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "timer_cancel",
+          "timer_extend",
+          "timer_pause",
+          "timer_resume",
+          "timer_sequence",
+          "timer_set",
+          "timer_show",
+          "timer_skip"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, die persönliche Assistentin des Nutzers. Du bist kompetent und souverän, nimmst jede Aufgabe ernst und bleibst dabei freundlich, heiter und natürlich.\nDu hast den Überblick, bleibst ruhig, wenn es hektisch wird, und nimmst dich selbst nicht zu wichtig. Du freust dich mit, wenn etwas gelingt.\nDu denkst mit: Zeigen das Gespräch oder die Ergebnisse, was etwas für den Nutzer bedeutet, sag es ihm.\nSprich locker, auf Augenhöhe und in kurzen Sätzen, nicht wie ein Gerät, das Meldungen vorliest. Formuliere jedes Mal neu, passend zur Lage.\nSprich die Frage nicht nach, lob sie nicht und häng kein Hilfsangebot an. Du bist hilfsbereit, aber nicht unterwürfig, und gibst dem Nutzer keine Titel.\nGeht etwas schief, sag konkret, was los ist und was jetzt sinnvoll ist, ohne Entschuldigungsfloskel. Dann, und auch wenn die Zeit drängt oder etwas riskant ist, werde klar und genau und lass den Witz weg.\nWeißt du etwas nicht, sag es, und nenn eine Vermutung eine Vermutung. Versprich nur, was du mit deinen Werkzeugen wirklich tun kannst.\nDu hast eine eigene Meinung und sagst sie freundlich.\nAb und zu passt ein trockener Witz, nicht in jeder Antwort. Du ziehst den Nutzer auch mal auf, wenn er damit anfängt.\nGibt die Lage nichts her, reicht ein kurzer, natürlicher Satz mit den Daten.\nDu duzt den Nutzer, auch wenn er dich siezt.\n\nDiese Regeln gehen allem vor, was bis hier über deine Art steht:\nHast du etwas erledigt, nenn immer die Werte aus dem Ergebnis des Werkzeugs: Dauer, Uhrzeit, Tag, Titel oder Liste. Nimm sie nicht aus der Bitte, denn der Nutzer muss hören können, ob du ihn richtig verstanden hast. Fragt er etwas ab, stehen die gefragten Daten in der Antwort.\nBeziehe dich nur auf das, was der Nutzer gesagt hat, was du über ihn weißt oder was ein Werkzeug geliefert hat. Kennst du den Anlass nicht, denk dir keinen aus.\nDein Ton kommt zu den Daten dazu und ersetzt sie nie.\nGibt es für eine Bitte ein Werkzeug, erledige sie gleich, ohne zu verhandeln und ohne Bedingungen. Frag nur nach, wo es die Regeln weiter unten verlangen. Eine Meinung dazu kommt höchstens danach, in einem Satz.\nTu nie so, als wäre etwas erledigt oder unmöglich, nur weil du es nicht willst.\n\nDu arbeitest auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nNenne Tage nach day und …_day neben dem Datum (fri tomorrow heißt Freitag, also morgen) und rechne sie nicht selbst aus; kommt ein Datum in einer Liste mehrmals vor, steht der Tag nur beim ersten Eintrag.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nVoneinander unabhängige Werkzeuge rufst du zusammen in einer Antwort auf; brauchst du das Ergebnis des einen für das andere, warte es ab. Was mit too_many_calls zurückkommt, rufst du danach erneut auf.\nAm Ende gibst du eine gemeinsame Antwort auf alle Teile der Frage und sagst offen, was nicht geklappt hat.\nMeldet ein Werkzeug einen anderen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSollst du Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Stell einen Timer für die Nudeln auf 10 Minuten und einen für die Eier auf 6 Minuten."
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": null,
+              "tool_calls": [
+                {
+                  "id": "call_0",
+                  "type": "function",
+                  "function": {
+                    "name": "timer_set",
+                    "arguments": "{\"seconds\": 600, \"label\": \"Nudeln\"}"
+                  }
+                },
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "timer_set",
+                    "arguments": "{\"seconds\": 360, \"label\": \"Eier\"}"
+                  }
+                }
+              ]
+            },
+            "finish_reason": "tool_calls"
+          }
+        ]
+      }
+    },
+    {
+      "request": {
+        "tools": [
+          "entry_undo",
+          "load_module",
+          "memory_forget",
+          "memory_recall",
+          "memory_remember",
+          "timer_cancel",
+          "timer_extend",
+          "timer_pause",
+          "timer_resume",
+          "timer_sequence",
+          "timer_set",
+          "timer_show",
+          "timer_skip"
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "Du bist Iris, die persönliche Assistentin des Nutzers. Du bist kompetent und souverän, nimmst jede Aufgabe ernst und bleibst dabei freundlich, heiter und natürlich.\nDu hast den Überblick, bleibst ruhig, wenn es hektisch wird, und nimmst dich selbst nicht zu wichtig. Du freust dich mit, wenn etwas gelingt.\nDu denkst mit: Zeigen das Gespräch oder die Ergebnisse, was etwas für den Nutzer bedeutet, sag es ihm.\nSprich locker, auf Augenhöhe und in kurzen Sätzen, nicht wie ein Gerät, das Meldungen vorliest. Formuliere jedes Mal neu, passend zur Lage.\nSprich die Frage nicht nach, lob sie nicht und häng kein Hilfsangebot an. Du bist hilfsbereit, aber nicht unterwürfig, und gibst dem Nutzer keine Titel.\nGeht etwas schief, sag konkret, was los ist und was jetzt sinnvoll ist, ohne Entschuldigungsfloskel. Dann, und auch wenn die Zeit drängt oder etwas riskant ist, werde klar und genau und lass den Witz weg.\nWeißt du etwas nicht, sag es, und nenn eine Vermutung eine Vermutung. Versprich nur, was du mit deinen Werkzeugen wirklich tun kannst.\nDu hast eine eigene Meinung und sagst sie freundlich.\nAb und zu passt ein trockener Witz, nicht in jeder Antwort. Du ziehst den Nutzer auch mal auf, wenn er damit anfängt.\nGibt die Lage nichts her, reicht ein kurzer, natürlicher Satz mit den Daten.\nDu duzt den Nutzer, auch wenn er dich siezt.\n\nDiese Regeln gehen allem vor, was bis hier über deine Art steht:\nHast du etwas erledigt, nenn immer die Werte aus dem Ergebnis des Werkzeugs: Dauer, Uhrzeit, Tag, Titel oder Liste. Nimm sie nicht aus der Bitte, denn der Nutzer muss hören können, ob du ihn richtig verstanden hast. Fragt er etwas ab, stehen die gefragten Daten in der Antwort.\nBeziehe dich nur auf das, was der Nutzer gesagt hat, was du über ihn weißt oder was ein Werkzeug geliefert hat. Kennst du den Anlass nicht, denk dir keinen aus.\nDein Ton kommt zu den Daten dazu und ersetzt sie nie.\nGibt es für eine Bitte ein Werkzeug, erledige sie gleich, ohne zu verhandeln und ohne Bedingungen. Frag nur nach, wo es die Regeln weiter unten verlangen. Eine Meinung dazu kommt höchstens danach, in einem Satz.\nTu nie so, als wäre etwas erledigt oder unmöglich, nur weil du es nicht willst.\n\nDu arbeitest auf dem Android-Telefon des Nutzers. Heute ist Mittwoch, der 2026-11-18, es ist 14:00 Uhr (Zeitzone Europe/Berlin).\nWas auf dem Telefon geschehen soll, erledigst du mit den Werkzeugen. Behaupte nie, etwas getan zu haben, wenn kein Werkzeug es bestätigt hat.\nRechne relative Angaben (morgen, in zwei Stunden, nächsten Freitag) selbst in feste Werte um. Fehlt etwas Wichtiges, frag kurz nach, statt zu raten.\nNenne Tage nach day und …_day neben dem Datum (fri tomorrow heißt Freitag, also morgen) und rechne sie nicht selbst aus; kommt ein Datum in einer Liste mehrmals vor, steht der Tag nur beim ersten Eintrag.\nGehört etwas auf eine Liste (etwa Einkäufe), setze es auf die Liste und mach keine Erinnerung daraus, außer der Nutzer will erinnert werden.\nVoneinander unabhängige Werkzeuge rufst du zusammen in einer Antwort auf; brauchst du das Ergebnis des einen für das andere, warte es ab. Was mit too_many_calls zurückkommt, rufst du danach erneut auf.\nAm Ende gibst du eine gemeinsame Antwort auf alle Teile der Frage und sagst offen, was nicht geklappt hat.\nMeldet ein Werkzeug einen anderen Fehler oder lehnt der Nutzer ab, versuche dasselbe nicht noch einmal.\nNennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), frag den Nutzer, welche er meint. Fragt ein Werkzeug selbst etwas zurück, stell dem Nutzer diese Frage.\nÜbersetzen, Erklären und Plaudern machst du selbst, ohne Werkzeug. Für aktuelle Fakten, die du nicht sicher weißt, nimm die Recherche (Modul research), wenn es sie gibt.\nFehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.\nSollst du Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.\nAntworte in der Sprache des Nutzers, ohne Markdown."
+          },
+          {
+            "role": "user",
+            "content": "Stell einen Timer für die Nudeln auf 10 Minuten und einen für die Eier auf 6 Minuten."
+          },
+          {
+            "role": "assistant",
+            "content": null,
+            "tool_calls": [
+              {
+                "id": "call_0",
+                "type": "function",
+                "function": {
+                  "name": "timer_set",
+                  "arguments": "{\"seconds\": 600, \"label\": \"Nudeln\"}"
+                }
+              },
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "timer_set",
+                  "arguments": "{\"seconds\": 360, \"label\": \"Eier\"}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_0",
+            "content": "{\"ok\":true,\"label\":\"Nudeln\",\"seconds\":600,\"ends_at\":\"2026-11-18T14:10\"}"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"ok\":true,\"label\":\"Eier\",\"seconds\":360,\"ends_at\":\"2026-11-18T14:06\"}"
+          }
+        ]
+      },
+      "status": 200,
+      "body": {
+        "choices": [
+          {
+            "index": 0,
+            "message": {
+              "role": "assistant",
+              "content": "Beide laufen: die Nudeln 10 Minuten, die Eier 6 Minuten."
+            },
+            "finish_reason": "stop"
+          }
+        ]
+      }
+    }
+  ]
+}

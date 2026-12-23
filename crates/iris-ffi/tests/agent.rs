@@ -51,6 +51,21 @@ fn a_shopping_sentence_becomes_list_entries_not_a_reminder() {
     assert!(w.requests[1]["messages"].as_array().unwrap().iter().any(|m| m["role"] == "tool"));
 }
 
+/// "Es läuft kein Timer." is no reply to something that was done: the app would show it as the one of the list.
+#[test]
+fn only_what_worked_has_a_reply() {
+    let (core, _fake) = setup(vec![
+        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch"]})), ("timer_cancel", json!({}))])),
+        (200, text("Milch steht drauf, ein Timer läuft nicht.")),
+    ]);
+    let r = turn(&core, "ai_first", true, "Setz Milch auf die Einkaufsliste und stopp den Timer");
+    let done: Vec<_> = r["done"].as_array().unwrap().iter().map(|a| (a["id"].as_str().unwrap(), a["result"]["ok"].as_bool().unwrap())).collect();
+    assert_eq!(done, [("list.add", true), ("timer.cancel", false)], "{r}");
+    let replies = r["replies"].as_array().unwrap();
+    assert_eq!(replies.len(), 1, "{r}");
+    assert!(replies[0]["text"].as_str().unwrap().contains("Milch"), "{r}");
+}
+
 #[test]
 fn an_action_of_the_phone_is_handed_to_it_with_checked_arguments() {
     let (core, fake) = setup(vec![

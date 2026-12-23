@@ -16,7 +16,7 @@ pub(super) struct Run<'a> {
     pub engine: &'a Mutex<Engine>,
     pub phone: &'a dyn Phone,
     pub lang: &'a str,
-    /// What the core's skills said on the way, with their cards.
+    /// What the core's skills said to what worked, with their cards.
     pub replies: RefCell<Vec<Reply>>,
 }
 
@@ -84,7 +84,8 @@ impl Executor for Run<'_> {
             reply
         };
         let result = reply.tool_result();
-        if reply.kind == ReplyKind::Done {
+        // "There is no timer." is a finished sentence, but nothing was done
+        if result["ok"] == json!(true) {
             self.replies.borrow_mut().push(reply);
         }
         result
