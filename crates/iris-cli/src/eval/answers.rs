@@ -131,7 +131,8 @@ fn overview(s: &mut State, args: &Value) -> Value {
     if !["weather", "school", "calendar_read", "tasks"].iter().any(|part| has(s, part)) {
         return json!({"ok": false, "error": "unavailable"});
     }
-    let mut parts = json!({"ok": true, "date": day.to_string()});
+    // this phone has no clock app, so no alarm is set
+    let mut parts = json!({"ok": true, "date": day.to_string(), "alarm": null});
     let mut unread = json!({});
     if has(s, "weather") {
         let mut weather = answer(s, "weather.show", &date);
@@ -294,7 +295,7 @@ text = "Vokabeln"
         assert!(a.get("weather").is_none() && a.get("missing").is_none(), "what is not set up is not named: {a}");
         assert_eq!(a["tasks"], json!([]), "nothing due is an empty list");
         let a = answer(&mut world("[\"calendar_read\", \"school\"]"), "day.overview", &json!({}));
-        assert_eq!(a, json!({"ok": true, "date": "2026-11-18", "tasks": [], "missing": {"events": "denied", "weather": "unavailable"}}));
+        assert_eq!(a, json!({"ok": true, "date": "2026-11-18", "alarm": null, "tasks": [], "missing": {"events": "denied", "weather": "unavailable"}}));
         let none = answer(&mut world("[\"weather\", \"school\", \"calendar_read\", \"tasks\"]"), "day.overview", &json!({}));
         assert_eq!(none, json!({"ok": false, "error": "unavailable"}));
     }
