@@ -18,7 +18,39 @@ re = '\b(?:welche|zeig\w*|liste|alle)\b.*\bwecker\b|\bwecker(?:liste)?\b.*\b(?:z
 intent = "set"
 re = '\b(?:stell\w*|setz\w*|erstell\w*|mach\w*|richte\w*|programmier\w*|neue[nr]?)\b.*\bwecker\b|\bweck\w* mich\b|\bwecker (?:für|auf|um|in|morgen|heute)\b|^wecker$'
 
+# what may be a request to turn one off; `off` below decides
+[[pattern]]
+intent = "off"
+re = '\bwecker\b.*\b(?:aus|ab|weg|raus|\w+en)$|-wecker\b'
+
+[expressions]
+# a request to turn an alarm off, once the time is taken out of the sentence
+off = '''(?x)
+  ^(?:(?:(?:kannst|könntest|würdest)\ du|ich\ (?:will|möchte))\ )?(?:(?:schalt|mach|stell|dreh|nimm|brich)\w*\ )?
+   (?:(?:mir|den|der|die|meinen|meine|nächsten)\ )*(?:\S+\ )?wecker\ (?:(?:für|von)\ )?
+   (?:aus|ab|weg|raus|(?:aus|ab)(?:schalten|machen|stellen)|abbrechen|(?:raus|weg)nehmen|deaktivieren|löschen|entfernen|streichen|stornieren|verwerfen|überspringen|beenden|stoppen)$
+ |^(?:lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:(?:mir|den|die|meinen|meine|nächsten)\ )*(?:\S+\ )?wecker(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus))?$
+ |^(?:ich\ )?(?:brauche?|will|möchte)\ (?:(?:den|meinen)\ wecker\ (?:(?:für|von)\ )?nicht(?:\ mehr)?|keinen\ wecker(?:\ (?:für|von))?(?:\ mehr)?)$
+ |^kein(?:en)?\ wecker(?:\ (?:für|von))?(?:\ mehr)?$
+'''
+
+# a request to leave the alarms as they are
+leave = '''(?x)
+  ^(?:schalt|mach|stell|dreh|nimm|brich|lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:mir\ )?
+   (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
+ |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
+ |^(?:schalt|mach|stell)\w*\ .*\bnicht\ (?:aus|ab)\ sondern\b
+'''
+# "nicht auf 7 sondern auf 8", but not "nicht nur um 7 sondern auch um 8"
+not_this_time = '^(?P<before>.*?)\bnicht (?P<ruled_out>(?:[^n]|n[^u]).*?)\bsondern\b'
+
+# "den 7-Uhr-Wecker"
+[[rewrite]]
+re = '(\d)-uhr-wecker\b'
+to = '${1} uhr wecker'
+
 [messages]
+left_alone = "Ich habe an deinen Weckern nichts geändert."
 set = "Der Wecker steht auf {when}."
 handed_over = "Wecker für {when} an die Uhr-App übergeben. Android hat ihn noch nicht bestätigt."
 ask_time = "Für wann soll der Wecker klingeln?"
