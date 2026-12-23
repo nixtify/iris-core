@@ -21,11 +21,12 @@ capabilities fit.
    - An existing module when the action belongs to that feature (`timer.extend` into `modules/timer`), else a new
      directory. One feature per module; the action id is `<module id>.<verb>`.
 2. **Write `module.toml`.** Arguments with the narrowest kind and real bounds (`max`, `min`, `values`): the core rejects
-   anything outside them before any side effect. `text` for a plain phrase (no punctuation inside), `message` for
-   free text to a person or service. Risk: `read`, `act`, `send`, `delete`, `pay`; send, delete and pay always wait for
-   the user's yes, and `confirm = true` makes any action wait. An action that puts something into later requests, as
-   `memory.remember` does, gets `confirm_after_results = true`. `need` names the host capabilities
-   (`crates/iris-core/src/host.rs`, `Capability`); a new capability is a new variant there plus its name in the app.
+   anything outside them before any side effect. `text` for a plain phrase (no punctuation inside), `line` for a
+   title or name that is stored and shown as it is, `message` for free text to a person or service. Risk: `read`,
+   `act`, `send`, `delete`, `pay`; send, delete and pay always wait for the user's yes, and `confirm = true` makes any
+   action wait. An action that puts something into later requests, as `memory.remember` does, gets
+   `confirm_after_results = true`. `need` names the host capabilities (`crates/iris-core/src/host.rs`, `Capability`); a
+   new capability is a new variant there plus its name in the app.
    `profiles`: `mobile` only for phone hardware.
 3. **Write `lang/de.toml` and `lang/en.toml`.** One sentence per tool saying what it does and when to use it; argument
    descriptions only where name and kind do not say enough. These sentences are what the model reads: precise,

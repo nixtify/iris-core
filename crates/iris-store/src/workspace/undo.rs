@@ -1,13 +1,10 @@
 //! Taking a step back: all of it, or nothing with the rows that stand in the way. Only the columns the step changed go
 //! back, so what someone else wrote in the same row stays. Undo is a step itself; taking that back is the redo.
 
-use super::journal::{self, Entry, MODIFIED};
-use super::order::{self, Back};
-use super::table::same;
-use super::write::Writer;
-use super::{step, Error, Origin, Problem, Reader, Reason, Result, Row, Slot, State, Step, Table, Workspace};
+use super::journal::{self, Entry};
+use super::replay::{self, changed_since, Key, Replay, Times};
+use super::{draft, step, Error, Origin, Problem, Reader, Result, Row, State, Step, Table, Workspace};
 use rusqlite::Connection;
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What [`Workspace::undo`] did.
@@ -51,97 +48,56 @@ impl Workspace {
             if step.state == State::Undone {
                 return Err(Error::Undone(id.to_string()));
             }
+            draft::forbid(tx, id)?;
             let mut entries = journal::entries(tx, id)?;
             require_unchanged(tx, &entries)?;
-            oldest_values_first(&mut entries);
             let by = step::begin_undo(tx, &step, now)?;
             // first, because it says which changes stand from here on
             step::switch(tx, id)?;
-            let mut writer = Writer::new(tx, &by);
-            let mut left_out = BTreeSet::new();
-            for entry in entries.iter().rev() {
-                let row = (entry.table, entry.id.as_str());
-                if entry.before.is_none() {
-                    // the step added the row itself, so nothing is missing without it
-                    left_out.remove(&row);
-                } else if only_the_tag_is_gone(&writer.reader(), entry)? || is_deleted_tag(tx, entry.table, &entry.id)? {
-                    left_out.insert(row);
-                    continue;
-                }
-                take_back(tx, &mut writer, entry).map_err(|e| name_the_row(&writer, entry, e))?;
-            }
-            let tags: Vec<&str> = left_out.iter().filter(|(table, _)| *table == Table::Tag).map(|(_, id)| *id).collect();
-            if !writer.has_written() && !tags.is_empty() {
+            let (left_out, written) = take_back(tx, &by, &mut entries)?;
+            let tags: Vec<&str> = left_out.iter().filter(|(table, _)| *table == Table::Tag).map(|(_, id)| id.as_str()).collect();
+            if !written && !tags.is_empty() {
                 // refused, the step can still be taken back once the tag is there again
                 return Err(Error::Refused(tags.into_iter().map(|id| changed_since(tx, Table::Tag, id, None)).collect::<Result<_>>()?));
             }
-            writer.settle()?;
-            let lost = left_out.into_iter().filter_map(|(table, id)| lost_tag(tx, table, id).transpose()).collect::<Result<_>>()?;
+            let lost = left_out.iter().filter_map(|(table, id)| lost_tag(tx, *table, id).transpose()).collect::<Result<_>>()?;
             Ok(TakenBack { step: Step { state: State::Undone, ..step }, by, lost })
         })
     }
 }
 
-/// What a step left of a row, as far as its journal tells: every column of a row it added, otherwise those it changed.
-#[derive(Default)]
-struct Left<'a> {
-    there: bool,
-    columns: BTreeMap<&'a str, &'a Value>,
-}
-
-impl<'a> Left<'a> {
-    /// Whether `row` (or the part of it that a journal line shows) still is what the step left.
-    fn fits(&self, row: Option<&Row>) -> bool {
-        match row {
-            Some(row) => self.there && self.columns.iter().all(|(c, left)| row.get(*c).is_none_or(|v| same(v, left))),
-            None => !self.there,
-        }
-    }
-
-    fn write(&mut self, after: Option<&'a Row>) {
-        self.there = after.is_some();
-        // renumbering changes `position` without anyone having touched the row, and the time says nothing on its own
-        let content = after.into_iter().flatten().filter(|(c, _)| !["position", MODIFIED].contains(&c.as_str()));
-        self.columns.extend(content.map(|(c, v)| (c.as_str(), v)));
-    }
-}
-
-/// What the step changed must be as it left it, now and each time the step wrote it again. Otherwise someone else
-/// changed it in between, and the value from before that change would overwrite it.
-fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
-    let mut rows: BTreeMap<(Table, &str), Left> = BTreeMap::new();
-    let mut changed = BTreeSet::new();
-    for entry in entries {
-        let row = (entry.table, entry.id.as_str());
-        if rows.get(&row).is_some_and(|left| !left.fits(entry.before.as_ref())) {
-            changed.insert(row);
-        }
-        rows.entry(row).or_default().write(entry.after.as_ref());
-    }
-    let reader = Reader::new(conn);
-    let mut problems = Vec::new();
-    for ((table, id), left) in rows {
-        let now = reader.get(table, id)?;
-        if left.there && now.is_none() && went_with_a_tag(conn, table, id)? {
-            continue; // nothing of it is left to take back
-        }
-        if changed.contains(&(table, id)) || !left.fits(now.as_ref()) {
-            problems.push(changed_since(conn, table, id, now)?);
-        }
-    }
+/// Refuses when something the step changed is no longer as it left it. What went with a deleted tag is nothing to take back.
+pub(super) fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<()> {
+    let problems = replay::changed(conn, entries, |table, id| went_with_a_tag(conn, table, id))?;
     if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
 }
 
-fn changed_since(conn: &Connection, table: Table, id: &str, now: Option<Row>) -> Result<Problem> {
-    let name = match now {
-        Some(row) => table.label_of(&row),
-        None => journal::last_name(conn, table, id)?.unwrap_or_default(),
-    };
-    Ok(Problem { table, id: id.to_string(), name, reason: Reason::Changed })
+/// Takes back what `entries` say, all of it or nothing, and journals that for the step `by`. Returns the tags and links
+/// that were left out because the tag is deleted, and whether anything was written.
+pub(super) fn take_back(conn: &Connection, by: &str, entries: &mut [Entry]) -> Result<(BTreeSet<Key>, bool)> {
+    oldest_values_first(entries);
+    let mut replay = Replay::new(conn, by, Times::OfWhatStands);
+    let mut left_out = BTreeSet::new();
+    for entry in entries.iter().rev() {
+        let row = (entry.table, entry.id.clone());
+        if entry.before.is_none() {
+            // the step added the row itself, so nothing is missing without it
+            left_out.remove(&row);
+        } else if only_the_tag_is_gone(&replay.reader(), entry)? || is_deleted_tag(conn, entry.table, &entry.id)? {
+            left_out.insert(row);
+            continue;
+        } else if linked(entry.table, &entry.id)?.is_some_and(|(owner, id, _)| replay.leaves_out(owner, &id)) {
+            continue; // whether the tag is there makes no difference any more
+        }
+        replay.put(entry)?;
+    }
+    let written = replay.has_written();
+    let problems: Vec<Problem> = replay.finish()?.into_iter().filter(|fault| !fault.follows).map(|fault| fault.problem).collect();
+    if problems.is_empty() { Ok((left_out, written)) } else { Err(Error::Refused(problems)) }
 }
 
 /// Whether a row that is gone is a deleted tag, or went with its tag.
-fn went_with_a_tag(conn: &Connection, table: Table, id: &str) -> Result<bool> {
+pub(super) fn went_with_a_tag(conn: &Connection, table: Table, id: &str) -> Result<bool> {
     match linked(table, id)? {
         Some((_, _, tag)) => Ok(Reader::new(conn).get(Table::Tag, &tag)?.is_none()),
         None => is_deleted_tag(conn, table, id),
@@ -182,7 +138,7 @@ fn only_the_tag_is_gone(reader: &Reader, entry: &Entry) -> Result<bool> {
 }
 
 /// What a link connects: the table and the id of the owner, and the id of the tag. `None` for a row that is no link.
-fn linked(table: Table, id: &str) -> Result<Option<(Table, String, String)>> {
+pub(super) fn linked(table: Table, id: &str) -> Result<Option<(Table, String, String)>> {
     let owner = match table {
         Table::NoteTag => Table::Note,
         Table::TaskTag => Table::Task,
@@ -202,43 +158,4 @@ fn lost_tag(conn: &Connection, table: Table, id: &str) -> Result<Option<LostTag>
     let Some(owner) = Reader::new(conn).get(table, &id)? else { return Ok(None) };
     let tag = journal::last_name(conn, Table::Tag, &tag)?.unwrap_or_default();
     Ok(Some(LostTag { table, id, name: table.label_of(&owner), tag }))
-}
-
-fn take_back(conn: &Connection, writer: &mut Writer, entry: &Entry) -> Result<()> {
-    let Entry { table, id, .. } = entry;
-    let Some(before) = &entry.before else { return writer.write(*table, id, None) };
-    let reader = writer.reader();
-    let current = reader.get(*table, id)?;
-    let mut row = current.clone().unwrap_or_default();
-    row.extend(before.clone());
-    if table.has(MODIFIED) && before.keys().any(|c| c != "position") {
-        // not the time from before the step: that change may be gone too by now, or one behind the step may stand
-        if let Some(time) = journal::modified(conn, *table, id)? {
-            row.insert(MODIFIED.into(), time.into());
-        }
-    }
-    if table.has("position") {
-        let stays = current.filter(|current| order::same_group(*table, current, &row));
-        let old = entry.stood.as_ref().filter(|stood| order::group_id(*table, &row).as_ref() == Some(&stood.group));
-        let position = match (old, stays) {
-            (Some(old), _) => match order::place_back(&reader, *table, &row, old.prev.as_deref())? {
-                Back::Exactly(position) => position.into(),
-                Back::Behind(prev) => writer.make_room(*table, &row, Slot::behind(prev.as_deref()))?.into(),
-            },
-            // the step did not move it, or someone has put it among other siblings since, where the old place means nothing
-            (None, Some(current)) => current["position"].clone(),
-            (None, None) => writer.make_room(*table, &row, Slot::Last)?.into(),
-        };
-        row.insert("position".into(), position);
-    }
-    writer.write(*table, id, Some(&row))
-}
-
-/// A rule of the schema that the old values break together with newer ones, told like every other refusal.
-fn name_the_row(writer: &Writer, entry: &Entry, error: Error) -> Error {
-    let Error::Invalid { rule } = error else { return error };
-    match writer.reader().problem(entry.table, &entry.id, Reason::Breaks { rule }) {
-        Ok(problem) => Error::Refused(vec![problem]),
-        Err(error) => error,
-    }
 }

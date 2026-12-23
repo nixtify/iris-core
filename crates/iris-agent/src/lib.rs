@@ -22,6 +22,7 @@ pub mod provider;
 pub mod router;
 pub mod select;
 pub mod stream;
+mod thinking;
 pub mod tier;
 pub mod tokens;
 

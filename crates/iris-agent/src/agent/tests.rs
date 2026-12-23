@@ -11,6 +11,7 @@ mod confirming;
 mod days;
 mod guidance;
 mod rounds;
+mod thinking;
 
 /// Answers each request with the next of a list of replies and keeps the requests.
 struct Script {

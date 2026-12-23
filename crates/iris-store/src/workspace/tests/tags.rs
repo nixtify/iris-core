@@ -119,7 +119,8 @@ fn everything_else_that_is_missing_still_refuses_the_step() {
     f.user(|e| set(e, Table::Note, "Idee", json!({"folder_id": "Mathe"})));
     let (step, _) = f.agent(|e| e.delete(Table::Note, "Idee").and(e.delete(Table::Note, "Brüche")));
     f.user(|e| e.delete(Table::Tag, "eilig").and(e.delete(Table::Folder, "Mathe")));
-    assert_refused(&f, &step, &[problem(Table::Note, "Brüche", Reason::Missing { column: "folder_id" })]);
+    let both = ["Brüche", "Idee"].map(|id| problem(Table::Note, id, Reason::Missing { column: "folder_id" }));
+    assert_refused(&f, &step, &both);
 }
 
 /// Adds a note, or an item, that has the tag "eilig".

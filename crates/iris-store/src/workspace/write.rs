@@ -4,7 +4,7 @@
 use super::journal::{self, Entry, Place};
 use super::read::Param;
 use super::table::same;
-use super::{check, order, Error, Reader, Reason, Result, Row, Slot, Table};
+use super::{check, order, Error, Problem, Reader, Reason, Result, Row, Slot, Table};
 use rusqlite::{params_from_iter, Connection};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -125,7 +125,7 @@ impl<'a> Writer<'a> {
             };
             if self.reader().get(*target, id)?.is_none() {
                 let reason = Reason::Missing { column };
-                problems.push(super::Problem { table, id: table.id_of(row), name: table.label_of(row), reason });
+                problems.push(Problem { table, id: table.id_of(row), name: table.label_of(row), reason });
             }
         }
         if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
@@ -144,9 +144,14 @@ impl<'a> Writer<'a> {
         order::position_at(&reader, table, row, slot)?.ok_or(Error::Invalid { rule: "position".into() })
     }
 
-    /// Checks the rows that were written against the rest of the workspace. The last thing before a commit.
+    /// What is wrong with the rows that were written, or with others because of them.
+    pub fn problems(&self) -> Result<Vec<Problem>> {
+        check::problems(&self.reader(), &self.touched)
+    }
+
+    /// Refuses when a row that was written does not fit the rest of the workspace. The last thing before a commit.
     pub fn settle(self) -> Result<()> {
-        let problems = check::problems(&self.reader(), &self.touched)?;
+        let problems = self.problems()?;
         if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
     }
 }

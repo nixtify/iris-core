@@ -30,8 +30,8 @@ pub(super) fn check_fields(specs: &[ArgSpec], object: &Map<String, Value>, ignor
     Ok(values)
 }
 
-/// Text from the assistant that reaches a skill. It must be a plain phrase: no control characters and no sentence
-/// punctuation or brackets, so that a title can never carry a second command.
+/// A plain phrase ([`Kind::Text`]) that may reach a parser: no control characters and no sentence punctuation or
+/// brackets, so that it can never carry a second command. A title is a [`Kind::Line`] and keeps its punctuation.
 pub fn clean(text: &str, max: usize) -> Option<String> {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let t = joined.trim_matches(|c| matches!(c, '"' | '“' | '”' | '„' | '\'' | ' ')).trim_end_matches(['.', '!', '?']).trim();
