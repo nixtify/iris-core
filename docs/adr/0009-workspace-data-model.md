@@ -65,7 +65,8 @@ can be continued with its context.
    `due_reminders` and plans them. Done and Snooze call `apply`. Until 2.6 the reminders stay in `entries`.
 5. **Timers stay host state** in `entries` (kind TIMER). `Phone::entries` and its siblings shrink to timers. A timer
    lives for minutes, nothing links to it, it needs no search, undo or export, and its buttons (pause, +1 min, restart)
-   act without loading the core. D3 (timer sequences) may revisit this.
+   act without loading the core. D3 (timer sequences, package 2.11) keeps it that way: a sequence is
+   one entry with its steps, and the app moves it on.
 6. Desktop: the same two files, through `iris-store`.
 
 Alternatives:
@@ -119,7 +120,8 @@ milliseconds. Flags are 0/1. Every row has `created_at` and `modified_at`.
   ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation). Those
   are matched in Rust against titles only, after the same folding as the index (case and diacritics), not with SQL
   `LIKE`, which folds only ASCII letters and would miss "Ä" for "ä". The trigram index is larger than a word index; by
-  how much on our data is not measured.
+  how much on our data is not measured. The index gets the texts without characters nobody sees (soft hyphens and the
+  like), which text from web pages has within words; the notes themselves keep them.
 
 ### 3. Task lists, after the model of Tasks.org
 
@@ -426,6 +428,11 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - Not kept: results of the module `notification`, because they are messages of other people, and results over 64 KiB.
   What the model said about them stays. When the phone reads notifications out itself (`notification.read`), its answer is
   their wording, so it is kept without its text. The answer to `notification.reply` holds the person's own words and stays.
+- Whether a result or an answer of the phone may be kept goes by its action alone. So one without an action, or with a name
+  the core does not know, is refused. `none` stands for an answer of the phone that comes from no action, such as "I did not
+  understand". Results of tools outside the core (0008, MCP) need a rule of their own before they can be kept.
+- What is said belongs to the conversation that goes on, unless the last message is more than 30 minutes old
+  (`PAUSE_MS`) or it may go to another provider than the one the conversation was held with (`Writer::go_on`).
 - A message is never changed, and there is no undo. Deleting one also deletes what the model made from it: the summary of
   its conversation, and the summary and the title of its topic, unless the person gave the title. The runs that made them
   are due again. No run that was under way at that moment can save its result, whichever conversation it is for

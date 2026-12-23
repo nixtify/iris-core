@@ -129,9 +129,11 @@ impl<'a> Folded<'a> {
         while self.text.len() < length {
             let mut chars = self.rest.chars();
             let Some(first) = chars.next() else { return };
+            let space = breaks(first) || is_space(first);
             let mut last = first;
             let mut end = first.len_utf8();
-            for c in chars.take_while(|c| !c.is_ascii()) {
+            // nothing belongs to a space, or the word behind it could be lost with it
+            for c in chars.take_while(|c| !space && !c.is_ascii()) {
                 if !joins(last, c) {
                     break;
                 }
@@ -140,7 +142,7 @@ impl<'a> Folded<'a> {
             }
             let (part, rest) = self.rest.split_at(end);
             self.starts.push((self.text.len(), self.length - self.rest.len()));
-            if breaks(first) || is_space(first) {
+            if space {
                 self.text.push(' ');
             } else if first.is_ascii() && end == 1 {
                 self.text.push(first.to_ascii_lowercase());

@@ -1,0 +1,108 @@
+//! Carries out the checked calls of the model: the core's skills here, the phone's own actions through [`Phone::call`].
+//! A skill that asks a question cannot be answered inside the turn: the question goes back to the model, which can ask
+//! the user in its answer.
+
+use super::reads;
+use crate::Phone;
+use iris_agent::{Executor, Prepared};
+use iris_core::actions::{registry, Action, Checked};
+use iris_core::{Engine, Reply, ReplyKind, Target};
+use serde::Deserialize;
+use serde_json::{json, Map, Value};
+use std::cell::RefCell;
+use std::sync::Mutex;
+
+pub(super) struct Run<'a> {
+    pub engine: &'a Mutex<Engine>,
+    pub phone: &'a dyn Phone,
+    pub lang: &'a str,
+    /// What the core's skills said to what worked, with their cards.
+    pub replies: RefCell<Vec<Reply>>,
+}
+
+/// Hands one of the phone's own actions to it. An answer that is no JSON object: `failed`.
+pub(super) fn call(phone: &dyn Phone, action: &Checked, consent: Option<&str>) -> Value {
+    object(&phone.call(action.id.clone(), Value::Object(action.args.clone()).to_string(), consent.map(str::to_string)))
+}
+
+fn object(answer: &str) -> Value {
+    serde_json::from_str::<Value>(answer).ok().filter(Value::is_object).unwrap_or_else(|| json!({"ok": false, "error": "failed"}))
+}
+
+/// The answer of [`Phone::prepare`] when there is something to do.
+#[derive(Deserialize)]
+struct PreparedJson {
+    ask: bool,
+    #[serde(default)]
+    args: Map<String, Value>,
+    #[serde(default)]
+    facts: Map<String, Value>,
+    #[serde(default)]
+    consent: Option<String>,
+}
+
+/// Lets the phone look at one of its own actions before it happens. An answer that is no valid JSON counts as a
+/// failure: nobody is asked and nothing is done, for it may have been a "must ask".
+fn prepare(phone: &dyn Phone, def: &Action, mut action: Checked, ask: bool) -> Result<Prepared, Value> {
+    let answer = object(&phone.prepare(action.id.clone(), Value::Object(action.args.clone()).to_string()));
+    if answer["ok"] == false {
+        return Err(answer);
+    }
+    let found: PreparedJson = serde_json::from_value(answer).map_err(|_| json!({"ok": false, "error": "failed"}))?;
+    let consent = found.consent.filter(|service| !service.is_empty());
+    let ask = ask || found.ask || consent.is_some();
+    if ask {
+        // the action is carried out with these arguments, so they are only ones it has
+        let args: Map<String, Value> = found.args.into_iter().filter(|(name, v)| (v.is_string() || v.is_number() || v.is_boolean()) && def.args.iter().any(|a| a.name == *name)).collect();
+        if !args.is_empty() || !found.facts.is_empty() {
+            action.args.extend(args.clone());
+            action.target = Some(Target { keys: Vec::new(), args, facts: found.facts });
+        }
+    }
+    Ok(Prepared { action, ask, consent })
+}
+
+impl Executor for Run<'_> {
+    fn now_ms(&self) -> i64 {
+        self.phone.now_ms()
+    }
+
+    fn execute(&self, action: &Checked, consent: Option<&str>) -> Value {
+        let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
+        if def.exec == "host" {
+            return call(self.phone, action, consent);
+        }
+        // the tool loop carries out an action that needs confirmation only after the user said yes: the skill does
+        // not ask a second time
+        let confirmed = def.confirm || def.risk.needs_confirmation();
+        let reply = {
+            let mut engine = self.engine.lock().unwrap();
+            let reply = engine.execute_checked(action, self.lang, confirmed);
+            if reply.kind == ReplyKind::Question {
+                engine.cancel_question();
+            }
+            reply
+        };
+        let result = reply.tool_result();
+        // "There is no timer." is a finished sentence, but nothing was done
+        if result["ok"] == json!(true) {
+            self.replies.borrow_mut().push(reply);
+        }
+        result
+    }
+
+    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
+        reads::together(self.phone, actions)
+    }
+
+    fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {
+        match registry().get(&action.id) {
+            Some(def) if def.exec == "host" => prepare(self.phone, def, action, ask),
+            _ if ask => {
+                let action = self.engine.lock().unwrap().resolve(action, self.lang).map_err(|reply| reply.tool_result())?;
+                Ok(Prepared { action, ask, consent: None })
+            }
+            _ => Ok(Prepared { action, ask, consent: None }),
+        }
+    }
+}

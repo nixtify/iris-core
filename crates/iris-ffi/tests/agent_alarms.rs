@@ -172,7 +172,7 @@ fn a_yes_after_the_time_of_the_alarm_turns_nothing_off_and_the_model_learns_why(
     }
     // a time that is not the next alarm's: it has come, and the question had no day
     let expected = not_found(on_friday(json!({"time": "07:30", "may_be_ringing": true})));
-    assert_eq!(confirmed(&json!({"time": "07:30"}), then, quiet(ALARM + 45 * MINUTE, FRIDAY)), (expected, vec![]));
+    assert_eq!(confirmed(&json!({"time": "07:30"}), quiet(ALARM + 40 * MINUTE, FRIDAY), quiet(ALARM + 45 * MINUTE, FRIDAY)), (expected, vec![]));
 }
 
 /// Asked before 06:45 about the alarm of today, which the user then turns off by hand. The phone names another one, or tells no

@@ -1,5 +1,7 @@
 [tools]
 "timer.set" = "Start a countdown timer."
+"timer.sequence" = "Start several timers one after the other as one sequence, also in rounds. Only when things run in turn; what runs at the same time is one timer_set each."
+"timer.skip" = "Go to the next step of a sequence at once, also when it waits or is paused."
 "timer.cancel" = "Cancel a running timer. Only when the user asks for it."
 "timer.pause" = "Pause a running timer."
 "timer.resume" = "Resume a paused timer."
@@ -8,6 +10,12 @@
 
 [args]
 "timer.set.label" = "What the timer is for, such as pasta."
+"timer.sequence.steps" = "At least two steps; the steps of a round only once."
+"timer.sequence.steps.name" = "Only when the user says what the step is."
+"timer.sequence.steps.wait" = "True: wait after the step until the user goes on."
+"timer.sequence.rounds" = "How often all steps run."
+"timer.sequence.label" = "What the sequence is for."
+"timer.skip.label" = "Which sequence."
 "timer.cancel.label" = "Which timer; only needed when several run."
 "timer.cancel.all" = "True to cancel all timers, with label all of that name."
 "timer.pause.label" = "Which timer."

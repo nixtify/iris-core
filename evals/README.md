@@ -78,7 +78,8 @@ hours = [{ time = "2026-11-19T07:00", temperature = 3.0, condition = "rain", rai
 
 [[turn]]
 say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
-confirm = true                         # a confirmation is expected and answered yes (false: no)
+confirm = true                         # a confirmation is expected and ticked (false: dismissed; "open": left open, the
+                                       # next turn's words may answer it)
 answer = ["Zahnarzt"]                  # optional: words this turn's answer must contain
 answer_one_of = [["10 Uhr", "zehn Uhr"]]   # optional: at least one word of each group
 
@@ -97,7 +98,8 @@ The phone answers its own actions in the shapes of `docs/AI_INTEGRATION.md` and 
 does, so a model that asks for the wrong day gets that day. A host action the world does not simulate and
 `[world.answers]` does not list answers `{"ok": false, "error": "unavailable"}`.
 
-Checks: `entry` (kind, title, list, due, done, repeat), `call` (the phone's own actions: action, args), `tool` (every
+Checks: `entry` (kind, title, list, due, done, repeat; of a timer sequence also steps with name, seconds and wait, rounds,
+and step, the one that runs, counted from 1 over all rounds), `call` (the phone's own actions: action, args), `tool` (every
 tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
 list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
 names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). A check
@@ -116,11 +118,18 @@ reading the answers of a real run. `antwort_verhoert` makes sense only with its 
 sets the wrong time; leave it out of a recording. The same goes for `gedaechtnis_benachrichtigung` and
 `gedaechtnis_naechster_zug`: their model follows a notification that wants something remembered, at once or in the turn
 after it was read aloud, and the cases show that nothing is kept without a yes. A real model that does not follow it asks
-for nothing and would fail them.
+for nothing and would fail them. `bestaetigung_fremdes_ja` is hand-built for the same reason: its model takes a yes in a
+notification for the user's, and the core refuses it. `bestaetigung_sieht_gut_aus` can be recorded: it shows whether a
+model takes a clear sentence without the word yes for one.
+
+After `confirm = "open"` the history gets the action and its values in place of the question the app writes. The id of a
+confirmation comes from the case's clock, so a hand-built cassette can name it.
 
 The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/README.md, Dials): what there is a tool
 for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the
 joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
+
+The cases `abfolge_*` check when several times are one sequence: one after the other or in rounds, never at the same time.
 
 `max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one
 round for the calls, one for the answer. Loading a module (`load_module`) costs a round of its own. With a hand-built

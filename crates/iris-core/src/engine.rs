@@ -9,11 +9,12 @@
 
 mod target;
 
-use crate::entry::EntryKind;
+use crate::entry::{Entry, EntryKind};
 use crate::host::Host;
 use crate::lang::{LangPack, Messages};
 use crate::reply::{Reply, ReplyKind};
 use crate::ring;
+use crate::sequence::Moved;
 use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slots};
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
@@ -477,8 +478,12 @@ impl Engine {
     }
 
     fn take_back(&mut self, lang: &LangPack, now_ms: i64) -> Reply {
-        let Some((_, journal, restore)) = self.undo.take().filter(|(at, _, _)| now_ms - at <= self.undo_ttl_ms) else {
+        let Some((acted_ms, journal, restore)) = self.undo.take().filter(|(at, _, _)| now_ms - at <= self.undo_ttl_ms) else {
             return Reply::done(lang.messages.get("nothing_to_undo", &[])).with_error("nothing_to_undo", serde_json::json!({}));
+        };
+        let earlier = match undo::earlier(&journal, self.store.as_ref(), acted_ms, now_ms) {
+            Ok(entries) => entries,
+            Err(entry) => return Reply::failed(lang.messages.get("undo_moved_on", &[])).with_error("moved_on", undo::moved_on(&entry)),
         };
         let changes = undo::changes(&journal, self.store.as_ref());
         let mut rings = Vec::new();
@@ -486,7 +491,7 @@ impl Engine {
         for token in restore.iter().rev() {
             restored &= self.host.restore(token).is_ok();
         }
-        for (id, before) in journal.into_iter().rev() {
+        for (id, before) in earlier.into_iter().rev() {
             self.host.unschedule(&id);
             match before {
                 Some(entry) => {
@@ -516,9 +521,13 @@ impl Engine {
         self.memory.insert("reminder.fired".into(), (id.to_string(), self.host.now_ms()));
     }
 
-    /// The app reports that a reminder or timer went off. A repeating entry is planned again; the others are finished.
+    /// The app reports that a reminder or timer went off. A repeating entry is planned again and a timer sequence goes on;
+    /// the others are finished.
     pub fn fired(&mut self, id: &str) {
         let Some(mut entry) = self.store.get(id) else { return };
+        if entry.sequence.is_some() {
+            return self.sequence_fired(entry);
+        }
         let now = Timestamp::from_millisecond(self.host.now_ms()).unwrap_or(Timestamp::UNIX_EPOCH);
         let next = entry.due_at.and_then(|d| Timestamp::from_millisecond(d).ok()).and_then(|due| next_occurrence(due, &entry.repeat, &entry.zone, now));
         if entry.kind == EntryKind::Reminder {
@@ -538,6 +547,23 @@ impl Engine {
             self.store.delete(id);
         } else {
             self.store.put(entry);
+        }
+    }
+
+    fn sequence_fired(&self, mut entry: Entry) {
+        // it rang, so its time has come, whatever the clock says now
+        let now = entry.due_at.map_or(self.host.now_ms(), |due| due.max(self.host.now_ms()));
+        match entry.catch_up(now) {
+            Moved::Not => {}
+            Moved::Ended => {
+                self.store.delete(&entry.id);
+            }
+            Moved::Waits => self.store.put(entry),
+            Moved::Step => {
+                self.store.put(entry.clone());
+                // as for a repeating reminder: nobody listens here
+                let _ = self.host.schedule(&entry);
+            }
         }
     }
 

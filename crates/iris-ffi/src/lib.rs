@@ -43,20 +43,35 @@ pub trait Phone: Send + Sync {
     /// ring late.
     fn has_capability(&self, name: String) -> bool;
 
-    /// Carries out one of the phone's own actions (`exec = "host"` in `modules/<id>/module.toml`, e.g. `school.timetable`) that the
-    /// model called, with its checked arguments (JSON object). Returns JSON `{"ok": true, ...}` with what the model
+    /// Looks at one of the phone's own actions (`exec = "host"` in `modules/<id>/module.toml`, e.g. `call.start`) that the
+    /// model wants to call, with its checked arguments (JSON object), **and changes nothing**. Asked once before every
+    /// such call. Returns JSON:
+    /// - `{"ask": false}`: nothing speaks against carrying it out. An action that always needs a yes still gets its
+    ///   question.
+    /// - `{"ask": true, "args": {...}, "facts": {...}, "consent": "genius.com"}`: the user must say yes first; all but
+    ///   `ask` can be missing. `args` are the action's own arguments with the real names in them (the contact "Oma Erika"
+    ///   for "Oma"): the question shows them, and [`Phone::call`] gets them. `facts` is what else the question should
+    ///   say, such as the number. `consent` names the online service this yes also agrees to, and always asks. Send
+    ///   `args` and `facts` for an action that always needs a yes too, whatever `ask` says.
+    /// - `{"ok": false, "error": "not_found" | "ambiguous" | ..., "choices": [...]}`: there is nothing to ask about. The
+    ///   model reads this as the result of its call, and nothing is carried out.
+    ///
+    /// Anything else counts as `failed`. Called on the thread that runs the turn.
+    fn prepare(&self, action: String, args: String) -> String;
+
+    /// Carries out one of the phone's own actions that the model called, with its checked arguments (JSON object).
+    /// Returns JSON `{"ok": true, ...}` with what the model
     /// needs to know (data that was read, a short text), or `{"ok": false, "error": "<code>"}`. An action that needs
     /// the user's confirmation was confirmed before this is called.
+    ///
+    /// `consent`: the online service the user agreed to with exactly this action, as `prepare` named it. The app keeps
+    /// the consent when it is the service of this action, and only here. Without a yes of the user it is `None`, and an
+    /// action whose service has no consent answers `denied` without a request.
     ///
     /// Must be safe to call from several threads: actions that only read (`risk = "read"`) and that the model asked
     /// for together come at the same time, at most four, also on threads other than the one that runs the turn. An
     /// action that changes something never overlaps with another call.
-    fn call(&self, action: String, args: String) -> String;
-
-    /// Whether this call of one of the phone's own actions must wait for the user's yes although the action does not
-    /// always need one: a favorite the user marked "ask first". Asked before [`Phone::call`]; true means the turn
-    /// waits for `agent_confirm`.
-    fn asks_first(&self, action: String, args: String) -> bool;
+    fn call(&self, action: String, args: String, consent: Option<String>) -> String;
 
     /// The model's answer so far, while it writes it: the whole text each time, without its thinking. Shown until the
     /// result of `agent_turn` or `agent_confirm` replaces it; text written before a tool call is replaced by the
@@ -384,38 +399,53 @@ impl IrisCore {
     /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached
     ///   (the user is told).
     /// - `answer`: `text` (the model's answer), `truncated`.
-    /// - `confirm`: the model wants `id` with `args`; the app asks the user and calls `agent_confirm`. `risk` is the
-    ///   action's own (`send`, `delete`, `pay`, or `act` where it asks for another reason). `args` name the real
-    ///   recipient or entry, with what tells it from others (docs/AI_INTEGRATION.md, "The loop"), so the question is
-    ///   built from them.
+    /// - `confirm`: the model wants an action the user must say yes to. The question is built from these fields: `id` (of
+    ///   this confirmation, for `agent_confirm`), `action` (such as `notification.reply`), `args` (they name the real
+    ///   recipient or entry, with what tells it from others), `risk` (`send`, `delete`, `pay`, or `act` where it asks for
+    ///   another reason), `asked` (Iris's last words were this question), `opened_at` (milliseconds since 1970, when it
+    ///   was asked first). Only when there is something to say: `consent` (the online service the yes also agrees to; the question
+    ///   names it), `yes_text` (a sentence that agrees, shown as it is; there whenever the yes must name the action),
+    ///   `needs_named` (the user agreed without naming it), `confirmed` (ticked, carried out after the running turn).
     /// - `failed`: `error` (a stable code: `authentication`, `credits`, `rate_limit`, `network`, `cancelled`, `model`,
     ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
     ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user).
     ///
     /// Except for `local` it carries `informed`: the answer may repeat what was looked up and so words of others. The app
     /// gives it back with the answer in `history`; missing there, it counts as true (docs/AI_INTEGRATION.md, "The loop").
-    /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (the
-    /// replies of the core's skills on the way, same JSON as `process`, with their cards), `tier`, `model`, and always
+    /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (what
+    /// the core's skills said, same JSON as `process`, with their cards: one for each of their actions that this call
+    /// carried out with `ok`, in the order of `done`), `tier`, `model`, and always
     /// `difficulty` and `reason` (a stable code for the log); `guidance_left_out` (ids of modules whose guidance had no
-    /// room, for the log) only when there are any. A new request drops a turn that waited for confirmation.
+    /// room, for the log) only when there are any.
+    ///
+    /// **Every result has `open`**: all confirmations that wait for the user, in the form of `confirm`, oldest first. A
+    /// new request leaves them open. The model says whether the user's words answer one, and the core checks that before
+    /// anything happens (docs/AI_INTEGRATION.md, "Open confirmations"); so the app sends every sentence here and judges
+    /// none itself. A request waits for the turn before it and for a tick.
     pub fn agent_turn(&self, request: String) -> String {
         self.agent.turn(&self.engine, &self.phone, &request)
     }
 
-    /// The user's answer to `confirm`: the action is carried out (or the model is told it was declined) and the turn
-    /// goes on. Same JSON as `agent_turn`. Blocks while the model is asked.
-    pub fn agent_confirm(&self, yes: bool) -> String {
-        self.agent.confirm(&self.engine, self.phone.as_ref(), yes)
+    /// The user ticked (`yes`) or dismissed the confirmation `id`. The turn that asked goes on, and the result is like
+    /// that of `agent_turn`. Blocks while the model is asked.
+    ///
+    /// Both count at once, also while a turn runs: a ticked action is carried out right after that turn, exactly as it
+    /// was shown and once; a dismissed one never. When nothing happens the result is `failed` without `fallback`:
+    /// `not_found` (carried out, closed or unknown), `expired` (more than ten minutes old) or `already_confirmed` (a no
+    /// after the tick).
+    pub fn agent_confirm(&self, id: String, yes: bool) -> String {
+        self.agent.confirm(&self.engine, self.phone.as_ref(), &id, yes)
     }
 
-    /// Drops a turn that waits for confirmation; its action is not carried out.
-    pub fn agent_cancel(&self) {
-        self.agent.cancel();
+    /// Closes the confirmation `id` without an answer of the model: `{"kind":"cancelled","open":[...]}`, or `failed` as
+    /// for `agent_confirm`. Counts at once and never waits.
+    pub fn agent_cancel(&self, id: String) -> String {
+        self.agent.cancel(self.phone.as_ref(), &id)
     }
 
-    /// Whether a turn waits for the user's confirmation.
-    pub fn agent_waiting(&self) -> bool {
-        self.agent.waiting()
+    /// The confirmations that wait for the user, as JSON list like `open` in the result of `agent_turn`. Never waits.
+    pub fn agent_open(&self) -> String {
+        serde_json::to_string(&self.agent.open(self.phone.as_ref())).unwrap_or_default()
     }
 
     /// The user dismissed the question the core waits on: it is dropped, and only it. Entries that exist stay.

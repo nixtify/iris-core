@@ -94,6 +94,10 @@ impl<'a> Edit<'a> {
             return Err(Error::Column { table, column: "position".into() });
         }
         self.require_inside(table, Some(id), &Row::new())?;
+        if let Slot::After(sibling) = slot {
+            // an error of its own when the draft of a part does not have it
+            self.get(table, sibling)?;
+        }
         let row = self.need(table, id)?;
         if slot == Slot::After(id) || order::is_at(&self.reader, table, &row, slot)? {
             return Ok(());

@@ -7,6 +7,7 @@ use iris_core::actions::registry;
 use std::sync::Mutex;
 
 mod after_results;
+mod confirming;
 mod days;
 mod guidance;
 mod rounds;
@@ -39,7 +40,10 @@ impl Transport for Script {
 struct Phone(Mutex<Vec<Checked>>);
 
 impl Executor for Phone {
-    fn execute(&self, action: &Checked) -> Value {
+    fn now_ms(&self) -> i64 {
+        NOW
+    }
+    fn execute(&self, action: &Checked, _: Option<&str>) -> Value {
         self.0.lock().unwrap().push(action.clone());
         json!({"ok": true})
     }
@@ -65,10 +69,43 @@ fn model() -> ModelRef {
 }
 
 // 2026-11-18 14:00 in Berlin
-const NOW: i64 = 1_795_006_800_000;
+pub(super) const NOW: i64 = 1_795_006_800_000;
 
 fn request<'a>(text: &'a str, model: &'a ModelRef, actions: &'a [&'a Action]) -> Request<'a> {
-    Request { lang: "de", now_ms: NOW, zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None }
+    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None }
+}
+
+fn new_agent(transport: Arc<dyn Transport>) -> Agent {
+    Agent::new(transport, Arc::default())
+}
+
+fn open_questions(agent: &Agent) -> Vec<Question> {
+    agent.desk.questions(NOW)
+}
+
+fn waits(agent: &Agent) -> bool {
+    !open_questions(agent).is_empty()
+}
+
+/// Ticks or declines what is open; a failure with the code of the refusal when nothing is.
+fn answer(agent: &mut Agent, yes: bool, executor: &dyn Executor) -> Outcome {
+    let id = open_questions(agent).pop().map(|q| q.id).unwrap_or_default();
+    agent.confirm(&id, yes, executor).unwrap_or_else(|refused| Outcome::Failed { error: refused.to_string(), done: Vec::new() })
+}
+
+fn dismiss(agent: &Agent) {
+    let id = open_questions(agent).pop().unwrap().id;
+    assert!(agent.desk.close(&id).is_ok());
+}
+
+/// A turn that waits, and its call without a result.
+pub(super) fn asking_session() -> (Session, ToolCall) {
+    let (m, actions) = (model(), every());
+    let mut agent = new_agent(Script::new(vec![calls(&[("note_remove", json!({"text": "Milch"}))])]));
+    assert!(matches!(agent.start(request("Lösch die Notiz mit Milch", &m, &actions), &Phone::default()), Outcome::Confirm { .. }));
+    let id = open_questions(&agent).pop().unwrap().id;
+    let Closed(open) = agent.desk.close(&id).unwrap();
+    (open.paused.session, open.paused.call)
 }
 
 fn names(request: &Value) -> Vec<String> {
@@ -78,7 +115,7 @@ fn names(request: &Value) -> Vec<String> {
 fn run_declining(agent: &mut Agent, request: Request, executor: &dyn Executor) -> Outcome {
     let mut outcome = agent.start(request, executor);
     while matches!(outcome, Outcome::Confirm { .. }) {
-        outcome = agent.confirm(false, executor);
+        outcome = answer(agent, false, executor);
     }
     outcome
 }
@@ -93,7 +130,7 @@ fn a_shopping_sentence_becomes_list_entries_and_the_model_answers() {
     let script = Script::new(vec![calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch", "Eier", "Brot"]}))]), text("Steht auf der Einkaufsliste.")]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script.clone()).start(request("Wir brauchen noch Milch, Eier und Brot", &m, &actions), &phone);
+    let outcome = new_agent(script.clone()).start(request("Wir brauchen noch Milch, Eier und Brot", &m, &actions), &phone);
     match outcome {
         Outcome::Answer { text, done, .. } => {
             assert_eq!(text, "Steht auf der Einkaufsliste.");
@@ -122,7 +159,7 @@ fn an_invalid_call_goes_back_to_the_model_and_nothing_happens() {
     ]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script.clone()).start(request("Erinnere mich morgen um 9 an den Zahnarzt", &m, &actions), &phone);
+    let outcome = new_agent(script.clone()).start(request("Erinnere mich morgen um 9 an den Zahnarzt", &m, &actions), &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert_eq!(phone.ids(), ["reminder.create"]);
     let second = script.sent()[1]["messages"].as_array().unwrap().last().unwrap().clone();
@@ -137,7 +174,7 @@ fn the_model_reads_which_entry_of_a_list_did_not_fit() {
     ]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script.clone()).start(request("Milch, Eier, Brot und Butter auf die Liste", &m, &actions), &phone);
+    let outcome = new_agent(script.clone()).start(request("Milch, Eier, Brot und Butter auf die Liste", &m, &actions), &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert!(phone.ids().is_empty());
     let sent = script.sent()[1]["messages"].as_array().unwrap().clone();
@@ -152,38 +189,25 @@ fn sending_waits_for_the_user_and_a_no_is_never_carried_out() {
     let script = Script::new(vec![reply.clone(), text("Gut, ich schicke nichts."), reply, text("Gesendet.")]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let mut agent = Agent::new(script.clone());
+    let mut agent = new_agent(script.clone());
     let outcome = agent.start(request("Antworte Alex, dass ich in zehn Minuten da bin", &m, &actions), &phone);
     match &outcome {
-        Outcome::Confirm { id, risk, args, .. } => {
+        Outcome::Confirm { question: Question { action: id, risk, args, .. }, .. } => {
             assert_eq!(id, "notification.reply");
             assert_eq!(*risk, Risk::Send);
             assert_eq!(args["message"], "Bin in zehn Minuten da");
         }
         other => panic!("{other:?}"),
     }
-    assert!(agent.waiting() && phone.ids().is_empty());
-    assert!(matches!(agent.confirm(false, &phone), Outcome::Answer { .. }));
+    assert!(waits(&agent) && phone.ids().is_empty());
+    assert!(matches!(answer(&mut agent, false, &phone), Outcome::Answer { .. }));
     assert!(phone.ids().is_empty());
     let declined = script.sent()[1]["messages"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(declined["content"], json!({"ok": false, "error": "declined"}).to_string());
     // asked again, this time confirmed
     assert!(matches!(agent.start(request("Antworte Alex, dass ich in zehn Minuten da bin", &m, &actions), &phone), Outcome::Confirm { .. }));
-    assert!(matches!(agent.confirm(true, &phone), Outcome::Answer { .. }));
+    assert!(matches!(answer(&mut agent, true, &phone), Outcome::Answer { .. }));
     assert_eq!(phone.ids(), ["notification.reply"]);
-}
-
-#[test]
-fn a_new_turn_drops_a_waiting_confirmation() {
-    let script = Script::new(vec![calls(&[("note_remove", json!({"text": "Milch"}))]), text("Wie spät?")]);
-    let phone = Phone::default();
-    let (m, actions) = (model(), every());
-    let mut agent = Agent::new(script);
-    assert!(matches!(agent.start(request("Lösch die Notiz mit Milch", &m, &actions), &phone), Outcome::Confirm { .. }));
-    let _ = agent.start(request("Wie spät ist es", &m, &actions), &phone);
-    assert!(!agent.waiting());
-    assert!(matches!(agent.confirm(true, &phone), Outcome::Failed { .. }));
-    assert!(phone.ids().is_empty());
 }
 
 #[test]
@@ -193,7 +217,7 @@ fn a_tool_that_is_not_on_offer_is_refused() {
     let m = model();
     let only_notes = [registry().get("note.add").unwrap()];
     let likely = ["note".to_string()];
-    let outcome = Agent::new(script.clone()).start(Request { likely: &likely, ..request("Timer eine Minute", &m, &only_notes) }, &phone);
+    let outcome = new_agent(script.clone()).start(Request { likely: &likely, ..request("Timer eine Minute", &m, &only_notes) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert!(phone.ids().is_empty());
     assert_eq!(names(&script.sent()[0]), ["note_add"]);
@@ -212,7 +236,7 @@ fn a_request_sends_the_likely_and_base_tools_and_the_model_loads_more_in_one_ste
     let phone = Phone::default();
     let (m, actions) = (model(), every());
     let likely = ["timer".to_string()];
-    let outcome = Agent::new(script.clone()).start(Request { likely: &likely, ..request("Stell einen Timer auf zehn Minuten und sag mir, ob es morgen regnet", &m, &actions) }, &phone);
+    let outcome = new_agent(script.clone()).start(Request { likely: &likely, ..request("Stell einen Timer auf zehn Minuten und sag mir, ob es morgen regnet", &m, &actions) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
     assert_eq!(phone.ids(), ["timer.set", "weather.forecast"]);
     let sent = script.sent();
@@ -237,7 +261,7 @@ fn loading_an_unknown_module_is_refused_and_an_available_tool_works_without_load
     let phone = Phone::default();
     let (m, actions) = (model(), every());
     let likely = ["timer".to_string()];
-    let outcome = Agent::new(script.clone()).start(Request { likely: &likely, ..request("Milch auf die Liste", &m, &actions) }, &phone);
+    let outcome = new_agent(script.clone()).start(Request { likely: &likely, ..request("Milch auf die Liste", &m, &actions) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert_eq!(phone.ids(), ["list.add"]);
     let messages = script.sent()[1]["messages"].as_array().unwrap().clone();
@@ -249,7 +273,7 @@ fn a_model_that_never_stops_calling_tools_ends_the_turn() {
     let replies = (0..MAX_ROUNDS).map(|_| calls(&[("clock_time", json!({}))])).collect();
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(Script::new(replies)).start(request("Wie spät ist es", &m, &actions), &phone);
+    let outcome = new_agent(Script::new(replies)).start(request("Wie spät ist es", &m, &actions), &phone);
     match outcome {
         Outcome::Failed { error, done } => {
             assert_eq!(error, "steps");
@@ -264,7 +288,7 @@ fn a_provider_error_ends_the_turn_with_its_code() {
     let script = Arc::new(Script { replies: Mutex::new(VecDeque::from([(402, json!({"error": {"code": 402}}))])), sent: Mutex::new(Vec::new()) });
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script).start(request("Hallo", &m, &actions), &phone);
+    let outcome = new_agent(script).start(request("Hallo", &m, &actions), &phone);
     assert_eq!(outcome, Outcome::Failed { error: "credits".into(), done: vec![] });
 }
 
@@ -276,7 +300,7 @@ fn several_calls_in_one_reply_are_carried_out_in_order() {
     ]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(script).start(request("Zehn Minuten Timer für Nudeln und mach das Licht an", &m, &actions), &phone);
+    let outcome = new_agent(script).start(request("Zehn Minuten Timer für Nudeln und mach das Licht an", &m, &actions), &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert_eq!(phone.ids(), ["timer.set", "flashlight.set"]);
 }
@@ -291,7 +315,7 @@ fn the_history_is_bounded_and_carries_only_texts() {
     history.push(earlier(Message::Tool { tool_call_id: "x".into(), content: "{}".into() }));
     let mut r = request("Und jetzt?", &m, &actions);
     r.history = &history;
-    let _ = run_declining(&mut Agent::new(script.clone()), r, &phone);
+    let _ = run_declining(&mut new_agent(script.clone()), r, &phone);
     let messages = script.sent()[0]["messages"].as_array().unwrap().clone();
     assert_eq!(messages.len(), 1 + crate::MAX_HISTORY + 1);
     assert!(messages.iter().all(|m| m["role"] != "tool"));
@@ -338,7 +362,7 @@ fn a_streamed_turn_shows_the_answer_while_it_is_written() {
     let on_text: crate::stream::TextSink = Arc::new(move |t: &str| s.lock().unwrap().push(t.to_string()));
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = Agent::new(transport.clone()).start(Request { on_text: Some(on_text), ..request("Stell einen Timer auf zehn Minuten", &m, &actions) }, &phone);
+    let outcome = new_agent(transport.clone()).start(Request { on_text: Some(on_text), ..request("Stell einen Timer auf zehn Minuten", &m, &actions) }, &phone);
     match outcome {
         Outcome::Answer { text, .. } => assert_eq!(text, "Der Timer läuft zehn Minuten."),
         other => panic!("{other:?}"),

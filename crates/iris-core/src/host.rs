@@ -18,6 +18,9 @@ pub enum Capability {
     RingReminder,
     /// Alert at the minute. Without it Android may put an alarm off.
     RingExact,
+    /// Moves a timer sequence on by itself (`Entry::sequence`, docs/AI_INTEGRATION.md). An app that does not know the
+    /// field would drop it and ring for the first step only, so without this no sequence is offered.
+    TimerSequence,
     /// The user's task app (Tasks.org, jtx Board, OpenTasks, CalDAV).
     Tasks,
     /// The device calendar.

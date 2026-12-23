@@ -127,6 +127,7 @@ list_and = "and"
 [messages]
 undone = "Okay, undone."
 undo_failed = "Undo failed."
+undo_moved_on = "I can no longer take that back: the step is over by now."
 # added when a timer or reminder is back, but the phone will not ring for it, or not on time
 ring_denied = "Allow notifications for Iris, or nothing will ring."
 ring_failed = "But the phone did not accept the alarm, so it will not ring."

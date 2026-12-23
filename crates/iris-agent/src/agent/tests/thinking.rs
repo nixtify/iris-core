@@ -16,7 +16,7 @@ fn shown(model: &ModelRef, turns: Vec<Vec<String>>) -> Vec<(Vec<String>, Outcome
         let s = seen.clone();
         let on_text: crate::stream::TextSink = Arc::new(move |t: &str| s.lock().unwrap().push(t.to_string()));
         let actions = every();
-        let outcome = Agent::new(transport).start(Request { on_text: Some(on_text), ..request("Wie wird das Wetter?", model, &actions) }, &Phone::default());
+        let outcome = Agent::new(transport, Arc::default()).start(Request { on_text: Some(on_text), ..request("Wie wird das Wetter?", model, &actions) }, &Phone::default());
         let seen = seen.lock().unwrap().clone();
         (seen, outcome)
     }).collect()

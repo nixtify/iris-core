@@ -65,9 +65,10 @@ pub(crate) fn show<T>(
     path: impl Fn(&T) -> Result<Vec<String>>,
     texts: impl Fn(&T) -> Result<Vec<String>>,
 ) -> Result<Hits<T>> {
-    let words: Vec<String> = words(query).map(|(_, folded)| folded).collect();
     // the index holds groups of three, so in a text nothing shorter was found
-    let long: Vec<String> = words.iter().filter(|word| word.chars().count() >= 3).cloned().collect();
+    let in_index = |word: &str| spellings(word).iter().any(|spelling| spelling.chars().count() >= 3);
+    let long: Vec<String> = words(query).filter(|(word, _)| in_index(word)).map(|(_, folded)| folded).collect();
+    let words: Vec<String> = words(query).map(|(_, folded)| folded).collect();
     let total = rows.len();
     let show = |row| {
         let folded = fold_search(title(&row));
@@ -92,12 +93,16 @@ pub(crate) fn phrases(word: &str) -> String {
     spellings(word).iter().map(|spelling| format!("\"{}\"", spelling.replace('"', "\"\""))).collect::<Vec<_>>().join(" OR ")
 }
 
+/// The characters the index leaves out of a text (`schema_v3.sql`). It is asked without them, and only them: others that
+/// nobody sees, such as the one in "❤\u{fe0f}", are in the index.
+const HIDDEN: [char; 8] = ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{feff}'];
+
 /// The index keeps "ß" apart from "ss", which names and titles do not. So it is asked for both at every place of the
 /// word: "Wasserstraße" has one of each, and may be typed or written with two of the same.
 fn spellings(word: &str) -> Vec<String> {
     /// Four places in every combination. Real words have fewer; behind that only "ss" is tried.
     const MOST: usize = 16;
-    let typed = word.to_lowercase();
+    let typed = word.replace(HIDDEN, "").to_lowercase();
     let double = typed.replace('ß', "ss");
     let mut parts = double.split("ss");
     let mut all = vec![parts.next().unwrap_or_default().to_string()];
@@ -109,4 +114,21 @@ fn spellings(word: &str) -> Vec<String> {
         all.push(typed);
     }
     all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each text the index gets loses exactly the characters a query loses.
+    #[test]
+    fn the_index_leaves_out_what_a_query_does() {
+        let schema = include_str!("workspace/schema_v3.sql");
+        let texts: Vec<&str> = schema.lines().filter(|line| line.trim_start().starts_with("replace(")).collect();
+        assert_eq!(texts.len(), 5);
+        for text in texts {
+            let left_out = text.split("char(0x").skip(1).map(|rest| u32::from_str_radix(rest.split(')').next().unwrap(), 16).unwrap());
+            assert!(left_out.eq(HIDDEN.map(u32::from)), "{text}");
+        }
+    }
 }

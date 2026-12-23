@@ -139,14 +139,14 @@ impl Phone for EvalPhone {
     fn has_capability(&self, name: String) -> bool {
         !self.0.lock().unwrap().world.missing.contains(&name)
     }
-    fn call(&self, action: String, args: String) -> String {
+    fn call(&self, action: String, args: String, _consent: Option<String>) -> String {
         let args: Value = serde_json::from_str(&args).unwrap_or(Value::Null);
         let mut s = self.0.lock().unwrap();
         s.calls.push((action.clone(), args.clone()));
         answers::answer(&mut s, &action, &args).to_string()
     }
-    fn asks_first(&self, _action: String, _args: String) -> bool {
-        false
+    fn prepare(&self, _action: String, _args: String) -> String {
+        json!({"ask": false}).to_string()
     }
     fn agent_text(&self, _text: String) {
         let mut s = self.0.lock().unwrap();

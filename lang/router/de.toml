@@ -8,6 +8,10 @@ multi = [
   '(?iu)\b(und danach|und dann|danach|dann noch|au[ßs]erdem|und noch)\b',
   '(?iu)\bund\s+(?:auch\s+)?(?:stell|mach|setz|schreib|schick|ruf|erinner|zeig|spiel|[öo]ffne|l[öo]sch|sag|trag|leg|wecke?|starte?)\w*\b',
   '(?iu)\bund\s+(?:ob|wie|wann|wo|was|welche\w*)\b',
+  # mehrere Dauern in einem Satz: nacheinander, gleichzeitig oder in Runden
+  '(?iu)\b(?:sekunden?|minuten?|stunden?)\b.*\bdann\b|\btimer\b.*\bdann\b.*\b(?:sekunden?|minuten?|stunden?)\b',
+  '(?iu)\bminuten?\b.*\bminuten?\b|\bsekunden?\b.*\b(?:sekunden?|minuten?)\b|\bstunden?\b.*\bstunden?\b',
+  '(?iu)\b(?:runden|durchg[äa]nge)\b',
 ]
 # Daten nachsehen und zusammenführen statt eines einzelnen Nachschlagens
 combine = [
