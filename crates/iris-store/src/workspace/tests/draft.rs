@@ -187,7 +187,7 @@ fn there_is_one_draft_at_a_time() {
     f.begin_draft(&step, None).unwrap();
 }
 
-/// While the preview waits, its step can neither end nor be taken back.
+/// While the preview waits, its step can neither end nor be taken back, and it changes nothing beside the draft.
 #[test]
 fn the_step_of_a_draft_waits_with_it() {
     let f = filled();
@@ -195,6 +195,12 @@ fn the_step_of_a_draft_waits_with_it() {
     assert!(!f.end_step(&draft.step_id).unwrap());
     assert_eq!(f.step(&draft.step_id).unwrap().state, State::Open);
     assert_eq!(fault(f.undo(&draft.step_id)), DraftFault::Exists);
+    assert_eq!(fault(f.edit(&draft.step_id, |e| note(e, "daneben", None))), DraftFault::Exists);
+    assert!(!ids(&f, Table::Note).contains(&"daneben".into()));
+    // what it does outside the workspace is recorded all the same
+    f.set_effects(&draft.step_id, &json!({"timer": 1})).unwrap();
+    assert_eq!(f.latest_step(Origin::Agent, 0, None).unwrap().map(|step| step.id), Some(draft.step_id.clone()));
+    f.set_effects(&draft.step_id, &Value::Null).unwrap();
     assert_eq!(f.latest_step(Origin::Agent, 0, None).unwrap(), None);
     f.commit_draft(&draft.id, 1).unwrap();
 }

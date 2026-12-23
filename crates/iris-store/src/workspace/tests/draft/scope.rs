@@ -1,7 +1,7 @@
 //! A workspace too large to be copied: the draft holds one folder or one list, and says no to the rest.
 
 use super::*;
-use crate::{lists, notes};
+use crate::{lists, notes, tags};
 use jiff::tz::TimeZone;
 
 /// `filled()` with a second folder full of text and a second list, and a limit that leaves room for one part only.
@@ -68,18 +68,90 @@ fn a_draft_of_a_list_holds_its_items() {
     assert_eq!(["Milch", "Dose"].map(|id| f.column(Table::Task, id, "list_id")), ["Baumarkt", "Baumarkt"]);
 }
 
+/// What the step had sorted outside the part before the draft began is still sorted after the yes, and gone after the undo.
+#[test]
+fn an_order_from_before_the_draft_stays_outside_its_part() {
+    let mut f = large();
+    f.user(|e| {
+        for id in ["i1", "i2", "i3"] {
+            task(e, id, "Baumarkt", None, None)?;
+            task(e, &format!("{id} unter"), "Baumarkt", None, Some("Dübel"))?;
+            note(e, &format!("{id} Notiz"), Some("Archiv"))?;
+        }
+        section(e, "Aldi 3", "Baumarkt").map(drop)
+    });
+    let step = begin_step(&f);
+    let start = picture(&f);
+    f.edit(&step, |e| {
+        e.reorder(Table::Task, "i3", Slot::First)?;
+        e.reorder(Table::Task, "i3 unter", Slot::After("i1 unter"))?;
+        e.reorder(Table::Note, "i3 Notiz", Slot::First)?;
+        e.reorder(Table::Note, "i2 Notiz", Slot::After("alt"))?;
+        // from the part to a place in the middle, and then the draft goes on with one of them
+        set(e, Table::Note, "Idee", json!({"folder_id": "Archiv"}))?;
+        e.reorder(Table::Note, "Idee", Slot::After("alt"))?;
+        e.reorder(Table::Section, "Aldi 3", Slot::First)
+    })
+    .unwrap();
+    let before = picture(&f);
+    f.ws.limits.data = 12_000;
+    let (draft, open) = begin(&f, &step, Scope::Folder("Schule".into()));
+    open.edit(|e| set(e, Table::Note, "Brüche", json!({"title": "x"}))).unwrap();
+    open.edit(|e| set(e, Table::Note, "i3 Notiz", json!({"folder_id": "Mathe"}))).unwrap();
+    open.edit(|e| set(e, Table::Note, "i3 Notiz", json!({"folder_id": "Archiv"}))).unwrap();
+    // in front of one it knows, a place is meant
+    open.edit(|e| set(e, Table::Note, "Brüche", json!({"folder_id": "Archiv"})).and(e.reorder(Table::Note, "Brüche", Slot::After("Idee")))).unwrap();
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    let mut wanted = before.1.clone();
+    let archive = wanted.get_mut("note folder_id=\"Archiv\"").unwrap();
+    assert_eq!(*archive, ["i3 Notiz", "alt", "Idee", "i2 Notiz", "i1 Notiz"]);
+    *archive = ["alt", "Idee", "Brüche", "i2 Notiz", "i1 Notiz", "i3 Notiz"].map(String::from).into();
+    wanted.remove("note folder_id=\"Mathe\"");
+    assert_eq!(picture(&f).1, wanted);
+    f.undo(&step).unwrap();
+    assert_eq!(picture(&f), start);
+}
+
+/// The item comes before what lies in it, also when the draft has moved only the item.
+#[test]
+fn a_new_item_moves_with_its_subtask_outside_the_part() {
+    let f = large();
+    let step = begin_step(&f);
+    f.edit(&step, |e| task(e, "neu", "Baumarkt", None, None).and(task(e, "darunter", "Baumarkt", None, Some("neu")))).unwrap();
+    let (draft, open) = begin(&f, &step, Scope::Folder("Schule".into()));
+    open.edit(|e| set(e, Table::Task, "neu", json!({"section_id": "Aldi 2"}))).unwrap();
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    assert_eq!(["section_id", "list_id"].map(|c| f.column(Table::Task, "neu", c)), ["Aldi 2", "Baumarkt"]);
+    assert_eq!(f.column(Table::Task, "darunter", "parent_id"), "neu");
+}
+
+/// Below an item of the part everything is known, so the first place there is the first.
+#[test]
+fn subtasks_in_the_part_go_where_the_draft_put_them() {
+    let f = large();
+    f.user(|e| task(e, "Glas", "Einkauf", None, Some("Milch")));
+    let (draft, open) = begin(&f, &begin_step(&f), Scope::List("Einkauf".into()));
+    open.edit(|e| e.reorder(Table::Task, "Glas", Slot::First)).unwrap();
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    assert_eq!(picture(&f).1["task parent_id=\"Milch\""], ["Glas", "Dose"]);
+}
+
 #[test]
 fn everything_outside_is_refused_and_not_shown_as_empty() {
     let f = large();
     let (_, open) = begin(&f, &begin_step(&f), Scope::Folder("Schule".into()));
     type Call<'a> = &'a dyn Fn(&mut Edit) -> Result<()>;
-    let calls: [Call; 12] = [
+    let calls: [Call; 13] = [
         &|e| e.need(Table::Note, "alt").map(drop),
         &|e| e.get(Table::Task, "Milch").map(drop),
         &|e| set(e, Table::Note, "alt", json!({"title": "x"})),
         &|e| set(e, Table::Folder, "Archiv", json!({"name": "x"})),
         &|e| set(e, Table::List, "Einkauf", json!({"name": "x"})),
         &|e| e.reorder(Table::Folder, "Archiv", Slot::Last),
+        &|e| e.reorder(Table::Note, "Brüche", Slot::After("alt")),
         &|e| e.delete(Table::Folder, "Archiv"),
         &|e| e.delete(Table::List, "Einkauf"),
         &|e| e.delete(Table::Section, "Aldi"),
@@ -98,7 +170,11 @@ fn everything_outside_is_refused_and_not_shown_as_empty() {
     }
     assert!(outside(open.try_read(|r| lists::contents(r, "Einkauf", &TimeZone::UTC, None).map(drop))));
     assert_eq!(open.try_read(|r| notes::contents(r, Some("Mathe"), sort)).unwrap().notes.len(), 1);
+    assert!(outside(open.try_read(|r| lists::item::get(r, "Milch").map(drop))));
+    assert!(outside(open.try_read(|r| notes::tagged(r, "Eilig").map(drop))));
+    assert!(outside(open.try_read(|r| tags::holders(r, tags::Owner::Note, "eilig").map(drop))));
     // what is nowhere is still just that
+    assert!(matches!(open.try_read(|r| lists::item::get(r, "gibt es nicht")), Err(crate::refusal::Error::Refused(_))));
     assert!(matches!(open.read(|r| r.need(Table::Note, "gibt es nicht")), Err(Error::NoRow { .. })));
 }
 

@@ -16,8 +16,8 @@ drafts alike, is `src/workspace/replay.rs`.
 | `reject_draft(id)` | The no: nothing of the step's data stays. Returns what the step had changed before the draft, so the answer can say that it went too. What the step did outside the workspace stays recorded with it. |
 | `abort_draft(id)` | The model failed or the work was stopped: the draft goes, what the step had changed before it comes back. |
 
-There is one draft at a time. It never expires. Its step stays open as long as it does, cannot be undone meanwhile and is
-not cleared away with old steps. The commit makes the step the latest one, so "take that back" means the rebuild, however
+There is one draft at a time. It never expires. Its step stays open as long as it does. Meanwhile it cannot be undone,
+cannot change the workspace beside the draft, and is not cleared away with old steps. The commit makes the step the latest one, so "take that back" means the rebuild, however
 long it has waited.
 
 Between the copy and the transaction of `begin_draft` the workspace is not locked. If the person changes a row of the step
@@ -104,7 +104,9 @@ The table `outside` in its file names what it does not know in full.
 
 - Changing, moving or deleting something outside, or reading what lies in it, returns `draft_scope`. A query of its own that
   lists the content of a folder or a list calls `Reader::require_known` first, or it would show a full folder as empty.
-- What moves to a place outside goes last there.
+- What moves to a place outside goes last there, also when the draft put it first, because it does not know the others. Only
+  in front of a row the step had touched before does it keep its place. An order the step had changed there before the
+  draft stays as it was, and what left such a place and came back has its old place again.
 - The search finds only what is in the part. An overview counts nothing for a list or a folder outside, so a 0 there means
   that nobody looked (`lists::overview`, `notes::contents`).
 
@@ -120,7 +122,7 @@ The table `outside` in its file names what it does not know in full.
 
 | Code | |
 |---|---|
-| `draft_exists` | There is a draft already; also when its step is to be undone. |
+| `draft_exists` | There is a draft already; also when its step is to be undone or to change the workspace beside it. |
 | `draft_failed` | No draft was made, the person has changed the rows named. |
 | `draft_scope` | The draft does not hold this part. |
 | `too_large` | Also the folder or the list alone is above the limit, or none was named. |
