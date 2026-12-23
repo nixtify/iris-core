@@ -4,7 +4,7 @@
 use crate::Phone;
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Question, Refused};
+use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Privacy, Question, Refused};
 use iris_core::{Engine, Reply};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -39,6 +39,9 @@ pub(crate) struct TurnJson {
     /// `[{"role":"user"|"assistant","content","informed"?}]`.
     #[serde(default)]
     history: Vec<Earlier>,
+    /// The names of the phone the model must not read: `{"contacts":[…],"places":[…]}`. Missing: nothing is hidden.
+    #[serde(default)]
+    privacy: Option<Privacy>,
 }
 
 #[derive(Deserialize, Default)]
@@ -148,6 +151,7 @@ impl AgentSlot {
             actions: &actions,
             likely: &likely,
             on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
+            privacy: r.privacy.as_ref(),
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, replies: RefCell::default() };
         let outcome = agent.start(request, &run);
