@@ -129,7 +129,7 @@ impl OptionsJson {
 }
 
 /// The answer of `agent_turn`, `agent_confirm`: the router's decision, the outcome of the tool loop and the replies
-/// of the core's skills on the way (with their cards).
+/// of the core's skills to what worked (with their cards).
 #[derive(Serialize)]
 struct TurnResult<'a> {
     #[serde(flatten)]
@@ -203,7 +203,8 @@ impl Executor for Run<'_> {
             reply
         };
         let result = reply.tool_result();
-        if reply.kind == ReplyKind::Done {
+        // "There is no timer." is a finished sentence, but nothing was done
+        if result["ok"] == json!(true) {
             self.replies.borrow_mut().push(reply);
         }
         result

@@ -166,7 +166,7 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    first, what stands behind it waits. An error or a no concerns only its own call, the others go on. Each call that
    needs a yes is asked about by itself. A turn that is dropped (a new request, `agent_cancel`) carries out none of the
    calls that still waited.
-6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app. `done` lists
+6. The model's text is the answer; the replies of the skills to what worked (with their cards) go to the app. `done` lists
    what was carried out, `[{"id","risk","args","result"}]`; by `risk` the app tells a lookup (`read`) from a change.
 
 **Permissions and confirmations stay.** Android's runtime permissions are checked by the same device code as for a

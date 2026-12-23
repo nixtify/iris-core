@@ -393,8 +393,9 @@ impl IrisCore {
     ///
     /// Except for `local` it carries `informed`: the answer may repeat what was looked up and so words of others. The app
     /// gives it back with the answer in `history`; missing there, it counts as true (docs/AI_INTEGRATION.md, "The loop").
-    /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (the
-    /// replies of the core's skills on the way, same JSON as `process`, with their cards), `tier`, `model`, and always
+    /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (what
+    /// the core's skills said, same JSON as `process`, with their cards: one for each of their actions that this call
+    /// carried out with `ok`, in the order of `done`), `tier`, `model`, and always
     /// `difficulty` and `reason` (a stable code for the log); `guidance_left_out` (ids of modules whose guidance had no
     /// room, for the log) only when there are any. A new request drops a turn that waited for confirmation.
     pub fn agent_turn(&self, request: String) -> String {
