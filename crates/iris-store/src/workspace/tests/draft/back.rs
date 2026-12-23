@@ -47,6 +47,15 @@ fn a_draft_the_model_gives_up_brings_the_earlier_changes_back() {
     assert_back(&f, &draft, &start, &before);
 }
 
+/// "Take that back" then means what came back, and not what was done while the draft was being built.
+#[test]
+fn what_came_back_is_the_latest_step() {
+    let (f, _, _, draft) = drafted();
+    f.agent(|e| note(e, "dazwischen", None));
+    f.abort_draft(&draft.id).unwrap();
+    assert_eq!(f.latest_step(Origin::Agent, 0, None).unwrap().map(|step| step.id), Some(draft.step_id));
+}
+
 #[test]
 fn a_crash_while_building_brings_them_back_with_a_notice() {
     let (f, start, before, draft) = drafted();

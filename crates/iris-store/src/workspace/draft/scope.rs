@@ -7,6 +7,7 @@ use crate::workspace::journal::Entry;
 use crate::workspace::{order, Error, Reader, Result, Table};
 use rusqlite::Connection;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 /// A part of the workspace.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,37 +125,59 @@ pub(in crate::workspace) fn is_outside(conn: &Connection, table: Table, id: &str
     Ok(conn.prepare_cached("SELECT 1 FROM outside WHERE table_name = ?1 AND row_id = ?2")?.exists([table.name(), id])?)
 }
 
-/// What moved to a place outside was put behind everything the draft knows there. Without anything known that would
-/// read as "first", but it means "last".
-pub(super) fn last_where_nothing_is_known(conn: &Connection, mut lines: Vec<Entry>) -> Result<Vec<Entry>> {
-    for line in &mut lines {
-        let column = match line.table {
-            Table::Note => "folder_id",
-            Table::Task => "list_id",
+/// Corrects the places in folders, lists and items outside, where the draft does not know every sibling. What the step had
+/// put there before the draft keeps the place it had then, from `withdrawn`. What moved there in the draft was put behind
+/// all the draft knows, which means "last" also where it knows only some or none.
+///
+/// `lines` keep their order, but what has its old place comes first in its table: the old neighbours do not count what
+/// the draft put in between.
+pub(super) fn place_outside(conn: &Connection, mut lines: Vec<Entry>, withdrawn: &[Entry]) -> Result<Vec<Entry>> {
+    let reader = Reader::new(conn);
+    let (mut moved, mut stays) = (Vec::new(), BTreeSet::new());
+    for (n, line) in lines.iter_mut().enumerate().filter(|(_, line)| line.stood.is_some()) {
+        let row = reader.need(line.table, &line.id)?;
+        let into = match line.table {
+            Table::Note => (Table::Folder, &row["folder_id"]),
+            // an item the step added has only subtasks the draft knows, whatever list it is in
+            Table::Task if !row["parent_id"].is_null() => (Table::Task, &row["parent_id"]),
+            Table::Task => (Table::List, &row["list_id"]),
             _ => continue,
         };
-        let Some(first) = line.stood.as_ref().filter(|place| place.prev.is_none()) else { continue };
-        let row = Reader::new(conn).need(line.table, &line.id)?;
-        debug_assert_eq!(order::group_id(line.table, &row).as_ref(), Some(&first.group));
-        // among subtasks everything is known: an item outside cannot get any
-        if line.table == Table::Task && !row["parent_id"].is_null() {
+        // the top level of the notes has no row and is never known
+        if !into.1.as_str().map_or(Ok(true), |id| is_outside(conn, into.0, id))? {
             continue;
         }
-        let into = if line.table == Table::Note { Table::Folder } else { Table::List };
-        let known = match &row[column] {
-            Value::String(id) => !is_outside(conn, into, id)?,
-            _ => false,
-        };
-        if !known {
-            line.stood = None;
+        match withdrawn.iter().find(|old| (old.table, &old.id) == (line.table, &line.id) && place(old) == place(line)) {
+            Some(old) => {
+                line.stood = old.stood.clone();
+                stays.insert((line.table, line.id.clone()));
+            }
+            None => moved.push((n, line.table, row)),
         }
     }
+    let ids: BTreeSet<(Table, String)> = moved.iter().map(|(_, table, row)| (*table, table.id_of(row))).collect();
+    for (n, table, row) in moved {
+        let own = table.id_of(&row);
+        let siblings = order::everyone(&reader, table, &row)?.into_iter().map(|sibling| table.id_of(&sibling));
+        // before one that was there already, somebody put it on purpose
+        if siblings.skip_while(|id| *id != own).all(|id| ids.contains(&(table, id))) {
+            lines[n].stood = None;
+        }
+    }
+    // the deletions at the end stay as they are
+    lines.sort_by_key(|line| line.before.is_some().then(|| (line.table, !stays.contains(&(line.table, line.id.clone())))).ok_or(()));
     Ok(lines)
+}
+
+/// The siblings a line puts its row among, and the number it has there.
+fn place(line: &Entry) -> Option<(&str, &Value)> {
+    Some((&line.stood.as_ref()?.group, line.before.as_ref()?.get("position")?))
 }
 
 impl Reader<'_> {
     /// Refuses to show a folder or a list (`None` for the top level of the folders) that a draft of a part does not know
-    /// in full: it would look empty. Whoever reads what lies in one with a query of their own asks here first.
+    /// in full: it would look empty. The same goes for a tag that something outside carries. Whoever reads what lies in
+    /// one with a query of their own asks here first.
     pub fn require_known(&self, table: Table, id: Option<&str>) -> Result<()> {
         let outside = self.partial() && id.map_or(Ok(true), |id| is_outside(self.connection(), table, id))?;
         if outside { Err(Error::Draft(super::DraftFault::Scope)) } else { Ok(()) }

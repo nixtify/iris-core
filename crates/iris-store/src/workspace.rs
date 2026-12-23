@@ -97,11 +97,13 @@ impl Workspace {
     }
 
     /// Runs `f` as one change of the open step `step`: all of it lands, or nothing when `f` or a check fails.
-    /// `f` must not call the workspace itself.
+    /// `f` must not call the workspace itself. A step with an open draft changes that and not the workspace: what it
+    /// wrote here would stay after a no.
     pub fn edit<T>(&self, step: &str, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
         let now = (self.clock)();
         self.transact(|tx| {
             step::require_open(tx, step)?;
+            draft::forbid(tx, step)?;
             let mut edit = Edit::new(tx, step, now, self.copy);
             let out = f(&mut edit)?;
             edit.finish()?;

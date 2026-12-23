@@ -24,6 +24,7 @@ pub(super) struct Entry {
 }
 
 /// A place in the manual order that outlives new numbers.
+#[derive(Clone)]
 pub(super) struct Place {
     /// The siblings it is among (see [`super::order::group_id`]).
     pub group: String,

@@ -86,7 +86,8 @@ pub(in crate::workspace) fn waits(conn: &Connection, step: &str) -> Result<bool>
     Ok(conn.prepare_cached("SELECT 1 FROM draft WHERE step_id = ?1")?.exists([step])?)
 }
 
-/// Refuses to take back a step while its draft is open: most of what it did is in there, and the commit needs it.
+/// Refuses to change the workspace for a step, or to take the step back, while its draft is open: what it does belongs in
+/// there, and the commit needs what it did.
 pub(in crate::workspace) fn forbid(conn: &Connection, step: &str) -> Result<()> {
     if waits(conn, step)? { Err(Error::Draft(DraftFault::Exists)) } else { Ok(()) }
 }
