@@ -20,11 +20,12 @@ capabilities fit.
    - An existing module when the action belongs to that feature (`timer.extend` into `modules/timer`), else a new
      directory. One feature per module; the action id is `<module id>.<verb>`.
 2. **Write `module.toml`.** Arguments with the narrowest kind and real bounds (`max`, `min`, `values`): the core rejects
-   anything outside them before any side effect. `text` for a plain phrase (no punctuation inside), `message` for
-   free text to a person or service. Risk: `read`, `act`, `send`, `delete`, `pay`; send, delete and pay always wait for
-   the user's yes, and `confirm = true` makes any action wait. An action that puts something into later requests, as
-   `memory.remember` does, gets `confirm_after_results = true`. `need` names the host capabilities
-   (`crates/iris-core/src/host.rs`, `Capability`); a new capability is a new variant there plus its name in the app.
+   anything outside them before any side effect. `text` for a plain phrase (no punctuation inside), `line` for a
+   title or name that is stored and shown as it is, `message` for free text to a person or service. Risk: `read`,
+   `act`, `send`, `delete`, `pay`; send, delete and pay always wait for the user's yes, and `confirm = true` makes any
+   action wait. An action that puts something into later requests, as `memory.remember` does, gets
+   `confirm_after_results = true`. `need` names the host capabilities (`crates/iris-core/src/host.rs`, `Capability`); a
+   new capability is a new variant there plus its name in the app.
    `profiles`: `mobile` only for phone hardware.
 3. **Write `lang/de.toml` and `lang/en.toml`.** One sentence per tool saying what it does and when to use it; argument
    descriptions only where name and kind do not say enough. These sentences are what the model reads: precise,
@@ -42,9 +43,10 @@ capabilities fit.
 7. **Verify** with the `verify` skill. `crates/iris-ffi/tests/agent_tools.rs` plays every spec through the boundary to
    its executor; `crates/iris-core/src/modules/tests.rs` checks the module against its directory.
 8. **The app side** (only for `exec = "host"` or a new capability): after the iris-core PR is merged to `main`, open the
-   iris-android PR that moves the `core` submodule to that commit and adds the capability there, as its own
-   `add-capability` skill describes (one class per capability under `app.iris.capabilities.<feature>`, registered,
-   answering the format from step 5, with a Robolectric test). Link both PRs and say which is merged first.
+   iris-android PR that moves the `core` submodule to that commit and adds the capability there, as its
+   `docs/CONTRIBUTING.md` describes under "Something new the phone does for the model" (one class per action under
+   `app.iris.capabilities.<module>`, bound in the module's own bindings file, answering the format from step 5, with a
+   Robolectric test). Link both PRs and say which is merged first.
 
 In the PR: the example sentences, what the tests prove (validation, executor reached, confirmation), and what only a
 device can show (permissions, the other app's behaviour).

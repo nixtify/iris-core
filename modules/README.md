@@ -44,15 +44,17 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   reach a parser (no sentence punctuation inside); `message` is free text for a person or a service, joined into one
   line. texts and objects take one to `count` entries (20 when `count` is not given).
 - `line` and `markdown` are content that is stored and shown and never reaches a parser, so any punctuation may stand in
-  it. `line` is one line (a title, a name; `max` characters, 80 when not given). `markdown` is text of several lines that
-  arrives unchanged except that `\r\n` becomes `\n`; it may be empty. Control characters are refused, tabs and line
-  breaks in `markdown` excepted. `max_bytes` (6144 when not given) counts the bytes of the value as a compact JSON
-  string with its quotes, because an escape doubles a character; the schema tells the model half as many characters.
+  it. `line` is one line (a title, a name; `max` characters, 80 when not given), as the titles of tasks, appointments
+  and reminders are; an argument that names such a thing by its title is a `line` too, or it could not repeat it.
+  `markdown` is text of several lines that arrives unchanged except that `\r\n` becomes `\n`; it may be empty. Control
+  characters are refused, tabs and line breaks in `markdown` excepted. `max_bytes` (6144 when not given) counts the
+  bytes of the value as a compact JSON string with its quotes, because an escape doubles a character; the schema tells
+  the model half as many characters.
 - `id` is the short id of one thing, as an earlier result of the same request named it (`choices`): one word, at most
   `max` characters (16 when not given). The executor finds the thing with it, and with nothing else when it is given.
-- `unless` names another, optional argument of the same action that says the same more exactly: `title` has
-  `unless = "id"`. In a call with that one, this one is neither needed nor looked at, so a title the model cannot repeat
-  as `text` ("Version 2.0") does not stand in the way of its `id`. The schema does not list it as required; a call with
+- `unless` names another, optional argument of the same action that says the same more exactly: `from` has
+  `unless = "id"`. In a call with that one, this one is neither needed nor looked at, so a name the model cannot repeat
+  as `text` ("Dr. Muster") does not stand in the way of its `id`. The schema does not list it as required; a call with
   neither is still refused with `missing_field` when it has `required = true`.
 - `objects`: many structured entries in one call. `fields` are declared like arguments, with any other kind and its
   limits; a field is never `objects` itself (one level only, the loader refuses more). Each entry is checked by its

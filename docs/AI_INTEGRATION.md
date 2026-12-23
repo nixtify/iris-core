@@ -82,7 +82,10 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    out; each further one comes back as `too_many_calls`, and the model can make it again in the next round. An answer
    with more than 32 calls ends the turn (`limit`). Every answer is
    streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
-   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). Tool calls are put
+   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
+   own a model may begin inside a thought without saying so; its text is held back until that is clear, so after
+   a start of the app the first answer to the user's words and the first one after tools come in one piece
+   (`iris_agent::thinking`). Tool calls are put
    together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
    which is read the same way. A call without an id, or with the id of an earlier call of the answer, gets one of its
    own.
@@ -304,7 +307,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
 | `day.overview` | `text`: the overview as Iris says it |
-| `battery.show` | `percent, charging, time_left` (when Android tells it) |
+| `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |
 | `anime.airing`, `anime.next` | `episodes`: `[{title, episode, at}]` |
