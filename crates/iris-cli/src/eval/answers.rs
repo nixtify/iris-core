@@ -106,12 +106,15 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
         },
         "memory.forget" => {
             let fact = text("fact").unwrap_or_default();
-            let before = s.facts.len();
-            s.facts.retain(|f| f.to_lowercase() != fact);
-            if s.facts.len() < before {
-                json!({"ok": true})
-            } else {
+            // as on the phone: only the entry itself is forgotten, one that is merely similar is offered
+            if let Some(i) = s.facts.iter().position(|f| f.to_lowercase() == fact) {
+                return json!({"ok": true, "fact": s.facts.remove(i)});
+            }
+            let similar: Vec<&String> = s.facts.iter().filter(|f| f.to_lowercase().contains(&fact)).collect();
+            if similar.is_empty() {
                 json!({"ok": false, "error": "not_found"})
+            } else {
+                json!({"ok": false, "error": "ambiguous", "choices": similar})
             }
         }
         other => w.answers.get(other).cloned().unwrap_or_else(|| json!({"ok": false, "error": "unavailable"})),
