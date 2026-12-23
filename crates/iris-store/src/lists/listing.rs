@@ -7,7 +7,7 @@ use super::section::{self, Section};
 use super::sort::{arrange, Sort};
 use crate::refusal::Result;
 use crate::text::natural_key;
-use crate::workspace::Reader;
+use crate::workspace::{Reader, Table};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use std::collections::BTreeMap;
@@ -36,6 +36,7 @@ pub struct Listing {
 /// A list with its sections, all its items and theirs, sorted as the list says, on every level. Sections keep the order
 /// a person gave them. `zone` is where the person is. `now` is for a caller that shows what is overdue.
 pub fn contents(r: &Reader, list_id: &str, zone: &TimeZone, now: Option<Timestamp>) -> Result<Listing> {
+    r.require_known(Table::List, Some(list_id))?;
     let list = List::load(r, list_id)?;
     let mut tags = tags(r, list_id)?;
     let (mut top, mut below) = (Siblings::new(), Siblings::new());
