@@ -32,6 +32,7 @@ off = '''(?x)
  |^(?:lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:(?:mir|den|die|meinen|meine|nächsten)\ )*(?:\S+\ )?wecker(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus))?$
  |^(?:ich\ )?(?:brauche?|will|möchte)\ (?:(?:den|meinen)\ wecker\ (?:(?:für|von)\ )?nicht(?:\ mehr)?|keinen\ wecker(?:\ (?:für|von))?(?:\ mehr)?)$
  |^kein(?:en)?\ wecker(?:\ (?:für|von))?(?:\ mehr)?$
+ |^(?:(?:den|meinen)\ )?wecker\ (?:(?:für|von)\ )?brauch\w*\ ich\ nicht(?:\ mehr)?$
 '''
 
 # a request to leave the alarms as they are
@@ -39,6 +40,8 @@ leave = '''(?x)
   ^(?:schalt|mach|stell|dreh|nimm|brich|lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:mir\ )?
    (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
  |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
+ |^(?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?(?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:schalten|machen|stellen)|deaktivieren|löschen|entfernen|beenden|stoppen|stellen)$
+ |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an$
  |^(?:schalt|mach|stell)\w*\ .*\bnicht\ (?:aus|ab)\ sondern\b
 '''
 # "nicht auf 7 sondern auf 8", but not "nicht nur um 7 sondern auch um 8"

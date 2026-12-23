@@ -646,3 +646,22 @@
 @lang en
 > Don't forget to set an alarm for 7 but keep it quiet
 = alarm 2026-11-11T07:00
+
+# ---- rules that had no case (review of #50) ----
+
+## off, only a day: the word in front of it belongs to it
+@next_alarm 2026-11-16T07:00
+> Schalte den Wecker ab Montag aus
+= kind question
+= alarms 0
+
+## off, only a day, English
+@lang en
+@next_alarm 2026-11-16T07:00
+> Cancel the alarm for monday
+= kind question
+= alarms 0
+
+## still sets: Weck mich um 6 nicht um 7 sondern um 6
+> Weck mich um 6 nicht um 7 sondern um 6
+= alarm 2026-11-11T06:00
