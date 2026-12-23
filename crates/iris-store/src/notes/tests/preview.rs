@@ -64,8 +64,6 @@ fn a_line_is_shown_without_what_formats_it() {
         ("- Milch", "Milch"),
         ("* Milch", "Milch"),
         ("+ Milch", "Milch"),
-        ("1. Milch", "Milch"),
-        ("1) Milch", "Milch"),
         ("- [ ] Milch", "Milch"),
         ("  - [x] Milch", "Milch"),
         ("1. [X] **Milch**", "Milch"),
@@ -73,8 +71,6 @@ fn a_line_is_shown_without_what_formats_it() {
         ("[ ] Milch", "[ ] Milch"),
         ("-5 Grad", "-5 Grad"),
         ("1.5 Liter", "1.5 Liter"),
-        // a number that says something
-        ("24. Dezember: Bescherung", "24. Dezember: Bescherung"),
         ("**Milch** und *Käse*, __Brot__, _Eier_, ~~Mehl~~, `Salz`", "Milch und Käse, Brot, Eier, Mehl, Salz"),
         ("***Milch*** **und *Käse***", "Milch und Käse"),
         ("Hafer**milch**", "Hafermilch"),
@@ -87,6 +83,31 @@ fn a_line_is_shown_without_what_formats_it() {
         ("f*(x)* und *(x)*f, *(x)*", "f*(x)* und *(x)*f, (x)"),
         ("`` a`b `` und `*x*` und ein `", "a`b und *x* und ein `"),
         (r"\*kein\* \# C:\Daten", r"*kein* # C:\Daten"),
+    ] {
+        assert_eq!(line(body), expected, "{body:?}");
+    }
+}
+
+/// "1. Mai" looks like the beginning of a list, so a number goes only where something else says that it is one.
+#[test]
+fn a_number_goes_when_a_list_begins_with_it() {
+    for (body, expected) in [
+        ("1. Milch\n2. Brot", "Milch"),
+        ("0) Milch\r\n\r\n1) Brot", "Milch"),
+        // Markdown counts by itself
+        ("1. Milch\n1. Brot", "Milch"),
+        ("> 1. Milch\n> 2. Brot", "Milch"),
+        ("# Einkauf\n  1. **Milch**\n  2. Brot", "Milch"),
+        ("1. [ ] Milch", "Milch"),
+        ("1. Mai Demo", "1. Mai Demo"),
+        ("1. Mai Demo\nTreffpunkt am Bahnhof", "1. Mai Demo"),
+        ("1. Mai Demo\n15. Mai Schulfest", "1. Mai Demo"),
+        ("1. FC Köln\n2) Tickets", "1. FC Köln"),
+        ("1. FC Köln\n2.Liga", "1. FC Köln"),
+        ("0. Stunde fällt aus", "0. Stunde fällt aus"),
+        ("24. Dezember: Bescherung\n25. Dezember: Oma", "24. Dezember: Bescherung"),
+        ("4294967295. x\n4294967296. y", "4294967295. x"),
+        ("1.\n2.\nMilch", "Milch"),
     ] {
         assert_eq!(line(body), expected, "{body:?}");
     }

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 /// One script per version; the script at index `n` brings version `n` to `n + 1`. A script never changes once
 /// released. One that changes a data table also brings the row images in `journal` along, or undo of older steps
 /// would compare rows of two shapes, and it comes with a test that opens a file of the version before.
-const MIGRATIONS: [&str; 2] = [include_str!("schema_v1.sql"), include_str!("schema_v2.sql")];
+pub(super) const MIGRATIONS: [&str; 3] = [include_str!("schema_v1.sql"), include_str!("schema_v2.sql"), include_str!("schema_v3.sql")];
 
 /// The version this build reads and writes (`PRAGMA user_version`).
 pub(super) const VERSION: i64 = MIGRATIONS.len() as i64;

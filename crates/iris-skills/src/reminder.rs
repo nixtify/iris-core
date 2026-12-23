@@ -9,6 +9,7 @@
 mod act;
 mod spoken;
 
+use crate::denied::{about, ruled_out};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
@@ -41,6 +42,8 @@ impl Skill for Reminder {
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         match intent {
+            // "not" about the reminder itself: nothing is made, and none is looked for that could be meant
+            "create" | "move" | "snooze" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
             "create" => {
                 // "do not forget …" is only a reminder when it names a time; "… put milk on the list" is not
                 let weak = cx.list("weak").iter().any(|w| cx.utt.norm.starts_with(w.as_str()));
@@ -89,7 +92,13 @@ struct Draft {
 
 fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     let norms = cx.utt.norms();
-    let found = scan(&norms, cx.lang);
+    let mut found = scan(&norms, cx.lang);
+    if let Some(end) = ruled_out(cx) {
+        // with the time ruled out it asks; what it is about stands behind the other time
+        found.expr = TimeExpr::default();
+        found.used = (0..norms.len()).map(|i| i < end).collect();
+        found.used[end..].copy_from_slice(&scan(&norms[end..], cx.lang).used);
+    }
     let mut free: Vec<bool> = found.used.iter().map(|u| !u).collect();
     if let Some(m) = cx.expr("list_hint").and_then(|re| re.captures(&cx.utt.norm)) {
         draft.list_hint = m.name("a").or_else(|| m.name("b")).map(|x| x.as_str().to_string());

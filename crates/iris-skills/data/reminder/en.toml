@@ -23,6 +23,16 @@ intent = "create"
 re = '\bremind\w*\b|\b(?:set|create|add|make|schedule)\b.*\breminder\b|\blet me know\b'
 
 [expressions]
+# a request to leave the reminders as they are, once the time is taken out of the sentence
+leave = '''(?x)
+  ^(?:please\ )?(?:don't|dont|do\ not|never)\ remind\ me(?:\ (?:again|later|anymore|any\ more))?(?:\ (?:about|of|to|that)\b.*)?$
+ |^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:set|create|add|make|schedule)\ (?:me\ )?(?:(?:a|an|any|the|another|new)\ )*reminders?\b
+ |^(?:you\ (?:don't|dont|do\ not)\ (?:need|have)\ to|i\ (?:don't|dont|do\ not)\ (?:need|want)\ you\ to)\ remind\ me\b
+ |^i\ (?:don't|dont|do\ not)\ (?:need|want)\ (?:a|an|any|another)\ reminders?\b
+ |^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:delete|remove|cancel|clear|move|postpone|reschedule|push)\b.*\breminders?\b
+'''
+# "not at 7 but at 8"
+not_this_time = '''^(?P<before>.*?)\b(?:remind me not|(?:don't|dont|do not|never) remind me) (?P<ruled_out>(?:at|on|in|tomorrow|today)\b.*?)\bbut\b'''
 list_hint = '\b(?:to|on|in) (?:my |the )?(?P<a>\p{L}+) list\b'
 
 [words]
@@ -35,6 +45,7 @@ all = ["all", "every", "everything"]
 next = ["next"]
 
 [messages]
+left_alone = "I have not changed your reminders."
 renamed = "Okay, “{old}” is now “{title}”."
 today_reminders = "Today: {items}."
 today_at = "{title} at {time}"

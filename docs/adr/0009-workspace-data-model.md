@@ -119,7 +119,8 @@ milliseconds. Flags are 0/1. Every row has `created_at` and `modified_at`.
   ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation). Those
   are matched in Rust against titles only, after the same folding as the index (case and diacritics), not with SQL
   `LIKE`, which folds only ASCII letters and would miss "Ä" for "ä". The trigram index is larger than a word index; by
-  how much on our data is not measured.
+  how much on our data is not measured. The index gets the texts without characters nobody sees (soft hyphens and the
+  like), which text from web pages has within words; the notes themselves keep them.
 
 ### 3. Task lists, after the model of Tasks.org
 
@@ -414,6 +415,25 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - This replaces `SharedTurns` and the `history` the host builds for each turn: the core reads it from `history.db`.
   Whether the opt-in debug log `ConversationLog` stays is decided in J6a.
 - Memory files (profile, topic files, diary; 0008 decision 5) are not part of this record.
+
+**Addendum (2026-12-23, package J6a1).** What the points above leave open:
+
+- More fields. `message`: `place` (the order of everything ever said, never given twice; a page ends at one), `source`
+  (model, phone, person), `action` (which action an answer of the phone or a result comes from), `informed` (1.18),
+  `state` (complete, aborted, failed) and `omitted` (why a result or a text is not there). `conversation`: `receiver` (the provider;
+  one per conversation), `processed` (whether the run after it is open, done or given up) and `revision`. `topic`:
+  `named_by_user`; a title the person gave is never overwritten. `ended_at` is the time of the last message. At most one
+  conversation goes on at a time.
+- Not kept: results of the module `notification`, because they are messages of other people, and results over 64 KiB.
+  What the model said about them stays. When the phone reads notifications out itself (`notification.read`), its answer is
+  their wording, so it is kept without its text. The answer to `notification.reply` holds the person's own words and stays.
+- A message is never changed, and there is no undo. Deleting one also deletes what the model made from it: the summary of
+  its conversation, and the summary and the title of its topic, unless the person gave the title. The runs that made them
+  are due again. No run that was under way at that moment can save its result, whichever conversation it is for
+  (`revision`): to file one, it may have read any topic.
+- Deleted text leaves the bytes of the file too. `secure_delete` alone does not do that: SQLite leaves old copies of rows
+  in the free part of a page when it spreads rows over other pages. So a deletion rewrites the file (`VACUUM`) and empties
+  the write-ahead log. If that is cut short, a row in `traces` makes the next start finish it.
 
 ### 9. Tools for notes (D1) and task lists (D2)
 

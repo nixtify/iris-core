@@ -23,6 +23,16 @@ intent = "create"
 re = '\berinner\w*\b|^vergiss nicht\b|\b(?:erstell\w*|leg\w*|mach\w*|neue|stell\w*)\b.*\baufgabe\b|\bsag\w* mir\b.*\bbescheid\b|\bbescheid\b.*\bsag\w*\b'
 
 [expressions]
+# a request to leave the reminders as they are, once the time is taken out of the sentence. "daran, nicht …" and "nicht zu
+# spät …" are what a reminder is about
+leave = '''(?x)
+  ^erinner\w*\ mich\ nicht(?:\ (?:mehr|nochmal|noch\ einmal|wieder))?(?:\ (?:an|ans|daran|dass)\b.*)?$
+ |^(?:(?:erstell|stell|mach|setz|leg)\w*\ (?:mir\ )?|ich\ (?:brauch|brauche|will|möchte)\ )?keine\ (?:neue\ )?erinnerung(?:en)?\b
+ |^du\ (?:musst|brauchst|sollst)\ mich\ nicht\b.*\berinnern$
+ |^(?:lösch|entfern|streich|verschieb|schieb|änder|verleg)\w*\ (?:nicht\ .*\berinnerung(?:en)?\b|.*\berinnerung(?:en)?\b.*\bnicht(?:\ (?:auf|um|löschen))?$)
+'''
+# "nicht um 7 sondern um 8", but not "nicht nur um 7 sondern auch um 8"
+not_this_time = '^(?P<before>erinner\w* mich.*?)\bnicht (?P<ruled_out>(?:[^n]|n[^u]).*?)\bsondern\b'
 # "auf meine Arbeitsliste", "in die Liste Arbeit": the list of the task app a reminder should go to
 list_hint = '\b(?:auf|in|zu|zur) (?:meine[rn]? |die |der |den )?(?:(?P<a>\p{L}+?)s?liste|liste (?P<b>\p{L}+))\b'
 
@@ -46,6 +56,7 @@ all = ["alle", "alles", "sämtliche"]
 next = ["nächste", "nächstes", "als nächstes"]
 
 [messages]
+left_alone = "Ich habe an deinen Erinnerungen nichts geändert."
 renamed = "Okay, aus „{old}“ wird „{title}“."
 today_reminders = "Heute: {items}."
 today_at = "{title} um {time}"
