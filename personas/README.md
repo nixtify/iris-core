@@ -71,8 +71,16 @@ of 100, an `example` of 120. `label`, `about`, `text` and, where there is one, `
 in the steps, not in `persona.<code>.md` too: a text that asks for jokes contradicts a slider that turns them off.
 
 `iris` has self-will, humor and level of detail, `tilvar` formality. No tool sets a dial ("be serious for a moment"
-holds for the conversation). Until the app has its menu (package 1.13b and c), every dial stands on its default; an eval
-case can set them (`[world] persona`, evals/README.md).
+holds for the conversation).
+
+## The choice of the user
+
+The app builds its menu from `personas(lang)` (`crates/iris-ffi/src/persona.rs`): every pack with its name, its text, its
+dials and `tokens_max`, and the sentence for each form of address. With a request it sends what the user chose, `persona`
+in `agent_turn`: `{"id", "address", "dials": {"humor": 2}}`. What is missing stands on its default, and so does what an
+update has taken away: the turn runs, and its result names it in `persona_fallback` (`Character::chosen`). An open
+confirmation goes on as the character that asked. An eval case makes its choice the same way (`[world] persona`,
+evals/README.md).
 
 ## persona.\<code\>.md
 

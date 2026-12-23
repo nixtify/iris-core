@@ -56,6 +56,15 @@ what a reading action of the phone returned (a timetable, notifications). That i
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
 
+**Who speaks** is the user's choice. `personas(lang)` gives the app every persona pack with its dials for the menu, and a
+request says what was chosen: `"persona":{"id":"iris","address":"formal","dials":{"humor":2}}`, where a step is counted
+from 0. Without the field, and for each part that is missing, the default holds. **A choice never stops a turn:** a pack,
+a dial or a step that does not exist (any more) falls back on its default, and the result says so:
+`"persona_fallback":[{"what":"step","id":"humor"}]`, with `what` one of `persona`, `address`, `dial`, `step`. When the
+pack itself is gone, the standard one speaks with its own defaults and only `persona` is named. An open confirmation
+goes on as the character that asked. The choice changes the wording only: what needs a yes and what the arguments may be
+is decided in the code.
+
 **Which tools are sent** (`iris_agent::select`). Of the actions the phone can carry out now
 (`Engine::available_actions`), a request sends the base modules (`base = true` in module.toml: memory, entry), the
 modules of the local network's three likeliest labels (at least 5 % each), the module of the previous request's best
