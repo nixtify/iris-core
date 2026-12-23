@@ -62,7 +62,8 @@ fn a_yes_that_does_not_name_it_brings_the_same_question() {
 #[test]
 fn whatever_came_between_a_plain_yes_is_no_answer_to_it() {
     let calendar = || calls(&[("calendar_event", json!({"title": "Yoga", "date": "2026-11-20", "time": "18:00"}))]);
-    let between: [(&str, &dyn Fn(&IrisCore, &Fake) -> Value); 5] = [
+    type Happens<'a> = &'a dyn Fn(&IrisCore, &Fake) -> Value;
+    let between: [(&str, Happens); 5] = [
         ("an answer", &|core, fake| {
             fake.replies(vec![text("Sonnig.")]);
             say(core, "Wie wird das Wetter", &[])

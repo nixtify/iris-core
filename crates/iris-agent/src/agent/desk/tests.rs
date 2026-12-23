@@ -46,6 +46,15 @@ fn a_yes_that_names_the_one_that_waits_leaves_the_other() {
 }
 
 #[test]
+fn a_service_is_not_agreed_to_by_naming_the_action_alone() {
+    let (desk, open) = desk_with(&[("reminder.delete", Risk::Delete, json!({"title": "Müll"}))]);
+    desk.papers().open[0].question.consent = Some("example.org".into());
+    desk.papers().open[0].question.asked = false;
+    let _ = desk.begin(NOW);
+    assert!(matches!(desk.decide(&yes(&open[0]), "Ja, löschen", "de"), Verdict::Ask { needs_named: false }));
+}
+
+#[test]
 fn the_sentence_iris_offered_counts_in_the_language_it_was_offered_in() {
     let (desk, open) = desk_with(&[("reminder.delete", Risk::Delete, json!({"title": "Müll"}))]);
     assert_eq!(open[0].yes_text.as_deref(), Some("Ja, löschen"));

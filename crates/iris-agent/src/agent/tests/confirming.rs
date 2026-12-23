@@ -334,7 +334,7 @@ fn after_something_else_a_yes_that_names_the_action_is_enough() {
 fn a_new_action_closes_the_one_before_and_the_model_learns_it() {
     let (mut chat, first) = Chat::asked(event("16:00"));
     let second = chat.asks("Lösch die Erinnerung an den Müll", vec![calls(&[delete()])]);
-    assert_eq!(chat.open(), [second.clone()]);
+    assert_eq!(chat.open(), std::slice::from_ref(&second));
     chat.answers("Hallo", vec![text("Hallo!")]);
     assert_eq!(chat.shown()[0]["closed"], json!(["calendar.event"]));
     assert_eq!(chat.tick(&first.id), Err(Refused::NotFound));

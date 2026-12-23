@@ -152,6 +152,14 @@ fn a_spoken_yes_and_the_tick_agree_to_the_service_once_and_show_the_lyrics() {
 }
 
 #[test]
+fn a_missing_consent_always_asks() {
+    let phone = Lyrics::new();
+    phone.fake.on_prepare(|_, _| json!({"ask": false, "consent": SERVICE}));
+    phone.asked();
+    assert_eq!(phone.state(), (0, 0));
+}
+
+#[test]
 fn a_no_something_else_or_too_long_agrees_to_nothing() {
     let phone = Lyrics::new();
     let q = phone.asked();
