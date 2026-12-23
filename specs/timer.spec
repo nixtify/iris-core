@@ -113,6 +113,49 @@
 > Wiederhole das
 = count timer 2
 
+## "wiederhole das" works more than once: it repeats the request, not itself
+> Timer für 5 Minuten
+> Wiederhole das
+> Wiederhole das
+> Mach das nochmal
+= count timer 4
+
+## the same in English
+@lang en
+> Set a timer for 5 minutes
+> Do that again
+> Once more
+= count timer 3
+> Say that again
+< 5 minutes
+
+## what was said last counts, also when nothing was made
+> Timer für 5 Minuten
+> Rückgängig
+> Sag das nochmal
+< rückgängig gemacht
+
+## a question that was dropped is not asked again
+> Stell einen Timer
+< Wie lange
+> Abbrechen
+> Sag das nochmal
+< abgebrochen
+
+## in the middle of a question it is the request before, and the question is gone
+> Timer für 5 Minuten
+> Stell einen Timer
+< Wie lange
+> Wiederhole das
+= kind done
+= count timer 2
+
+## a new request in place of the answer is one
+> Stell einen Timer
+> Wie spät ist es?
+> Wiederhole das
+< Uhr
+
 ## nothing to repeat
 > Sag das nochmal
 = kind unhandled

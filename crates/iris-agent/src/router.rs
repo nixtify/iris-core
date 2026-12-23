@@ -107,6 +107,9 @@ pub struct Signals<'a> {
     pub open_question: bool,
     /// An action of the model waits for the user's yes: only the model can say whether this answers it.
     pub open_confirmation: bool,
+    /// The sentence asks for the local brain's last answer or request once more, and it still has it
+    /// (`Engine::can_repeat`).
+    pub repeat: bool,
     /// The phone is online.
     pub online: bool,
 }
@@ -129,8 +132,8 @@ pub enum Route {
 pub struct Decision {
     pub route: Route,
     pub difficulty: Difficulty,
-    /// Why, as a stable code for the log: `mode_local`, `open_question`, `open_confirmation`, `easy`, `understood`, `hard`, `ai`,
-    /// `offline`, `no_model`, `no_private_model`.
+    /// Why, as a stable code for the log: `mode_local`, `open_question`, `open_confirmation`, `repeat`, `easy`, `understood`,
+    /// `hard`, `ai`, `offline`, `no_model`, `no_private_model`.
     pub reason: &'static str,
 }
 
@@ -234,6 +237,8 @@ pub fn route(settings: &Settings, s: &Signals) -> Decision {
     let reason = match settings.mode {
         Mode::Local => unreachable!(),
         _ if s.open_confirmation => "open_confirmation",
+        // the model knows a private answer of the phone only as a placeholder
+        Mode::Balanced if s.repeat => return local("repeat", false),
         Mode::Balanced if difficulty != Difficulty::Hard => return local("understood", false),
         Mode::MostlyAi if difficulty == Difficulty::Easy => return local("easy", false),
         Mode::Balanced => "hard",
@@ -283,7 +288,7 @@ mod tests {
     }
 
     fn signals<'a>(text: &'a str, top: &'a Prediction) -> Signals<'a> {
-        Signals { text, lang: "de", top: Some(top), open_question: false, open_confirmation: false, online: true }
+        Signals { text, lang: "de", top: Some(top), open_question: false, open_confirmation: false, repeat: false, online: true }
     }
 
     // The predictions below are what the shipped network (models/brain) gives for these sentences.
@@ -305,13 +310,13 @@ mod tests {
         let t = top("timer_set", 1.0);
         assert_eq!(difficulty(&signals("Mach das Licht an und stell einen Timer auf fünf Minuten", &t)), Difficulty::Hard);
         let e = Prediction { label: "timer_set".into(), p: 1.0 };
-        let en = Signals { text: "Turn on the light and set a timer for five minutes", lang: "en", top: Some(&e), open_question: false, open_confirmation: false, online: true };
+        let en = Signals { text: "Turn on the light and set a timer for five minutes", lang: "en", top: Some(&e), open_question: false, open_confirmation: false, repeat: false, online: true };
         assert_eq!(difficulty(&en), Difficulty::Hard);
         // "Milch und Eier" is one request with two entries
         let l = top("list_add", 1.0);
         assert_eq!(difficulty(&signals("Setz Milch und Eier auf die Einkaufsliste", &l)), Difficulty::Easy);
         let next = top("music_next", 1.0);
-        let en_next = Signals { text: "next song", lang: "en", top: Some(&next), open_question: false, open_confirmation: false, online: true };
+        let en_next = Signals { text: "next song", lang: "en", top: Some(&next), open_question: false, open_confirmation: false, repeat: false, online: true };
         assert_eq!(difficulty(&en_next), Difficulty::Easy);
     }
 
@@ -407,6 +412,29 @@ mod tests {
         // the core's own question was asked by the phone, and the phone waits for its answer
         sig.open_question = true;
         assert_eq!(route(&settings(Mode::OnlyAi), &sig).reason, "open_question");
+    }
+
+    #[test]
+    fn balanced_leaves_a_repetition_to_the_phone_that_can_give_it() {
+        // what the shipped network gives for the sentence; every op_ label is hard
+        let again = top("op_say_again", 1.0);
+        let mut sig = signals("Sag das nochmal", &again);
+        let model = |s: &Signals, mode| matches!(route(&settings(mode), s).route, Route::Agent { .. });
+        assert!(model(&sig, Mode::Balanced));
+        sig.repeat = true;
+        for online in [true, false] {
+            sig.online = online;
+            let d = route(&settings(Mode::Balanced), &sig);
+            assert_eq!((d.route, d.reason), (Route::Local { offline: false }, "repeat"), "online: {online}");
+        }
+        sig.online = true;
+        for mode in [Mode::AiFirst, Mode::MostlyAi, Mode::OnlyAi] {
+            assert!(model(&sig, mode), "{mode:?}");
+        }
+        assert_eq!(route(&settings(Mode::Local), &sig).reason, "mode_local");
+        // with an action that waits for a yes, the model still sees every sentence
+        sig.open_confirmation = true;
+        assert_eq!(route(&settings(Mode::Balanced), &sig).reason, "open_confirmation");
     }
 
     #[test]
