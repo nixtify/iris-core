@@ -7,12 +7,14 @@
 //! phone will not ring for, too: it is kept, the reply says that it stays silent, and the app plans it again once it may.
 
 mod act;
+mod spoken;
 
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target};
 use serde_json::{json, Value};
+use spoken::Spoken;
 
 pub struct Reminder;
 
@@ -66,6 +68,7 @@ impl Skill for Reminder {
             "delete" => Some(delete(cx, false)),
             "delete.which" => Some(delete(cx, true)),
             "delete.confirm" => Some(delete_all(cx)),
+            "delete.one.confirm" => delete_asked(cx),
             "event.confirm" if cx.lang.dialog.is_no(&cx.utt.norm) => Some(Reply::done(cx.lang.messages.get("cancelled", &[]))),
             "event.confirm" if !cx.lang.dialog.is_yes(&cx.utt.norm) => None,
             "event.confirm" => Some(write_event(cx)),
@@ -242,19 +245,40 @@ fn delete(cx: &mut Cx, answering: bool) -> Reply {
         cx.ask("delete.confirm", json!({}));
         return Reply::question(cx.messages.plural("confirm_all", items.len() as i64, &[]));
     }
-    let hit = crate::named(&items, &cx.utt.norm);
-    match hit {
-        Some(entry) => {
-            cx.host.unschedule(&entry.id);
-            cx.store.delete(&entry.id);
-            Reply::done(cx.msg("deleted", &[("title", &entry.title)]))
+    match spoken::find(cx, &items) {
+        Spoken::Certain(entry) => remove(cx, &entry),
+        Spoken::Perhaps(entry) => {
+            cx.ask("delete.one.confirm", json!({"id": entry.id, "title": entry.title}));
+            Reply::question(cx.msg("confirm_one", &[("title", &entry.title)])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![entry] })
         }
-        None if answering => Reply::failed(cx.msg("not_found", &[])),
-        None => {
+        Spoken::Unclear if answering => Reply::failed(cx.msg("not_found", &[])),
+        Spoken::Unclear => {
             cx.ask("delete.which", json!({}));
             Reply::question(cx.msg("which_delete", &[])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items })
         }
     }
+}
+
+fn remove(cx: &mut Cx, entry: &Entry) -> Reply {
+    cx.host.unschedule(&entry.id);
+    cx.store.delete(&entry.id);
+    Reply::done(cx.msg("deleted", &[("title", &entry.title)]))
+}
+
+/// The answer to "should I delete this one?". The yes is for the reminder in the question: if it is gone or has another
+/// name by now, nothing is deleted. `None` for another sentence, which is then a request of its own.
+fn delete_asked(cx: &mut Cx) -> Option<Reply> {
+    if cx.lang.dialog.is_no(&cx.utt.norm) {
+        return Some(Reply::done(cx.msg("kept_one", &[])));
+    }
+    if !cx.lang.dialog.is_yes(&cx.utt.norm) {
+        return None;
+    }
+    let asked = open(cx).into_iter().find(|e| cx.state["id"] == e.id && cx.state["title"] == e.title);
+    Some(match asked {
+        Some(entry) => remove(cx, &entry),
+        None => Reply::failed(cx.msg("not_found", &[])),
+    })
 }
 
 /// The user said yes to "write this to the calendar?": the event is created, or the reply says it could not be.
