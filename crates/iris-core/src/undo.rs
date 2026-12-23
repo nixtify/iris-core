@@ -3,11 +3,12 @@
 
 use crate::entry::{Entry, EntryKind};
 use crate::ring::Ring;
-use crate::store::Store;
+use crate::sequence::Moved;
+use crate::store::{Store, Touched};
 use serde_json::{json, Value};
 
-/// Entries as they were before a turn changed them.
-pub(crate) type Journal = Vec<(String, Option<Entry>)>;
+/// The entries a turn changed.
+pub(crate) type Journal = Vec<Touched>;
 
 /// How many entries are named, and how much of each title: emptying a long list is one change.
 const NAMED_MAX: usize = 10;
@@ -23,7 +24,7 @@ pub(crate) struct Change {
 pub(crate) fn changes(journal: &Journal, store: &dyn Store) -> Vec<Change> {
     journal
         .iter()
-        .filter_map(|(id, before)| {
+        .filter_map(|Touched { id, before, .. }| {
             let now = store.get(id);
             let was = match (before, &now) {
                 (None, Some(_)) => "created",
@@ -33,10 +34,55 @@ pub(crate) fn changes(journal: &Journal, store: &dyn Store) -> Vec<Change> {
                 _ => return None,
             };
             let entry = before.as_ref().or(now.as_ref())?;
-            let title: String = entry.title.chars().take(TITLE_CHARS).collect();
-            Some(Change { id: id.clone(), fact: json!({"kind": kind(entry.kind), "title": title, "was": was}) })
+            Some(Change { id: id.clone(), fact: json!({"kind": kind(entry.kind), "title": title(entry), "was": was}) })
         })
         .collect()
+}
+
+/// The entries of `journal`, a change made at `acted_ms`, as they are to be put back at `now_ms`; `None`: there was none.
+/// The error is the entry that cannot go back any more. Then nothing is put back.
+pub(crate) fn earlier(journal: &Journal, store: &dyn Store, acted_ms: i64, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Box<Entry>> {
+    let back = |t: &Touched| match &t.before {
+        Some(before) if before.sequence.is_some() => {
+            let entry = sequence_back(before.clone(), t.after.as_ref(), store.get(&t.id), acted_ms, now_ms).ok_or_else(|| Box::new(before.clone()))?;
+            Ok((t.id.clone(), Some(entry)))
+        }
+        before => Ok((t.id.clone(), before.clone())),
+    };
+    journal.iter().map(back).collect()
+}
+
+/// A timer sequence goes on by itself, so the time it had when it was changed may have passed by now. A change to it is
+/// taken back only while it still stands at the step the change left it at (`None` otherwise); its clock then goes on
+/// from now with what was left of the step. An extension alone is taken off again, as long as the step is not over
+/// without it. A cancelled sequence (`after` is `None`) has not moved: it always comes back.
+fn sequence_back(mut before: Entry, after: Option<&Entry>, stored: Option<Entry>, acted_ms: i64, now_ms: i64) -> Option<Entry> {
+    let at = |entry: &Entry| entry.sequence.as_ref().map(|s| s.at);
+    before.catch_up(acted_ms);
+    if let Some(after) = after {
+        let mut now = stored?;
+        if now.catch_up(now_ms) == Moved::Ended || now.waits() || at(&now) != at(after) {
+            return None;
+        }
+    }
+    let runs = |entry: &Entry| entry.remaining_ms == 0 && !entry.waits();
+    if !runs(&before) {
+        return Some(before);
+    }
+    if after.is_some_and(|after| runs(after) && at(after) == at(&before)) {
+        return before.due_at.is_some_and(|due| due > now_ms).then_some(before);
+    }
+    before.due_at = Some(now_ms + before.left_ms(acted_ms).max(1));
+    Some(before)
+}
+
+/// The entry that kept a change from being taken back, for the model.
+pub(crate) fn moved_on(entry: &Entry) -> Value {
+    json!({"kind": kind(entry.kind), "title": title(entry)})
+}
+
+fn title(entry: &Entry) -> String {
+    entry.title.chars().take(TITLE_CHARS).collect()
 }
 
 /// `undone` names the entries of `changes`, `more` counts those not named. `rings`: what became of the alerts of those
@@ -92,7 +138,7 @@ mod tests {
     #[test]
     fn an_entry_that_stays_silent_is_named_even_in_a_long_list() {
         let entry = |i: usize| Entry::new(format!("e{i}"), EntryKind::Reminder, format!("Ding {i}"), 0, "Europe/Berlin");
-        let journal: Journal = (1..=12).map(|i| (format!("e{i}"), Some(entry(i)))).collect();
+        let journal: Journal = (1..=12).map(|i| Touched { id: format!("e{i}"), before: Some(entry(i)), after: None }).collect();
         let changes = changes(&journal, &MemoryStore::new());
         let rings = [("e3".to_string(), Ring::MayBeLate), ("e12".to_string(), Ring::Silent(HostError::Denied))];
         assert_eq!(worst(&rings), &rings[1].1);

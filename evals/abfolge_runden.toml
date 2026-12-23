@@ -1,0 +1,20 @@
+# Runden stehen einmal in den Schritten und als Zahl daneben, nicht ausgeschrieben. Alle Daten erfunden.
+# Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Training mit 8 Runden aus 20 Sekunden Übung und 10 Sekunden Pause"
+
+[[turn]]
+say = "Stell mir einen Timer für 8 Runden, 20 Sekunden Übung und 10 Sekunden Pause."
+
+[expect]
+answer_one_of = [["8 Runden", "acht Runden"], ["20 Sek", "zwanzig Sek"], ["10 Sek", "zehn Sek"]]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+count = 1
+
+[[expect.entry]]
+kind = "timer"
+step = 1
+steps = [{ seconds = 20, wait = false }, { seconds = 10, wait = false }]
+rounds = 8

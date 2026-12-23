@@ -16,6 +16,28 @@ need = ["schedule"]
 args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }, { name = "label", kind = "text", max = 80 }]
 
 [[action]]
+id = "timer.sequence"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule", "timer_sequence"]
+args = [
+  { name = "steps", kind = "objects", required = true, count = 20, fields = [
+    { name = "name", kind = "text", max = 40 },
+    { name = "seconds", kind = "seconds", required = true, min = 10, max = 86400 },
+    { name = "wait", kind = "bool" },
+  ] },
+  { name = "rounds", kind = "int", min = 1, max = 20 },
+  { name = "label", kind = "text", max = 80 },
+]
+
+[[action]]
+id = "timer.skip"
+risk = "act"
+exec = "skill:timer"
+need = ["schedule", "timer_sequence"]
+args = [{ name = "label", kind = "text", max = 80, unless = "id" }, { name = "id", kind = "id" }]
+
+[[action]]
 id = "timer.cancel"
 risk = "act"
 exec = "skill:timer"
