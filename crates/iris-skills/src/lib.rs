@@ -10,6 +10,7 @@ mod choice;
 mod clock;
 mod convert;
 mod data;
+mod denied;
 mod device;
 mod help;
 mod lists;

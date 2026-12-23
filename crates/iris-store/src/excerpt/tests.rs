@@ -1,6 +1,7 @@
 use super::*;
 use crate::notes::note;
 use crate::search::phrases;
+use crate::text::is_invisible;
 use crate::workspace::Origin;
 use crate::Workspace;
 
@@ -124,12 +125,12 @@ fn everything_the_index_marks_is_marked() {
     let ws = Workspace::in_memory().unwrap();
     let step = ws.begin_step(Origin::Agent, None, "").unwrap();
     let mut dice = Dice(11);
-    let signs = ["a", "A", "ä", "a\u{308}", "s", "S", "ß", "ẞ", "É", " ", "👩", "İ"];
+    let signs = ["a", "A", "ä", "a\u{308}", "s", "S", "ß", "ẞ", "É", "\u{ad}", "\u{200d}", " ", "👩", "İ"];
     // the text of a note with the marks of the index, when it finds the word there
     let highlight = "SELECT highlight(note_fts, 1, char(1), char(2)) FROM note_fts WHERE note_fts MATCH ?1 AND rowid = (SELECT doc FROM note WHERE id = ?2)";
     let mut compared = 0;
-    for _ in 0..4_000 {
-        let (text, word) = (dice.text(&signs, 40), dice.text(&signs[..9], 3));
+    for _ in 0..5_000 {
+        let (text, word) = (dice.text(&signs, 40), dice.text(&signs[..11], 3));
         let theirs = ws.try_edit(&step, |e| {
             let id = note::create(e, None, "x", &text)?;
             let theirs = e.rows(highlight, [&phrases(&word), &id], |r| r.get::<_, String>(0))?.pop();
@@ -140,7 +141,8 @@ fn everything_the_index_marks_is_marked() {
         let word = fold_search(&word);
         assert!(excerpt(&text, &word).is_some(), "{text:?} {word:?}");
         let ours = marked(&text, &[word]);
-        let mut ours = ours.iter().flat_map(|piece| piece.text.chars().map(|_| piece.hit));
+        // the index has the text without what nobody sees
+        let mut ours = ours.iter().flat_map(|piece| piece.text.chars().filter(|c| !is_invisible(*c)).map(|_| piece.hit));
         let mut inside = false;
         for c in theirs.chars() {
             match c {

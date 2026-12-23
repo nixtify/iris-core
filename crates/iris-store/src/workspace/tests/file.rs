@@ -1,6 +1,7 @@
 //! The file: opening, versions, settings, and that the schema is what the code believes.
 
 use super::*;
+use crate::workspace::schema;
 
 #[test]
 fn keeps_everything_across_reopening() {
@@ -27,7 +28,7 @@ fn runs_the_cores_own_sqlite_with_its_settings() {
     assert_eq!(conn.query_row("SELECT sqlite_version()", [], |r| r.get::<_, String>(0)).unwrap(), "3.46.0");
     assert_eq!(pragma("foreign_keys"), 1);
     assert_eq!(pragma("synchronous"), 2);
-    assert_eq!(pragma("user_version"), 2);
+    assert_eq!(pragma("user_version"), 3);
     assert_eq!(conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
 }
 
@@ -45,7 +46,7 @@ fn sqlite_restricts_deleting_a_row_in_use() {
 
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
-    for version in [3, -1] {
+    for version in [4, -1] {
         let f = fixture();
         f.agent(|e| note(e, "Mathe", None));
         f.raw().pragma_update(None, "user_version", version).unwrap();
@@ -54,7 +55,7 @@ fn leaves_a_file_of_an_unknown_version_alone() {
         drop(ws);
         let before = std::fs::read(&path).unwrap();
         match Workspace::open(dir.path()).err() {
-            Some(Error::UnknownVersion { found, known: 2 }) => assert_eq!(found, version),
+            Some(Error::UnknownVersion { found, known: 3 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
         assert_eq!(std::fs::read(&path).unwrap(), before);
@@ -176,4 +177,35 @@ fn meta_is_kept_and_lands_with_its_edit() {
     let f = f.reopen();
     assert_eq!(f.read(|r| r.meta("inbox")).unwrap().as_deref(), Some("Eingang"));
     assert_eq!(f.read(|r| r.meta("other")).unwrap(), None);
+}
+
+/// A file as version 2 left it: the index is made anew, and nothing else changes.
+#[test]
+fn a_file_of_version_2_finds_what_was_hidden() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut old = Connection::open(dir.path().join(crate::workspace::FILE)).unwrap();
+    schema::prepare_with(&mut old, &schema::MIGRATIONS[..2], 1).unwrap();
+    old.execute_batch(
+        r#"INSERT INTO note(id, title, body, position, created_at, modified_at)
+               VALUES ('n', 'Plan', 'Donau' || char(0xAD) || 'dampf', 1024, 1, 2), ('m', 'Brot', 'Hafermilch', 2048, 1, 1);
+           INSERT INTO list(id, name, position, created_at, modified_at) VALUES ('l', 'Einkauf', 1024, 1, 1);
+           INSERT INTO task(id, list_id, title, remark, position, created_at, modified_at)
+               VALUES ('t', 'l', 'Hafer' || char(0x200B) || 'milch', NULL, 1024, 1, 1);
+           INSERT INTO step(id, origin, label, at, state) VALUES ('s', 'agent', 'schreiben', 2, 'kept');
+           INSERT INTO journal(step_id, seq, table_name, row_id, before, after)
+               VALUES ('s', 1, 'note', 'n', '{"body": "leer", "modified_at": 1}', '{"body": "Donau\u00addampf", "modified_at": 2}');"#,
+    )
+    .unwrap();
+    drop(old);
+    let ws = Workspace::open(dir.path()).unwrap();
+    assert_eq!(search(&ws, Table::Note, "donaudampf"), ["n"]);
+    assert_eq!(search(&ws, Table::Note, "milch"), ["m"]);
+    assert_eq!(search(&ws, Table::Task, "hafermilch"), ["t"]);
+    let raw = Connection::open(dir.path().join(crate::workspace::FILE)).unwrap();
+    assert_sound(&raw);
+    assert_eq!(ws.read(|r| r.need(Table::Note, "n")).unwrap()["body"], "Donau\u{ad}dampf");
+    ws.undo("s").unwrap();
+    assert!(search(&ws, Table::Note, "donaudampf").is_empty());
+    assert_eq!(search(&ws, Table::Note, "leer"), ["n"]);
+    assert_sound(&raw);
 }

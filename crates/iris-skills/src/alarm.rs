@@ -6,6 +6,7 @@
 mod dismiss;
 
 use crate::data;
+use crate::denied::{about, ruled_out};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
@@ -156,30 +157,10 @@ fn turn_off(cx: &mut Cx) -> Option<Reply> {
     Some(ask_dismiss(cx, clock.map(|c| (c.hour, c.minute))))
 }
 
-/// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence
-/// without the time must be nothing but that request, as the language's expression of that name describes it.
-fn about(cx: &Cx, what: &str) -> Option<TimeExpr> {
-    let said = cx.rewrite(&cx.utt.norm);
-    let words: Vec<&str> = said.split(' ').collect();
-    let scan = scan(&words, cx.lang);
-    let marker = |i: usize| words.get(i).is_some_and(|w| cx.lang.time.clock_markers.iter().any(|m| m == w));
-    // "ab morgen", but not "ab um 7": the word in front of a time belongs to it, unless the time has its own
-    let of_time = |i: usize| scan.used[i] || (marker(i) && !marker(i + 1) && scan.used.get(i + 1) == Some(&true));
-    let rest: Vec<&str> = (0..words.len()).filter(|i| !of_time(*i)).map(|i| words[i]).collect();
-    cx.expr(what)?.is_match(&rest.join(" ")).then_some(scan.expr)
-}
-
-/// "nicht auf 7 sondern auf 8": whether the first time in the sentence, the one `scan` takes, is the one not meant.
-fn rules_out_time(cx: &Cx) -> bool {
-    let Some(said) = cx.expr("not_this_time").and_then(|re| re.captures(&cx.utt.norm)) else { return false };
-    let has_time = |part: &str| said.name(part).is_some_and(|m| scan(&m.as_str().split_whitespace().collect::<Vec<_>>(), cx.lang).expr.clock.is_some());
-    !has_time("before") && has_time("ruled_out")
-}
-
 fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
     // with the time ruled out there is none left to set, and it asks
-    let expr: TimeExpr = if rules_out_time(cx) { TimeExpr::default() } else { scan(&norms, cx.lang).expr };
+    let expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { scan(&norms, cx.lang).expr };
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {

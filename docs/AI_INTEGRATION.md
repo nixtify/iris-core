@@ -387,7 +387,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
 | `day.overview` | `text`: the overview as Iris says it |
-| `battery.show` | `percent, charging, time_left` (when Android tells it) |
+| `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |
 | `anime.airing`, `anime.next` | `episodes`: `[{title, episode, at}]` |
