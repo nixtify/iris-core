@@ -306,7 +306,8 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `calendar.show` | `events`: `[{date, start, end, all_day, title}]` |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
-| `day.overview` | `text`: the overview as Iris says it |
+| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` as those of one day in `school.timetable`, `events` as in `calendar.show`, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the next alarm if it rings that day |
+| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`). An empty list means that there is nothing that day. A part that is not set up is left out and not named |
 | `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |
