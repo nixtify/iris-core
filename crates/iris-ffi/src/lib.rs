@@ -73,9 +73,10 @@ pub trait Phone: Send + Sync {
     /// Asks the clock app for an alarm (JSON `{"at_ms","hour","minute"}`). `None`: no clock app took it;
     /// `Some(true)`: the device confirmed it; `Some(false)`: handed over, no receipt.
     fn set_alarm(&self, alarm: String) -> Option<bool>;
-    /// The phone's alarms at this moment, as JSON `{"next", "next_app", "ringing"}`. `next`: the time of the next alarm
+    /// The phone's alarms at this moment, as JSON `{"next", "next_app", "hidden", "ringing"}`. `next`: the time of the next alarm
     /// that will ring, in milliseconds, or null. `next_app`: `"clock"` when it belongs to the clock app that dismissals go
-    /// to, `"other"`, or `"unknown"`. `ringing`: something rings as an alarm that is not Iris; false when that cannot be
+    /// to, `"other"`, or `"unknown"`. `hidden`: the phone's next alarm is a timer or reminder of Iris itself, so `next` is
+    /// null and what comes after it is not known; false when it is missing. `ringing`: something rings as an alarm that is not Iris; false when that cannot be
     /// told. What is missing or cannot be read counts as no alarm, `"unknown"` and false.
     fn alarm_state(&self) -> String;
     /// Opens the clock app's alarm list. False when there is none.

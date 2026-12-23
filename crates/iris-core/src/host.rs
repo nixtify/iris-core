@@ -121,6 +121,9 @@ pub struct AlarmState {
     /// The time of the next alarm that will ring, in milliseconds. One that rings now is no longer the next.
     pub next: Option<i64>,
     pub next_app: AlarmApp,
+    /// A timer or reminder of Iris is the phone's next alarm, which is then not `next`. The phone names only the first, so
+    /// whether the user has set an alarm after it is not known. (Android up to 11, later only with restricted battery use.)
+    pub hidden: bool,
     /// Something rings that is not Iris: an alarm, or a timer of the clock app, which sounds the same to the phone. An
     /// alarm that only vibrates is not noticed. False also when the phone cannot tell.
     pub ringing: bool,

@@ -91,6 +91,36 @@
 < morgen um 6:30 Uhr, aber nicht in deiner Uhr-App
 = devices 0
 
+## a timer of Iris is the phone's next alarm: what comes after it, nobody knows
+@alarm_hidden yes
+> Wann klingelt mein nächster Wecker
+< Als Nächstes klingelt ein Timer oder eine Erinnerung von mir. Ob danach ein Wecker gestellt ist, zeigt mir dein Handy solange nicht.
+> Schalte den Wecker aus
+< zeigt mir dein Handy solange nicht. Ich habe nichts ausgeschaltet.
+= kind failed
+= devices 0
+> Mach den Wecker um 6:45 aus
+< den Wecker um 6:45 Uhr auszuschalten?
+> Ja
+= device dismiss_alarm
+
+## the same while an alarm rings
+@alarm_hidden yes
+@ringing yes
+> Schalte den Wecker aus
+< Soll ich den Wecker ausschalten? Falls gerade etwas anderes klingelt, trifft es den nächsten in deiner Uhr-App. Wann der klingelt, weiß ich nicht.
+> Ja
+= device dismiss_alarm
+
+## the same in English
+@lang en
+@alarm_hidden yes
+> When does my next alarm ring?
+< A timer or reminder of mine rings next. Until then your phone does not show me whether an alarm is set after it.
+> Turn off my alarm
+< I have not turned anything off.
+= devices 0
+
 ## one rings, and is turned off by hand before the yes
 @next_alarm 2026-11-11T07:00
 @ringing yes
