@@ -102,6 +102,9 @@ fn remove(cx: &mut Cx, answering: bool) -> Reply {
     if notes.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
+    if let Some(reply) = crate::denied::exception(cx) {
+        return reply;
+    }
     if cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm)) {
         cx.ask("clear.confirm", json!({}));
         return Reply::question(cx.messages.plural("confirm_all", notes.len() as i64, &[]));

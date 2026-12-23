@@ -9,7 +9,7 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, ruled_out};
+use crate::denied::{about, exception, ruled_out};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
@@ -249,6 +249,9 @@ fn delete(cx: &mut Cx, answering: bool) -> Reply {
     let items = open(cx);
     if items.is_empty() {
         return Reply::done(cx.msg("none", &[]));
+    }
+    if let Some(reply) = exception(cx) {
+        return reply;
     }
     if cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm)) {
         cx.ask("delete.confirm", json!({}));

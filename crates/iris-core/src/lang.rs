@@ -153,6 +153,18 @@ pub struct DialogWords {
     /// Words that join two requests in one sentence ("und").
     #[serde(default)]
     pub joiners: Vec<String>,
+    #[serde(default)]
+    pub exception: ExceptionWords,
+}
+
+/// How a language says "all of them, but not this one".
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ExceptionWords {
+    /// Words that name an exception wherever they stand: "außer", "bis auf".
+    pub words: Vec<String>,
+    /// Words that do so only with one of `then` behind them: "alle Timer, Pizza nicht", "aber nicht die Pizza".
+    pub first: Vec<String>,
+    pub then: Vec<String>,
 }
 
 impl DialogWords {
@@ -183,6 +195,14 @@ impl DialogWords {
             w.pop();
         }
         !w.is_empty() && covered(&phrases, &w)
+    }
+
+    /// Whether the text leaves something out of what it asks for ("alles außer Milch").
+    pub fn has_exception(&self, text: &str) -> bool {
+        let said = format!(" {text} ");
+        let ends = |list: &[String], from: usize| list.iter().filter_map(|w| said[from..].find(&format!(" {w} ")).map(|at| from + at + w.len() + 1)).min();
+        let e = &self.exception;
+        ends(&e.words, 0).is_some() || ends(&e.first, 0).is_some_and(|behind| ends(&e.then, behind).is_some())
     }
 
     /// Whether the words are only a "no" ("nein", "nee").
