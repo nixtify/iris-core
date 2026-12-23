@@ -41,7 +41,7 @@ CREATE INDEX conversation_topic ON conversation(topic_id);
 CREATE UNIQUE INDEX conversation_running ON conversation((ended_at IS NULL)) WHERE ended_at IS NULL;
 
 -- `place` is the order of everything ever said and the fixed point for reading page by page. AUTOINCREMENT never gives
--- a number twice, also not the one of a deleted message. `omitted` says why a `result` is not here.
+-- a number twice, also not the one of a deleted message. `omitted` says why a `result`, or the text of an answer of the phone, is not here.
 CREATE TABLE message(
     place INTEGER PRIMARY KEY AUTOINCREMENT,
     id TEXT UNIQUE NOT NULL,

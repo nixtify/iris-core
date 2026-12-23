@@ -57,9 +57,43 @@ fn results_with_messages_of_others_are_not_kept() {
         }
     }
     assert!(!f.on_disk(secret));
+    assert!(f.found("Hafen").is_empty());
     // what Iris said about it stays
     let answer = f.write(|w| w.add(&id, &Content::model("Alex will dich um acht treffen.", true))).unwrap();
     assert_eq!((answer.content.text.as_str(), answer.omitted), ("Alex will dich um acht treffen.", None));
+}
+
+/// Without a model the answer is the wording of the messages itself.
+#[test]
+fn what_the_phone_read_out_is_not_kept() {
+    let f = fixture();
+    let id = f.begin();
+    let read_out = "Alex schreibt: Treffen um acht am Hafen";
+    let answers = [
+        Content::phone(read_out, "notification.read"),
+        Content { state: Completion::Aborted, ..Content::phone(read_out, "notification.read") },
+        Content { result: Some(json!({"text": read_out})), ..Content::phone(read_out, "notification.read") },
+    ];
+    for content in &answers {
+        let kept = f.write(|w| w.add(&id, content)).unwrap();
+        assert_eq!((kept.content.text.as_str(), kept.content.result.as_ref(), kept.omitted), ("", None, Some(Omitted::Private)));
+        assert_eq!((kept.content.action.as_deref(), kept.content.shown, kept.content.state), (Some("notification.read"), true, content.state));
+        assert_eq!(f.read(|r| r.message(&kept.id)).unwrap(), kept);
+    }
+    // neither in the table nor in the search, and not in the bytes of the file or its log
+    assert_eq!(f.texts(Scope::Everything), ["", "", ""]);
+    assert!(f.found("Hafen").is_empty() && f.found("schreibt").is_empty());
+    assert!(!f.on_disk("Treffen") && !f.on_disk("Hafen"));
+
+    // what the person wrote, and other answers of the phone, stay
+    for (text, action) in [("Gesendet an Alex: Bin um acht da", "notification.reply"), ("Es ist 12 Uhr.", "clock.now")] {
+        let kept = f.write(|w| w.add(&id, &Content::phone(text, action))).unwrap();
+        assert_eq!((kept.content.text.as_str(), kept.omitted), (text, None));
+    }
+    assert_eq!(f.found("Bin um acht").len(), 1);
+    // so does what the model says, even when somebody notes the action with it
+    let model = Content { action: Some("notification.read".into()), ..Content::model("Alex will sich treffen.", true) };
+    assert_eq!(f.write(|w| w.add(&id, &model)).unwrap().content, model);
 }
 
 /// The rule goes by the name of the module; this notices when it is called something else.

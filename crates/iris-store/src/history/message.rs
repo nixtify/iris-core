@@ -7,8 +7,12 @@ use serde_json::Value;
 pub const MAX_RESULT: usize = 64 * 1024;
 
 /// Modules whose results are messages of other people. They did not agree to be kept, and neither did the person when
-/// they asked what is new. What Iris said about them stays.
+/// they asked what is new. What the model said about them stays.
 const OTHERS: [&str; 1] = ["notification"];
+
+/// The action with which the phone reads those messages out without a model: its whole answer is their wording. In the
+/// answer to `notification.reply` stands what the person wrote, and that stays.
+const READS_OUT: &str = "notification.read";
 
 words! {
     Role {
@@ -39,7 +43,7 @@ words! {
 }
 
 words! {
-    /// Why a result was not kept.
+    /// Why a result, or an answer of the phone, was not kept.
     Omitted {
         /// It holds messages of other people.
         Private = "private",
@@ -54,7 +58,8 @@ words! {
 pub struct Content {
     pub role: Role,
     pub source: Source,
-    /// Empty for [`Role::Tool`]: what the action gave back is in `result`.
+    /// Empty for [`Role::Tool`]: what the action gave back is in `result`. Kept empty when the phone read out messages of
+    /// other people ([`Message::omitted`]).
     pub text: String,
     /// The calls the model made, for [`Role::Tool`] the one it answers. JSON the store does not look into.
     pub tool_calls: Option<Value>,
@@ -94,8 +99,16 @@ impl Content {
         Self { role, source, text, tool_calls: None, action: None, result: None, shown: true, informed: None, state: Completion::Complete }
     }
 
-    /// The result as it is kept, or why it is not.
-    pub(super) fn kept_result(&self) -> (Option<String>, Option<Omitted>) {
+    /// The text and the result as they are kept, and why something of them is not.
+    pub(super) fn kept(&self) -> (&str, Option<String>, Option<Omitted>) {
+        if self.source == Source::Phone && self.action.as_deref() == Some(READS_OUT) {
+            return ("", None, Some(Omitted::Private));
+        }
+        let (result, omitted) = self.kept_result();
+        (&self.text, result, omitted)
+    }
+
+    fn kept_result(&self) -> (Option<String>, Option<Omitted>) {
         let Some(result) = &self.result else { return (None, None) };
         let module = self.action.as_deref().and_then(|action| action.split('.').next());
         if module.is_some_and(|module| OTHERS.contains(&module)) {
@@ -127,6 +140,6 @@ pub struct Message {
     /// In epoch milliseconds, by the clock of then.
     pub at: i64,
     pub content: Content,
-    /// Why `content.result` is missing, although there was one.
+    /// Why `content.result` is missing, or the text of an answer of the phone, although there was one.
     pub omitted: Option<Omitted>,
 }

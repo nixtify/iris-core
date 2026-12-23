@@ -66,7 +66,7 @@ impl<'a> Writer<'a> {
             Some(calls) => Some(text_of(calls).ok_or_else(|| Error::Invalid { rule: "message_tool_calls".into() })?),
             None => None,
         };
-        let (result, omitted) = content.kept_result();
+        let (text, result, omitted) = content.kept();
         let id = Uuid::new_v4().to_string();
         let sql = "INSERT INTO message(id, conversation_id, seq, at, role, source, text, tool_calls, action, result, omitted, shown, informed, state)
             SELECT :id, :conversation, coalesce(max(seq), 0) + 1, :at, :role, :source, :text, :tool_calls, :action, :result, :omitted, :shown, :informed, :state
@@ -77,7 +77,7 @@ impl<'a> Writer<'a> {
             ":at": self.now,
             ":role": content.role,
             ":source": content.source,
-            ":text": content.text,
+            ":text": text,
             ":tool_calls": tool_calls,
             ":action": content.action,
             ":result": result,
