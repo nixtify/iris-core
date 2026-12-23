@@ -78,10 +78,43 @@
 = alarms 0
 = note "Ich einen Wecker stellen muss"
 
+## the phone reports no alarm: nothing to ask about
+> Schalte den Wecker aus
+< meldet mir keinen Wecker
+= kind failed
+= devices 0
+
+## the next alarm is another app's
+@next_alarm 2026-11-11T06:30
+@next_app other
+> Schalte den Wecker aus
+< morgen um 6:30 Uhr, aber nicht in deiner Uhr-App
+= devices 0
+
+## one rings, and is turned off by hand before the yes
+@next_alarm 2026-11-11T07:00
+@ringing yes
+> Schalte den Wecker aus
+< Falls gerade etwas anderes klingelt, trifft es den nächsten: morgen um 7:00 Uhr.
+@ringing no
+> Ja
+< klingelt nichts mehr
+= devices 0
+
+## one rings and still does at the yes, English
+@lang en
+@ringing yes
+> Turn off my alarm
+< Should I turn off the alarm?
+> Yes
+< Please check it there
+= device dismiss_alarm
+
 # ---- turning one off is not setting one ----
 # "Mach den Wecker um 7 aus" set an alarm for 7:00. A yes hands the time to the clock app.
 
 ## off: the yes
+@next_alarm 2026-11-11T07:00
 > Mach den Wecker um 6:45 aus
 < 6:45
 = kind question
@@ -92,6 +125,7 @@
 = alarms 0
 
 ## off, English: the yes
+@next_alarm 2026-11-11T07:00
 @lang en
 > Turn off the alarm at 6:45
 < 6:45
@@ -101,108 +135,126 @@
 = alarms 0
 
 ## off: Mach den Wecker um 7 aus
+@next_alarm 2026-11-11T07:00
 > Mach den Wecker um 7 aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Schalte den Wecker um 7 Uhr aus
+@next_alarm 2026-11-11T07:00
 > Schalte den Wecker um 7 Uhr aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Stell den Wecker um 7 ab
+@next_alarm 2026-11-11T07:00
 > Stell den Wecker um 7 ab
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Mach den Wecker aus um 7
+@next_alarm 2026-11-11T07:00
 > Mach den Wecker aus um 7
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Stell den Wecker ab um 7
+@next_alarm 2026-11-11T07:00
 > Stell den Wecker ab um 7
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Mach den Wecker für 7 Uhr aus
+@next_alarm 2026-11-11T07:00
 > Mach den Wecker für 7 Uhr aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Mach den 7 Uhr Wecker aus
+@next_alarm 2026-11-11T07:00
 > Mach den 7 Uhr Wecker aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Mach den 7-Uhr-Wecker aus
+@next_alarm 2026-11-11T07:00
 > Mach den 7-Uhr-Wecker aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Schalte den Wecker morgen um 7 aus
+@next_alarm 2026-11-11T07:00
 > Schalte den Wecker morgen um 7 aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Wecker 7 Uhr aus
+@next_alarm 2026-11-11T07:00
 > Wecker 7 Uhr aus
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Wecker um 7 ausschalten
+@next_alarm 2026-11-11T07:00
 > Wecker um 7 ausschalten
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Lösch den Wecker um 7
+@next_alarm 2026-11-11T07:00
 > Lösch den Wecker um 7
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Deaktiviere den Wecker um sieben
+@next_alarm 2026-11-11T07:00
 > Deaktiviere den Wecker um sieben
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Brich den Wecker um 7 ab
+@next_alarm 2026-11-11T07:00
 > Brich den Wecker um 7 ab
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Kannst du den Wecker um 7 bitte ausmachen?
+@next_alarm 2026-11-11T07:00
 > Kannst du den Wecker um 7 bitte ausmachen?
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Ich brauche den Wecker um 7 nicht mehr
+@next_alarm 2026-11-11T07:00
 > Ich brauche den Wecker um 7 nicht mehr
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Kein Wecker um 7
+@next_alarm 2026-11-11T07:00
 > Kein Wecker um 7
 < 7:00
 = kind question
 = alarms 0
 
 ## off: Turn off the alarm at 7
+@next_alarm 2026-11-11T07:00
 @lang en
 > Turn off the alarm at 7
 < 7:00
@@ -210,6 +262,7 @@
 = alarms 0
 
 ## off: Turn the alarm at 7 off
+@next_alarm 2026-11-11T07:00
 @lang en
 > Turn the alarm at 7 off
 < 7:00
@@ -217,6 +270,7 @@
 = alarms 0
 
 ## off: Turn my 7 am alarm off
+@next_alarm 2026-11-11T07:00
 @lang en
 > Turn my 7 am alarm off
 < 7:00
@@ -224,6 +278,7 @@
 = alarms 0
 
 ## off: Turn off my 7 am alarm
+@next_alarm 2026-11-11T07:00
 @lang en
 > Turn off my 7 am alarm
 < 7:00
@@ -231,6 +286,7 @@
 = alarms 0
 
 ## off: Switch off the alarm at 7
+@next_alarm 2026-11-11T07:00
 @lang en
 > Switch off the alarm at 7
 < 7:00
@@ -238,6 +294,7 @@
 = alarms 0
 
 ## off: Cancel the alarm at 7
+@next_alarm 2026-11-11T07:00
 @lang en
 > Cancel the alarm at 7
 < 7:00
@@ -245,6 +302,7 @@
 = alarms 0
 
 ## off: Delete the alarm for 7 am
+@next_alarm 2026-11-11T07:00
 @lang en
 > Delete the alarm for 7 am
 < 7:00
@@ -252,6 +310,7 @@
 = alarms 0
 
 ## off: Remove the 7 am alarm
+@next_alarm 2026-11-11T07:00
 @lang en
 > Remove the 7 am alarm
 < 7:00
@@ -259,6 +318,7 @@
 = alarms 0
 
 ## off: Stop the alarm at 7
+@next_alarm 2026-11-11T07:00
 @lang en
 > Stop the alarm at 7
 < 7:00
@@ -266,6 +326,7 @@
 = alarms 0
 
 ## off: Alarm at 7 off
+@next_alarm 2026-11-11T07:00
 @lang en
 > Alarm at 7 off
 < 7:00
@@ -273,6 +334,7 @@
 = alarms 0
 
 ## off: Alarm 7 am off
+@next_alarm 2026-11-11T07:00
 @lang en
 > Alarm 7 am off
 < 7:00
@@ -280,6 +342,7 @@
 = alarms 0
 
 ## off: I don't need the alarm at 7 anymore
+@next_alarm 2026-11-11T07:00
 @lang en
 > I don't need the alarm at 7 anymore
 < 7:00
@@ -287,12 +350,14 @@
 = alarms 0
 
 ## off without a clock time: the next one is meant
+@next_alarm 2026-11-11T07:00
 > Schalte den Wecker morgen aus
 < nächsten Wecker
 = kind question
 = alarms 0
 
 ## off without a clock time, English
+@next_alarm 2026-11-11T07:00
 @lang en
 > Turn the alarm off
 < next alarm

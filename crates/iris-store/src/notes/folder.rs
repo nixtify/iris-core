@@ -86,13 +86,28 @@ pub fn resolve(r: &Reader, path: &str) -> Result<String> {
 
 /// The path that [`resolve`] would take to this folder.
 pub fn path_of(r: &Reader, id: &str) -> Result<String> {
+    Ok(names_to(r, id)?.join("/"))
+}
+
+/// The names of the folders from the top level down to this one, its own included.
+pub(super) fn names_to(r: &Reader, id: &str) -> Result<Vec<String>> {
     r.need(Table::Folder, id)?;
     let sql = "WITH RECURSIVE up(parent_id, name, height) AS (
             SELECT parent_id, name, 0 FROM folder WHERE id = ?1
             UNION ALL SELECT folder.parent_id, folder.name, height + 1 FROM folder JOIN up ON folder.id = up.parent_id
             WHERE height < (SELECT count(*) FROM folder))
         SELECT name FROM up ORDER BY height DESC";
-    Ok(r.rows(sql, [id], |r| r.get::<_, String>(0))?.join("/"))
+    Ok(r.rows(sql, [id], |r| r.get(0))?)
+}
+
+/// How many notes each folder directly in `parent` holds at any depth, by its id. Those without notes are left out.
+pub(super) fn count_notes(r: &Reader, parent: Option<&str>) -> Result<BTreeMap<String, usize>> {
+    // UNION leaves out what it has seen, so a cycle, which an edit may hold until it ends, comes to an end here
+    let sql = "WITH RECURSIVE tree(top, id) AS (
+            SELECT id, id FROM folder WHERE parent_id IS ?1
+            UNION SELECT top, folder.id FROM folder JOIN tree ON folder.parent_id = tree.id)
+        SELECT top, count(*) FROM tree JOIN note ON note.folder_id = tree.id GROUP BY top";
+    Ok(r.rows(sql, [parent], |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect())
 }
 
 /// The folder called `name` in `parent`.

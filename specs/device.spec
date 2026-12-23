@@ -218,14 +218,16 @@
 = alarm 2026-11-11T07:00 days=1,2,3,4,5,6,7
 
 ## dismiss the next alarm, confirmed
+@next_alarm 2026-11-11T07:00
 > Schalte den Wecker aus
-< verwerfen?
+< den nächsten Wecker morgen um 7:00 Uhr ausschalten?
 = kind question
 > ja
 < gebeten
 = device dismiss_alarm
 
 ## dismiss declined
+@next_alarm 2026-11-11T07:00
 > Verwirf den nächsten Wecker
 > nein
 < abgebrochen
@@ -254,12 +256,14 @@
 < running
 > five miles in kilometres
 < 5 miles is 8.04672 kilometres
+@next_alarm 2026-11-11T07:00
 > dismiss the next alarm
-< dismiss the next alarm?
+< turn off the next alarm tomorrow at 7:00?
 > commands
 < For example
 
 ## an answer that is neither yes nor no is a new request
+@next_alarm 2026-11-11T07:00
 > Verwirf den nächsten Wecker
 > Starte die Stoppuhr
 < Stoppuhr
