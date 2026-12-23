@@ -112,3 +112,41 @@ fn the_user_is_asked_with_the_name_and_the_turn_stays_hidden_after_the_yes() {
     assert!(matches!(outcome, Outcome::Answer { ref text, .. } if text == "Ich rufe Anna an."), "{outcome:?}");
     assert!(!script.sent()[1]["messages"].to_string().contains("Anna"));
 }
+
+/// Knows two contacts that only their last digits tell apart, as the phone answers a call to one of them.
+struct Twins([String; 2], Mutex<Vec<Value>>);
+
+impl Executor for Twins {
+    fn execute(&self, action: &Checked) -> Value {
+        let contact = action.args["contact"].clone();
+        let known = self.0.iter().any(|c| contact == json!(c));
+        self.1.lock().unwrap().push(contact);
+        if known { json!({"ok": true}) } else { json!({"ok": false, "error": "ambiguous", "choices": self.0}) }
+    }
+}
+
+#[test]
+fn the_last_digits_that_tell_two_contacts_apart_come_back_word_for_word() {
+    // four digits go out as they are, nine look like a phone number and are replaced
+    for (digits, shown) in [(["4567", "8901"], ["4567", "8901"]), (["761234567", "761238901"], ["[Nummer 1]", "[Nummer 2]"])] {
+        for chosen in [0, 1] {
+            let twins = Twins(digits.map(|d| format!("Anna Müller, Mobil, {d}")), Mutex::default());
+            let offered = shown.map(|d| format!("[Kontakt 2], Mobil, {d}"));
+            let script = Script::new(vec![
+                calls(&[("call_start", json!({"contact": "[Kontakt 1]"}))]),
+                calls(&[("call_start", json!({"contact": offered[chosen]}))]),
+                text(&format!("Ich rufe {} an.", offered[chosen])),
+            ]);
+            let (m, actions, privacy) = (model(), every(), privacy());
+            let mut agent = Agent::new(script.clone());
+            let _ = agent.start(Request { privacy: Some(&privacy), ..request("Ruf Anna an", &m, &actions) }, &twins);
+            let asked = agent.confirm(true, &twins);
+            let read: Value = serde_json::from_str(contents(&script.sent()[1]).last().unwrap()).unwrap();
+            assert_eq!(read["choices"], json!(offered), "the model can tell them apart");
+            assert!(matches!(asked, Outcome::Confirm { ref args, .. } if args["contact"] == twins.0[chosen]), "{asked:?}");
+            let outcome = agent.confirm(true, &twins);
+            assert!(matches!(outcome, Outcome::Answer { ref text, .. } if *text == format!("Ich rufe {} an.", twins.0[chosen])), "{outcome:?}");
+            assert_eq!(*twins.1.lock().unwrap(), ["Anna", &twins.0[chosen]]);
+        }
+    }
+}
