@@ -18,7 +18,7 @@ doubt = ["if", "unless", "once", "maybe", "perhaps", "possibly", "probably"]
 
 # What cannot be taken back (sending, deleting, paying) and the consent to an online service are not carried out by a
 # sentence with one of these words, even when the model sees a yes in it. Iris asks once more.
-stop = ["no", "nope", "stop", "wait", "hold", "cancel", "wrong", "but", "later"]
+stop = ["no", "nope", "stop", "wait", "hold", "cancel", "wrong", "but", "except", "excluding", "exception", "apart", "later"]
 # Nor with these, except as a reason in a part of the sentence of its own that has a word of over ("Yes, delete it, I don't need it anymore").
 # "t" stands for every "...n't", whichever apostrophe it has: it is compared as two words. The others are for speech recognition that writes none.
 not = ["not", "t", "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "aint", "wont", "cant", "couldnt", "wouldnt", "shouldnt", "mustnt", "neednt", "havent", "hasnt", "hadnt", "cannot", "never", "nothing", "none", "nobody", "without", "instead", "rather"]

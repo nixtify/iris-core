@@ -6,7 +6,7 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, ruled_out};
+use crate::denied::{about, exception, ruled_out};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
@@ -76,6 +76,7 @@ impl Skill for Alarm {
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
             "next" => Some(next(cx)),
+            "dismiss" | "delete" if exception(cx, &[]).is_some() => exception(cx, &[]),
             "dismiss" | "delete" => {
                 // a time names the alarm ("Lösche den Wecker für 15 Uhr"); without one it is the next alarm
                 let expr = scan(&cx.utt.norms(), cx.lang).expr;
