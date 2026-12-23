@@ -23,6 +23,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod find;
+mod spelling;
 
 use find::{Finder, Kind};
 
@@ -51,22 +52,12 @@ struct Words {
 
 struct Language {
     words: Words,
-    /// Anything that looks like a placeholder, also a slightly wrong one.
+    /// Anything that looks like a placeholder, also a slightly wrong one or one in another language, into which a model
+    /// can fall.
     like: Regex,
 }
 
 impl Language {
-    fn new(source: &str) -> Self {
-        #[derive(Deserialize)]
-        struct File {
-            privacy: Words,
-        }
-        let words = toml::from_str::<File>(source).expect("[privacy] of lang/agent is valid").privacy;
-        let names = [&words.contact, &words.place, &words.number].map(|w| regex::escape(w)).join("|");
-        let like = Regex::new(&format!(r"(?i)\[\s*(?:{names})\s*\d+\s*\]")).expect("the placeholder words make a pattern");
-        Self { words, like }
-    }
-
     fn word(&self, kind: Kind) -> &str {
         match kind {
             Kind::Contact => &self.words.contact,
@@ -86,7 +77,16 @@ impl Language {
 
 fn language(code: &str) -> &'static Language {
     static ALL: OnceLock<HashMap<&'static str, Language>> = OnceLock::new();
-    let all = ALL.get_or_init(|| HashMap::from([("de", Language::new(DE)), ("en", Language::new(EN))]));
+    let all = ALL.get_or_init(|| {
+        #[derive(Deserialize)]
+        struct File {
+            privacy: Words,
+        }
+        let read = [("de", DE), ("en", EN)].map(|(code, source)| (code, toml::from_str::<File>(source).expect("[privacy] of lang/agent is valid").privacy));
+        let names: Vec<String> = read.iter().flat_map(|(_, w)| [&w.contact, &w.place, &w.number]).map(|w| regex::escape(w)).collect();
+        let like = Regex::new(&format!(r"(?i)\[\s*(?:{})\s*\d+\s*\]", names.join("|"))).expect("the placeholder words make a pattern");
+        read.into_iter().map(|(code, words)| (code, Language { words, like: like.clone() })).collect()
+    });
     all.get(code).unwrap_or_else(|| &all["en"])
 }
 

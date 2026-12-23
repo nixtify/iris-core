@@ -1,10 +1,12 @@
 //! Where something private stands in a text: account numbers, mail addresses and phone numbers by their form, contacts
 //! and places by the names the phone gave.
 
+use super::spelling::{end_of, first_word, in_word, letters, Spelling};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::sync::OnceLock;
+use unicode_normalization::char::is_combining_mark;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Kind {
@@ -22,13 +24,26 @@ const NAME_CHARS: usize = 2;
 const PHONE_DIGITS: usize = 7;
 
 struct Name {
-    /// In small letters.
-    folded: Vec<char>,
+    /// Its letters by [`Spelling::Same`].
+    same: Vec<char>,
+    /// Its letters by [`Spelling::Similar`].
+    similar: Vec<char>,
+    /// It has several words, such as a first and a last name.
+    several: bool,
     kind: Kind,
 }
 
+impl Name {
+    /// Whether `text`, a spelling like this name, means it. One that only [`Spelling::Similar`] makes equal can be an
+    /// ordinary word: with a contact "Weiss", "ich weiß" is none. It counts when it is written like a name, with a capital
+    /// letter, or when it is a name of several words.
+    fn is_meant_by(&self, text: &str) -> bool {
+        self.several || text.starts_with(char::is_uppercase) || letters(text, Spelling::Same).eq(self.same.iter().copied())
+    }
+}
+
 pub(super) struct Finder {
-    /// By their first word in small letters, longest first. A phone can know thousands of contacts.
+    /// By their [`first_word`], longest first. A phone can know thousands of contacts.
     names: HashMap<String, Vec<Name>>,
     endings: &'static [String],
 }
@@ -39,29 +54,31 @@ impl Finder {
     pub fn new(contacts: &[String], places: &[String], small: &[String], endings: &'static [String]) -> Self {
         let mut finder = Self { names: HashMap::new(), endings };
         let mut known = HashSet::new();
+        let small: HashSet<String> = small.iter().map(|w| first_word(w)).collect();
         for (kind, names) in [(Kind::Contact, contacts), (Kind::Place, places)] {
             for name in names {
                 finder.add(name.trim(), NAME_CHARS, kind, &mut known);
                 for part in name.split(|c: char| c.is_whitespace() || c == '-') {
-                    let part = part.trim_matches(|c: char| !c.is_alphanumeric());
-                    if !small.contains(&part.to_lowercase()) {
+                    let part = part.trim_matches(|c: char| !in_word(c));
+                    if !small.contains(&letters(part, Spelling::Similar).collect::<String>()) {
                         finder.add(part, PART_CHARS, kind, &mut known);
                     }
                 }
             }
         }
-        finder.names.values_mut().for_each(|names| names.sort_by_key(|n| std::cmp::Reverse(n.folded.len())));
+        finder.names.values_mut().for_each(|names| names.sort_by_key(|n| std::cmp::Reverse(n.similar.len())));
         finder
     }
 
     /// Something without a letter is no name: a contact "Abi 2026" must not hide the year of every date.
     fn add(&mut self, name: &str, least: usize, kind: Kind, known: &mut HashSet<Vec<char>>) {
-        if name.chars().count() < least || !name.chars().any(char::is_alphabetic) {
+        if name.chars().filter(|c| !is_combining_mark(*c)).count() < least || !name.chars().any(char::is_alphabetic) {
             return;
         }
-        let folded: Vec<char> = name.chars().flat_map(char::to_lowercase).collect();
-        if known.insert(folded.clone()) {
-            self.names.entry(first_word(name)).or_default().push(Name { folded, kind });
+        let same: Vec<char> = letters(name, Spelling::Same).collect();
+        if known.insert(same.clone()) {
+            let several = name.contains(|c: char| c.is_whitespace() || c == '-');
+            self.names.entry(first_word(name)).or_default().push(Name { same, similar: letters(name, Spelling::Similar).collect(), several, kind });
         }
     }
 
@@ -83,7 +100,7 @@ impl Finder {
         let mut at = range.start;
         let mut before = text[..at].chars().next_back();
         while let Some(c) = text[at..range.end].chars().next() {
-            let name = if before.is_some_and(char::is_alphanumeric) { None } else { self.name_at(text, at..range.end) };
+            let name = if before.is_some_and(in_word) { None } else { self.name_at(text, at..range.end) };
             let end = match name {
                 Some((end, kind)) => {
                     found.push((at..end, kind));
@@ -103,36 +120,18 @@ impl Finder {
         let words = self.endings.iter().filter_map(|e| word.strip_suffix(e.as_str())).chain([word.as_str()]);
         let longest = |names: &Vec<Name>| {
             names.iter().find_map(|name| {
-                let end = range.start + length_of(&name.folded, rest)?;
-                self.word_ends(&text[end..]).then_some((end, name.kind))
+                let end = end_of(&name.similar, rest)?;
+                let fits = self.word_ends(&text[range.start + end..]) && name.is_meant_by(&rest[..end]);
+                fits.then_some((range.start + end, name.kind))
             })
         };
         words.filter_map(|w| longest(self.names.get(w)?)).max_by_key(|(end, _)| *end)
     }
 
     fn word_ends(&self, rest: &str) -> bool {
-        let ends = |rest: &str| !rest.chars().next().is_some_and(char::is_alphanumeric);
+        let ends = |rest: &str| !rest.chars().next().is_some_and(in_word);
         ends(rest) || self.endings.iter().any(|e| rest.get(..e.len()).is_some_and(|r| r.eq_ignore_ascii_case(e)) && ends(&rest[e.len()..]))
     }
-}
-
-/// The letters and digits `text` begins with, in small letters; nothing when it begins with something else.
-fn first_word(text: &str) -> String {
-    text.chars().take_while(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
-}
-
-/// How many bytes at the beginning of `text` are the name `folded`, whatever the case.
-fn length_of(folded: &[char], text: &str) -> Option<usize> {
-    let mut left = folded.iter();
-    for (at, c) in text.char_indices() {
-        if !c.to_lowercase().all(|l| left.next() == Some(&l)) {
-            return None;
-        }
-        if left.as_slice().is_empty() {
-            return Some(at + c.len_utf8());
-        }
-    }
-    None
 }
 
 /// Account numbers, mail addresses and phone numbers, in the order of the text.

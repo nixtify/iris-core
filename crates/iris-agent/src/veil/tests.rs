@@ -43,6 +43,39 @@ fn the_same_text_keeps_its_placeholder_and_each_spelling_has_its_own() {
 }
 
 #[test]
+fn a_name_is_found_in_another_spelling() {
+    let contacts = ["Sean O'Neil", "Jörg Groß", "Aenne Mueller", "René Weiss", "Zoë"];
+    for (text, shown) in [
+        // the apostrophe a keyboard sets by itself, and the others
+        ("O'Neil, O’Neil, o‘neil, O´Neils", "[Kontakt 1], [Kontakt 2], [Kontakt 3], [Kontakt 4]s"),
+        ("Sean O’Neil", "[Kontakt 1]"),
+        ("Gross, GROSS, Groß, GROẞ und Joerg", "[Kontakt 1], [Kontakt 2], [Kontakt 3], [Kontakt 4] und [Kontakt 5]"),
+        ("Müller, MÜLLER, Mueller, Änne", "[Kontakt 1], [Kontakt 2], [Kontakt 3], [Kontakt 4]"),
+        // an accent stored as a character of its own
+        ("Mu\u{308}ller, Rene\u{301}s, Zoe\u{308}", "[Kontakt 1], [Kontakt 2]s, [Kontakt 3]"),
+        // several words are a name also in small letters
+        ("jörg gross, joerg gross, rené weiß", "[Kontakt 1], [Kontakt 2], [Kontakt 3]"),
+        ("Weiß kommt", "[Kontakt 1] kommt"),
+    ] {
+        assert_eq!(hidden(&contacts, &[], text), shown, "{text}");
+    }
+    assert_eq!(hidden(&["Jo\u{308}rg"], &["Köln-Süd"], "Jörg in Koeln Süd"), "[Kontakt 1] in [Ort 1] [Ort 2]");
+}
+
+#[test]
+fn another_spelling_does_not_make_a_name_of_an_ordinary_word() {
+    let contacts = ["Ina Weiss", "Tim Gross", "Kai Schoen", "Lea Gruen", "Notruf Fuer Kinder", "Udo Masse"];
+    for text in ["ich weiß es, das ist groß und schön grün", "Für mich, für dich, in Maßen, weißt du", "Weise Großes Grüne", "Mussen", "das maß er"] {
+        assert_eq!(hidden(&contacts, &[], text), text);
+    }
+    // a letter without its dots or accent is another letter, and half of an ß is none
+    for text in ["Muller", "Rene", "Zoe", "Zoee", "Gros", "Groses", "Grosse"] {
+        assert_eq!(hidden(&["Eva Müller", "René", "Zoë", "Jörg Groß"], &[], text), text);
+    }
+    assert_eq!(hidden(&["Jens Gros", "Mu", "Ann"], &[], "Groß, Mu\u{308}ller, Ann\u{e9}"), "Groß, Mu\u{308}ller, Ann\u{e9}");
+}
+
+#[test]
 fn small_words_and_what_has_no_letter_are_no_names() {
     let text = "Das ist der Plan von 2026, a b 1 und die Frau";
     assert_eq!(hidden(&["Ada von der Heide", "Frau Beispiel", "Abi 2026", "B", "", " ", "1"], &["Bad Musterstadt"], text), text);
@@ -100,11 +133,11 @@ fn a_contact_written_with_its_last_digits_comes_back_character_by_character() {
 #[test]
 fn whatever_the_text_it_comes_back_unchanged() {
     // every pair of awkward pieces beside each other
-    let pieces = ["Anna", "anna", "ANNAS", "s", " ", "-", "ß", "İ", "é", "e\u{301}", "🍵", "[", "]", "+", "(", "0176 1234567", "2026-12-23", ":", "18:30", "\n", "a@b.example", "DE12345678901234567890", "\u{0}", "\"", "\\"];
+    let pieces = ["Anna", "anna", "ANNAS", "s", " ", "-", "ß", "İ", "é", "e\u{301}", "🍵", "[", "]", "+", "(", "0176 1234567", "2026-12-23", "\u{308}", "’", "ẞ", ":", "18:30", "\n", "a@b.example", "DE12345678901234567890", "\u{0}", "\"", "\\"];
     for a in pieces {
         for b in pieces {
             for c in pieces {
-                hidden(&["Anna Groß", "İda", "é", "🍵 Tee", "ßa"], &["Anna"], &format!("{a}{b}{c}"));
+                hidden(&["Anna Groß", "İda", "é", "🍵 Tee", "ßa", "s’s", "ü", "Annass"], &["Anna"], &format!("{a}{b}{c}"));
             }
         }
     }
@@ -154,13 +187,15 @@ fn a_reply_comes_back_in_clear_text_also_inside_json() {
 #[test]
 fn a_placeholder_nobody_handed_out_is_found_in_arguments_also_when_it_is_misspelt() {
     let v = veil(&["Anna"], &[]);
-    for text in ["[Kontakt 1]", "für [kontakt 12]", "[ Ort 3 ]", "[Nummer1]", "\\u005bKontakt 1]"] {
+    for text in ["[Kontakt 1]", "für [kontakt 12]", "[ Ort 3 ]", "[Nummer1]", "\\u005bKontakt 1]", "[Contact 1]", "[Place 2]", "[number 3]"] {
         assert!(v.unresolved(&format!(r#"{{"a":[{{"b":"{text}"}}]}}"#)), "{text}");
     }
     for text in ["[ ] Milch", "[Kontakt]", "Kontakt 1", "[Ort A]", "[1]"] {
         assert!(!v.unresolved(&json!({"text": text}).to_string()), "{text}");
     }
-    assert!(Veil::new(&Privacy::default(), "en").unresolved(r#"{"a":"[Contact 1]"}"#));
+    for text in ["[Contact 1]", "[Kontakt 1]"] {
+        assert!(Veil::new(&Privacy::default(), "en").unresolved(&json!({"a": text}).to_string()), "{text}");
+    }
 }
 
 /// What the stream shows while `text` arrives character by character.
