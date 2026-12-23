@@ -4,7 +4,7 @@ use super::folder;
 use super::preview::{preview, READ};
 use crate::refusal::{Refusal, Result};
 use crate::text::natural_key;
-use crate::workspace::Reader;
+use crate::workspace::{Reader, Table};
 use rusqlite::types::Type;
 use rusqlite::{Params, Row};
 use std::collections::BTreeMap;
@@ -135,6 +135,7 @@ pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Lis
 /// The folders and notes directly in `folder`, sorted as the folder says and with pinned notes first. The top level
 /// (`None`) has no row that could say it, so the caller gives its order. This looks into no text and no other folder.
 pub fn names(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<(Vec<Folder>, Vec<Note>)> {
+    r.require_known(Table::Folder, folder)?;
     let sort = match folder {
         Some(id) => Folder::select(r, "id = ?1", folder)?.pop().ok_or_else(|| Refusal::not_found("folder_id", id))?.sort,
         None => top_level,

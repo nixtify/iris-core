@@ -1,6 +1,6 @@
 //! Reading rows.
 
-use super::{Error, Problem, Reason, Result, Row, Table};
+use super::{draft, DraftFault, Error, Problem, Reason, Result, Row, Table};
 use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{params_from_iter, Connection, OptionalExtension, Params};
 use serde_json::Value;
@@ -8,11 +8,25 @@ use serde_json::Value;
 /// Reads the workspace, inside a change also what that change has done so far.
 pub struct Reader<'a> {
     conn: &'a Connection,
+    /// This is a draft of a part (see [`super::Scope`]).
+    partial: bool,
 }
 
 impl<'a> Reader<'a> {
     pub(super) fn new(conn: &'a Connection) -> Self {
-        Self { conn }
+        Self::of(conn, false)
+    }
+
+    pub(super) fn of(conn: &'a Connection, partial: bool) -> Self {
+        Self { conn, partial }
+    }
+
+    pub(super) fn connection(&self) -> &'a Connection {
+        self.conn
+    }
+
+    pub(super) fn partial(&self) -> bool {
+        self.partial
     }
 
     /// The rows of a query, a SELECT with or without WITH. Anything else is refused, because it would go past the
@@ -32,13 +46,18 @@ impl<'a> Reader<'a> {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// In a draft of a part, a row that only the workspace has is an error and not `None`.
     pub fn get(&self, table: Table, id: &str) -> Result<Option<Row>> {
         let shape = table.shape();
         let sql = format!("SELECT {} FROM {} WHERE {}", shape.columns.join(", "), shape.name, table.where_key());
         let image = |r: &rusqlite::Row| {
             shape.columns.iter().enumerate().map(|(i, c)| Ok((c.to_string(), from_sql(r.get_ref(i)?)?))).collect()
         };
-        Ok(self.conn.prepare_cached(&sql)?.query_row(params_from_iter(table.key_of(id)?), image).optional()?)
+        let row = self.conn.prepare_cached(&sql)?.query_row(params_from_iter(table.key_of(id)?), image).optional()?;
+        if row.is_none() && self.partial && draft::is_outside(self.conn, table, id)? {
+            return Err(DraftFault::Scope.into());
+        }
+        Ok(row)
     }
 
     /// Like [`Reader::get`], but a row that is not there is an error.
