@@ -1,5 +1,5 @@
-//! The kinds for content, `line` and `markdown`, and `id`. No shipped module uses the first two yet (the notes move to
-//! them with package 2.1), so a module only these tests declare proves schema and checking.
+//! The kinds for content, `line` and `markdown`, and `id`. No shipped module uses `markdown` yet (the notes move to it
+//! with package 2.1), so a module only these tests declare proves schema and checking.
 
 use super::super::{Args, Checked, Registry};
 use super::*;

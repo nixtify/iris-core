@@ -3,6 +3,7 @@
 
 mod columns;
 mod crash;
+mod draft;
 mod file;
 mod order;
 mod random;
@@ -55,6 +56,12 @@ impl Fixture {
         let Fixture { ws, now, dir } = self;
         drop(ws);
         Fixture { ws: open(&dir, &now), now, dir }
+    }
+
+    /// Like the app starting again after it ended in whatever state.
+    fn restart(self) -> Self {
+        self.ws.forget_sweep();
+        self.reopen()
     }
 
     fn pass(&self, ms: i64) {

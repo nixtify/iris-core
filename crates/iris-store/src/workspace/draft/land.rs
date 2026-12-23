@@ -1,0 +1,160 @@
+//! What happens in the workspace when a draft begins and ends. Each of these is one transaction, and the row of the draft
+//! comes or goes in it.
+
+use super::build::Built;
+use super::fault::NAMED;
+use super::notice::named;
+use super::{changes, notice, record, BroughtBack, Draft, DraftFault, Named, Why};
+use crate::workspace::journal::{self, Entry};
+use crate::workspace::replay::{self, target, Key, Replay, Times};
+use crate::workspace::undo::{self, linked};
+use crate::workspace::{step, Problem, Reader, Reason, Result, Table};
+use rusqlite::Connection;
+use std::collections::BTreeSet;
+
+/// The draft's file is complete: takes what the step has changed out of the workspace and writes the row. What was taken
+/// out is kept in the journal, under a step of its own that has the draft's id and counts as undone, so nothing else in
+/// the store takes notice of it.
+pub(super) fn withdraw(tx: &Connection, id: &str, step: &str, built: &Built, now: i64) -> Result<Draft> {
+    if record::load(tx)?.is_some() {
+        return Err(DraftFault::Exists.into());
+    }
+    step::require_open(tx, step)?;
+    let lines: i64 = tx.query_row("SELECT count(*) FROM journal WHERE step_id = ?1", [step], |r| r.get(0))?;
+    if lines != built.lines {
+        // the step has gone on since the copy, which therefore lacks a change
+        return Err(DraftFault::State.into());
+    }
+    let mut entries = journal::entries(tx, step)?;
+    undo::require_unchanged(tx, &entries)?;
+    let kept = changes::of(tx, &entries)?;
+    step::hide(tx, id, now)?;
+    // the lines go first, because the times of the rows are those of the changes that stand
+    tx.execute("UPDATE journal SET step_id = ?1 WHERE step_id = ?2", [id, step])?;
+    undo::take_back(tx, id, &mut entries)?;
+    tx.execute("DELETE FROM journal WHERE step_id = ?1", [id])?;
+    for line in &kept {
+        journal::record(tx, id, line)?;
+    }
+    record::add(tx, id, step, built.scope.as_ref(), now)
+}
+
+/// Writes the draft's changes. Returns whether the step has anything to undo now.
+pub(super) fn commit(tx: &Connection, draft: &Draft, lines: &[Entry], now: i64) -> Result<bool> {
+    let conflicts = conflicts(tx, &draft.step_id, lines)?;
+    if !conflicts.is_empty() {
+        let total = conflicts.len();
+        return Err(DraftFault::Conflicts { rows: conflicts.into_iter().take(NAMED).collect(), total }.into());
+    }
+    record::remove(tx, &draft.id)?;
+    if !lines.is_empty() {
+        step::renew(tx, &draft.step_id, now)?;
+    }
+    step::end(tx, &draft.step_id, now)
+}
+
+/// Writes `lines` for `step` and returns what stands in the way, one problem per row. If there is any, the caller rolls
+/// back: rows that have changed are written all the same, so that the rules are checked on the result the draft wanted
+/// and nothing is reported that only follows from another conflict.
+fn conflicts(tx: &Connection, step: &str, lines: &[Entry]) -> Result<Vec<Problem>> {
+    let mut found = replay::changed(tx, lines, excused(tx, lines))?;
+    let changed: BTreeSet<Key> = found.iter().map(|problem| (problem.table, problem.id.clone())).collect();
+    let mut replay = Replay::new(tx, step, Times::OfTheLine);
+    for (table, id) in &changed {
+        if replay.reader().get(*table, id)?.is_none() {
+            replay.leave_out(*table, id);
+        }
+    }
+    lines.iter().try_for_each(|line| replay.put(line))?;
+    let faults = replay.finish()?.into_iter().filter(|fault| !fault.follows).map(|fault| fault.problem);
+    found.extend(faults.filter(|problem| !changed.contains(&(problem.table, problem.id.clone()))));
+
+    let mut rows: Vec<Problem> = Vec::new();
+    for mut problem in found {
+        if let Some((owner, id, _)) = linked(problem.table, &problem.id)? {
+            let name = Reader::new(tx).get(owner, &id)?.map(|row| owner.label_of(&row)).unwrap_or_default();
+            problem = Problem { table: owner, id, name, ..problem };
+        }
+        if !rows.iter().any(|row| (row.table, &row.id) == (problem.table, &problem.id)) {
+            rows.push(problem);
+        }
+    }
+    Ok(rows)
+}
+
+/// A tag that is deleted, and links that went with it, are no conflict when the lines want them gone as well.
+fn excused<'a>(tx: &'a Connection, lines: &'a [Entry]) -> impl Fn(Table, &str) -> Result<bool> + 'a {
+    let gone: BTreeSet<(Table, &str)> = lines.iter().filter(|line| line.before.is_none()).map(|line| (line.table, line.id.as_str())).collect();
+    move |table, id| Ok(gone.iter().any(|row| *row == (table, id)) && undo::went_with_a_tag(tx, table, id)?)
+}
+
+/// Drops the draft and what was withdrawn for it.
+pub(super) fn reject(tx: &Connection, draft: &Draft, now: i64) -> Result<Vec<Named>> {
+    let lines = journal::entries(tx, &draft.id)?;
+    let gone = named(tx, lines.iter())?;
+    record::remove(tx, &draft.id)?;
+    step::end(tx, &draft.step_id, now)?;
+    Ok(gone)
+}
+
+/// Drops the draft and writes what was withdrawn for it again, for the same step. Unlike a commit it takes what it can
+/// get: a change that has nothing to do with a conflict elsewhere must not be lost to it.
+pub(in crate::workspace) fn bring_back(tx: &Connection, draft: &Draft, now: i64) -> Result<BroughtBack> {
+    let lines = journal::entries(tx, &draft.id)?;
+    let changed = replay::changed(tx, &lines, excused(tx, &lines))?;
+    let mut left_out: BTreeSet<Key> = changed.into_iter().map(|problem| (problem.table, problem.id)).collect();
+    loop {
+        tx.execute_batch("SAVEPOINT bring_back")?;
+        let mut replay = Replay::new(tx, &draft.step_id, Times::OfTheLine);
+        left_out.iter().for_each(|(table, id)| replay.leave_out(*table, id));
+        lines.iter().try_for_each(|line| replay.put(line))?;
+        let faults = replay.finish()?;
+        if faults.is_empty() {
+            break tx.execute_batch("RELEASE bring_back")?;
+        }
+        // look while they are written: a row that is not there has no list
+        let culprits = faults.iter().map(|fault| culprit(tx, &lines, &fault.problem)).collect::<Result<Vec<_>>>()?;
+        tx.execute_batch("ROLLBACK TO bring_back; RELEASE bring_back")?;
+        let before = left_out.len();
+        left_out.extend(culprits.into_iter().flatten());
+        if left_out.len() == before {
+            // no fault should come to this, but without it a start of the app could hang here
+            left_out.extend(lines.iter().map(|line| (line.table, line.id.clone())));
+        }
+    }
+    let (missing, back): (Vec<&Entry>, Vec<&Entry>) = lines.iter().partition(|line| left_out.contains(&(line.table, line.id.clone())));
+    let changes = BroughtBack { back: named(tx, back.into_iter())?, missing: named(tx, missing.into_iter())? };
+    record::remove(tx, &draft.id)?;
+    if !changes.back.is_empty() {
+        step::renew(tx, &draft.step_id, now)?;
+    }
+    Ok(changes)
+}
+
+/// The row of `lines` that has to stay out because of `problem`: the one it is about, or else the one that row points at,
+/// as when an item went to another list and the person has given it a subtask in this one.
+fn culprit(tx: &Connection, lines: &[Entry], problem: &Problem) -> Result<Option<Key>> {
+    let ours = |row: &Key| lines.iter().any(|line| (line.table, &line.id) == (row.0, &row.1));
+    let row = (problem.table, problem.id.clone());
+    if ours(&row) {
+        return Ok(Some(row));
+    }
+    let Reason::OtherList { column } = problem.reason else { return Ok(None) };
+    let row = Reader::new(tx).get(problem.table, &problem.id)?;
+    Ok(target(problem.table, column, row.as_ref()).filter(ours))
+}
+
+/// Gives a draft up without anyone who could be told now. The file stays for the caller to remove.
+pub(super) fn give_up(tx: &Connection, draft: &Draft, why: Why, now: i64) -> Result<()> {
+    let changes = bring_back(tx, draft, now)?;
+    notice::add(tx, why, &draft.step_id, &changes)
+}
+
+/// Gives up a draft from before a migration, in the transaction of that. It comes after the scripts, because those bring
+/// the row images in the journal along, and what writes here knows the tables only as they are afterwards.
+pub(in crate::workspace) fn outdated(tx: &Connection, now: i64) -> Result<()> {
+    match record::load(tx)? {
+        Some(draft) => give_up(tx, &draft, Why::Outdated, now),
+        None => Ok(()),
+    }
+}
