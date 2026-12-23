@@ -25,7 +25,7 @@ pub enum DraftFault {
     Lost,
     /// `meta` is not journaled, so a draft could not bring a change of it back.
     Meta,
-    /// Nothing was committed. One entry per row that stands in the way, the first [`NAMED`] of `total`. A link to a tag
+    /// Nothing was committed. One entry per row that stands in the way, at most 20 of `total`. A link to a tag
     /// goes by the note or the item.
     Conflicts { rows: Vec<Problem>, total: usize },
 }
