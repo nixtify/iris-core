@@ -1,5 +1,5 @@
-# Prüft den Eval selbst (crates/iris-cli/tests/evals.rs): derselbe Fall wie evals/termin_freitag.toml, aber die
-# handgebaute Kassette trägt das Zähneputzen um 10 Uhr ein. Der Eval muss das als nicht bestanden melden.
+# Prüft den Eval selbst (crates/iris-cli/tests/evals.rs): dieselbe Frage und Welt wie in
+# evals/termin_freitag.toml, mit wenigen Prüfungen, aber die handgebaute Kassette trägt das Zähneputzen um 10 Uhr ein. Der Eval muss das als nicht bestanden melden.
 title = "Absichtlich falsch: das Modell trägt zur Zeit des Termins ein statt eine Stunde davor"
 
 [[world.events]]
