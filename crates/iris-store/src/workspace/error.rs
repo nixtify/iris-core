@@ -1,6 +1,6 @@
 //! Why a change was refused. These texts are for logs; what the person reads comes from the language data.
 
-use super::Table;
+use super::{DraftFault, Table};
 use rusqlite::ffi;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -32,6 +32,8 @@ pub enum Error {
     /// What an import brought cannot be taken back: the host has deleted its own copy since.
     #[error("step {0} is an import")]
     Imported(String),
+    #[error("draft: {0:?}")]
+    Draft(DraftFault),
     #[error("a read tried to write: {0}")]
     NotARead(String),
     #[error(transparent)]
@@ -54,9 +56,10 @@ pub struct Problem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reason {
-    /// Undo: what the step changed in the row is no longer as the step left it.
+    /// Undo: what the step changed in the row is no longer as the step left it. Draft: what it changed is no longer as
+    /// the draft found it.
     Changed,
-    /// Undo: the old values and what was written since break this rule of the schema together (see [`Error::Invalid`]).
+    /// Undo and draft: their values and what was written since break this rule of the schema together (see [`Error::Invalid`]).
     Breaks { rule: String },
     /// The row `column` points at does not exist.
     Missing { column: &'static str },
@@ -68,6 +71,21 @@ pub enum Reason {
     Cycle,
     /// The row that `column` points at belongs to another list.
     OtherList { column: &'static str },
+}
+
+impl Reason {
+    /// A name for it that does not change, for the host and the model.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Reason::Changed => "changed",
+            Reason::Breaks { .. } => "breaks_rule",
+            Reason::Missing { .. } => "missing",
+            Reason::UsedBy { .. } => "used_by",
+            Reason::NameTaken => "name_taken",
+            Reason::Cycle => "cycle",
+            Reason::OtherList { .. } => "other_list",
+        }
+    }
 }
 
 impl From<rusqlite::Error> for Error {

@@ -16,7 +16,7 @@ fn bring_in(f: &Fixture, entries: &[Entry]) -> usize {
 /// Id, title, text and time of creation of the notes in the inbox.
 fn arrived(f: &Fixture) -> Vec<(String, String, String, i64)> {
     let inbox = f.look(|r| folder::resolve(r, "Eingang"));
-    let notes = f.look(|r| contents(r, Some(&inbox), Sort::default())).notes;
+    let notes = f.look(|r| names(r, Some(&inbox), Sort::default())).1;
     notes.into_iter().map(|n| (n.id.clone(), n.title, f.body(&n.id), n.created_at)).collect()
 }
 
@@ -43,7 +43,7 @@ fn old_notes_keep_id_text_and_time() {
     assert_eq!(arrived(&f), expected);
     // the import is not a change of the notes
     let inbox = f.look(|r| folder::resolve(r, "Eingang"));
-    assert!(f.look(|r| contents(r, Some(&inbox), Sort::default())).notes.iter().all(|n| n.modified_at == n.created_at));
+    assert!(f.look(|r| names(r, Some(&inbox), Sort::default())).1.iter().all(|n| n.modified_at == n.created_at));
 }
 
 #[test]

@@ -1,7 +1,10 @@
 //! The tool loop: model, checked tool calls, confirmation, results, until the model answers in text.
 
+use crate::confirm::words as confirming;
+use crate::confirm::{Question, Refused};
 use crate::guidance;
 use crate::history::{self, Earlier};
+use crate::persona::{self, Character};
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
@@ -19,43 +22,58 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 mod calls;
+mod desk;
 
-use calls::{answer_calls, run, tell};
+use calls::{answer_calls, finished, tell, Pause};
+pub use desk::{Begun, Closed, Desk};
+use desk::{Open, Paused};
 
 /// Most model calls in one turn. A model that keeps calling tools without answering ends the turn.
 pub const MAX_ROUNDS: usize = 6;
 
+/// An action as it is before the model's call becomes real.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Prepared {
+    /// With the real names in its arguments and what else tells its target from others, when it was looked up.
+    pub action: Checked,
+    /// The user must say yes first.
+    pub ask: bool,
+    /// The online service that yes is also for. The question names it.
+    pub consent: Option<String>,
+}
+
 /// Carries out a checked action and tells the model what came of it.
 pub trait Executor {
+    /// The host's clock, in milliseconds since 1970. How long a confirmation counts is measured with it.
+    fn now_ms(&self) -> i64;
+
     /// `{"ok": true, ...}` with what the model needs to know (a reply text, data that was read), or
-    /// `{"ok": false, "error": "<code>"}`.
-    fn execute(&self, action: &Checked) -> Value;
+    /// `{"ok": false, "error": "<code>"}`. `consent`: the online service the user agreed to with this very action
+    /// ([`Prepared::consent`]); `None` when nobody was asked.
+    fn execute(&self, action: &Checked, consent: Option<&str>) -> Value;
 
     /// Carries out calls that only look something up on the host and wait for nobody: one result per action, in the
     /// order of `actions`. A host whose lookups may overlap can carry them out at the same time; by default they run
     /// one after the other.
     fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
-        actions.iter().map(|a| self.execute(a)).collect()
+        actions.iter().map(|a| self.execute(a, None)).collect()
     }
 
-    /// Looks up what an action that waits for the user's yes is about, before the user is asked, and changes nothing: the
-    /// question then names the real thing, and `execute` acts on it alone. The error is the result the model reads; the
-    /// user is not asked. By default the action stays as the model made it.
-    fn resolve(&self, action: Checked) -> Result<Checked, Value> {
-        Ok(action)
-    }
-
-    /// Whether this call must wait for the user's yes although its tool does not always (a favorite the user marked
-    /// "ask first"). The tool's own confirmation is decided by its risk; this can only add one, never remove it.
-    fn asks_first(&self, _action: &Checked) -> bool {
-        false
+    /// Before anything happens, and without changing anything: whether the user must be asked, and about what. `ask`:
+    /// the tool's own confirmation already asks for a yes; the executor can only add one (a favorite the user marked
+    /// "ask first"), never take one away. When the user will be asked, what the action is about is looked up: the
+    /// question then names the real thing, and `execute` acts on it alone. The error is the result the model reads;
+    /// the user is not asked. By default the action stays as the model made it.
+    fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {
+        Ok(Prepared { action, ask, consent: None })
     }
 }
 
 /// One request of the user.
 pub struct Request<'a> {
+    /// What [`Desk::begin`] gave for this request; its time is the turn's clock.
+    pub begun: Begun,
     pub lang: &'a str,
-    pub now_ms: i64,
     /// IANA name of the time zone.
     pub zone: &'a str,
     pub model: &'a ModelRef,
@@ -93,9 +111,13 @@ pub struct Done {
 pub enum Outcome {
     /// The model answered in text. `done`: the actions carried out on the way.
     Answer { text: String, done: Vec<Done>, truncated: bool },
-    /// The model wants an action the user must confirm first ([`Agent::confirm`]). `args` name what it is really about
-    /// ([`Checked::shown`]), whatever the model called it.
-    Confirm { id: String, args: Map<String, Value>, risk: Risk, done: Vec<Done> },
+    /// The model wants an action the user must confirm first. The question stays on the [`Desk`] until it is answered:
+    /// by a tick ([`Agent::confirm`]) or by what the user says next ([`Agent::start`]).
+    Confirm {
+        #[serde(flatten)]
+        question: Question,
+        done: Vec<Done>,
+    },
     /// The turn ended without an answer. `error` is a stable code ([`Error`]).
     Failed { error: String, done: Vec<Done> },
 }
@@ -119,8 +141,10 @@ struct Session {
     queue: VecDeque<ToolCall>,
     /// How many calls of that reply may still be carried out ([`MAX_TOOL_CALLS`] at first).
     left: usize,
-    /// The call that waits for the user's confirmation, with its checked values.
-    waiting: Option<(ToolCall, Checked)>,
+    /// What the user said.
+    said: String,
+    /// Open confirmations were shown to the model: its first reply may decide about them.
+    may_decide: bool,
     rounds: usize,
     done: Vec<Done>,
     /// Something an action returned or a lookup found is among the messages, or an earlier answer that may repeat such a
@@ -128,29 +152,38 @@ struct Session {
     results: bool,
     /// [`Session::results`] when the model was last asked: whether it knew such words when it made the queued calls.
     informed: bool,
+    /// Offered modules whose guidance had no room.
+    left_out: Vec<String>,
     veil: Option<Veil>,
 }
 
-/// The agent of one conversation: at most one turn at a time, which may wait for a confirmation.
+/// Runs the turns of a conversation, one at a time. What waits for the user is on the [`Desk`].
 pub struct Agent {
     transport: Arc<dyn Transport>,
-    session: Option<Session>,
+    desk: Arc<Desk>,
     guidance: guidance::Source,
     left_out: Vec<String>,
     informed: bool,
+    character: Character<'static>,
 }
 
 impl Agent {
-    pub fn new(transport: Arc<dyn Transport>) -> Self {
-        Self { transport, session: None, guidance: guidance::of, left_out: Vec::new(), informed: true }
+    pub fn new(transport: Arc<dyn Transport>, desk: Arc<Desk>) -> Self {
+        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, character: Character::new(persona::standard()) }
     }
 
-    /// Starts a turn. A turn that still waited for a confirmation is dropped: its action is not carried out.
+    /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
+    /// waits for a confirmation goes on as the character it began with.
+    pub fn speak_as(&mut self, character: Character<'static>) {
+        self.character = character;
+    }
+
+    /// Starts a turn. Open confirmations stay open: the model is told about them and says in its first reply whether
+    /// the user's words answer one ([`crate::confirm::words::DECIDE`]).
     pub fn start(&mut self, request: Request, executor: &dyn Executor) -> Outcome {
-        self.session = None;
         self.left_out.clear();
         self.informed = true;
-        let Some(now) = prompt::clock(request.now_ms, request.zone) else {
+        let Some(now) = prompt::clock(request.begun.at, request.zone) else {
             return failed(Error::Protocol, Vec::new());
         };
         let all = tool::tools(request.actions, request.lang);
@@ -160,19 +193,24 @@ impl Agent {
         // a call of an available tool that was not sent is checked like any other: it could have been sent
         let allowed = all.iter().map(|t| t.id.clone()).collect();
         let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
-        self.left_out = guidance.left_out;
+        let (mut open, quoted) = self.desk.for_model(now.date());
         let mut veil = request.privacy.map(|p| Veil::new(p, request.lang));
         let memory = veil.as_mut().map(|v| v.hide(request.memory));
-        let mut system = prompt::system(request.lang, &now, &guidance.text, memory.as_deref().unwrap_or(request.memory));
-        if let Some(veil) = &veil {
+        let mut system = prompt::system_as(&self.character, request.lang, &now, &guidance.text, memory.as_deref().unwrap_or(request.memory));
+        if let Some(veil) = &mut veil {
             system.push_str("\n\n");
             system.push_str(veil.rule());
+            open.iter_mut().for_each(|question| veil.hide_values(question));
+        }
+        if !open.is_empty() {
+            system.push_str("\n\n");
+            system.push_str(&confirming::instruction(&open, request.lang));
         }
         let mut messages = vec![Message::System { content: system }];
         let (earlier, informed) = history::sent(request.history);
         messages.extend(earlier);
         messages.push(Message::User { content: request.text.to_string() });
-        self.session = Some(Session {
+        let session = Session {
             model: request.model.clone(),
             options: request.options,
             lang: request.lang.to_string(),
@@ -186,14 +224,16 @@ impl Agent {
             messages,
             queue: VecDeque::new(),
             left: 0,
-            waiting: None,
+            said: request.text.to_string(),
+            may_decide: !open.is_empty(),
             rounds: 0,
             done: Vec::new(),
-            results: informed,
-            informed,
+            results: informed || quoted,
+            informed: informed || quoted,
+            left_out: guidance.left_out,
             veil,
-        });
-        self.drive(executor)
+        };
+        self.drive(session, executor)
     }
 
     /// The offered modules of the last turn whose guidance had no room in the instruction
@@ -209,46 +249,87 @@ impl Agent {
         self.informed
     }
 
-    /// Whether a turn waits for the user to confirm an action.
-    pub fn waiting(&self) -> bool {
-        self.session.as_ref().is_some_and(|s| s.waiting.is_some())
-    }
-
-    /// The user's answer to [`Outcome::Confirm`]: carries the action out or tells the model it was declined, and goes
-    /// on with the turn. Without a waiting turn: [`Error::Protocol`].
-    pub fn confirm(&mut self, yes: bool, executor: &dyn Executor) -> Outcome {
-        let Some(session) = self.session.as_mut() else { return failed(Error::Protocol, Vec::new()) };
-        let Some((call, checked)) = session.waiting.take() else { return failed(Error::Protocol, Vec::new()) };
+    /// The user's direct answer to the confirmation `id`: [`Desk::tick`] and [`Agent::carry_out`], or [`Desk::close`]
+    /// and [`Agent::decline`].
+    pub fn confirm(&mut self, id: &str, yes: bool, executor: &dyn Executor) -> Result<Outcome, Refused> {
         if yes {
-            run(session, &call, checked, executor);
-        } else {
-            tell(session, &call, &json!({"ok": false, "error": "declined"}));
+            self.desk.tick(id, executor.now_ms())?;
+            return self.carry_out(id, executor);
         }
-        self.drive(executor)
+        let closed = self.desk.close(id)?;
+        Ok(self.decline(closed, executor))
     }
 
-    /// Ends the turn; a waiting action is not carried out.
-    pub fn cancel(&mut self) {
-        self.session = None;
+    /// Carries out the action the user ticked, exactly as it was shown, and goes on with the turn that asked. When it is
+    /// off the desk by now, nothing happens.
+    pub fn carry_out(&mut self, id: &str, executor: &dyn Executor) -> Result<Outcome, Refused> {
+        let open = self.desk.take_ticked(id)?;
+        let result = open.execute(executor);
+        let told = open.told(&result);
+        let Open { checked, paused, .. } = *open;
+        Ok(self.resume(paused, |s, call| finished(s, call, checked, result, Some(&told)), executor))
     }
 
-    fn drive(&mut self, executor: &dyn Executor) -> Outcome {
-        let Some(s) = self.session.as_mut() else { return failed(Error::Protocol, Vec::new()) };
+    /// Tells the model that the user does not want the action, and goes on with the turn that asked. What Iris says to that
+    /// comes after a question she may have asked in the meantime.
+    pub fn decline(&mut self, closed: Closed, executor: &dyn Executor) -> Outcome {
+        self.desk.moves_on();
+        let told = closed.0.told(&json!({"ok": false, "error": "declined"}));
+        self.resume(closed.0.paused, |s, call| tell(s, call, &told), executor)
+    }
+
+    /// Goes on with a turn once `answer` has given its waiting call a result.
+    fn resume(&mut self, paused: Paused, answer: impl FnOnce(&mut Session, &ToolCall), executor: &dyn Executor) -> Outcome {
+        let Paused { mut session, call, stale } = paused;
+        self.left_out.clone_from(&session.left_out);
+        self.informed = session.informed;
+        answer(&mut session, &call);
+        // the user's words have been answered: what the model makes of them now comes too late
+        session.may_decide = false;
+        if stale {
+            while let Some(call) = session.queue.pop_front() {
+                tell(&mut session, &call, &json!({"ok": false, "error": "not_run"}));
+            }
+        }
+        self.drive(session, executor)
+    }
+
+    fn drive(&mut self, mut s: Session, executor: &dyn Executor) -> Outcome {
+        self.left_out.clone_from(&s.left_out);
         loop {
-            if let Some((confirm, informed)) = answer_calls(s, executor) {
-                self.informed = informed;
-                return confirm;
+            match answer_calls(&mut s, &self.desk, executor) {
+                Some(Pause::New { call, asking }) => {
+                    let done = s.done.clone();
+                    self.informed = s.results || asking.found;
+                    let question = self.desk.open(*asking, s, call, executor.now_ms());
+                    return Outcome::Confirm { question, done };
+                }
+                Some(Pause::Again { call, id, needs_named }) => {
+                    let done = s.done.clone();
+                    // a question that may hold words of others made this turn begin informed
+                    self.informed = s.results;
+                    match self.desk.ask_again(&id, needs_named, s, call) {
+                        Ok(question) => return Outcome::Confirm { question, done },
+                        Err((session, call, refused)) => {
+                            s = *session;
+                            tell(&mut s, &call, &json!({"ok": false, "error": refused.to_string()}));
+                            continue;
+                        }
+                    }
+                }
+                None => {}
             }
             if s.rounds >= MAX_ROUNDS {
-                let done = std::mem::take(&mut s.done);
-                self.session = None;
-                return failed(Error::Steps, done);
+                return failed(Error::Steps, s.done);
             }
             s.rounds += 1;
             s.informed = s.results;
             self.informed = s.informed;
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
+            if s.may_decide && s.rounds == 1 {
+                sent.push(confirming::tool(&s.lang));
+            }
             let (transport, m) = (self.transport.as_ref(), &s.model);
             let reply = veil::around(s.veil.as_mut(), &s.messages, s.on_text.clone(), |messages, on_text| match on_text {
                 Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, messages, &sent, &s.options, sink),
@@ -256,19 +337,13 @@ impl Agent {
             });
             let reply = match reply {
                 Ok(r) => r,
-                Err(e) => {
-                    let done = std::mem::take(&mut s.done);
-                    self.session = None;
-                    return failed(e, done);
-                }
+                Err(e) => return failed(e, s.done),
             };
             s.messages.push(Message::Assistant { content: reply.text.clone(), tool_calls: reply.tool_calls.clone() });
             if reply.tool_calls.is_empty() {
-                let done = std::mem::take(&mut s.done);
-                self.session = None;
                 return match reply.text {
-                    Some(text) => Outcome::Answer { text, done, truncated: reply.truncated },
-                    None => failed(Error::Protocol, done),
+                    Some(text) => Outcome::Answer { text, done: s.done, truncated: reply.truncated },
+                    None => failed(Error::Protocol, s.done),
                 };
             }
             s.queue = reply.tool_calls.into();

@@ -1,4 +1,12 @@
 [[pattern]]
+intent = "keep"
+re = '''(?x)
+  ^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\b.*\b\w*timer\ (?:noch\ )?nicht(?:\ (?:aus|ab|weg))?(?:\ sondern\b.*)?$
+ |^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\ (?:noch\ )?nicht\ (?:(?:den|die|meinen|meine|alle)\ )*\w*timer\b
+ |^(?:(?:den|die|meinen|meine|alle)\ )*\w*timer\ (?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:machen|schalten|stellen|brechen)|stoppen|beenden|löschen|entfernen)$
+'''
+
+[[pattern]]
 intent = "pause"
 re = '\b(?:pausier\w*|unterbrech\w*|anhalt\w*|halte|pause)\b.*\b\w*timer\b(?: an| kurz an)?$|^(?:den |meinen )?\w*timer (?:pausieren|anhalten|unterbrechen)$'
 
@@ -33,7 +41,18 @@ name_suffix = ["timer"]
 no_name = ["nein", "nichts", "kein name", "keinen", "egal", "ohne", "ohne name", "ohne namen", "weiter"]
 all = ["alle", "alles", "sämtliche", "beide"]
 
+[expressions]
+# without its duration: a request to set none, to set another one, and to leave a running one alone
+none = '''(?x)
+  ^(?:(?:stell|start|setz|mach|erstell)\w*\ (?:mir\ )?|ich\ (?:brauch|brauche|will|möchte)\ )?keinen\ (?:neuen\ )?\w*timer(?:\ (?:für|auf|von|mit))?(?:\ (?:stellen|starten))?$
+ |^(?:stell|start|setz|erstell)\w*\ (?:mir\ )?(?:(?:den|einen)\ )?\w*timer\ nicht(?:\ (?:für|auf|von|mit))?$
+'''
+other = '(?:\btimer nicht|\bkeinen \w*timer)(?: (?:für|auf|von)\b.*)? sondern(?: (?:für|auf|von)\b.*)?$'
+leave = '^(?:pausier|unterbrich|halt|verlänger|setz|start)\w* (?:(?:den|meinen) )?\w*timer nicht(?: (?:an|fort|neu|zurück|um))*$'
+
 [messages]
+left_out = "Ich habe keinen Timer gestellt."
+kept = "Der Timer läuft weiter."
 set = "Timer für {duration} läuft."
 set_named = "{name}-Timer für {duration} läuft."
 set_until = "Timer bis {duration} läuft."

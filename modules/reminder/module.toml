@@ -12,7 +12,7 @@ risk = "act"
 exec = "skill:reminder"
 need = ["schedule"]
 moment = ["date", "time", false]
-args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }, { name = "repeat", kind = "enum", values = ["daily", "weekdays", "weekly"] }, { name = "days", kind = "weekdays" }]
+args = [{ name = "title", kind = "line", required = true, max = 80 }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }, { name = "repeat", kind = "enum", values = ["daily", "weekdays", "weekly"] }, { name = "days", kind = "weekdays" }]
 
 [[action]]
 id = "reminder.show"
@@ -25,7 +25,7 @@ id = "reminder.delete"
 risk = "delete"
 exec = "skill:reminder"
 need = ["schedule"]
-args = [{ name = "title", kind = "text", required = true, max = 80, unless = "id" }, { name = "id", kind = "id" }]
+args = [{ name = "title", kind = "line", required = true, max = 80, unless = "id" }, { name = "id", kind = "id" }]
 
 [[action]]
 id = "reminder.move"
@@ -33,7 +33,7 @@ risk = "act"
 exec = "skill:reminder"
 need = ["schedule"]
 moment = ["date", "time", false]
-args = [{ name = "title", kind = "text", required = true, max = 80, unless = "id" }, { name = "id", kind = "id" }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }]
+args = [{ name = "title", kind = "line", required = true, max = 80, unless = "id" }, { name = "id", kind = "id" }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }]
 
 [[action]]
 id = "reminder.snooze"
@@ -46,7 +46,7 @@ args = [{ name = "seconds", kind = "seconds", min = 60, max = 86400 }]
 id = "reminder.rename"
 risk = "act"
 exec = "skill:reminder"
-args = [{ name = "title", kind = "text", required = true, max = 80, unless = "id" }, { name = "id", kind = "id" }, { name = "new_title", kind = "text", required = true, max = 80 }]
+args = [{ name = "title", kind = "line", required = true, max = 80, unless = "id" }, { name = "id", kind = "id" }, { name = "new_title", kind = "line", required = true, max = 80 }]
 
 [[action]]
 id = "reminder.clear"

@@ -9,3 +9,7 @@
 "note.remove.text" = "Teil der vorhandenen Notiz."
 "note.edit.text" = "Teil der vorhandenen Notiz."
 "note.edit.new_text" = "Der neue Text der Notiz."
+
+[confirm]
+"note.remove" = { words = ["lösch", "entfern"], yes = "Ja, löschen" }
+"note.clear" = { words = ["lösch", "entfern"], yes = "Ja, alle löschen" }

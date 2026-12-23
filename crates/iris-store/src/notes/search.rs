@@ -1,8 +1,9 @@
 //! Finding notes by words, or parts of words, in their title and text, and by a tag.
 
+use super::folder;
 use super::listing::Note;
 use crate::refusal::{Refusal, Result};
-use crate::search::matching;
+use crate::search::{matching, show, Hits};
 use crate::tags;
 use crate::workspace::{Reader, Table};
 
@@ -14,9 +15,17 @@ pub fn search(r: &Reader, query: &str) -> Result<Vec<Note>> {
     matching(r, Table::Note, query, notes, |note| (&note.id, &note.title))
 }
 
+/// The first notes [`search`] finds, with their folders and the places of the words.
+pub fn hits(r: &Reader, query: &str) -> Result<Hits<Note>> {
+    let path = |note: &Note| note.folder_id.as_deref().map_or(Ok(Vec::new()), |id| folder::names_to(r, id));
+    let texts = |note: &Note| Ok(r.rows("SELECT body FROM note WHERE id = ?1", [&note.id], |r| r.get(0))?);
+    show(query, search(r, query)?, |note| &note.title, path, texts)
+}
+
 /// The notes that carry the tag called `tag`, the one changed last first.
 pub fn tagged(r: &Reader, tag: &str) -> Result<Vec<Note>> {
     let tag = tags::find(r, tag)?.ok_or_else(|| Refusal::not_found("tag", tag))?;
+    r.require_known(Table::Tag, Some(&tag.id))?;
     let carried = "WHERE id IN (SELECT note_id FROM note_tag WHERE tag_id = ?1) ORDER BY modified_at DESC, position, id";
     Note::select(r, carried, [tag.id])
 }

@@ -16,7 +16,7 @@ pub mod world;
 
 pub use cli::main;
 
-use case::Case;
+use case::{Case, Confirm};
 use cassette::{Cassette, Recorder, Replay, Source, Upstream};
 use iris_ffi::IrisCore;
 use serde_json::{json, Value};
@@ -143,6 +143,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         }
         Host::Record(_, rec) => (rec.model.clone(), settings.level.clone().unwrap_or_default(), Source::Recorded, rec.price),
     };
+    let character = match case.world.persona.character() {
+        Ok(c) => c,
+        Err(e) => return CaseResult::error(name, e),
+    };
     let state = match State::new(case.world) {
         Ok(s) => s,
         Err(e) => return CaseResult::error(name, e),
@@ -150,6 +154,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     let lang = state.world.lang.clone();
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
+    core.speak_as(character);
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),
@@ -190,7 +195,9 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     };
     let mut checked = check::evaluate(&case.expect, &phone.0.lock().unwrap(), &turns.answer, &turns.done);
     for (i, (turn, answer)) in case.turns.iter().zip(&turns.answers).enumerate() {
-        checked.words(&format!("the answer of turn {}", i + 1), answer, &turn.answer, &[]);
+        let which = format!("the answer of turn {}", i + 1);
+        checked.words(&which, answer, &turn.answer, &[]);
+        checked.one_of(&which, answer, &turn.answer_one_of);
     }
     checked.rounds(case.expect.max_rounds, interactions.len());
     let met = checked.total - checked.failures.len();
@@ -247,23 +254,34 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
         phone.start_turn();
         let mut r = parse(core.agent_turn(request.to_string()))?;
         let mut confirmed = false;
+        let mut question = None;
         out.answer = String::new();
         loop {
             if let Some(p) = problem() {
                 return Err(p);
             }
             match r["kind"].as_str() {
-                Some("confirm") => match turn.confirm {
-                    Some(yes) => {
-                        confirmed = true;
-                        r = parse(core.agent_confirm(yes))?;
+                Some("confirm") => {
+                    let id = r["id"].as_str().unwrap_or_default().to_string();
+                    match turn.confirm {
+                        Some(Confirm::Direct(yes)) => {
+                            confirmed = true;
+                            r = parse(core.agent_confirm(id, yes))?;
+                        }
+                        Some(Confirm::Later(_)) => {
+                            confirmed = true;
+                            out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
+                            // the app writes its question into the history; here its data stand for the words
+                            question = Some(format!("{} {}?", r["action"].as_str().unwrap_or_default(), r["args"]));
+                            break;
+                        }
+                        None => {
+                            out.failures.push(format!("turn {n}: unexpected confirmation of {} {}", r["action"], r["args"]));
+                            core.agent_cancel(id);
+                            break;
+                        }
                     }
-                    None => {
-                        out.failures.push(format!("turn {n}: unexpected confirmation of {} {}", r["id"], r["args"]));
-                        core.agent_cancel();
-                        break;
-                    }
-                },
+                }
                 Some("answer") => {
                     out.answer = r["text"].as_str().unwrap_or_default().to_string();
                     out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
@@ -294,8 +312,9 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
         out.first_text.push(phone.first_text());
         out.answers.push(out.answer.clone());
         history.push(json!({"role": "user", "content": turn.say}));
-        if !out.answer.is_empty() {
-            history.push(json!({"role": "assistant", "content": out.answer, "informed": r["informed"]}));
+        let said = question.unwrap_or_else(|| out.answer.clone());
+        if !said.is_empty() {
+            history.push(json!({"role": "assistant", "content": said, "informed": r["informed"]}));
         }
     }
     Ok(out)

@@ -1,8 +1,8 @@
 //! The orders a list can have.
 
+use super::due::moment;
 use super::item::Item;
 use crate::text::natural_key;
-use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use std::cmp::Reverse;
 
@@ -52,7 +52,7 @@ pub(super) fn arrange(items: &mut Vec<Item>, sort: Sort, zone: &TimeZone) {
     match sort.by {
         SortBy::Manual if sort.desc => items.reverse(),
         SortBy::Manual => {}
-        SortBy::Due => by_key(items, sort.desc, |item| moment(item, zone)),
+        SortBy::Due => by_key(items, sort.desc, |item| moment(item.content.due.as_ref()?, zone)),
         SortBy::Priority => by_key(items, sort.desc, |item| (item.content.priority > 0).then_some(Reverse(item.content.priority))),
         SortBy::Title => by_key(items, sort.desc, |item| Some(natural_key(&item.content.title))),
         SortBy::Created => by_key(items, sort.desc, |item| Some(item.created_at)),
@@ -68,15 +68,4 @@ fn by_key<K: Ord>(items: &mut Vec<Item>, desc: bool, key: impl Fn(&Item) -> Opti
         (a, b) => b.is_some().cmp(&a.is_some()),
     });
     items.extend(keyed.into_iter().map(|(_, item)| item));
-}
-
-/// The day and the time an item is due for a person in `zone`. No time comes after every time.
-fn moment(item: &Item, zone: &TimeZone) -> Option<(Date, bool, Time)> {
-    let due = item.content.due.as_ref()?;
-    let date: Date = due.date.parse().ok()?;
-    let Some(at) = &due.time else { return Some((date, true, Time::midnight())) };
-    let there = date.to_datetime(at.time.parse().ok()?);
-    // a zone this device does not know: the time as it was written is the best there is
-    let here = TimeZone::get(&at.zone).and_then(|from| there.to_zoned(from)).map_or(there, |z| z.with_time_zone(zone.clone()).datetime());
-    Some((here.date(), false, here.time()))
 }

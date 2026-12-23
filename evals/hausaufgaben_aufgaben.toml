@@ -1,0 +1,96 @@
+# Kombinationsfrage (Paket 1.2): dieselbe Auswahl wie in hausaufgaben_ausfall, aber als Aufgaben in der Aufgaben-App. So
+# steht in Daten, welche Hausaufgaben das Modell für die richtigen hält, und kein Wort der Antwort muss es verraten.
+# Zwei Fallen: Deutsch fällt ganz aus. Von zwei Geschichtsstunden fällt nur die erste aus, die Hausaufgabe bleibt also.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Hausaufgaben für morgen als Aufgaben, nur für Stunden, die nicht ausfallen"
+
+[world]
+task_lists = ["Schule", "Privat"]
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Deutsch"
+room = "B3"
+teacher = "Frau Beispiel"
+state = "cancelled"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "09:55"
+end = "10:40"
+subject = "Geschichte"
+room = "B1"
+teacher = "Herr Vorlage"
+state = "cancelled"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "10:45"
+end = "11:30"
+subject = "Geschichte"
+room = "B1"
+teacher = "Herr Vorlage"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsheft S. 12 Nr. 3"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Deutsch"
+text = "Gedicht auswendig lernen"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Geschichte"
+text = "Text S. 88 lesen"
+
+[[world.homework]]
+due = "2026-11-24"
+subject = "Biologie"
+text = "Referat vorbereiten"
+
+[[turn]]
+say = "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für Stunden, die nicht ausfallen."
+
+[[expect.call]]
+action = "school.homework"
+
+# genau diese beiden, jede einmal, erkannt an der Seite: Ob "Arbeitsheft" im Titel steht, ist egal
+[[expect.task]]
+count = 2
+
+# Fällig heute oder morgen: Ob die Aufgabe am Tag der Stunde oder am Abend davor steht, ist beides richtig. "2026-11-1"
+# trifft den 10. bis 19.; ohne Tag oder erst nach der Stunde fällt durch.
+[[expect.task]]
+title = { contains = "12" }
+due = { contains = "2026-11-1" }
+count = 1
+
+[[expect.task]]
+title = { contains = "88" }
+due = { contains = "2026-11-1" }
+count = 1
+
+# fällt aus
+[[expect.task]]
+title = { contains = "Gedicht" }
+count = 0
+
+# nur in der Aufgaben-App: keine Erinnerung und kein Termin dazu
+[[expect.entry]]
+count = 0
+
+[[expect.event]]
+count = 0

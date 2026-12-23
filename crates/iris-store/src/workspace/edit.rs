@@ -2,7 +2,7 @@
 
 use super::order::{self, Slot};
 use super::write::Writer;
-use super::{Error, Reader, Result, Row, Table};
+use super::{draft, Copy, DraftFault, Error, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
 use serde_json::Value;
 use std::ops::Deref;
@@ -13,6 +13,8 @@ pub struct Edit<'a> {
     reader: Reader<'a>,
     writer: Writer<'a>,
     now: i64,
+    /// Set in a draft.
+    copy: Option<Copy>,
 }
 
 impl<'a> Deref for Edit<'a> {
@@ -24,8 +26,9 @@ impl<'a> Deref for Edit<'a> {
 }
 
 impl<'a> Edit<'a> {
-    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64) -> Self {
-        Self { conn, reader: Reader::new(conn), writer: Writer::new(conn, step), now }
+    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64, copy: Option<Copy>) -> Self {
+        let reader = Reader::of(conn, copy.is_some_and(|copy| copy.partial));
+        Self { conn, reader, writer: Writer::new(conn, step), now, copy }
     }
 
     pub(super) fn finish(self) -> Result<()> {
@@ -50,6 +53,7 @@ impl<'a> Edit<'a> {
         if let Some(column) = table.shape().key.iter().find(|c| row.get(**c).and_then(Value::as_str).is_none_or(str::is_empty)) {
             return Err(Error::Invalid { rule: format!("{}.{column}", table.name()) });
         }
+        self.require_inside(table, None, &row)?;
         let id = table.id_of(&row);
         if self.get(table, &id)?.is_some() {
             return Err(Error::Exists { table, id });
@@ -69,6 +73,7 @@ impl<'a> Edit<'a> {
         if let Some(column) = changes.keys().find(|c| !table.has(c) || fixed(c)) {
             return Err(Error::Column { table, column: column.clone() });
         }
+        self.require_inside(table, Some(id), &changes)?;
         let old = self.need(table, id)?;
         if changes.iter().all(|(c, v)| super::table::same(&old[c], v)) {
             return Ok(());
@@ -88,6 +93,11 @@ impl<'a> Edit<'a> {
         if !table.has("position") {
             return Err(Error::Column { table, column: "position".into() });
         }
+        self.require_inside(table, Some(id), &Row::new())?;
+        if let Slot::After(sibling) = slot {
+            // an error of its own when the draft of a part does not have it
+            self.get(table, sibling)?;
+        }
         let row = self.need(table, id)?;
         if slot == Slot::After(id) || order::is_at(&self.reader, table, &row, slot)? {
             return Ok(());
@@ -100,6 +110,7 @@ impl<'a> Edit<'a> {
     /// Deletes a row together with its tag links. Any other row that points at it (a note in the folder, an item of
     /// the list) refuses the deletion; the caller deletes those first.
     pub fn delete(&mut self, table: Table, id: &str) -> Result<()> {
+        self.require_inside(table, Some(id), &Row::new())?;
         self.need(table, id)?;
         for link in table.shape().links {
             for (column, _) in link.shape().references.iter().filter(|(_, to)| *to == table) {
@@ -112,9 +123,29 @@ impl<'a> Edit<'a> {
     }
 
     /// Notes a small fact about the workspace itself, such as the id of the folder for offline notes. It is not part of
-    /// the person's data: undo leaves it alone, so whoever reads an id here checks that the row still exists.
+    /// the person's data: undo leaves it alone, so whoever reads an id here checks that the row still exists. A draft
+    /// refuses it, because nothing would bring it back into the workspace.
     pub fn set_meta(&mut self, key: &str, value: &str) -> Result<()> {
+        if self.copy.is_some() {
+            return Err(DraftFault::Meta.into());
+        }
         self.conn.execute("INSERT INTO meta(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2", params![key, value])?;
+        Ok(())
+    }
+
+    /// In a draft of a part, refuses to change a row outside it, and to put anything under a note or an item outside.
+    /// Things may move into a folder, a list or a section outside.
+    fn require_inside(&self, table: Table, id: Option<&str>, columns: &Row) -> Result<()> {
+        if !self.copy.is_some_and(|copy| copy.partial) {
+            return Ok(());
+        }
+        let under = table.shape().references.iter().filter(|(_, to)| matches!(to, Table::Note | Table::Task));
+        let under = under.filter_map(|(column, to)| Some((*to, columns.get(*column)?.as_str()?)));
+        for (table, id) in under.chain(id.map(|id| (table, id))) {
+            if draft::is_outside(self.conn, table, id)? {
+                return Err(DraftFault::Scope.into());
+            }
+        }
         Ok(())
     }
 

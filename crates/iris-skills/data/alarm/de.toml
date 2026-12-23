@@ -18,7 +18,42 @@ re = '\b(?:welche|zeig\w*|liste|alle)\b.*\bwecker\b|\bwecker(?:liste)?\b.*\b(?:z
 intent = "set"
 re = '\b(?:stell\w*|setz\w*|erstell\w*|mach\w*|richte\w*|programmier\w*|neue[nr]?)\b.*\bwecker\b|\bweck\w* mich\b|\bwecker (?:für|auf|um|in|morgen|heute)\b|^wecker$'
 
+# what may be a request to turn one off; `off` below decides
+[[pattern]]
+intent = "off"
+re = '\bwecker\b.*\b(?:aus|ab|weg|raus|\w+en)$|-wecker\b'
+
+[expressions]
+# a request to turn an alarm off, once the time is taken out of the sentence
+off = '''(?x)
+  ^(?:(?:(?:kannst|könntest|würdest)\ du|ich\ (?:will|möchte))\ )?(?:(?:schalt|mach|stell|dreh|nimm|brich)\w*\ )?
+   (?:(?:mir|den|der|die|meinen|meine|nächsten)\ )*(?:\S+\ )?wecker\ (?:(?:für|von)\ )?
+   (?:aus|ab|weg|raus|(?:aus|ab)(?:schalten|machen|stellen)|abbrechen|(?:raus|weg)nehmen|deaktivieren|löschen|entfernen|streichen|stornieren|verwerfen|überspringen|beenden|stoppen)$
+ |^(?:lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:(?:mir|den|die|meinen|meine|nächsten)\ )*(?:\S+\ )?wecker(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus))?$
+ |^(?:ich\ )?(?:brauche?|will|möchte)\ (?:(?:den|meinen)\ wecker\ (?:(?:für|von)\ )?nicht(?:\ mehr)?|keinen\ wecker(?:\ (?:für|von))?(?:\ mehr)?)$
+ |^kein(?:en)?\ wecker(?:\ (?:für|von))?(?:\ mehr)?$
+ |^(?:(?:den|meinen)\ )?wecker\ (?:(?:für|von)\ )?brauch\w*\ ich\ nicht(?:\ mehr)?$
+'''
+
+# a request to leave the alarms as they are
+leave = '''(?x)
+  ^(?:schalt|mach|stell|dreh|nimm|brich|lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:mir\ )?
+   (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
+ |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
+ |^(?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?(?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:schalten|machen|stellen)|deaktivieren|löschen|entfernen|beenden|stoppen|stellen)$
+ |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an$
+ |^(?:schalt|mach|stell)\w*\ .*\bnicht\ (?:aus|ab)\ sondern\b
+'''
+# "nicht auf 7 sondern auf 8", but not "nicht nur um 7 sondern auch um 8"
+not_this_time = '^(?P<before>.*?)\bnicht (?P<ruled_out>(?:[^n]|n[^u]).*?)\bsondern\b'
+
+# "den 7-Uhr-Wecker"
+[[rewrite]]
+re = '(\d)-uhr-wecker\b'
+to = '${1} uhr wecker'
+
 [messages]
+left_alone = "Ich habe an deinen Weckern nichts geändert."
 set = "Der Wecker steht auf {when}."
 handed_over = "Wecker für {when} an die Uhr-App übergeben. Android hat ihn noch nicht bestätigt."
 ask_time = "Für wann soll der Wecker klingeln?"
@@ -26,12 +61,23 @@ time_unclear = "Diese Zeit kann ich nicht eindeutig übergeben. Für wann soll d
 no_clock = "Es ist keine Uhr-App installiert, die Wecker annimmt. Es wurde kein Wecker angefordert."
 next = "Dein nächster Wecker klingelt {when}."
 none = "Android meldet keinen Wecker."
-dismiss_ask = "Soll ich die Uhr-App bitten, den nächsten Wecker zu verwerfen?"
-dismiss_ask_at = "Einen bestimmten Wecker kann ich nicht löschen. Soll ich die Uhr-App bitten, den Wecker um {time} auszuschalten?"
+at_time = "um {time}"
+dismiss_ask = "Soll ich den nächsten Wecker {when} ausschalten?"
+dismiss_ask_ringing = "Soll ich den Wecker ausschalten?"
+dismiss_or_next = "Falls gerade etwas anderes klingelt, trifft es den nächsten: {when}."
+dismiss_or_unknown = "Falls gerade etwas anderes klingelt, trifft es den nächsten in deiner Uhr-App. Wann der klingelt, weiß ich nicht."
+dismiss_or_that_time = "Falls gerade etwas anderes klingelt, trifft es den nächsten um diese Uhrzeit."
+dismiss_none = "Dein Handy meldet mir keinen Wecker. Ich habe nichts ausgeschaltet."
+dismiss_other_app = "Der nächste Wecker klingelt {when}, aber nicht in deiner Uhr-App. Ihn kann ich nicht ausschalten. Meinst du einen aus der Uhr-App, sag mir seine Uhrzeit."
+dismiss_other_app_at = "Der Wecker {when}, den dein Handy als nächsten meldet, ist nicht aus deiner Uhr-App. Ich habe nichts ausgeschaltet. Hast du dort auch einen um diese Zeit, schalte ihn bitte in der Uhr-App aus."
+dismiss_app_unknown = "Der nächste Wecker klingelt {when}. Ich weiß nicht, zu welcher App er gehört, und habe nichts ausgeschaltet. Meinst du einen aus der Uhr-App, sag mir seine Uhrzeit."
+dismiss_stopped = "Es klingelt nichts mehr. Ich habe nichts ausgeschaltet, damit es keinen späteren Wecker trifft."
+dismiss_rings_now = "Inzwischen klingelt etwas. Ich habe nichts ausgeschaltet. Ist es dein Wecker, schalte ihn bitte direkt aus."
+dismiss_ask_at = "Einen bestimmten Wecker kann ich nicht löschen. Soll ich die Uhr-App bitten, den Wecker {when} auszuschalten?"
 dismiss_too_late = "Die Zeit für den Wecker um {time} ist schon da. Ich habe nichts ausgeschaltet, damit es keinen späteren trifft. Klingelt er noch, schalte ihn bitte direkt aus."
 dismiss_other_next = "Der Wecker, nach dem ich gefragt habe, ist nicht mehr der nächste. Ich habe nichts ausgeschaltet."
 dismissed_at = "Ich habe die Uhr-App gebeten, diesen Wecker auszuschalten. Prüfe es bitte dort; ganz löschen kannst du ihn nur in der Uhr-App."
-dismissed = "Ich habe die Uhr-App gebeten, den nächsten Wecker zu verwerfen. Prüfe es bitte dort."
+dismissed = "Ich habe die Uhr-App gebeten, den Wecker auszuschalten. Prüfe es bitte dort."
 repeating_when = "{repeat} um {time}"
 "repeat.daily" = "täglich"
 "repeat.weekdays" = "werktags"

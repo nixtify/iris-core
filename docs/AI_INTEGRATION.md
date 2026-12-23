@@ -46,8 +46,9 @@ refused: they have no native tool calls.
 
 ### What the model gets
 
-The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks and how she addresses the
-user; then the technical rules of `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
+The system prompt (the persona pack first, `personas/README.md`: who Iris is, how she speaks, the steps of its dials
+and how she addresses the user; then the fixed rules that hold for every pack and the technical rules, both of
+`lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
 guidance of the modules on offer, below), the memory the app sends (at most 8 KiB, only what the user let Iris keep and
 only with the memory setting on), the last 12 user and assistant texts the app sends, the sentence, the tools on
 offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
@@ -89,12 +90,13 @@ out, and the words around a placeholder can still tell who is meant.
   ("Annas" becomes `[Kontakt 1]s`); without the phone's help, phone numbers (at least 7 digits), mail addresses and IBANs,
   all as `[Nummer n]`. Dates and times stay. Not replaced: parts that name nobody ("von", `small` in the language file)
   and names without a letter.
-- **Where:** the sentence, the history, the memory and the tool results, in JSON only the text values. **Not** in the
-  results of modules with `plain_results = true` (`calendar`, `day`, `list`, `reminder`, `school`, `task`): they go out
-  in clear text with every name in them. The instruction itself is not changed; a rule about placeholders follows it.
+- **Where:** the sentence, the history, the memory, the open confirmations and the tool results, in JSON only the text
+  values. **Not** in the results of modules with `plain_results = true` (`calendar`, `day`, `list`, `reminder`, `school`,
+  `task`): they go out in clear text with every name in them. The instruction itself is not changed; a rule about placeholders follows it.
 - **Everything else is clear text.** The answer, its stream and the arguments of tool calls are turned back before
   anything reads them; skills, `Phone`, questions, `done` and the store never see a placeholder. So a research question
-  reaches the research service with the real name. What stands behind a placeholder is kept for one turn only.
+  reaches the research service with the real name. What stands behind a placeholder is
+  kept with its turn, also while that waits for a yes, and numbered anew in the next.
 - **Letter by letter:** what comes back is exactly what was hidden. "Anna" and "anna" therefore have two placeholders, and
   so have "Anna" and "Anna Müller": the model does not know that they are one person.
 - **A placeholder nobody handed out** in a tool call, or a misspelt one, refuses the call with `unknown_placeholder`, so it
@@ -107,7 +109,10 @@ out, and the words around a placeholder can still tell who is meant.
    out; each further one comes back as `too_many_calls`, and the model can make it again in the next round. An answer
    with more than 32 calls ends the turn (`limit`). Every answer is
    streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
-   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). Tool calls are put
+   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
+   own a model may begin inside a thought without saying so; its text is held back until that is clear, so after
+   a start of the app the first answer to the user's words and the first one after tools come in one piece
+   (`iris_agent::thinking`). Tool calls are put
    together from their pieces and checked only once complete. A server that ignores `stream` answers with plain JSON,
    which is read the same way. A call without an id, or with the id of an earlier call of the answer, gets one of its
    own.
@@ -117,8 +122,9 @@ out, and the words around a placeholder can still tell who is meant.
    carried out; the model gets `{"ok":false,"error":"<code>"}` and may correct it. Where one value is at fault, `at`
    names it, so the model need not guess or send everything again: `{"ok":false,"error":"choice","at":"items[14].unit"}`
    for a field of the fifteenth entry, `"at":"seconds"` for an argument.
-3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user (`agent_turn` answers
-   `confirm`, the app asks, `agent_confirm(yes)`). A no tells the model `declined`; a new request drops the waiting call.
+3. A tool whose risk is `send`, `delete` or `pay` (or that is marked `confirm`) waits for the user: `agent_turn` answers
+   `confirm`, the app asks, and the user ticks (`agent_confirm(id, true)`), dismisses it (a no tells the model
+   `declined`) or says something ("Open confirmations" below).
    The skill does not ask a second time (`Cx::confirmed`).
    **After a result the model has read, `memory.remember` waits too** (`confirm_after_results` in module.toml). What it
    keeps goes with every later request, and the wish may come from a notification or a research answer instead of the
@@ -126,7 +132,7 @@ out, and the words around a placeholder can still tell who is meant.
    tool it came from, and so does the answer to a call that was looked up but could not be asked about (its `choices`
    can quote a notification). What does not count: the results of calls in the same answer, which the model had not read
    yet; a call the check refused; a no; `load_module`. So "Merk dir …" alone runs without a question. A yes to another
-   action changes nothing about this. `Phone::asks_first` can add a question, never take this one away. The result
+   action changes nothing about this. `Phone::prepare` can add a question, never take this one away. The result
    of `memory.remember` itself does not count, so several wishes in a row run without a question.
    **The same holds over several turns** (`informed`). Iris may repeat what she looked up, and her answer then stands in
    the history. So the result of `agent_turn` and `agent_confirm` says whether the model had read a result in this turn or
@@ -138,7 +144,8 @@ out, and the words around a placeholder can still tell who is meant.
    of another model or of an older app may quote anybody. Only `false` says that it does not. Only the messages that go to
    the model count (the last 12). The field itself does not go to the model. Words of others that the user puts into the
    own message count as the user's.
-   **It is looked up first, then asked** (`Executor::resolve`, `Engine::resolve`, `Skill::resolve`). "Sam" can be a part
+   **It is looked up first, then asked** (`Executor::prepare`: `Engine::resolve` and `Skill::resolve` in the core,
+   `Phone::prepare` on the phone). "Sam" can be a part
    of "Samira", so the model's word is not what the user is asked about. When exactly one thing fits, `args` in the
    `confirm` answer carry its real name in place of the model's word, and what tells it from others; when nothing or
    several things fit, the model gets `not_found` or `ambiguous` at once and nobody is asked:
@@ -148,32 +155,47 @@ out, and the words around a placeholder can still tell who is meant.
    | `notification.reply` | `message`, `from`: the real sender, `app` |
    | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
    | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
-   | `alarm.dismiss` without `time` | `at`: when the next alarm rings, if the phone tells |
+   | `alarm.dismiss` | `time?`, `at?`: when it rings, if the phone tells; while something rings `ringing: true` with `next?`, `other_app?`, `app_unknown?` instead of `at` |
 
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
-   (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
+   (`Checked::target`). When it is gone, has another name or sender, or (for an alarm) is not as it was at the question,
    the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
-   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
-   resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
-   the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
-   call asks with the real name.
+   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. What an action of
+   the phone (`call.start`, `memory.forget`, `anime.progress`, `anime.status`, a favorite marked "ask first") is about only
+   the phone knows, so it says so before the question ("Before the question" below), and the app still keeps the yes to its
+   target ("Only what was confirmed" below).
 
-   **An alarm** is known to Iris only by when it rings: the phone's next one, or the next time the clock shows the `time`
-   the user named (the question does not say which day that is). When that moment has come by the yes, nothing is
-   dismissed and the result is `not_found`: the alarm may be ringing or already turned off by hand, Iris cannot tell
-   which, and after the second the clock app would take the alarm of the next day. Rather an alarm too many than one too
-   few. The offline dialog does the same. Still open: when an alarm rings already at the time of the question, the phone
-   names the one after it as the next (roadmap 1.17d, part 2).
+   **An alarm** is known to Iris only by when it rings: the phone names the next one of all apps and no other, and the
+   clock app takes two requests, "the next one" and "the one at this time". When the alarm of today is already off, both
+   take the one of the next day. `Phone::alarm_state` therefore tells three things of one moment: `next`, whose it is
+   (`next_app`) and whether something rings. The yes counts only when they are as they were at the question; otherwise
+   nothing is dismissed and the result is `not_found`. Rather an alarm too many than one too few. The offline dialog
+   follows the same rule (`alarm/dismiss.rs`).
+   - *Nothing rings.* The question has `at` when the phone told it: for the next alarm, and for a named `time` when the
+     next alarm of the clock app has exactly that time. For any other named time it has no day, and the next time the
+     clock shows it counts as its moment. An alarm named with `at` must still be the next one of the clock app at the yes:
+     when it was turned off by hand, the phone names another one or none, and nothing is dismissed. When the moment has come by the yes, the alarm may be ringing or already be
+     turned off by hand, and Iris cannot tell which.
+   - *Something rings* (`ringing: true`). Then that is meant. But the sound does not say what makes it, a timer of the
+     clock app sounds the same, and there is no request for the ringing one alone. So the question must also say what else
+     it could hit: the one at `next`; without `next` but with `other_app` or `app_unknown`, the next one of the clock
+     app, whose time is not known; with `time` and no `next`, the next one at that time. With none of them the first
+     sentence is enough. When it has stopped by the yes, the result has `ringing_stopped: true`.
+   - *Nobody is asked* when the phone names no alarm and nothing rings, or when the next alarm is not surely the clock
+     app's and no time was named, or when it is another app's and has the named time.
+
+   What is left: an alarm that only vibrates is not noticed. When something else rings at the question and at the yes,
+   the request takes what the question named as the other possibility.
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
-   of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
+   of the phone goes to `Phone::call(action, args, consent)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
    answer.
 5. **Several calls in one answer.** They are carried out in their order, and each has exactly one result, in that order,
    before the model is asked again. Lookups that follow each other directly (actions of the phone with risk `read` that
    need no yes) run at the same time, at most four; every other call is a border: what stands before it is finished
    first, what stands behind it waits. An error or a no concerns only its own call, the others go on. Each call that
-   needs a yes is asked about by itself. A turn that is dropped (a new request, `agent_cancel`) carries out none of the
-   calls that still waited.
+   needs a yes is asked about by itself. Once the user says something else instead of ticking, the calls behind the
+   question are not carried out any more; the model reads them as `not_run` and makes them again if they are still wanted.
 6. The model's text is the answer; the replies of the skills on the way (with their cards) go to the app. `done` lists
    what was carried out, `[{"id","risk","args","result"}]`; by `risk` the app tells a lookup (`read`) from a change.
 
@@ -181,7 +203,66 @@ out, and the words around a placeholder can still tell who is meant.
 spoken request. A calendar entry, a reply to a notification, dismissing an alarm and deleting are confirmed by the user
 before they happen.
 
-**Dismissing a question.** `Engine::cancel_question` drops the open question and nothing else: running timers and
+#### Open confirmations (`iris_agent::Desk`, `crates/iris-agent/src/confirm`)
+
+A question stays open when the user goes on talking. Every result of `agent_turn`, `agent_confirm` and `agent_cancel`
+has it in `open`, and `agent_open` gives the same list when the app needs it:
+
+```json
+{"id": "mwm4pb40", "action": "notification.reply", "args": {"message": "Bin gleich da.", "from": "Sam", "app": "Messenger"},
+ "risk": "send", "asked": true, "opened_at": 1795006800000, "yes_text": "Ja, an Sam senden"}
+```
+
+`args` are the checked arguments with the real names, never words of the model, and exactly what is carried out. `asked`:
+Iris's last words were this question; the start of any request makes it false. `yes_text` is a sentence that agrees; the
+app shows it as it is. `needs_named`: the user agreed, but not in words that name the action. `confirmed`: ticked, and
+carried out as soon as the running turn ends. `consent`: see "Before the question".
+
+**In words.** While something is open, every request goes to the model (router reason `open_confirmation`; except in local
+mode, offline, or when a skill of the core waits for its answer). The instruction then ends with what is open, and there
+is one more tool, `confirm_decide(id, decision, named?)` with `yes`, `no` or `change`. It is no action of a module. The
+model judges what the sentence means, the core whether that may count:
+
+- Only in the first reply to a message of the user. Later the model has read results, and a notification may say "yes":
+  `too_late`. An unknown `id` is `not_found`, a ticked one `already_confirmed`.
+- A yes counts for the question that was `asked`. Otherwise the user's own sentence must name the action, and fit no
+  other open one.
+- `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
+  word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
+  for deleting. The tick needs no words.
+- A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
+- For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
+  now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
+  gives the reason is no such word:
+  "Ja, lösch sie, die brauche ich nicht mehr" deletes.
+- When a yes does not count, the turn ends with the same question again (`confirm`, same `id` and `opened_at`).
+- `no` and `change` close it. After `change` the model calls the action anew, which asks anew with a new `id`.
+- No decision: it stays open, and the turn is like any other.
+
+Which risk needs which yes, and how long a question counts, is in `crates/iris-agent/data/confirm.toml`; the words for
+the model, the doubts and the words that say no in `lang/confirm/<code>.toml`; the words and the `yes_text` of an action
+in its module (`[confirm]`, `modules/README.md`).
+
+**Ten minutes** after it was asked first, neither a sentence nor the tick carries it out (`expired`), by the phone's clock;
+also when that clock went back. Asking again gives no more time. The model reads once that it expired and can ask anew,
+with a target looked up afresh.
+
+**One at a time.** A new question closes the one before, unless that was ticked, and the model reads that it was closed
+(`closed`). After a restart of the app nothing is open.
+
+**While a turn runs.** The tick counts at once, with its time, and is carried out right after the running turn, before the
+next sentence, and once: whoever carries an action out takes it off the list first. A dismissal closes it at once. A
+second tick is `not_found`, a no after the tick `already_confirmed`. So the app may call `agent_confirm`,
+`agent_cancel` and `agent_open` while `agent_turn` runs; the last two never wait. When nothing happened the result is
+`{"kind":"failed","error":"not_found"|"expired"|"already_confirmed","open":[…]}`, without `fallback`.
+
+A question that may hold words of others (its `args` say something that was looked up, or something was read before it)
+makes a turn count as one after a result as long as it is open, whatever the history says.
+
+One open question costs about 400 input tokens in German (o200k_base: 203 for the instruction, 141 for the tool, about 50 for
+the entry; English 169 and 132). With nothing open it costs none.
+
+**Dismissing a question of the local brain.** `Engine::cancel_question` drops the open question and nothing else: running timers and
 existing entries stay, and nothing is created from the half-finished request.
 
 #### The actions (88)
@@ -189,7 +270,7 @@ existing entries stay, and nothing is created from the half-finished request.
 Each action belongs to a feature module (`modules/<id>/`, format in `modules/README.md`); the table is the sum of
 all modules. `exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
 capabilities the host must report (`Phone.has_capability`). Risk: `read`, `act`, `send`, `delete`, `pay`; the last three
-wait for the user, and so does an action marked "(asks)", one marked "(asks after a result)" as said in "The loop", and a favorite the user marked "ask first" (`Phone::asks_first`). Every action has a description in each of its module's language files
+wait for the user, and so does an action marked "(asks)", one marked "(asks after a result)" as said in "The loop", and a favorite the user marked "ask first" (`Phone::prepare`). Every action has a description in each of its module's language files
 (`modules/<id>/lang/<code>.toml`) and an example sentence in its module's `specs.toml` that
 `crates/iris-ffi/tests/agent_tools.rs` plays through the boundary to its executor; each family has tests against the
 real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are optional.
@@ -285,6 +366,28 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `reminder.clear` | – | reminder | schedule | delete |
 | `entry.undo` | – | engine | – | act |
 
+#### Before the question (`Phone::prepare`)
+
+Before each call of one of its own actions the phone is asked what it is about, and changes nothing:
+`prepare(action, args)` answers one JSON object.
+
+| Answer | What happens |
+|---|---|
+| `{"ask": false}` | It is carried out, unless the action itself needs a yes. |
+| `{"ask": true}` | The user is asked, also about an action that needs no yes (a favorite marked "ask first"). |
+| `args: {"contact": "Oma Erika"}` | The real names, for arguments of the action. The question shows them and `call` gets them. |
+| `facts: {"number": "…"}` | What else the question should say. `call` does not get it. |
+| `consent: "genius.com"` | This yes also lets the named service be used. Always asks; the question must name it. |
+| `{"ok": false, "error": "not_found"}` or `"ambiguous"` with `choices` | Nobody is asked and nothing is carried out; the model reads this. |
+
+`args` and `facts` count whenever the user is asked, whoever asks; so `call.start` answers
+`{"ask": false, "args": {"contact": "Oma Erika"}}`, and "Ruf Oma an" is asked about once. Any other answer is `failed`.
+
+**A yes to a service** goes back in the same call: `call(action, args, consent)` has the service after a yes to a question
+that named it, spoken or ticked, and nothing otherwise. The app stores the consent there, when it is the service of that
+action, and then acts; no other place stores one for the agent. Without it an action whose service has no consent
+answers `denied` before anything is sent. A spoken yes to a service counts only when the question was `asked`.
+
 #### What the phone returns (`Phone::call`)
 
 The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
@@ -315,26 +418,38 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
 | `day.overview` | `text`: the overview as Iris says it |
-| `battery.show` | `percent, charging, time_left` (when Android tells it) |
+| `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |
 | `anime.airing`, `anime.next` | `episodes`: `[{title, episode, at}]` |
 | `anime.behind` | `shows`: `[{title, watched, aired}]` |
 | `anime.changes` | `changes`: `[{title, episode, was, now}]` (the old and the new airing time) |
 | `anime.info` | `show`: `{title, progress, total, status, next_episode, next_at}` |
-| `anime.progress`, `anime.status`, `anime.refresh` | nothing more; errors: `not_in_list`, `beyond_total`, `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app` |
+| `anime.progress` | `title`: the show that was changed, `progress`: the episode it stands at now |
+| `anime.status` | `title`: the show that was changed, `status`: its new status, as in the argument |
+| `anime.refresh` | nothing more |
+| | errors of these three: `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app`; of the first two also `not_in_list`, `beyond_total` |
 | `lyrics.show` | `found, title, artist`; the lyrics are shown, not returned |
 | `song.recognize`, `settings.open`, `navigation.start`, `flashlight.set` | nothing more |
 | `music.control` | `confirmed: false`: the command went to the player, which does not say whether it played |
 | `app.open` | `app`: the app that was opened |
 | `call.start` | `contact`: who is called; `dialer_opened: true` when the dialer opened instead of a direct call |
 | `favorite.run` | `name`: the favorite that ran |
-| | `app.open`, `call.start`, `favorite.run`, `memory.forget` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
+| | `app.open`, `call.start`, `favorite.run`, `memory.forget`, `anime.progress`, `anime.status` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
 | `settings.state` | `on` |
 | `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
-| `memory.remember`, `memory.forget` | nothing more |
+| `memory.remember` | nothing more |
+| `memory.forget` | `fact`: the entry that is gone |
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer |
+
+**Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
+same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
+first" act only when exactly one thing has exactly the name in the arguments, whatever its case, white space and Unicode
+form. What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
+next call, with the choice word for word, asks the user with the real name. So every choice must lead to one thing when it
+comes back: two numbers of one contact are told apart by their label or last digits. These arguments are of the kind
+`line`, because names and facts carry punctuation ("Dr. Beispiel", "Termin am 3. Mai").
 
 #### The day beside a date (`iris_agent`, `days.rs`)
 
@@ -393,6 +508,18 @@ wrong. No result claims an alert that will not come:
 
 A reminder that went to the task app or the calendar has none of these fields: that app reminds of it.
 
+**Why no alarm was turned off.** `not_found` of `alarm.dismiss` has the `time` when the user named one, and says what
+Iris knows. The first three also come at once, without a question, the others only after the yes:
+
+| Field | What it means |
+|---|---|
+| `reported: false` | the phone names no alarm. That is not the same as none being set: whether every clock app tells the phone is not known |
+| `other_app: true` | the alarm at `next` belongs to another app and Iris cannot turn it off. One of the clock app she can, by its time |
+| `app_unknown: true` | the same, but the phone does not tell whose the alarm at `next` is |
+| `at` | when the alarm of the question rings or rang |
+| `may_be_ringing: true` | its time has come, or something rings that did not at the question |
+| `ringing_stopped: true` | what rang at the question no longer does |
+
 | Action | `ok: true` carries | Errors besides `unavailable`, `denied`, `failed` |
 |---|---|---|
 | `timer.set` | `label?, seconds, ends_at, may_ring_late?` | `denied` names the `permission` |
@@ -402,7 +529,7 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
-| `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, the `time` or `at` of the alarm the user confirmed, `may_be_ringing: true` when that has come, `next?` |
+| `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
 | `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |

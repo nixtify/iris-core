@@ -1,6 +1,6 @@
 //! Timers: set, ask how long is left, cancel. Several can run at once, each with a name.
 
-use crate::{choice, data};
+use crate::{choice, data, denied};
 use iris_core::time::{describe, describe_duration, resolve, scan, scan_duration, HalfDay};
 use iris_core::actions::Args;
 use iris_core::{ring, Card, Cx, Entry, EntryKind, HostError, Reply, Ring, Skill};
@@ -48,6 +48,13 @@ impl Skill for Timer {
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         match intent {
+            "set" | "pause" | "resume" | "extend" | "restart" if asks(cx, "leave") => self.handle("keep", cx),
+            "set" if asks(cx, "none") => Some(Reply::done(cx.msg("left_out", &[]))),
+            // "nicht auf 5 sondern auf 10 Minuten": which one is meant is not guessed
+            "set" if asks(cx, "other") => {
+                cx.ask("set.duration", json!({ "name": "" }));
+                Some(Reply::question(cx.msg("ask_duration", &[])))
+            }
             "set" => set(cx, None),
             "set.duration" => {
                 let name = cx.state["name"].as_str().unwrap_or_default().to_string();
@@ -60,6 +67,7 @@ impl Skill for Timer {
                 Some(start(cx, secs, name, None))
             }
             "query" => Some(query(cx)),
+            "keep" => Some(Reply::done(cx.msg(if running(cx).is_empty() { "none" } else { "kept" }, &[]))),
             "pause" | "resume" | "extend" | "restart" => Some(control(cx, intent, false)),
             "control.which" => {
                 let action = cx.state["action"].as_str().unwrap_or("pause").to_string();
@@ -69,6 +77,13 @@ impl Skill for Timer {
             _ => None,
         }
     }
+}
+
+/// Whether the sentence without its duration is `what`, as the language's expression of that name describes it.
+fn asks(cx: &Cx, what: &str) -> bool {
+    let words = cx.utt.norms();
+    let used = scan_duration(&words, cx.lang).map_or_else(|| vec![false; words.len()], |(_, used)| used);
+    denied::is_about(cx, what, &words, &used)
 }
 
 fn running(cx: &Cx) -> Vec<Entry> {

@@ -12,3 +12,6 @@
 alarm_list = { title = "My alarms", name = "your alarms" }
 alarm_next = { title = "Next alarm", name = "your next alarm" }
 alarm_set = { title = "Set an alarm …", name = "setting an alarm" }
+
+[confirm]
+"alarm.dismiss" = { words = ["turn", "switch", "dismiss", "delet"], yes = "Yes, turn it off" }

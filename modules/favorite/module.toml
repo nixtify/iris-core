@@ -14,4 +14,4 @@ id = "favorite.run"
 exec = "host"
 risk = "act"
 need = ["favorites"]
-args = [{ name = "name", kind = "text", required = true, max = 60 }]
+args = [{ name = "name", kind = "line", required = true, max = 120 }]

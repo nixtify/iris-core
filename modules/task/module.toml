@@ -12,7 +12,7 @@ id = "task.create"
 risk = "act"
 exec = "skill:reminder"
 need = ["tasks"]
-args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "date", kind = "date" }]
+args = [{ name = "title", kind = "line", required = true, max = 80 }, { name = "date", kind = "date" }]
 
 [[action]]
 id = "task.show"

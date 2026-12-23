@@ -53,3 +53,54 @@ fn survives_a_vacuum() {
     assert_eq!(search(&f, Table::Note, "nummer 4"), ["4"]);
     assert_sound(&f.raw());
 }
+
+/// Text from a web page has them within words.
+#[test]
+fn characters_nobody_sees_hide_no_word() {
+    for c in ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{feff}'] {
+        let f = fixture();
+        let hidden = |word: &str| format!("Der {}", word.chars().flat_map(|letter| [letter, c]).collect::<String>());
+        f.agent(|e| {
+            e.insert(Table::Note, row(json!({"id": "a", "title": hidden("Reise"), "body": hidden("Käse")})))?;
+            list(e, "Einkauf")?;
+            let (title, description, remark) = (hidden("Hafer"), hidden("Zucker"), hidden("Angebot"));
+            e.insert(Table::Task, row(json!({"id": "t", "list_id": "Einkauf", "title": title, "description": description, "remark": remark})))
+        });
+        for (table, id, words) in [(Table::Note, "a", &["reise", "kase"][..]), (Table::Task, "t", &["hafer", "zucker", "angebot"])] {
+            for word in words {
+                assert_eq!(search(&f, table, word), [id], "{word} {c:?}");
+            }
+        }
+        // the text itself keeps them
+        assert_eq!(f.read(|r| r.need(Table::Note, "a")).unwrap()["body"], hidden("Käse"));
+        // what went in goes out again
+        let (changed, _) = f.agent(|e| set(e, Table::Note, "a", json!({"body": hidden("Brot")})));
+        assert!(search(&f, Table::Note, "kase").is_empty());
+        assert_eq!(search(&f, Table::Note, "brot"), ["a"]);
+        assert_sound(&f.raw());
+        f.undo(&changed).unwrap();
+        assert_eq!(search(&f, Table::Note, "kase"), ["a"]);
+        f.agent(|e| e.delete(Table::Task, "t"));
+        assert!(search(&f, Table::Task, "angebot").is_empty());
+        assert_sound(&f.raw());
+    }
+}
+
+#[test]
+fn follows_a_change_of_each_text_alone() {
+    let f = fixture();
+    f.agent(|e| {
+        e.insert(Table::Note, row(json!({"id": "a", "title": "Milch", "body": "Milch"})))?;
+        list(e, "Einkauf")?;
+        e.insert(Table::Task, row(json!({"id": "t", "list_id": "Einkauf", "title": "Milch", "description": "Milch", "remark": "Milch"})))
+    });
+    for (table, id, columns) in [(Table::Note, "a", &["title", "body"][..]), (Table::Task, "t", &["title", "description", "remark"])] {
+        for column in columns {
+            assert_eq!(search(&f, table, "milch"), [id], "{column} is not the last one");
+            f.agent(|e| set(e, table, id, json!({*column: format!("Neu {column}")})));
+            assert_eq!(search(&f, table, &format!("neu {column}")), [id]);
+            assert_sound(&f.raw());
+        }
+        assert!(search(&f, table, "milch").is_empty());
+    }
+}

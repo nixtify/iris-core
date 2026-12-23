@@ -13,9 +13,9 @@
 "anime.airing.days" = "Wie viele Tage ab date; Standard eins."
 "anime.airing.all" = "true für alle Serien, nicht nur die des Nutzers."
 "anime.info.title" = "Titel der Serie, wie der Nutzer ihn sagt."
-"anime.progress.title" = "Titel der Serie, wie der Nutzer ihn sagt."
+"anime.progress.title" = "Titel der Serie; steht er in einem Ergebnis, wörtlich von dort."
 "anime.progress.episode" = "Die zuletzt gesehene Folge."
-"anime.status.title" = "Titel der Serie, wie der Nutzer ihn sagt."
+"anime.status.title" = "Titel der Serie; steht er in einem Ergebnis, wörtlich von dort."
 
 [labels]
 anime_airing = { title = "Anime-Folgen", name = "Anime heute" }
@@ -26,3 +26,8 @@ anime_progress = { title = "Anime-Fortschritt eintragen", name = "deinen Anime-F
 anime_refresh = { title = "Anime-Tracker aktualisieren", name = "den Anime-Tracker aktualisieren" }
 anime_status = { title = "Anime-Status ändern", name = "einen Anime-Status ändern" }
 anime_title = { title = "Anime suchen", name = "einen Anime" }
+
+[confirm]
+"anime.progress" = { words = ["eintrag", "trag", "setz", "fortschritt"] }
+"anime.status" = { words = ["eintrag", "trag", "setz", "änder", "status"] }
+"anime.refresh" = { words = ["aktualisier"] }

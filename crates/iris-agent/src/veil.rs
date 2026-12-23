@@ -164,6 +164,11 @@ impl Veil {
         }
     }
 
+    /// Hides in the text values of `value`, never in its keys.
+    pub fn hide_values(&mut self, value: &mut Value) {
+        change_texts(value, &mut |t| self.hide(t));
+    }
+
     fn reader(&self) -> Reader {
         Reader { language: self.language, behind: self.behind.clone() }
     }
@@ -257,23 +262,25 @@ fn with_arguments(call: &ToolCall, arguments: String) -> ToolCall {
 
 /// `value`, read from `json`, with `change` made to its text values; `json` itself when that changes nothing.
 fn rewritten(json: &str, mut value: Value, change: &mut dyn FnMut(&str) -> String) -> String {
-    fn walk(value: &mut Value, change: &mut dyn FnMut(&str) -> String) -> bool {
-        match value {
-            Value::String(s) => {
-                let new = change(s);
-                let changed = new != *s;
-                *s = new;
-                changed
-            }
-            Value::Array(a) => a.iter_mut().fold(false, |changed, v| walk(v, change) | changed),
-            Value::Object(o) => o.values_mut().fold(false, |changed, v| walk(v, change) | changed),
-            _ => false,
-        }
-    }
-    if walk(&mut value, change) {
+    if change_texts(&mut value, change) {
         value.to_string()
     } else {
         json.to_string()
+    }
+}
+
+/// Makes `change` to every text value in `value`, never to a key. Whether that changed anything.
+fn change_texts(value: &mut Value, change: &mut dyn FnMut(&str) -> String) -> bool {
+    match value {
+        Value::String(s) => {
+            let new = change(s);
+            let changed = new != *s;
+            *s = new;
+            changed
+        }
+        Value::Array(a) => a.iter_mut().fold(false, |changed, v| change_texts(v, change) | changed),
+        Value::Object(o) => o.values_mut().fold(false, |changed, v| change_texts(v, change) | changed),
+        _ => false,
     }
 }
 

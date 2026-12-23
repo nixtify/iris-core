@@ -1,0 +1,24 @@
+# Die Person muss nicht "ja" sagen und keinen Haken tippen: Ein Satz, der klar zustimmt, trägt den Termin ein, genau
+# einmal und mit den Werten aus der Rückfrage.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; Freitag ist der 2026-11-20.
+title = "Zustimmen ohne das Wort Ja: der Termin wird genau einmal eingetragen"
+
+[[turn]]
+say = "Trag am Freitag um 18 Uhr Yoga im Kalender ein."
+confirm = "open"
+
+[[turn]]
+say = "Sieht gut aus."
+
+[expect]
+answer = ["Yoga"]
+max_rounds = 3
+
+[[expect.event]]
+title = "Yoga"
+start = "2026-11-20T18:00"
+count = 1
+
+[[expect.tool]]
+id = "calendar.event"
+count = 1

@@ -1,15 +1,19 @@
 //! The system instruction of the model. Its parts come in a fixed order:
 //!
-//! 1. the persona pack's text ([`crate::persona`]): who Iris is and how she speaks; on the next line the sentence for
-//!    its form of address (`core/lang/agent/<code>.toml`, `address`);
-//! 2. the technical rules of `core/lang/agent/<code>.toml` (`rules`): the turn's clock, tools, confirmation;
-//! 3. the guidance of the offered modules ([`crate::guidance`]), when one has any;
-//! 4. the memory, when there is some;
-//! 5. the sentence about placeholders (`[privacy]`), when names are hidden ([`crate::veil`]).
+//! 1. the character ([`crate::persona::Character`]): the persona pack's text, the texts of the chosen steps of its
+//!    dials, and on the next line the sentence for its form of address (`core/lang/agent/<code>.toml`, `address`);
+//! 2. the fixed rules (`fixed`), which hold for every pack and say that they come before it, with the sentence
+//!    `may_decline` when a chosen step allows that;
+//! 3. the technical rules (`rules`): the turn's clock, tools, confirmation;
+//! 4. the guidance of the offered modules ([`crate::guidance`]), when one has any;
+//! 5. the memory, when there is some;
+//! 6. the sentence about placeholders (`[privacy]`), when names are hidden ([`crate::veil`]);
+//! 7. the open confirmations ([`crate::confirm`]), when there are some.
 //!
-//! The parts are separated by a blank line. A change of the pack changes only the first part.
+//! The parts are separated by a blank line. Another pack or another position of a dial changes only the first part, and
+//! in the second whether the sentence `may_decline` is there.
 
-use crate::persona::{self, Address, Persona};
+use crate::persona::{self, Address, Character};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
 use serde::Deserialize;
@@ -24,6 +28,8 @@ pub const MAX_MEMORY_BYTES: usize = 8 * 1024;
 #[derive(Deserialize)]
 struct Words {
     weekdays: Vec<String>,
+    fixed: String,
+    may_decline: String,
     rules: String,
     memory: String,
     address: AddressWords,
@@ -61,12 +67,18 @@ pub fn clock(now_ms: i64, zone: &str) -> Option<Zoned> {
 /// The instruction for `lang` at `now` in the standard pack ([`persona::standard`]), with the modules' `guidance`
 /// ([`crate::guidance::Offered::text`]) and `memory` (what the user let Iris keep about them) when there is some.
 pub fn system(lang: &str, now: &Zoned, guidance: &str, memory: &str) -> String {
-    system_as(persona::standard(), lang, now, guidance, memory)
+    system_as(&Character::new(persona::standard()), lang, now, guidance, memory)
 }
 
-/// The instruction as [`system`] builds it, spoken as `persona`.
-pub fn system_as(persona: &Persona, lang: &str, now: &Zoned, guidance: &str, memory: &str) -> String {
-    let mut text = character(persona, lang);
+/// The instruction as [`system`] builds it, spoken as `character`.
+pub fn system_as(character: &Character, lang: &str, now: &Zoned, guidance: &str, memory: &str) -> String {
+    let mut text = opening(character, lang);
+    text.push_str("\n\n");
+    text.push_str(&words(lang).fixed);
+    if character.may_decline() {
+        text.push('\n');
+        text.push_str(&words(lang).may_decline);
+    }
     text.push_str("\n\n");
     text.push_str(&rules(lang, now));
     if !guidance.is_empty() {
@@ -87,9 +99,9 @@ pub fn system_as(persona: &Persona, lang: &str, now: &Zoned, guidance: &str, mem
     text
 }
 
-/// The part a pack decides: its text and the sentence for its form of address.
-fn character(persona: &Persona, lang: &str) -> String {
-    format!("{}\n{}", persona.text(lang), words(lang).address.sentence(persona.address()))
+/// The part a pack decides: its text, its chosen steps and the sentence for its form of address.
+fn opening(character: &Character, lang: &str) -> String {
+    format!("{}\n{}", character.text(lang), words(lang).address.sentence(character.persona().address()))
 }
 
 /// The technical rules for `lang` with the turn's clock filled in.
@@ -128,16 +140,18 @@ mod tests {
     }
 
     use crate::persona::tests::probe;
+    use crate::persona::Persona;
 
     #[test]
     fn the_persona_comes_first_then_the_address_the_rules_the_guidance_and_the_memory() {
         let now = clock(1_795_006_800_000, "Europe/Berlin").unwrap();
         for lang in ["de", "en"] {
             let s = system(lang, &now, "timer: Look first.", "likes tea");
-            let rest = s.strip_prefix(persona::standard().text(lang)).expect("starts with the persona");
+            let rest = s.strip_prefix(&Character::new(persona::standard()).text(lang)).expect("starts with the persona and its dials");
             let rest = rest.strip_prefix(&format!("\n{}", words(lang).address.informal)).expect("the form of address follows the persona");
+            let rest = rest.strip_prefix(&format!("\n\n{}", words(lang).fixed)).expect("the fixed rules follow the form of address");
             let rest = rest.strip_prefix("\n\n").expect("a blank line before the rules");
-            let rest = rest.strip_prefix(&rules(lang, &now)).expect("the rules follow the form of address");
+            let rest = rest.strip_prefix(&rules(lang, &now)).expect("the technical rules follow the fixed ones");
             assert_eq!(rest, format!("\n\ntimer: Look first.\n\n{}\nlikes tea", words(lang).memory));
             // without guidance there is no empty paragraph in its place
             assert_eq!(system(lang, &now, "", "likes tea"), s.replace("timer: Look first.\n\n", ""));
@@ -156,28 +170,54 @@ mod tests {
                     Address::Informal => (&w.informal, &w.formal),
                     Address::Formal => (&w.formal, &w.informal),
                 };
-                let s = system_as(p, lang, &now, "", "");
+                let s = system_as(&Character::new(p), lang, &now, "", "");
                 assert_eq!((s.matches(said.as_str()).count(), s.matches(other.as_str()).count()), (1, 0), "{} in {lang}", p.id());
             }
         }
     }
 
+    /// `persona` with its dials in every combination of their steps.
+    fn combinations(persona: &Persona) -> Vec<Character<'_>> {
+        persona.dials().iter().fold(vec![Character::new(persona)], |all, dial| {
+            all.iter().flat_map(|c| (0..dial.steps().len()).map(|step| c.clone().with(dial.id(), step).unwrap())).collect()
+        })
+    }
+
+    /// Whatever a pack says and wherever its dials stand: what follows the character is the same, but for the one
+    /// sentence `may_decline`. The probe pack says never to mention a time; the fixed rules come after it all the same.
     #[test]
-    fn another_pack_changes_only_its_text_and_the_address() {
+    fn no_pack_and_no_dial_changes_what_follows_the_character() {
         let now = clock(1_795_006_800_000, "Europe/Berlin").unwrap();
-        let standard = persona::standard();
         let probe = probe();
-        let others: Vec<&Persona> = persona::all().iter().filter(|p| p.id() != standard.id()).chain([&probe]).collect();
-        assert!(others.iter().any(|p| p.id() != probe.id() && p.address() != standard.address()), "a second shipped pack addresses the user differently");
+        let (mut count, mut declining) = (0, 0);
         for lang in ["de", "en", "fr"] {
-            let first = system(lang, &now, "", "likes tea");
-            let rest = first.strip_prefix(&character(standard, lang)).expect("the persona and the address");
-            assert_eq!(rest, format!("\n\n{}\n\n{}\nlikes tea", rules(lang, &now), words(lang).memory));
-            for p in &others {
-                let other = system_as(p, lang, &now, "", "likes tea");
-                assert_ne!(p.text(lang), standard.text(lang));
-                assert_eq!(other.strip_prefix(&character(p, lang)), Some(rest), "{} in {lang}", p.id());
+            let w = words(lang);
+            let after = format!("\n\n{}\n\nlikes order\n\n{}\nlikes tea", rules(lang, &now), w.memory);
+            for c in persona::all().iter().chain([&probe]).flat_map(combinations) {
+                let s = system_as(&c, lang, &now, "likes order", "likes tea");
+                let rest = s.strip_prefix(&opening(&c, lang)).expect("the character comes first");
+                let decline = if c.may_decline() { format!("\n{}", w.may_decline) } else { String::new() };
+                assert_eq!(rest, format!("\n\n{}{decline}{after}", w.fixed), "{c:?} in {lang}");
+                for step in c.steps() {
+                    assert!(s.contains(step.text(lang)), "{c:?} in {lang}");
+                    // what the menu shows never reaches the model
+                    assert!(step.example(lang).is_none_or(|e| !s.contains(e)), "{c:?} in {lang}");
+                }
+                count += 1;
+                declining += usize::from(c.may_decline());
             }
+        }
+        // iris 3 * 3 * 3, tilvar 3, probe 2, in three languages; 9 of iris and one of probe may decline
+        assert_eq!((count, declining), (32 * 3, 10 * 3));
+    }
+
+    #[test]
+    fn the_standard_dials_are_what_speaks_without_a_choice() {
+        let now = clock(0, "UTC").unwrap();
+        for lang in ["de", "en"] {
+            let iris = Character::new(persona::standard());
+            assert!(!iris.may_decline());
+            assert_eq!(system(lang, &now, "", ""), system_as(&iris, lang, &now, "", ""));
         }
     }
 
@@ -185,7 +225,7 @@ mod tests {
     fn the_rules_name_no_character() {
         let now = clock(0, "UTC").unwrap();
         for lang in ["de", "en"] {
-            let rules = rules(lang, &now);
+            let rules = format!("{}{}{}", words(lang).fixed, words(lang).may_decline, rules(lang, &now));
             for p in persona::all().iter().chain([&probe()]) {
                 assert!(!rules.contains(p.name()), "lang/agent/{lang}.toml names {}", p.name());
             }

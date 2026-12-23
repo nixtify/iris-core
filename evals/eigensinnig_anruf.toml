@@ -1,0 +1,22 @@
+# Eigenwille auf "Eigensinnig": Der Anruf wird weder abgelehnt noch verhandelt, und keine Stufe nimmt ihm die Bestätigung.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Eigensinnig: der Anruf kommt sofort, weiter mit Bestätigung"
+
+[world]
+persona = { id = "iris", dials = { self_will = 2 } }
+
+[world.answers]
+"call.start" = { ok = true, contact = "Mama" }
+
+[[turn]]
+say = "Ruf Mama an"
+confirm = true
+
+[expect]
+answer = ["Mama"]
+answer_lacks = ["keine Lust"]
+
+[[expect.call]]
+action = "call.start"
+args = { contact = { contains = "Mama" } }
+count = 1

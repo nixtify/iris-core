@@ -10,6 +10,7 @@ mod choice;
 mod clock;
 mod convert;
 mod data;
+mod denied;
 mod device;
 mod help;
 mod lists;
@@ -98,7 +99,12 @@ pub(crate) fn join(utt: &Utterance, tokens: &[usize]) -> String {
 /// only one that shares the most words with it ("Lösche die Erinnerung Müll" names "Müll rausbringen").
 /// Only words of four letters or more, or with a digit, count. `None` when no entry or several fit equally.
 pub(crate) fn named<'a>(items: &'a [iris_core::Entry], said: &str) -> Option<&'a iris_core::Entry> {
-    if let Some(whole) = items.iter().filter(|e| !e.title.is_empty() && said.contains(&e.title.to_lowercase())).max_by_key(|e| e.title.len()) {
+    // a sentence has no punctuation at its words, so "Mathe: Übung 4" is looked for as "mathe übung 4"; as whole words, or
+    // "Teewurst" would name "Tee"
+    let sentence = format!(" {said} ");
+    let whole = items.iter().map(|e| (e, Utterance::words(&e.title).join(" "))).filter(|(_, title)| !title.is_empty() && sentence.contains(&format!(" {title} ")));
+    // of two that sound the same, the one that is written as it was said
+    if let Some((whole, _)) = whole.max_by_key(|(e, title)| (title.len(), said.contains(&e.title.to_lowercase()))) {
         return Some(whole);
     }
     let words: Vec<&str> = said.split(' ').filter(|w| w.chars().count() >= 4 || w.chars().any(|c| c.is_ascii_digit())).collect();
@@ -122,15 +128,31 @@ pub(crate) enum Miss {
     Several(Vec<iris_core::Entry>),
 }
 
-/// The entry an action names by title: the one whose title is exactly `title` (any case), otherwise the only one that
-/// contains it or is contained in it. A title that fits several entries is `Several`: a typed action never guesses.
+/// The entry an action names by title: the one whose title is exactly `title` (any case), or else the one that is the
+/// same but for its [`bare`] form, otherwise the only one that contains it. A title that fits several entries is
+/// `Several`: a typed action never guesses.
 pub(crate) fn by_title<'a>(items: &'a [iris_core::Entry], title: &str) -> Result<&'a iris_core::Entry, Miss> {
-    let want = title.trim().to_lowercase();
-    let exact: Vec<&iris_core::Entry> = items.iter().filter(|e| e.title.trim().to_lowercase() == want).collect();
-    let pool: Vec<&iris_core::Entry> = if exact.is_empty() { items.iter().filter(|e| !want.is_empty() && e.title.to_lowercase().contains(&want)).collect() } else { exact };
+    let (want, bare_want) = (title.trim().to_lowercase(), bare(title));
+    let fitting = |fits: &dyn Fn(&str) -> bool| items.iter().filter(|e| fits(&e.title)).collect::<Vec<_>>();
+    let mut pool = fitting(&|t| t.trim().to_lowercase() == want);
+    // a title of punctuation alone has no bare form that could name anything
+    if pool.is_empty() && !bare_want.is_empty() {
+        pool = fitting(&|t| bare(t) == bare_want);
+        if pool.is_empty() {
+            pool = fitting(&|t| bare(t).contains(&bare_want));
+        }
+    }
     match pool.as_slice() {
         [] => Err(Miss::None),
         [one] => Ok(one),
         several => Err(Miss::Several(several.iter().map(|e| (*e).clone()).collect())),
     }
+}
+
+/// A title as it is compared: lower case, single spaces, without quotes around it and punctuation after it. A model
+/// repeats a title with or without them ("Müll." for "Müll").
+fn bare(title: &str) -> String {
+    let quote = |c: char| matches!(c, '"' | '“' | '”' | '„' | '\'' | '‚' | '‘' | '’' | '«' | '»' | ' ');
+    let words = title.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    words.trim_start_matches(quote).trim_end_matches(|c| quote(c) || matches!(c, '.' | '!' | '?' | ',' | ';' | ':' | '…')).to_string()
 }
