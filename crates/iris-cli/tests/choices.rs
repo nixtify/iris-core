@@ -250,7 +250,7 @@ fn an_id_decides_alone_and_an_old_one_finds_nothing() {
 #[test]
 fn an_id_needs_no_name_beside_it() {
     let mut s = session();
-    // a title that is no plain phrase: the model cannot repeat it as an argument
+    // the title may stand beside the id or be missing
     for _ in 0..2 {
         s.say("Erinnere mich am Freitag um neun an Version 2.0 testen");
     }

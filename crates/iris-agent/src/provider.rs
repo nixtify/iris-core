@@ -2,8 +2,8 @@
 //! status codes, for OpenRouter, Venice (its private and anonymized models; end-to-end encrypted models take no tools)
 //! and any server the user names (Custom).
 
-use crate::stream::{Assembler, TextSink};
-use crate::{Error, Result};
+use crate::stream::{Assembler, Streamed, TextSink};
+use crate::{thinking, Error, Result};
 use iris_cloud::plain::{strip_thinking, validate_plain_model_id, Reasoning};
 use iris_cloud::{HttpRequest, Transport};
 use iris_core::tool::Tool;
@@ -259,10 +259,12 @@ fn call_ids(calls: &[Value]) -> Vec<String> {
     ids
 }
 
-/// Like [`complete`], streamed: `on_text` gets the answer text so far while the model writes it.
+/// Like [`complete`], streamed: `on_text` gets the answer text so far while the model writes it. The first answer of a
+/// model on a server of the user's own comes whole, until it is known that it does not begin inside a thought (`thinking.rs`).
 pub fn complete_streaming(transport: &dyn Transport, provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], options: &Options, on_text: TextSink) -> Result<Reply> {
     let body = body(provider, model, messages, tools, options, true)?;
-    let assembler = Arc::new(Mutex::new(Some(Assembler::new(on_text))));
+    let after_tools = matches!(messages.last(), Some(Message::Tool { .. }));
+    let assembler = Arc::new(Mutex::new(Some(Assembler::holding(on_text, thinking::may_begin_in_a_thought(provider, model, after_tools)))));
     let feed = assembler.clone();
     let response = transport.stream(
         HttpRequest {
@@ -275,7 +277,13 @@ pub fn complete_streaming(transport: &dyn Transport, provider: &Provider, model:
     )?;
     // taken out, so a host that hands over bytes after the end changes nothing
     let assembler = assembler.lock().unwrap().take().ok_or(Error::Protocol)?;
-    assembler.finish(response.status)
+    let Streamed { reply, text, finished, held } = assembler.finish_streamed(response.status)?;
+    // cut off before its thought ended: no answer, just like one whose thought was marked
+    if held && !finished && reply.tool_calls.is_empty() && thinking::began_in_a_thought(provider, model, after_tools) {
+        return Err(Error::Protocol);
+    }
+    thinking::learn(provider, model, after_tools, &text, finished);
+    Ok(reply)
 }
 
 /// Sends one chat completion through the host and reads the answer.
