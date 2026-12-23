@@ -3,4 +3,4 @@
 "favorite.run" = "Run one of the user's favorites: an app or a link under its name. Some ask first."
 
 [args]
-"favorite.run.name" = "Name of the favorite."
+"favorite.run.name" = "Name of the favorite; if a result has it, word for word from there."

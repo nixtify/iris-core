@@ -129,9 +129,8 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
    the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
    note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
-   resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
-   the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
-   call asks with the real name.
+   resolve an action of the phone (`call.start`, `memory.forget`, `anime.progress`, `anime.status`, a favorite marked "ask
+   first"): the app keeps the yes to its target instead ("Only what was confirmed" below).
 
    **An alarm** is known to Iris only by when it rings: the phone's next one, or the next time the clock shows the `time`
    the user named (the question does not say which day that is). When that moment has come by the yes, nothing is
@@ -297,19 +296,30 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `anime.behind` | `shows`: `[{title, watched, aired}]` |
 | `anime.changes` | `changes`: `[{title, episode, was, now}]` (the old and the new airing time) |
 | `anime.info` | `show`: `{title, progress, total, status, next_episode, next_at}` |
-| `anime.progress`, `anime.status`, `anime.refresh` | nothing more; errors: `not_in_list`, `beyond_total`, `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app` |
+| `anime.progress` | `title`: the show that was changed, `progress`: the episode it stands at now |
+| `anime.status` | `title`: the show that was changed, `status`: its new status, as in the argument |
+| `anime.refresh` | nothing more |
+| | errors of these three: `rate_limit`, `disabled`, `no_permission`, `unsupported`, `no_app`; of the first two also `not_in_list`, `beyond_total` |
 | `lyrics.show` | `found, title, artist`; the lyrics are shown, not returned |
 | `song.recognize`, `settings.open`, `navigation.start`, `flashlight.set` | nothing more |
 | `music.control` | `confirmed: false`: the command went to the player, which does not say whether it played |
 | `app.open` | `app`: the app that was opened |
 | `call.start` | `contact`: who is called; `dialer_opened: true` when the dialer opened instead of a direct call |
 | `favorite.run` | `name`: the favorite that ran |
-| | `app.open`, `call.start`, `favorite.run`, `memory.forget` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
+| | `app.open`, `call.start`, `favorite.run`, `memory.forget`, `anime.progress`, `anime.status` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
 | `settings.state` | `on` |
 | `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
-| `memory.remember`, `memory.forget` | nothing more |
+| `memory.remember` | nothing more |
+| `memory.forget` | `fact`: the entry that is gone |
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer |
+
+**Only what was confirmed.** `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
+first" act only when exactly one thing has exactly the name in the arguments, whatever its case, white space and Unicode
+form. What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
+next call, with the choice word for word, asks the user with the real name. So every choice must lead to one thing when it
+comes back: two numbers of one contact are told apart by their label or last digits. These arguments are of the kind
+`line`, because names and facts carry punctuation ("Dr. Beispiel", "Termin am 3. Mai").
 
 #### The day beside a date (`iris_agent`, `days.rs`)
 

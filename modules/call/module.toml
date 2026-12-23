@@ -10,4 +10,4 @@ id = "call.start"
 risk = "send"
 exec = "host"
 need = ["contacts"]
-args = [{ name = "contact", kind = "text", required = true, max = 60 }]
+args = [{ name = "contact", kind = "line", required = true, max = 120 }]
