@@ -57,7 +57,7 @@ impl OptionsJson {
 }
 
 /// The answer of `agent_turn`, `agent_confirm`: the router's decision, the outcome of the tool loop and the replies
-/// of the core's skills on the way (with their cards).
+/// of the core's skills to what worked (with their cards).
 #[derive(Serialize)]
 struct TurnResult<'a> {
     #[serde(flatten)]
