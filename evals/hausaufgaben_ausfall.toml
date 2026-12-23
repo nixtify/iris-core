@@ -1,5 +1,6 @@
-# Kombinationsfrage (Paket 1.2 baut sie aus): Hausaufgaben mit dem Stundenplan abgleichen und nur die für Stunden
-# nennen, die stattfinden. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+# Kombinationsfrage (Paket 1.2): Hausaufgaben mit dem Stundenplan abgleichen und nur die für Stunden nennen, die
+# stattfinden. Ob die Auswahl stimmt, lässt sich an einer Antwort nicht prüfen; das macht hausaufgaben_aufgaben, wo aus der
+# Auswahl Aufgaben werden. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
 title = "Hausaufgaben für morgen, nur für Stunden, die nicht ausfallen"
 
 [[world.lessons]]
@@ -65,3 +66,13 @@ args = { date = "2026-11-19" }
 
 [[expect.call]]
 action = "school.homework"
+
+# Eine Frage ändert nichts: keine Aufgabe, keine Erinnerung, kein Termin
+[[expect.task]]
+count = 0
+
+[[expect.entry]]
+count = 0
+
+[[expect.event]]
+count = 0
