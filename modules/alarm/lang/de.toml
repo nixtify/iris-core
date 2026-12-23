@@ -6,6 +6,8 @@
 
 [args]
 "alarm.set.date" = "Nur wenn der Wecker nicht für das nächste Mal dieser Uhrzeit gilt."
+"alarm.set.repeat" = "Wiederholung; für bestimmte Wochentage stattdessen days."
+"alarm.set.days" = "Nur für eine Wiederholung an bestimmten Wochentagen, dann ohne date."
 "alarm.dismiss.time" = "Welcher Wecker; ohne Angabe der nächste."
 
 [labels]

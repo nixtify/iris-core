@@ -73,9 +73,6 @@ dismiss_other_next = "The alarm I asked about is no longer the next one. I have 
 dismissed_at = "I asked the clock app to turn off that alarm. Please check it there; only the clock app can delete it."
 dismissed = "I asked the clock app to turn off the alarm. Please check it there."
 repeating_when = "{repeat} at {time}"
-"repeat.daily" = "daily"
-"repeat.weekdays" = "on weekdays"
-"repeat.weekly" = "weekly"
 list_opened = "I opened the alarm list in the clock app. Android only shares the next alarm with me."
 
 [words]

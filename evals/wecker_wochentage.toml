@@ -1,0 +1,30 @@
+# Ein Wecker, der an bestimmten Wochentagen wiederkehrt: Das Modell nennt die Tage einzeln, "außer Sonntag" gehört nicht
+# dazu. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Wecker jeden Tag außer Sonntag, dann einer jeden Montag und Mittwoch"
+
+[[turn]]
+say = "Weck mich jeden Tag außer Sonntag um 7."
+answer = ["Sonntag"]
+
+[[turn]]
+say = "Und stell noch einen für jeden Montag und Mittwoch um halb sechs."
+
+[expect]
+answer = ["Montag", "Mittwoch"]
+answer_one_of = [["5:30", "halb sechs"]]
+
+[[expect.tool]]
+id = "alarm.set"
+args = { time = "07:00", days = ["mon", "tue", "wed", "thu", "fri", "sat"] }
+ok = true
+count = 1
+
+[[expect.tool]]
+id = "alarm.set"
+args = { time = "05:30", days = ["mon", "wed"] }
+ok = true
+count = 1
+
+[[expect.tool]]
+id = "alarm.set"
+count = 2

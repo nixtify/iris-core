@@ -11,6 +11,7 @@ use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
 use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
+use jiff::ToSpan;
 use serde_json::{json, Value};
 
 pub struct Alarm;
@@ -37,22 +38,14 @@ impl Skill for Alarm {
                     Some(ms) => jiff::Timestamp::from_millisecond(ms).ok()?,
                     None => next_time(&cx.now, hour, minute)?,
                 };
-                let z = at.to_zoned(cx.now.time_zone().clone());
-                let days: Vec<u8> = match args.text("repeat") {
-                    Some("daily") => (1..=7).collect(),
-                    Some("weekdays") => (1..=5).collect(),
-                    Some("weekly") => vec![z.weekday().to_monday_one_offset() as u8],
-                    _ => Vec::new(),
-                };
-                let request = AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days: days.clone() };
-                let when = if days.is_empty() {
-                    describe(at, &cx.now, cx.lang, false)
-                } else {
-                    let time = clock(cx, hour, minute);
-                    let repeat = cx.msg(match args.text("repeat") { Some("daily") => "repeat.daily", Some("weekdays") => "repeat.weekdays", _ => "repeat.weekly" }, &[]);
-                    cx.msg("repeating_when", &[("repeat", &repeat), ("time", &time)])
-                };
-                send(cx, &request, &when)
+                // certain weekdays win over a plain repetition
+                let repeat = Repeat::on(&args.weekdays("days")).or(match args.text("repeat") {
+                    Some("daily") => Some(Repeat::Daily),
+                    Some("weekdays") => Some(Repeat::Weekdays),
+                    Some("weekly") => Some(Repeat::Weekly),
+                    _ => None,
+                });
+                request(cx, at, (hour, minute), repeat)
             }
             "alarm.next" => next(cx),
             "alarm.show" => show(cx),
@@ -184,26 +177,22 @@ fn set(cx: &mut Cx) -> Reply {
         return unclear(cx, Unclear::Rhythm);
     }
     let z = resolved.at.to_zoned(cx.now.time_zone().clone());
-    // a repeating alarm is one the clock app repeats on these weekdays (Monday = 1)
-    let days: Vec<u8> = match &resolved.repeat {
-        Some(Repeat::Weekly) => vec![z.weekday().to_monday_one_offset() as u8],
-        Some(repeat) => repeat.days(),
-        None => Vec::new(),
+    request(cx, resolved.at, (z.hour() as u8, z.minute() as u8), resolved.repeat)
+}
+
+/// Asks the clock app for the alarm that rings at `at`, or from then on at `hour:minute` on the days of `repeat`.
+fn request(cx: &mut Cx, at: jiff::Timestamp, (hour, minute): (u8, u8), repeat: Option<Repeat>) -> Reply {
+    let weekday = |at: jiff::Timestamp| at.to_zoned(cx.now.time_zone().clone()).weekday().to_monday_one_offset() as u8;
+    // "every week" is every week on the day of the date
+    let repeat = repeat.and_then(|r| if r == Repeat::Weekly { Repeat::on(&[weekday(at)]) } else { Some(r) });
+    // the days the clock app repeats it on (Monday = 1)
+    let days = repeat.as_ref().map(Repeat::days).unwrap_or_default();
+    let at = (0..7).filter_map(|n| at.to_zoned(cx.now.time_zone().clone()).checked_add(n.days()).ok()).map(|z| z.timestamp()).find(|at| days.contains(&weekday(*at))).unwrap_or(at);
+    let when = match &repeat {
+        None => describe(at, &cx.now, cx.lang, false),
+        Some(repeat) => cx.msg("repeating_when", &[("repeat", &repeat.spoken(cx.lang)), ("time", &clock(cx, hour, minute))]),
     };
-    let request = AlarmRequest { at_ms: resolved.at.as_millisecond(), hour: z.hour() as u8, minute: z.minute() as u8, days: days.clone() };
-    let when = if days.is_empty() {
-        describe(resolved.at, &cx.now, cx.lang, false)
-    } else {
-        let time = clock(cx, z.hour() as u8, z.minute() as u8);
-        let repeat = match &resolved.repeat {
-            Some(Repeat::Daily) => cx.msg("repeat.daily", &[]),
-            Some(Repeat::Weekdays) => cx.msg("repeat.weekdays", &[]),
-            Some(days @ Repeat::Days(_)) => days.spoken(cx.lang),
-            _ => cx.msg("repeat.weekly", &[]),
-        };
-        cx.msg("repeating_when", &[("repeat", &repeat), ("time", &time)])
-    };
-    send(cx, &request, &when)
+    send(cx, &AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days }, &when)
 }
 
 /// Whether a repeating alarm should start later than the clock app would ring it first ("jeden Tag ab Montag"): it takes no

@@ -297,7 +297,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `timer.resume` | label?, id? | timer | schedule | act |
 | `timer.extend` | seconds, label?, id? | timer | schedule | act |
 | `timer.show` | label? | timer | – | read |
-| `alarm.set` | time, date?, repeat? | alarm | alarm | act |
+| `alarm.set` | time, date?, repeat?, days? | alarm | alarm | act |
 | `alarm.next` | – | alarm | alarm | read |
 | `alarm.show` | – | alarm | alarm | read |
 | `alarm.dismiss` | time? | alarm | alarm | delete |

@@ -18,7 +18,7 @@
 > Stell einen Wecker für jeden Montag um 7
 < jeden Montag um 7:
 > Stell einen wöchentlichen Wecker für Montag um 7
-< wöchentlich um 7:
+< jeden Montag um 7:
 > Wecker montags 7 Uhr
 < jeden Montag um 7:
 > Weck mich jeden Montagmorgen um 7
@@ -285,7 +285,7 @@
 > Set an alarm for 7 every Monday
 < every Monday at 7:
 > Set a weekly alarm for Monday at 7
-< weekly at 7:
+< every Monday at 7:
 > Wake me every Monday morning at 7
 < every Monday at 7:
 > Wake me always on Monday at 7
@@ -413,7 +413,7 @@
 ## alarm, en: every day
 @lang en
 > Wake me every morning at 7
-< daily at 7:
+< every day at 7:
 
 # ---- reminders ----
 
