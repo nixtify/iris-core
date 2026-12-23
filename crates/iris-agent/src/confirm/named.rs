@@ -203,14 +203,20 @@ mod tests {
         ] {
             assert!(against(send, said, "de"), "{said}");
         }
-        for said in ["Lösch das bloß nicht", "Genau das nicht löschen", "Ja, lösch es, nein, doch nicht", "Löschen, die brauche ich nicht mehr, halt, warte", "Nicht mehr löschen", "Ja, die lösche ich später"] {
+        for said in ["Lösch das bloß nicht", "Genau das nicht löschen", "Ja, lösch es, nein, doch nicht", "Löschen, die brauche ich nicht mehr, halt, warte", "Nicht mehr löschen", "Ja, die lösche ich später", "Ohne zu löschen bitte", "Keinesfalls löschen", "Niemand hat was von löschen gesagt"] {
             assert!(against(delete, said, "de"), "{said}");
         }
-        for said in ["Ja, löschen", "Ja, lösch sie, die brauche ich nicht mehr", "Lösch das. Ich habe keinen Müll mehr!", "Okay, dann lösch sie"] {
+        for said in ["Ja, löschen", "Ja, lösch sie, die brauche ich nicht mehr", "Lösch das. Ich habe keinen Müll mehr!", "Okay, dann lösch sie", "Ja, lösch ne Notiz"] {
             assert!(!against(delete, said, "de"), "{said}");
         }
         for said in ["No, don't delete it", "Don\u{2019}t delete it anymore", "Delete it later", "Yes, delete it, but not now"] {
             assert!(against(delete, said, "en"), "{said}");
+        }
+        // however the speech recognition writes it
+        for word in ["can't", "wouldn't", "mustn't", "couldn't", "haven't", "don't"] {
+            for word in [word.to_string(), word.replace('\'', "\u{2019}"), word.replace('\'', "")] {
+                assert!(against(delete, &format!("You {word} delete that"), "en") && against(send, &format!("I {word} send that to Alex"), "en"), "{word}");
+            }
         }
         for said in ["Yes, delete it", "Yes, delete it, I don't need it anymore"] {
             assert!(!against(delete, said, "en"), "{said}");

@@ -20,7 +20,8 @@ doubt = ["if", "unless", "once", "maybe", "perhaps", "possibly", "probably"]
 # sentence with one of these words, even when the model sees a yes in it. Iris asks once more.
 stop = ["no", "nope", "stop", "wait", "hold", "cancel", "wrong", "but", "later"]
 # Nor with these, except as a reason in a part of the sentence of its own that has a word of over ("Yes, delete it, I don't need it anymore").
-not = ["not", "don", "dont", "doesn", "didn", "isn", "won", "shouldn", "cannot", "never", "nothing", "none", "nobody", "without", "instead", "rather"]
+# "t" stands for every "...n't", whichever apostrophe it has: it is compared as two words. The others are for speech recognition that writes none.
+not = ["not", "t", "dont", "doesnt", "didnt", "isnt", "arent", "wasnt", "werent", "aint", "wont", "cant", "couldnt", "wouldnt", "shouldnt", "mustnt", "neednt", "havent", "hasnt", "hadnt", "cannot", "never", "nothing", "none", "nobody", "without", "instead", "rather"]
 over = ["anymore", "more", "longer"]
 
 # Parts of a name that name nobody on their own ("The neighbours", "Mum and Dad").
