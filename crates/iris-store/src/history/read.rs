@@ -110,7 +110,7 @@ impl<'a> Reader<'a> {
         found.ok_or_else(|| Error::not_found(Table::Conversation, id))
     }
 
-    /// The conversation that goes on. When it is over is up to the caller.
+    /// The conversation that has not ended, however long nothing was said in it ([`super::Writer::go_on`]).
     pub fn running(&self) -> Result<Option<Conversation>> {
         Ok(self.conn.prepare_cached(&format!("{CONVERSATION} WHERE ended_at IS NULL"))?.query_row([], conversation).optional()?)
     }

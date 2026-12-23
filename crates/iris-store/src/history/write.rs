@@ -5,6 +5,9 @@ use super::{Content, Conversation, Error, Message, Reader, Result};
 use rusqlite::{named_params, params, Connection};
 use uuid::Uuid;
 
+/// After this long without a message, what is said next begins a new conversation: 30 minutes.
+pub const PAUSE_MS: i64 = 30 * 60_000;
+
 /// One change of the history. It can read too, and sees what it has done so far.
 pub struct Writer<'a> {
     pub(super) reader: Reader<'a>,
@@ -26,7 +29,25 @@ impl<'a> Writer<'a> {
         Self { reader: Reader::new(conn), now, forgot: false }
     }
 
-    /// Begins a conversation. The one that went on until now ends.
+    /// The conversation that what is said now belongs to: the one that goes on, or a new one after a pause ([`PAUSE_MS`])
+    /// and for another provider. `receiver` is the provider it may be sent to, `None` when it stays on the device, which
+    /// fits every conversation. It is only compared here; [`Self::send_to`] notes it. Add the message in the same change,
+    /// or another window may begin a new conversation in between.
+    pub fn go_on(&mut self, receiver: Option<&str>) -> Result<Conversation> {
+        match self.running()? {
+            Some(running) if self.fits(&running, receiver) => Ok(running),
+            _ => self.begin(),
+        }
+    }
+
+    fn fits(&self, running: &Conversation, receiver: Option<&str>) -> bool {
+        // in both directions, or a clock that was once far ahead would keep the conversation going until then
+        let quiet = self.now.abs_diff(running.last_at.unwrap_or(running.started_at));
+        let other = matches!((running.receiver.as_deref(), receiver), (Some(told), Some(next)) if told != next);
+        quiet <= PAUSE_MS.unsigned_abs() && !other
+    }
+
+    /// Begins a conversation, as when the person asks for a new one. The one that went on until now ends.
     pub fn begin(&mut self) -> Result<Conversation> {
         self.end()?;
         let id = Uuid::new_v4().to_string();
@@ -59,9 +80,11 @@ impl<'a> Writer<'a> {
 
     /// Adds a message at the end of a conversation. What the person says is written before the model is asked, the answer
     /// as soon as it is there, so a crash costs half an answer at most. An answer that comes after its conversation has
-    /// ended still belongs to it, and the run after the conversation is due again.
+    /// ended still belongs to it, and the run after the conversation is due again. An answer of the phone says which action
+    /// it comes from, or [`super::NO_ACTION`].
     pub fn add(&mut self, conversation: &str, content: &Content) -> Result<Message> {
         let conversation = self.conversation(conversation)?;
+        content.check_action()?;
         let tool_calls = match &content.tool_calls {
             Some(calls) => Some(text_of(calls).ok_or_else(|| Error::Invalid { rule: "message_tool_calls".into() })?),
             None => None,
