@@ -44,6 +44,9 @@ pub enum Capability {
     Weather,
     /// Reading the device calendar.
     CalendarRead,
+    /// At least one part of a day's overview is set up: the weather, the school, the calendar or the task app. Each part
+    /// may be missing, so the overview needs none of them by name.
+    Day,
     /// The school timetable and homework the user connected.
     School,
     /// Web research with the service the user chose (Lumo); the question leaves the phone.

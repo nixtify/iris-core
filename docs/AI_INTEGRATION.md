@@ -236,7 +236,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `call.start` | contact | host (`Phone::call`) | contacts | send |
 | `weather.show` | date?, place? | host (`Phone::call`) | weather | read |
 | `calendar.show` | date?, days? | host (`Phone::call`) | calendar_read | read |
-| `day.overview` | tomorrow? | host (`Phone::call`) | weather | read |
+| `day.overview` | tomorrow? | host (`Phone::call`) | day | read |
 | `battery.show` | – | host (`Phone::call`) | – | read |
 | `calculator.compute` | expression | host (`Phone::call`) | – | read |
 | `joke.tell` | – | host (`Phone::call`) | – | read |
@@ -307,7 +307,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
 | `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` as those of one day in `school.timetable`, `events` as in `calendar.show`, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the next alarm if it rings that day |
-| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`). An empty list means that there is nothing that day. A part that is not set up is left out and not named |
+| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`). An empty list means that there is nothing that day. A part that is not set up is left out and not named; without any part the answer is `unavailable`. The app has `day` as long as one of the parts except the alarm is set up, so the overview does not wait for the weather |
 | `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |
