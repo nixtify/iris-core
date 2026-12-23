@@ -11,6 +11,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
+mod confirm;
+
+pub use confirm::{confirm_words, ConfirmWords};
+
 /// The text of one module as compiled in.
 pub struct ModuleSource {
     pub dir: &'static str,
@@ -43,6 +47,9 @@ pub struct Words {
     /// A label of the local network (`[labels]` of module.toml): how it is offered and named to the user.
     #[serde(default)]
     pub labels: HashMap<String, LabelWords>,
+    /// Action id: how the user names it when saying yes to it.
+    #[serde(default)]
+    pub confirm: HashMap<String, ConfirmWords>,
 }
 
 /// The words for one label of the local network.
@@ -149,6 +156,12 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
         }
         if let Some(key) = w.labels.keys().find(|k| !file.labels.contains_key(*k)) {
             return Err(format!("modules/{dir}/lang/{code}.toml: label {key} is not in [labels] of module.toml"));
+        }
+        for (key, confirm) in &w.confirm {
+            let problem = actions.iter().find(|a| a.id == *key).map_or(Some("no action of the module".into()), |a| confirm.problem(a));
+            if let Some(problem) = problem {
+                return Err(format!("modules/{dir}/lang/{code}.toml: [confirm] {key}: {problem}"));
+            }
         }
         words.insert(code.to_string(), w);
     }

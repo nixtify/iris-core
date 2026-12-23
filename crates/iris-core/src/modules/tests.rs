@@ -113,3 +113,23 @@ fn every_module_runs_somewhere_and_phone_hardware_only_on_the_phone() {
     assert_eq!(get("flashlight").unwrap().profiles, vec![Profile::Mobile]);
     assert!(get("timer").unwrap().profiles.contains(&Profile::Server));
 }
+
+#[test]
+fn a_yes_names_only_what_the_action_has() {
+    let with = |confirm: &str| {
+        let words = format!("[tools]\n\"kettle.boil\" = \"Boil water.\"\n[confirm]\n{confirm}\n");
+        parse("kettle", KETTLE, &[("en", &words)], None)
+    };
+    let kettle = with(r#""kettle.boil" = { words = ["boil"], yes = "Yes, boil {litres} litres" }"#).unwrap();
+    assert_eq!(kettle.words["en"].confirm["kettle.boil"].slots(), ["litres"]);
+    for (wrong, why) in [
+        (r#""kettle.boil" = { words = ["boil"], yes = "Yes, boil {water}" }"#, "{water} is no argument"),
+        (r#""kettle.boil" = { words = [] }"#, "words needs"),
+        (r#""kettle.boil" = { words = ["boil water"] }"#, "words needs"),
+        (r#""kettle.brew" = { words = ["brew"] }"#, "no action"),
+    ] {
+        let error = with(wrong).unwrap_err();
+        assert!(error.contains(why) && error.contains("lang/en.toml"), "{error}");
+    }
+    assert_eq!(confirm_words("reminder.delete", "xx").map(|c| &c.words), confirm_words("reminder.delete", "en").map(|c| &c.words));
+}

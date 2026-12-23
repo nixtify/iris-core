@@ -1,7 +1,7 @@
 //! Lookups on the phone at the same time: a timetable and a weather report both wait for the network, so the model's
 //! calls that only read do not wait for each other.
 
-use super::call;
+use super::run::call;
 use crate::Phone;
 use iris_core::actions::Checked;
 use serde_json::{json, Value};
@@ -21,7 +21,7 @@ pub(super) fn together(phone: &dyn Phone, actions: &[Checked]) -> Vec<Value> {
     let work = || {
         while let Some((action, result)) = actions.iter().zip(&results).nth(next.fetch_add(1, Ordering::Relaxed)) {
             // unwind safe: all that is shared is the phone, which the app keeps consistent across threads itself
-            let value = catch_unwind(AssertUnwindSafe(|| call(phone, action))).unwrap_or_else(|_| failed());
+            let value = catch_unwind(AssertUnwindSafe(|| call(phone, action, None))).unwrap_or_else(|_| failed());
             let _ = result.set(value);
         }
     };
