@@ -151,9 +151,12 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
      turned off by hand, and Iris cannot tell which.
    - *Something rings* (`ringing: true`). Then that is meant. But the sound does not say what makes it, a timer of the
      clock app sounds the same, and there is no request for the ringing one alone. So the question must also say what else
-     it could hit: the one at `next`; without `next` but with `other_app` or `app_unknown`, the next one of the clock
+     it could hit: the one at `next`; without `next` but with `other_app`, `app_unknown` or `hidden_by_timer`, the next one of the clock
      app, whose time is not known; with `time` and no `next`, the next one at that time. With none of them the first
      sentence is enough. When it has stopped by the yes, the result has `ringing_stopped: true`.
+   - *A timer or reminder of Iris is the phone's next alarm* (`hidden`; Android up to 11, later only with restricted battery
+     use). The phone then tells of no alarm after it, which is not the same as none. A named `time` is asked about, without a
+     day; without one there is nothing to ask about.
    - *Nobody is asked* when the phone names no alarm and nothing rings, or when the next alarm is not surely the clock
      app's and no time was named, or when it is another app's and has the named time.
 
@@ -508,13 +511,14 @@ timer.
   timer at all.
 
 **Why no alarm was turned off.** `not_found` of `alarm.dismiss` has the `time` when the user named one, and says what
-Iris knows. The first three also come at once, without a question, the others only after the yes:
+Iris knows. The first four also come at once, without a question, the others only after the yes:
 
 | Field | What it means |
 |---|---|
 | `reported: false` | the phone names no alarm. That is not the same as none being set: whether every clock app tells the phone is not known |
 | `other_app: true` | the alarm at `next` belongs to another app and Iris cannot turn it off. One of the clock app she can, by its time |
 | `app_unknown: true` | the same, but the phone does not tell whose the alarm at `next` is |
+| `hidden_by_timer: true` | with `reported: false`: a timer or reminder of Iris rings before any alarm, and until then the phone does not show whether an alarm is set after it. Also in the results of `alarm.next` and `alarm.show`, which are `ok` |
 | `at` | when the alarm of the question rings or rang |
 | `may_be_ringing: true` | its time has come, or something rings that did not at the question |
 | `ringing_stopped: true` | what rang at the question no longer does |
@@ -528,7 +532,7 @@ Iris knows. The first three also come at once, without a question, the others on
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
-| `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
+| `alarm.next` | `next?`: a time; without it the phone reports no alarm, or with `hidden_by_timer: true` cannot show it | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
