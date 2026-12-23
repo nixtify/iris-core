@@ -116,3 +116,118 @@
 ## nothing to repeat
 > Sag das nochmal
 = kind unhandled
+
+# ---- off, in English ----
+
+## off: Turn off the timer
+@lang en
+> Set a timer for 5 minutes
+= count timer 1
+> Turn off the timer
+< cancelled
+= count timer 0
+
+## off: Turn the timer off
+@lang en
+> Set a timer for 5 minutes
+= count timer 1
+> Turn the timer off
+< cancelled
+= count timer 0
+
+## off: Switch off my timer
+@lang en
+> Set a timer for 5 minutes
+= count timer 1
+> Switch off my timer
+< cancelled
+= count timer 0
+
+## off: Timer off
+@lang en
+> Set a timer for 5 minutes
+= count timer 1
+> Timer off
+< cancelled
+= count timer 0
+
+## off: Dismiss the timer
+@lang en
+> Set a timer for 5 minutes
+= count timer 1
+> Dismiss the timer
+< cancelled
+= count timer 0
+
+## off: Can you turn off the timer?
+@lang en
+> Set a timer for 5 minutes
+= count timer 1
+> Can you turn off the timer?
+< cancelled
+= count timer 0
+
+## off: one by its name
+@lang en
+> Set a timer for 5 minutes for pasta
+> Set a timer for 10 minutes for eggs
+> Turn off the pasta timer
+= count timer 1
+= timer "Eggs" 600s
+
+## off: all
+@lang en
+> Set a timer for 5 minutes for pasta
+> Set a timer for 10 minutes for eggs
+> Turn off all timers
+= count timer 0
+
+## a timer whose name is about turning something off
+@lang en
+> Set a timer for 5 minutes to turn off the oven
+= count timer 1
+
+## another thing off, and a timer on
+@lang en
+> Set a timer for 5 minutes
+> Turn off the light and set a timer for 10 minutes
+= count timer 2
+
+# ---- "not off" leaves it running ----
+
+## leave: Mach den Timer nicht aus
+> Timer für 5 Minuten
+> Mach den Timer nicht aus
+< weiter
+= kind done
+= count timer 1
+
+## leave: Stopp den Timer nicht
+> Timer für 5 Minuten
+> Stopp den Timer nicht
+< weiter
+= kind done
+= count timer 1
+
+## leave: Brich den Timer nicht ab
+> Timer für 5 Minuten
+> Brich den Timer nicht ab
+< weiter
+= kind done
+= count timer 1
+
+## leave: Don't turn off the timer
+@lang en
+> Set a timer for 5 minutes
+> Don't turn off the timer
+< goes on
+= kind done
+= count timer 1
+
+## leave: Don't stop the timer
+@lang en
+> Set a timer for 5 minutes
+> Don't stop the timer
+< goes on
+= kind done
+= count timer 1

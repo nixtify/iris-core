@@ -28,6 +28,7 @@ pending = "why it cannot pass yet"     # optional: runs, is reported apart, neve
 now = "2026-11-18T14:00"               # default: Wednesday 2026-11-18 14:00
 zone = "Europe/Berlin"                 # default
 lang = "de"                            # default
+persona = { id = "iris", dials = { humor = 0 } }     # default: the standard pack, every dial on its default step
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
 missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring_timer",
                                        # "ring_reminder": it refuses the alerts of timers or of reminders
@@ -80,6 +81,7 @@ say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähn
 confirm = true                         # a confirmation is expected and ticked (false: dismissed; "open": left open, the
                                        # next turn's words may answer it)
 answer = ["Zahnarzt"]                  # optional: words this turn's answer must contain
+answer_one_of = [["10 Uhr", "zehn Uhr"]]   # optional: at least one word of each group
 
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
@@ -115,6 +117,10 @@ model takes a clear sentence without the word yes for one.
 
 After `confirm = "open"` the history gets the action and its values in place of the question the app writes. The id of a
 confirmation comes from the case's clock, so a hand-built cassette can name it.
+
+The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/README.md, Dials): what there is a tool
+for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the
+joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
 
 `max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one
 round for the calls, one for the answer. Loading a module (`load_module`) costs a round of its own. With a hand-built

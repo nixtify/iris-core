@@ -27,4 +27,4 @@ id = "memory.forget"
 exec = "host"
 risk = "delete"
 need = ["memory"]
-args = [{ name = "fact", kind = "text", required = true, max = 200 }]
+args = [{ name = "fact", kind = "line", required = true, max = 200 }]

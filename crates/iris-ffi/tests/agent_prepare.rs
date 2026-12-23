@@ -11,13 +11,6 @@ use std::sync::{Arc, Mutex};
 
 const SERVICE: &str = "genius.com";
 
-/// The result of the last tool call as the model read it.
-fn told(fake: &Fake) -> Value {
-    let w = fake.0.lock().unwrap();
-    let last = w.requests.last().unwrap()["messages"].as_array().unwrap().last().unwrap().clone();
-    serde_json::from_str(last["content"].as_str().unwrap()).unwrap()
-}
-
 /// The user wants to call "Oma", and the phone answers `prepare` with `found`.
 fn call_oma(found: Value) -> (Arc<IrisCore>, Fake, Value) {
     let (core, fake) = setup_with(vec![(200, calls(&[("call_start", json!({"contact": "Oma"}))])), (200, text("Gut."))], true);

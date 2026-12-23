@@ -13,9 +13,9 @@
 "anime.airing.days" = "How many days from date on; default one."
 "anime.airing.all" = "true for all shows, not only the user's."
 "anime.info.title" = "Title of the show as the user says it."
-"anime.progress.title" = "Title of the show as the user says it."
+"anime.progress.title" = "Title of the show; if a result has it, word for word from there."
 "anime.progress.episode" = "The episode watched last."
-"anime.status.title" = "Title of the show as the user says it."
+"anime.status.title" = "Title of the show; if a result has it, word for word from there."
 
 [labels]
 anime_airing = { title = "Anime episodes", name = "anime today" }

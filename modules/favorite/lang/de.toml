@@ -3,7 +3,7 @@
 "favorite.run" = "Einen Favoriten des Nutzers ausführen: eine App oder einen Link unter seinem Namen. Manche fragen vorher nach."
 
 [args]
-"favorite.run.name" = "Name des Favoriten."
+"favorite.run.name" = "Name des Favoriten; steht er in einem Ergebnis, wörtlich von dort."
 
 [confirm]
 "favorite.run" = { words = ["öffn", "start", "ausführ", "führ"] }

@@ -1,10 +1,13 @@
 //! What a folder holds, in the order it is shown.
 
+use super::folder;
+use super::preview::{preview, READ};
 use crate::refusal::{Refusal, Result};
 use crate::text::natural_key;
 use crate::workspace::Reader;
 use rusqlite::types::Type;
 use rusqlite::{Params, Row};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortBy {
@@ -92,16 +95,46 @@ impl Note {
     }
 }
 
+/// A folder as a line of the one it lies in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderLine {
+    pub folder: Folder,
+    /// How many notes it holds, those in the folders below it included.
+    pub notes: usize,
+}
+
+/// A note as a line of its folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NoteLine {
+    pub note: Note,
+    /// The first line of its text without the signs of Markdown, at most 160 characters. Empty when there is none.
+    pub preview: String,
+}
+
 /// Folders stand before notes.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Listing {
-    pub folders: Vec<Folder>,
-    pub notes: Vec<Note>,
+    pub folders: Vec<FolderLine>,
+    pub notes: Vec<NoteLine>,
+}
+
+/// The folders and notes directly in `folder` as a screen shows them, in the order of [`names`].
+pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Listing> {
+    let (folders, notes) = names(r, folder, top_level)?;
+    let mut counts = folder::count_notes(r, folder)?;
+    let start = format!("SELECT id, substr(body, 1, {READ}) FROM note WHERE folder_id IS ?1");
+    let mut starts: BTreeMap<String, String> = r.rows(&start, [folder], |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect();
+    let folders = folders.into_iter().map(|folder| FolderLine { notes: counts.remove(&folder.id).unwrap_or_default(), folder });
+    let notes = notes.into_iter().map(|note| {
+        let start = starts.remove(&note.id).unwrap_or_default();
+        NoteLine { preview: preview(&note.title, &start), note }
+    });
+    Ok(Listing { folders: folders.collect(), notes: notes.collect() })
 }
 
 /// The folders and notes directly in `folder`, sorted as the folder says and with pinned notes first. The top level
-/// (`None`) has no row that could say it, so the caller gives its order.
-pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Listing> {
+/// (`None`) has no row that could say it, so the caller gives its order. This looks into no text and no other folder.
+pub fn names(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<(Vec<Folder>, Vec<Note>)> {
     let sort = match folder {
         Some(id) => Folder::select(r, "id = ?1", folder)?.pop().ok_or_else(|| Refusal::not_found("folder_id", id))?.sort,
         None => top_level,
@@ -111,7 +144,7 @@ pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Lis
     arrange(&mut folders, sort, |f| (&f.name, f.created_at, f.modified_at));
     arrange(&mut notes, sort, |n| (&n.title, n.created_at, n.modified_at));
     notes.sort_by_key(|n| !n.pinned);
-    Ok(Listing { folders, notes })
+    Ok((folders, notes))
 }
 
 /// Sorts `items`, which come in their manual order; that decides where `sort` finds no difference. `keys` gives an

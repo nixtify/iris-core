@@ -25,7 +25,7 @@ pub(super) fn files(r: &Reader, root: &str, words: &Words, zone: &TimeZone) -> R
         zone,
     };
     let names = names::assign(lists.iter().map(|list| (list.name.as_str(), ".md")), words.untitled);
-    lists.iter().zip(names).map(|(list, name)| Ok(File { path: format!("{root}/{name}"), content: writer.file(&contents(r, &list.id, zone)?) })).collect()
+    lists.iter().zip(names).map(|(list, name)| Ok(File { path: format!("{root}/{name}"), content: writer.file(&contents(r, &list.id, zone, None)?) })).collect()
 }
 
 struct Writer<'a> {

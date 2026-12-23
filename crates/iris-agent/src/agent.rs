@@ -4,6 +4,7 @@ use crate::confirm::words as confirming;
 use crate::confirm::{Question, Refused};
 use crate::guidance;
 use crate::history::{self, Earlier};
+use crate::persona::{self, Character};
 use crate::prompt;
 use crate::select;
 use crate::stream::TextSink;
@@ -159,11 +160,18 @@ pub struct Agent {
     guidance: guidance::Source,
     left_out: Vec<String>,
     informed: bool,
+    character: Character<'static>,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>, desk: Arc<Desk>) -> Self {
-        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true }
+        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, character: Character::new(persona::standard()) }
+    }
+
+    /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
+    /// waits for a confirmation goes on as the character it began with.
+    pub fn speak_as(&mut self, character: Character<'static>) {
+        self.character = character;
     }
 
     /// Starts a turn. Open confirmations stay open: the model is told about them and says in its first reply whether
@@ -182,7 +190,7 @@ impl Agent {
         let allowed = all.iter().map(|t| t.id.clone()).collect();
         let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
         let (open, quoted) = self.desk.for_model(now.date());
-        let mut system = prompt::system(request.lang, &now, &guidance.text, request.memory);
+        let mut system = prompt::system_as(&self.character, request.lang, &now, &guidance.text, request.memory);
         if !open.is_empty() {
             system.push_str("\n\n");
             system.push_str(&confirming::instruction(&open, request.lang));

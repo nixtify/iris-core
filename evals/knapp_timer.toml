@@ -1,0 +1,18 @@
+# Ausführlichkeit auf "Knapp" (personas/iris, Stufe 0): Die Antwort wird kürzer, die Dauer bleibt.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Knapp: die Dauer steht trotzdem da"
+
+[world]
+persona = { id = "iris", dials = { verbosity = 0 } }
+
+[[turn]]
+say = "Timer 45 Minuten"
+
+[expect]
+answer_one_of = [["45 Min", "fünfundvierzig Min"]]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+due = "2026-11-18T14:45"
+count = 1

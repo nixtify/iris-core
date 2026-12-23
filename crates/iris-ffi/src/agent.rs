@@ -2,6 +2,7 @@
 //! and the phone's own actions, and what waits for the user's yes stays open over the turns of the conversation.
 
 use crate::Phone;
+use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
 use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Question, Refused};
 use iris_core::{Engine, Reply};
@@ -83,6 +84,8 @@ struct TurnResult<'a> {
 #[derive(Default)]
 pub(crate) struct AgentSlot {
     pub(crate) http: Mutex<Option<Arc<dyn iris_agent::Transport>>>,
+    /// Who speaks when it is not the standard pack with its standard dials.
+    pub(crate) character: Mutex<Option<Character<'static>>>,
     desk: Arc<Desk>,
     gate: Gate,
     /// The turn behind each open confirmation, by its id.
@@ -201,7 +204,11 @@ impl AgentSlot {
     /// `None`: the app has not said who carries the requests.
     fn agent(&self) -> Option<Agent> {
         let transport = self.http.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
-        Some(Agent::new(transport, self.desk.clone()))
+        let mut agent = Agent::new(transport, self.desk.clone());
+        if let Some(character) = self.character.lock().unwrap_or_else(PoisonError::into_inner).clone() {
+            agent.speak_as(character);
+        }
+        Some(agent)
     }
 
     fn turns(&self) -> MutexGuard<'_, HashMap<String, Turn>> {

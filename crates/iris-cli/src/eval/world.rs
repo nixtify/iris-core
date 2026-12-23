@@ -184,8 +184,8 @@ impl Phone for EvalPhone {
     fn set_alarm(&self, _alarm: String) -> Option<bool> {
         None
     }
-    fn next_alarm(&self) -> Option<i64> {
-        None
+    fn alarm_state(&self) -> String {
+        "{}".into()
     }
     fn show_alarms(&self) -> bool {
         false
