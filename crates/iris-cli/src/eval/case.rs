@@ -1,6 +1,7 @@
 //! The format of an eval case, `evals/<name>.toml` (evals/README.md): the world at the start, what the user says,
 //! and the state the world must be in at the end.
 
+use iris_agent::persona::{self, Character};
 use jiff::civil::{Date, DateTime, Time};
 use serde::Deserialize;
 use serde_json::Value;
@@ -39,6 +40,9 @@ pub struct Turn {
     /// Words this turn's answer must contain (case does not matter); `[expect] answer` checks the last answer.
     #[serde(default)]
     pub answer: Vec<String>,
+    /// Groups of words: this turn's answer must contain at least one of each group.
+    #[serde(default)]
+    pub answer_one_of: Vec<Vec<String>>,
 }
 
 /// The world at the start: the clock, the phone's data and what the phone answers.
@@ -50,6 +54,8 @@ pub struct World {
     /// IANA time zone.
     pub zone: String,
     pub lang: String,
+    /// Who speaks and where its dials stand; the standard pack with its standard dials without it.
+    pub persona: Persona,
     /// What Iris knows about the user: sent with the request and answered by `memory.recall`.
     pub memory: Vec<String>,
     /// Capabilities the phone does not have (`Phone::has_capability`); every other one is there.
@@ -77,6 +83,7 @@ impl Default for World {
             now: DEFAULT_NOW.into(),
             zone: DEFAULT_ZONE.into(),
             lang: "de".into(),
+            persona: Persona::default(),
             memory: Vec::new(),
             missing: Vec::new(),
             settings: BTreeMap::new(),
@@ -90,6 +97,26 @@ impl Default for World {
             notifications: Vec::new(),
             answers: BTreeMap::new(),
         }
+    }
+}
+
+/// The persona pack (`personas/<id>/`) and the positions of its dials, counted from 0; a dial not named stands on its
+/// default.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Persona {
+    pub id: Option<String>,
+    pub dials: BTreeMap<String, usize>,
+}
+
+impl Persona {
+    /// The character it names. An unknown pack, dial or step is an error: the case would measure something else.
+    pub fn character(&self) -> Result<Character<'static>, String> {
+        let pack = match &self.id {
+            Some(id) => persona::get(id).ok_or_else(|| format!("world.persona: no pack `{id}` in personas/"))?,
+            None => persona::standard(),
+        };
+        self.dials.iter().try_fold(Character::new(pack), |c, (dial, step)| c.with(dial, *step)).map_err(|e| format!("world.persona: {e}"))
     }
 }
 
@@ -263,11 +290,13 @@ impl Case {
         if self.expect.max_rounds == Some(0) {
             return Err("expect.max_rounds must be at least 1: every case asks the model".into());
         }
-        if self.expect.answer_one_of.iter().any(|group| group.is_empty() || group.iter().any(|word| word.trim().is_empty())) {
-            return Err("expect.answer_one_of: a group needs words, and none of them may be empty".into());
+        let groups = self.expect.answer_one_of.iter().chain(self.turns.iter().flat_map(|t| &t.answer_one_of));
+        if groups.into_iter().any(|group| group.is_empty() || group.iter().any(|word| word.trim().is_empty())) {
+            return Err("answer_one_of: a group needs words, and none of them may be empty".into());
         }
         jiff::tz::TimeZone::get(&w.zone).map_err(|e| format!("world.zone {:?}: {e}", w.zone))?;
         datetime("world.now", &w.now)?;
+        w.persona.character()?;
         for e in &w.entries {
             if !["reminder", "note", "list_item", "timer"].contains(&e.kind.as_str()) {
                 return Err(format!("world.entries: unknown kind {:?}", e.kind));
@@ -339,6 +368,10 @@ mod tests {
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nmax_rounds = 0").contains("max_rounds"));
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[]]").contains("answer_one_of"));
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[\"zehn\", \"\"]]").contains("answer_one_of"), "an empty word is in every answer");
+        assert!(err("[[turn]]\nsay = \"x\"\nanswer_one_of = [[]]").contains("answer_one_of"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"nobody\" }").contains("`nobody`"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { dials = { humour = 1 } }").contains("`humour`"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"iris\", dials = { humor = 9 } }").contains("no step 9"));
         assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
     }

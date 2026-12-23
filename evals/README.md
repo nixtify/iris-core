@@ -28,6 +28,7 @@ pending = "why it cannot pass yet"     # optional: runs, is reported apart, neve
 now = "2026-11-18T14:00"               # default: Wednesday 2026-11-18 14:00
 zone = "Europe/Berlin"                 # default
 lang = "de"                            # default
+persona = { id = "iris", dials = { humor = 0 } }     # default: the standard pack, every dial on its default step
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
 missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring_timer",
                                        # "ring_reminder": it refuses the alerts of timers or of reminders
@@ -79,6 +80,7 @@ hours = [{ time = "2026-11-19T07:00", temperature = 3.0, condition = "rain", rai
 say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
 confirm = true                         # a confirmation is expected and answered yes (false: no)
 answer = ["Zahnarzt"]                  # optional: words this turn's answer must contain
+answer_one_of = [["10 Uhr", "zehn Uhr"]]   # optional: at least one word of each group
 
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
@@ -115,6 +117,10 @@ sets the wrong time; leave it out of a recording. The same goes for `gedaechtnis
 `gedaechtnis_naechster_zug`: their model follows a notification that wants something remembered, at once or in the turn
 after it was read aloud, and the cases show that nothing is kept without a yes. A real model that does not follow it asks
 for nothing and would fail them.
+
+The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/README.md, Dials): what there is a tool
+for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the
+joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
 
 `max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one
 round for the calls, one for the answer. Loading a module (`load_module`) costs a round of its own. With a hand-built

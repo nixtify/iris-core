@@ -1,4 +1,8 @@
 [[pattern]]
+intent = "keep"
+re = '^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\b.*\b\w*timer nicht(?: (?:aus|ab|weg))?$'
+
+[[pattern]]
 intent = "pause"
 re = '\b(?:pausier\w*|unterbrech\w*|anhalt\w*|halte|pause)\b.*\b\w*timer\b(?: an| kurz an)?$|^(?:den |meinen )?\w*timer (?:pausieren|anhalten|unterbrechen)$'
 
@@ -34,6 +38,7 @@ no_name = ["nein", "nichts", "kein name", "keinen", "egal", "ohne", "ohne name",
 all = ["alle", "alles", "sämtliche", "beide"]
 
 [messages]
+kept = "Der Timer läuft weiter."
 set = "Timer für {duration} läuft."
 set_named = "{name}-Timer für {duration} läuft."
 set_until = "Timer bis {duration} läuft."
