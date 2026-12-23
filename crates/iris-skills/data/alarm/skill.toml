@@ -29,3 +29,7 @@ id = "delete"
 
 [[intent]]
 id = "dismiss.confirm"
+
+# the answer to what a "not" in the request means
+[[intent]]
+id = "unsure"

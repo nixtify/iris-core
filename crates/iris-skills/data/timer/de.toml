@@ -67,6 +67,8 @@ commands = ["beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche"
 all = ["alle", "alles", "sämtliche", "beide"]
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\b(?:\w*timer|zeitgeber|countdown)\b'
 # without its duration: a request to set none, to set another one, and to leave a running one alone
 none = '''(?x)
   ^(?:(?:stell|start|setz|mach|erstell)\w*\ (?:mir\ )?|ich\ (?:brauch|brauche|will|möchte)\ )?keinen\ (?:neuen\ )?\w*timer(?:\ (?:für|auf|von|mit))?(?:\ (?:stellen|starten))?$

@@ -4,7 +4,8 @@
 mod names;
 mod sequence;
 
-use crate::{choice, data, denied};
+use crate::denied::{self, Does};
+use crate::{choice, data};
 use iris_core::time::{describe, describe_duration, resolve, scan, scan_duration, HalfDay};
 use iris_core::actions::Args;
 use iris_core::{ring, Card, Cx, Entry, EntryKind, HostError, Reply, Ring, Skill};
@@ -69,7 +70,10 @@ impl Skill for Timer {
                 cx.ask("set.duration", json!({ "name": "" }));
                 Some(Reply::question(cx.msg("ask_duration", &[])))
             }
+            // several lengths start nothing here, and what is said to them knows "not" as well
+            "set" if !sequence::asked_for(cx, &cx.utt.norms()) => not_clear(cx, Does::Start).or_else(|| set(cx, None)),
             "set" => set(cx, None),
+            denied::UNSURE => denied::answered(cx),
             "set.duration" => {
                 let name = cx.state["name"].as_str().unwrap_or_default().to_string();
                 set(cx, Some(name))
@@ -91,12 +95,12 @@ impl Skill for Timer {
             // a bare "weiter" is for a sequence that stands still
             "go_on" => sequence::all_running(cx).iter().any(stands).then(|| control(cx, intent, false)),
             "keep" => Some(Reply::done(cx.msg(if running(cx).is_empty() { "none" } else { "kept" }, &[]))),
-            "pause" | "resume" | "extend" | "restart" => Some(control(cx, intent, false)),
+            "pause" | "resume" | "extend" | "restart" => Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "control.which" => {
                 let action = cx.state["action"].as_str().unwrap_or("pause").to_string();
-                Some(control(cx, &action, true))
+                Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, &action, true)))
             }
-            "cancel" | "cancel.which" => Some(cancel(cx, intent == "cancel.which")),
+            "cancel" | "cancel.which" => Some(not_clear(cx, Does::End).unwrap_or_else(|| cancel(cx, intent == "cancel.which"))),
             _ => None,
         }
     }
@@ -107,6 +111,13 @@ fn asks(cx: &Cx, what: &str) -> bool {
     let words = cx.utt.norms();
     let used = scan_duration(&words, cx.lang).map_or_else(|| vec![false; words.len()], |(_, used)| used);
     denied::is_about(cx, what, &words, &used)
+}
+
+/// The question what a "not" in the sentence means.
+fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
+    let words = cx.utt.norms();
+    let used = scan_duration(&words, cx.lang).map_or_else(|| scan(&words, cx.lang).used, |(_, used)| used);
+    denied::doubt(cx, does, &used)
 }
 
 /// The timers that run, are paused or wait. A sequence is taken as it stands now, also when its alert is late.

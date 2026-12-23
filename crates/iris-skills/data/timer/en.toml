@@ -64,6 +64,8 @@ commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn"
 all = ["all", "every", "both", "everything"]
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\b(?:timers?|countdown)\b'
 # without its duration: a request to set none, to set another one, and to leave a running one alone
 none = '''(?x)
   ^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:set|start|make|create|add)\ (?:me\ )?(?:(?:a|an|any|the|another|new)\ )*(?:\S+\ )?timers?(?:\ (?:for|of|to|with))?$

@@ -9,7 +9,7 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, ruled_out};
+use crate::denied::{about, answered, doubt, ruled_out, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
@@ -50,13 +50,14 @@ impl Skill for Reminder {
                 if weak && scan(&cx.utt.norms(), cx.lang).expr.is_empty() {
                     return None;
                 }
-                Some(create(cx, Draft::default()))
+                Some(not_clear(cx).unwrap_or_else(|| create(cx, Draft::default())))
             }
+            UNSURE => answered(cx),
             "create.time" | "create.title" => {
                 let draft: Draft = serde_json::from_value(cx.state.clone()).unwrap_or_default();
                 Some(create(cx, draft))
             }
-            "move" => Some(shift(cx, None, TimeExpr::default(), false)),
+            "move" => Some(not_clear(cx).unwrap_or_else(|| shift(cx, None, TimeExpr::default(), false))),
             "move.which" => {
                 let expr: TimeExpr = serde_json::from_value(cx.state["time"].clone()).unwrap_or_default();
                 Some(shift(cx, None, expr, true))
@@ -65,10 +66,10 @@ impl Skill for Reminder {
                 let id = cx.state["id"].as_str().map(str::to_string);
                 Some(shift(cx, id, TimeExpr::default(), true))
             }
-            "snooze" => snooze(cx),
+            "snooze" => not_clear(cx).or_else(|| snooze(cx)),
             "today" => Some(today(cx)),
             "list" => Some(list(cx)),
-            "delete" => Some(delete(cx, false)),
+            "delete" => Some(not_clear(cx).unwrap_or_else(|| delete(cx, false))),
             "delete.which" => Some(delete(cx, true)),
             "delete.confirm" => Some(delete_all(cx)),
             "delete.one.confirm" => delete_asked(cx),
@@ -78,6 +79,15 @@ impl Skill for Reminder {
             _ => None,
         }
     }
+}
+
+/// The question what a "not" in the sentence means, unless it only rules out one time of two: then the time is asked for.
+fn not_clear(cx: &mut Cx) -> Option<Reply> {
+    if ruled_out(cx).is_some() {
+        return None;
+    }
+    let used = scan(&cx.utt.norms(), cx.lang).used;
+    doubt(cx, Does::Write, &used)
 }
 
 /// A reminder being put together over several turns.

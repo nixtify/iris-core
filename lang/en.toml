@@ -117,6 +117,16 @@ no = ["no", "nope", "do not", "wrong"]
 done = ["no", "nope", "that is all", "that's all", "that is it", "that's it", "done", "nothing", "nothing else", "thanks", "no thanks", "enough"]
 joiners = ["and"]
 
+[negation]
+word = '''^(?:not|no|never|none|dont|cannot|\w+n't)$'''
+harmless = '''\b(?:don't|dont|do not|never|not to) forget\b|\b(?:don't|dont|do not) let me forget\b|\b(?:not|no) (?:only|(?:more|less|longer|later|earlier) than)\b|\bnot (?:longer|later|earlier)\b|\b(?:don't|dont|do not) need (?:it|them|that)\b|\bor not$|^no (?:set|start|make|create|wake|remind|stop|cancel|end|turn|delete|remove)\b'''
+harmless_making = '''^(?:why don't|why dont|can't|couldn't|won't|wouldn't) you\b'''
+request = '^(?:(?:and|so|then|but) )?(?:set|start|make|create|add|wake|remind|let me know|stop|cancel|end|turn|delete|remove|clear)\b'
+content = '^(?:that|because|since|if|whether|so)$'
+before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
+not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
+not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
+
 [format]
 clock = "{h}:{mm}"
 date = "{m}/{d}"
@@ -138,6 +148,8 @@ not_understood = "I did not understand that."
 action_denied = "The permission for that is missing."
 action_unavailable = "That does not work on this device right now."
 action_unclear = "That is not clear. I changed nothing."
+# a "not" in the request that may mean the opposite of it
+negation_unclear = "I am not sure what you do not want, so I have not changed anything. What should I do?"
 "when.today" = "today at {time}"
 "when.tomorrow" = "tomorrow at {time}"
 "when.weekday" = "on {weekday} at {time}"

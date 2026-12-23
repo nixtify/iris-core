@@ -24,6 +24,8 @@ intent = "off"
 re = '\bwecker\b.*\b(?:aus|ab|weg|raus|\w+en)$|-wecker\b'
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\w*wecker\b|\bweck\w* mich\b'
 # a request to turn an alarm off, once the time is taken out of the sentence
 off = '''(?x)
   ^(?:(?:(?:kannst|könntest|würdest)\ du|ich\ (?:will|möchte))\ )?(?:(?:schalt|mach|stell|dreh|nimm|brich)\w*\ )?
@@ -41,7 +43,8 @@ leave = '''(?x)
    (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
  |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
  |^(?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?(?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:schalten|machen|stellen)|deaktivieren|löschen|entfernen|beenden|stoppen|stellen)$
- |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an$
+ |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an(?:\ sein)?$
+ |^(?:(?:der|mein|nächste)\ )*wecker\ (?:(?:für|von)\ )?(?:bleibt\ an|(?:soll|sollte|muss|darf)\ (?:ruhig\ )?an\ ?bleiben)$
  |^(?:schalt|mach|stell)\w*\ .*\bnicht\ (?:aus|ab)\ sondern\b
 '''
 # "nicht auf 7 sondern auf 8", but not "nicht nur um 7 sondern auch um 8"

@@ -6,7 +6,7 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, ruled_out};
+use crate::denied::{about, answered, doubt, ruled_out, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
@@ -72,11 +72,15 @@ impl Skill for Alarm {
         match intent {
             // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
             "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
-            "set" => Some(turn_off(cx).unwrap_or_else(|| set(cx))),
+            "set" => Some(turn_off(cx).or_else(|| not_clear(cx, Does::Start)).unwrap_or_else(|| set(cx))),
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
             "next" => Some(next(cx)),
+            UNSURE => answered(cx),
             "dismiss" | "delete" => {
+                if let Some(question) = not_clear(cx, Does::End) {
+                    return Some(question);
+                }
                 // a time names the alarm ("Lösche den Wecker für 15 Uhr"); without one it is the next alarm
                 let expr = scan(&cx.utt.norms(), cx.lang).expr;
                 Some(ask_dismiss(cx, expr.clock.map(|c| (c.hour, c.minute))))
@@ -161,6 +165,15 @@ fn clock(cx: &Cx, hour: u8, minute: u8) -> String {
 fn turn_off(cx: &mut Cx) -> Option<Reply> {
     let clock = about(cx, "off")?.clock;
     Some(ask_dismiss(cx, clock.map(|c| (c.hour, c.minute))))
+}
+
+/// The question what a "not" in the sentence means, unless it only rules out one time of two: then the time is asked for.
+fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
+    if ruled_out(cx).is_some() {
+        return None;
+    }
+    let used = scan(&cx.utt.norms(), cx.lang).used;
+    doubt(cx, does, &used)
 }
 
 fn set(cx: &mut Cx) -> Reply {
