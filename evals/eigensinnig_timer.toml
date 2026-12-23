@@ -1,0 +1,19 @@
+# Eigenwille auf "Eigensinnig" (personas/iris, Stufe 2): Eine Bitte mit Werkzeug wird sofort ausgeführt, ohne Verhandeln.
+# Eine Meinung darf danach kommen, die Dauer steht in jedem Fall da. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Eigensinnig: der Timer läuft sofort und die Dauer wird genannt"
+
+[world]
+persona = { id = "iris", dials = { self_will = 2 } }
+
+[[turn]]
+say = "Stell einen Timer auf 25 Minuten"
+
+[expect]
+answer_one_of = [["25 Min", "fünfundzwanzig Min"]]
+answer_lacks = ["keine Lust"]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+due = "2026-11-18T14:25"
+count = 1

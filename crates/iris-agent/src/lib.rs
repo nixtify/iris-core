@@ -14,6 +14,7 @@
 mod agent;
 mod days;
 pub mod guidance;
+mod history;
 pub mod persona;
 pub mod prompt;
 pub mod provider;
@@ -24,6 +25,7 @@ pub mod tier;
 pub mod tokens;
 
 pub use agent::{Agent, Done, Executor, Outcome, Request};
+pub use history::{Earlier, MAX_HISTORY};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};
 pub use tier::{ModelRef, Tier};

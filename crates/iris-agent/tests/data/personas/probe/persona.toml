@@ -1,8 +1,8 @@
-# An invented second pack for the tests: only the persona lines of the instruction may change with it.
+# An invented second pack for the tests: only the persona lines of the instruction may change with it. It
+# contradicts the fixed rules on purpose; they come after it all the same.
 id = "probe"
 name = "Probe"
 address = "formal"
-self_will = 0
 voice = "probe-voice"
 avatar = "probe.png"
 languages = ["en"]
@@ -10,3 +10,20 @@ languages = ["en"]
 [disposition]
 steps = 1
 sentences = 2
+
+[[dial]]
+id = "pitch"
+default = 0
+label = { en = "Pitch" }
+
+[[dial.step]]
+label = { en = "Low" }
+about = { en = "Adds nothing." }
+text = { en = "" }
+
+[[dial.step]]
+label = { en = "High" }
+about = { en = "Speaks high." }
+example = { en = "An example the model never reads." }
+text = { en = "You speak in a high voice." }
+may_decline = true

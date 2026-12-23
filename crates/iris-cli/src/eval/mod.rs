@@ -143,6 +143,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         }
         Host::Record(_, rec) => (rec.model.clone(), settings.level.clone().unwrap_or_default(), Source::Recorded, rec.price),
     };
+    let character = match case.world.persona.character() {
+        Ok(c) => c,
+        Err(e) => return CaseResult::error(name, e),
+    };
     let state = match State::new(case.world) {
         Ok(s) => s,
         Err(e) => return CaseResult::error(name, e),
@@ -150,6 +154,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     let lang = state.world.lang.clone();
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
+    core.speak_as(character);
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),
@@ -190,7 +195,9 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     };
     let mut checked = check::evaluate(&case.expect, &phone.0.lock().unwrap(), &turns.answer, &turns.done);
     for (i, (turn, answer)) in case.turns.iter().zip(&turns.answers).enumerate() {
-        checked.words(&format!("the answer of turn {}", i + 1), answer, &turn.answer, &[]);
+        let which = format!("the answer of turn {}", i + 1);
+        checked.words(&which, answer, &turn.answer, &[]);
+        checked.one_of(&which, answer, &turn.answer_one_of);
     }
     checked.rounds(case.expect.max_rounds, interactions.len());
     let met = checked.total - checked.failures.len();
@@ -233,6 +240,7 @@ fn model_failure(code: &str) -> bool {
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
 fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, model: &str, level: &str, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
     let mut out = Turns { answer: String::new(), answers: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
+    // each answer goes back with the `informed` the core gave it, as in the app
     let mut history: Vec<Value> = Vec::new();
     let parse = |text: String| serde_json::from_str::<Value>(&text).map_err(|e| format!("the core answered no JSON: {e}"));
     for (i, turn) in turns.iter().enumerate() {
@@ -294,7 +302,7 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
         out.answers.push(out.answer.clone());
         history.push(json!({"role": "user", "content": turn.say}));
         if !out.answer.is_empty() {
-            history.push(json!({"role": "assistant", "content": out.answer}));
+            history.push(json!({"role": "assistant", "content": out.answer, "informed": r["informed"]}));
         }
     }
     Ok(out)

@@ -3,8 +3,9 @@
 //! provider's host. API keys never cross this boundary.
 
 use crate::Phone;
+use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Executor, Message, Options, Outcome};
+use iris_agent::{select, Agent, Earlier, Executor, Message, Options, Outcome};
 use iris_core::actions::{registry, Checked};
 use iris_core::{Engine, Reply, ReplyKind};
 use serde::{Deserialize, Serialize};
@@ -106,9 +107,10 @@ pub(crate) struct TurnJson {
     /// What the user let Iris keep about them.
     #[serde(default)]
     memory: String,
-    /// Earlier user and assistant texts of this conversation, oldest first: `[{"role":"user"|"assistant","content"}]`.
+    /// Earlier user and assistant texts of this conversation, oldest first:
+    /// `[{"role":"user"|"assistant","content","informed"?}]`.
     #[serde(default)]
-    history: Vec<Message>,
+    history: Vec<Earlier>,
 }
 
 #[derive(Deserialize, Default)]
@@ -143,6 +145,8 @@ struct TurnResult<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fallback: Option<Fallback>,
     replies: Vec<Reply>,
+    /// The answer may repeat words of others ([`Agent::informed`]); the app gives it back with the answer in `history`.
+    informed: bool,
     /// Offered modules whose guidance had no room in the instruction, for the app's log.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     guidance_left_out: &'a [String],
@@ -152,6 +156,8 @@ struct TurnResult<'a> {
 #[derive(Default)]
 pub(crate) struct AgentSlot {
     pub(crate) http: Mutex<Option<Arc<dyn iris_agent::Transport>>>,
+    /// Who speaks when it is not the standard pack with its standard dials.
+    pub(crate) character: Mutex<Option<Character<'static>>>,
     turn: Mutex<Option<Waiting>>,
 }
 
@@ -228,7 +234,7 @@ impl AgentSlot {
             let ranking = engine.ranking(&r.text, &r.lang);
             let signals = Signals { text: &r.text, lang: &r.lang, top: ranking.first(), open_question: engine.has_question(), online: r.online };
             // the previous request of the conversation, so that a follow-up keeps its tools
-            let previous = r.history.iter().rev().find_map(|m| match m {
+            let previous = r.history.iter().rev().find_map(|e| match &e.message {
                 Message::User { content } => Some(engine.ranking(content, &r.lang)),
                 _ => None,
             });
@@ -240,13 +246,16 @@ impl AgentSlot {
             return json!({"kind": "local", "offline": offline, "reason": decision.reason, "difficulty": decision.difficulty}).to_string();
         };
         let Some(transport) = self.http.lock().unwrap().clone() else {
-            return finish(Outcome::Failed { error: "network".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new(), &[]);
+            return finish(Outcome::Failed { error: "network".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new(), true, &[]);
         };
         let Some(options) = r.options.options() else {
-            return finish(Outcome::Failed { error: "protocol".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new(), &[]);
+            return finish(Outcome::Failed { error: "protocol".into(), done: Vec::new() }, &decision, r.settings.mode, Vec::new(), true, &[]);
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, replies: RefCell::new(Vec::new()) };
         let mut agent = Agent::new(transport);
+        if let Some(character) = self.character.lock().unwrap().clone() {
+            agent.speak_as(character);
+        }
         let shown = phone.clone();
         let req = iris_agent::Request {
             lang: &r.lang,
@@ -262,12 +271,12 @@ impl AgentSlot {
             on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
         };
         let outcome = agent.start(req, &run);
-        let left_out = agent.guidance_left_out().to_vec();
+        let (left_out, informed) = (agent.guidance_left_out().to_vec(), agent.informed());
         let replies = run.replies.into_inner();
         if agent.waiting() {
             *waiting = Some(Waiting { agent, lang: r.lang.clone(), mode: r.settings.mode, decision: decision.clone() });
         }
-        finish(outcome, &decision, r.settings.mode, replies, &left_out)
+        finish(outcome, &decision, r.settings.mode, replies, informed, &left_out)
     }
 
     /// The user's answer to a confirmation. Without a waiting turn: `{"kind":"failed","error":"protocol"}`.
@@ -277,7 +286,7 @@ impl AgentSlot {
         let run = Run { engine, phone, lang: &w.lang, replies: RefCell::new(Vec::new()) };
         let outcome = w.agent.confirm(yes, &run);
         let replies = run.replies.into_inner();
-        let result = finish(outcome, &w.decision, w.mode, replies, w.agent.guidance_left_out());
+        let result = finish(outcome, &w.decision, w.mode, replies, w.agent.informed(), w.agent.guidance_left_out());
         if w.agent.waiting() {
             *slot = Some(w);
         }
@@ -293,7 +302,7 @@ impl AgentSlot {
     }
 }
 
-fn finish(outcome: Outcome, decision: &Decision, mode: Mode, replies: Vec<Reply>, guidance_left_out: &[String]) -> String {
+fn finish(outcome: Outcome, decision: &Decision, mode: Mode, replies: Vec<Reply>, informed: bool, guidance_left_out: &[String]) -> String {
     let fallback = match &outcome {
         Outcome::Failed { error, .. } => Some(router::on_failure(mode, iris_agent::Error::from_code(error).unwrap_or(iris_agent::Error::Protocol))),
         _ => None,
@@ -302,7 +311,7 @@ fn finish(outcome: Outcome, decision: &Decision, mode: Mode, replies: Vec<Reply>
         Route::Agent { tier, model } => (Some(*tier), Some(model.model.clone())),
         Route::Local { .. } => (None, None),
     };
-    let result = TurnResult { outcome: serde_json::to_value(&outcome).unwrap_or_default(), difficulty: decision.difficulty, reason: decision.reason, tier, model, fallback, replies, guidance_left_out };
+    let result = TurnResult { outcome: serde_json::to_value(&outcome).unwrap_or_default(), difficulty: decision.difficulty, reason: decision.reason, tier, model, fallback, replies, informed, guidance_left_out };
     serde_json::to_string(&result).unwrap_or_default()
 }
 
@@ -315,7 +324,7 @@ mod tests {
         let decision = Decision { route: Route::Local { offline: false }, difficulty: router::Difficulty::Normal, reason: "ai" };
         let result = |left_out: &[String]| {
             let answer = Outcome::Answer { text: "Ja.".into(), done: Vec::new(), truncated: false };
-            serde_json::from_str::<Value>(&finish(answer, &decision, Mode::OnlyAi, Vec::new(), left_out)).unwrap()
+            serde_json::from_str::<Value>(&finish(answer, &decision, Mode::OnlyAi, Vec::new(), false, left_out)).unwrap()
         };
         assert!(result(&[]).get("guidance_left_out").is_none());
         assert_eq!(result(&["weather".into()])["guidance_left_out"], json!(["weather"]));

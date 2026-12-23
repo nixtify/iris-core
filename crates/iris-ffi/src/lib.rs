@@ -288,6 +288,14 @@ pub struct IrisCore {
     agent: agent::AgentSlot,
 }
 
+/// Not part of the app's interface: for callers in Rust, the evals.
+impl IrisCore {
+    /// Who speaks from the next turn on. The app cannot choose yet (roadmap C6).
+    pub fn speak_as(&self, character: iris_agent::persona::Character<'static>) {
+        *self.agent.character.lock().unwrap() = Some(character);
+    }
+}
+
 #[uniffi::export]
 impl IrisCore {
     #[uniffi::constructor]
@@ -362,8 +370,8 @@ impl IrisCore {
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
     /// `{"text","lang","online","settings":{"mode","tier","private_only","models"},"options":{"deny_data_collection",
-    /// "reasoning","max_tokens"},"memory","history":[{"role","content"}]}`; `mode` is `local`, `balanced`, `ai_first`,
-    /// `mostly_ai` or `only_ai`, `tier` `"auto"` or `{"fixed":"blitz"|"standard"|"max"|"private"}`, a model
+    /// "reasoning","max_tokens"},"memory","history":[{"role","content","informed"}]}`; `mode` is `local`,
+    /// `balanced`, `ai_first`, `mostly_ai` or `only_ai`, `tier` `"auto"` or `{"fixed":"blitz"|"standard"|"max"|"private"}`, a model
     /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","private"}`.
     ///
     /// Answers JSON with `kind`:
@@ -378,7 +386,9 @@ impl IrisCore {
     ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
     ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user).
     ///
-    /// Except for `local` it carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (the
+    /// Except for `local` it carries `informed`: the answer may repeat what was looked up and so words of others. The app
+    /// gives it back with the answer in `history`; missing there, it counts as true (docs/AI_INTEGRATION.md, "The loop").
+    /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (the
     /// replies of the core's skills on the way, same JSON as `process`, with their cards), `tier`, `model`, and always
     /// `difficulty` and `reason` (a stable code for the log); `guidance_left_out` (ids of modules whose guidance had no
     /// room, for the log) only when there are any. A new request drops a turn that waited for confirmation.

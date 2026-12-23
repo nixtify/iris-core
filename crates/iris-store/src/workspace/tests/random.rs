@@ -2,6 +2,7 @@
 //! either whole or refused. With a second hand that writes in between, an undo takes back the step and nothing else.
 
 use super::*;
+use std::collections::BTreeSet;
 
 /// A small generator with a fixed seed, so that a failure can be repeated.
 struct Dice(u64);
@@ -147,23 +148,19 @@ struct Watched {
 
 impl Watched {
     /// What must be there when the step goes back from `now`, or `None` when it must be refused because something the
-    /// step wrote is not as it left it. A tag that is gone is as good as taken back, and so are the links to it, when the
-    /// step had to do with such a link.
-    fn without(&self, mut now: Rows) -> Option<Rows> {
-        let rows = self.writes.iter().flat_map(|(before, after)| [(before, after), (after, before)]);
-        let gone: std::collections::BTreeSet<String> = rows
-            .flat_map(|(here, there)| here.iter().filter(|(key, _)| key.0 == Table::NoteTag && !there.contains_key(*key)))
-            .map(|(_, row)| row["tag_id"].as_str().unwrap().to_string())
-            .filter(|tag| !now.contains_key(&(Table::Tag, tag.clone())))
-            .collect();
-        let excused = |(table, id): &(Table, String), row: &Row| match table {
-            Table::NoteTag => gone.contains(row["tag_id"].as_str().unwrap()),
-            Table::Tag => gone.contains(id),
-            _ => false,
-        };
+    /// step wrote is not as it left it. What is missing because of a tag that is gone counts as taken back: links to any
+    /// such tag, and the tags that another hand has `deleted`.
+    fn without(&self, mut now: Rows, deleted: &BTreeSet<String>) -> Option<Rows> {
+        let tags: BTreeSet<String> = now.keys().filter(|key| key.0 == Table::Tag).map(|key| key.1.clone()).collect();
         for (before, after) in self.writes.iter().rev() {
-            for key in before.keys().chain(after.keys()).collect::<std::collections::BTreeSet<_>>() {
+            for key in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
                 match (before.get(key), after.get(key)) {
+                    (Some(before), Some(after)) if before != after && key.0 == Table::Tag && deleted.contains(&key.1) => {
+                        now.insert(key.clone(), before.clone());
+                    }
+                    (None, Some(_)) if key.0 == Table::Tag && deleted.contains(&key.1) => {
+                        now.remove(key);
+                    }
                     (Some(before), Some(after)) => {
                         for (column, left) in after.iter().filter(|(c, left)| before[*c] != **left) {
                             let value = now.get_mut(key)?.get_mut(column)?;
@@ -176,7 +173,7 @@ impl Watched {
                     (None, Some(after)) => {
                         match now.remove(key) {
                             Some(row) if row == *after => {}
-                            None if excused(key, after) => {}
+                            None if key.0 == Table::NoteTag && !tags.contains(tag_of(after)) => {}
                             _ => return None,
                         }
                     }
@@ -190,6 +187,17 @@ impl Watched {
             }
         }
         Some(now)
+    }
+
+    /// The rows of [`Self::without`] in two parts: what must be there, and what has to stay away because its tag is gone.
+    fn parts(&self, now: &Rows, deleted: &BTreeSet<String>) -> Option<(Rows, Rows)> {
+        let rows = self.without(now.clone(), deleted)?;
+        let tags: BTreeSet<String> = rows.keys().filter(|key| key.0 == Table::Tag && !deleted.contains(&key.1)).map(|key| key.1.clone()).collect();
+        Some(rows.into_iter().partition(|((table, id), row)| match table {
+            Table::Tag => tags.contains(id),
+            Table::NoteTag => tags.contains(tag_of(row)),
+            _ => true,
+        }))
     }
 
     /// Whether a link that the step added, and did not take off again, is gone.
@@ -207,6 +215,10 @@ impl Watched {
     }
 }
 
+fn tag_of(link: &Row) -> &str {
+    link["tag_id"].as_str().unwrap()
+}
+
 /// All rows without `modified_at`, which is no content.
 fn rows(f: &Fixture) -> Rows {
     let mut rows = picture(f).0;
@@ -219,7 +231,7 @@ fn new_tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     e.insert(Table::Tag, row(json!({"id": id, "name": format!("Tag {id}")}))).map(drop)
 }
 
-/// Puts a tag on a note or takes it off, and now and then deletes such a note or a tag or adds a new one.
+/// Puts a tag on a note or takes it off, and now and then deletes such a note or a tag, or adds or paints a tag.
 fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     let some = |table: Table| e.rows(&format!("SELECT id FROM {} ORDER BY id LIMIT 6", table.name()), [], |r| r.get::<_, String>(0));
     let (tags, notes) = (some(Table::Tag)?, some(Table::Note)?);
@@ -229,6 +241,7 @@ fn tag(e: &mut Edit, dice: &mut Dice) -> Result<()> {
         0 => new_tag(e, dice),
         1 | 2 => e.delete(Table::Tag, &tag),
         3 | 4 => e.delete(Table::Note, &note),
+        5 => set(e, Table::Tag, &tag, json!({"color": (["red", "blue"][dice.roll(2)])})),
         _ if e.get(Table::NoteTag, &link(&note, &tag))?.is_some() => e.delete(Table::NoteTag, &link(&note, &tag)),
         _ => e.insert(Table::NoteTag, row(json!({"note_id": note, "tag_id": tag}))).map(drop),
     }
@@ -254,13 +267,13 @@ fn scribble(e: &mut Edit, dice: &mut Dice) -> Result<()> {
 
 #[test]
 fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
-    let (mut done, mut beside, mut untagged, mut excused, mut conflicts, mut rules) = (0, 0, 0, 0, 0, 0);
-    for seed in 13..21 {
+    let (mut done, mut beside, mut untagged, mut excused, mut passed, mut idle, mut conflicts, mut rules) = (0, 0, 0, 0, 0, 0, 0, 0);
+    for seed in 1..9 {
         let f = fixture();
         let mut dice = Dice(seed);
         f.user(|e| (0..8).try_for_each(|n| note(e, &format!("n{n}"), None).map(drop)));
         f.user(|e| list(e, "L").and((0..8).try_for_each(|n| task(e, &format!("t{n}"), "L", None, None).map(drop))));
-        let (mut steps, mut times) = (Vec::new(), Vec::new());
+        let (mut steps, mut times, mut deletions) = (Vec::new(), Vec::new(), Vec::new());
         for _ in 0..30 {
             // three hands with a step each take turns
             let mut open = [Origin::Agent, Origin::Agent, Origin::User]
@@ -279,6 +292,8 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                         let after = rows(&f);
                         let changed = after.iter().filter(|(key, row)| before.get(key) != Some(row));
                         times.extend(changed.map(|(key, _)| (key.clone(), hand.step.clone(), f.now.load(Ordering::Relaxed))));
+                        let gone = before.keys().filter(|key| key.0 == Table::Tag && !after.contains_key(*key));
+                        deletions.extend(gone.map(|key| (key.1.clone(), hand.step.clone())));
                         hand.writes.push((before, after));
                     }
                     Err(Error::Refused(_)) => assert_eq!(rows(&f), before),
@@ -297,26 +312,31 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                 continue;
             }
             let (before, now) = (picture(&f), rows(&f));
-            let expected = watched.without(now.clone());
+            let stands = |step: &str| f.step(step).unwrap().state != State::Undone;
+            let others = deletions.iter().filter(|(tag, step)| *step != watched.step && !now.contains_key(&(Table::Tag, tag.clone())) && stands(step));
+            let expected = watched.parts(&now, &others.map(|(tag, _)| tag.clone()).collect());
+            // nothing to do but to pass over a tag, as far as the rows tell, which have no place
+            let only_passes = expected.as_ref().is_some_and(|(there, left_out)| *there == now && left_out.keys().any(|key| key.0 == Table::Tag));
             match f.undo(&watched.step) {
                 Ok(undone) => {
                     let without = picture(&f);
-                    // only links whose tag is gone may stay away, and each of them is named
-                    let mut expected = expected.unwrap_or_else(|| panic!("seed {seed}: not refused"));
-                    let missing = |key: &(Table, String), row: &Row| {
-                        key.0 == Table::NoteTag && !without.0.contains_key(&(Table::Tag, row["tag_id"].as_str().unwrap().into()))
-                    };
-                    let lost: Vec<String> = undone.lost.iter().map(|lost| link(&lost.id, lost.tag.strip_prefix("Tag ").unwrap())).collect();
-                    let left_out: Vec<&String> = expected.iter().filter(|(key, row)| missing(key, row)).map(|(key, _)| &key.1).collect();
-                    assert_eq!(lost.iter().collect::<Vec<_>>(), left_out, "seed {seed}");
-                    untagged += usize::from(!lost.is_empty());
+                    let (there, left_out) = expected.unwrap_or_else(|| panic!("seed {seed}: not refused"));
+                    assert!(!only_passes || without != before, "seed {seed}: nothing done");
+                    assert_eq!(rows(&f), there, "seed {seed}");
+                    // what stays away is named
+                    let lost = undone.lost.iter().map(|lost| match (lost.table, lost.tag.strip_prefix("Tag ").unwrap()) {
+                        (Table::Tag, tag) => (Table::Tag, tag.to_string()),
+                        (_, tag) => (Table::NoteTag, link(&lost.id, tag)),
+                    });
+                    assert_eq!(lost.collect::<Vec<_>>(), left_out.keys().cloned().collect::<Vec<_>>(), "seed {seed}");
+                    untagged += usize::from(left_out.keys().any(|key| key.0 == Table::NoteTag));
+                    passed += usize::from(left_out.keys().any(|key| key.0 == Table::Tag));
                     excused += usize::from(watched.misses_a_link(&now));
-                    expected.retain(|key, row| !missing(key, row));
-                    assert_eq!(rows(&f), expected, "seed {seed}");
                     for (key, row) in without.0.iter().filter(|(_, row)| row.contains_key("modified_at")) {
-                        let stands = |step: &str| f.step(step).unwrap().state != State::Undone;
                         let newest = times.iter().rev().find(|(changed, step, _)| changed == key && stands(step));
-                        assert_eq!(row["modified_at"], newest.map_or(START, |(_, _, time)| *time), "seed {seed}: {key:?}");
+                        // a tag can be there although the step that added it is undone: its deletion was undone after that
+                        let time = newest.map_or(row["created_at"].clone(), |(_, _, time)| json!(time));
+                        assert_eq!(row["modified_at"], time, "seed {seed}: {key:?}");
                     }
                     done += 1;
                     // there and back again, and once more
@@ -333,7 +353,8 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
                     let changed = conflicting.peek().is_some();
                     // the rows here have no place, so they do not tell that the step had moved one that is gone
                     let moved = |p: &Problem| !matches!(p.table, Table::Tag | Table::NoteTag) && !now.contains_key(&(p.table, p.id.clone()));
-                    assert_eq!(changed, expected.is_none() || conflicting.any(moved), "seed {seed}: {problems:?}");
+                    assert_eq!(changed, expected.is_none() || only_passes || conflicting.any(moved), "seed {seed}: {problems:?}");
+                    idle += usize::from(only_passes);
                     if changed { conflicts += 1 } else { rules += 1 }
                 }
                 Err(other) => panic!("{other}"),
@@ -343,6 +364,6 @@ fn with_a_second_hand_an_undo_takes_back_the_step_and_nothing_else() {
         assert_eq!(f.read(|r| super::super::check::problems(r, &everything)).unwrap(), []);
         assert_sound(&f.raw());
     }
-    let counts = format!("{done} done, {beside} beside, {untagged} untagged, {excused} excused, {conflicts} conflicts, {rules} rules");
-    assert!(done > 60 && beside > 10 && untagged > 0 && excused > 0 && conflicts > 30 && rules > 0, "{counts}");
+    let counts = format!("{done} done, {beside} beside, {untagged} untagged, {excused} excused, {passed} passed, {idle} idle, {conflicts} conflicts, {rules} rules");
+    assert!(done > 60 && beside > 10 && untagged > 0 && excused > 0 && passed > 0 && idle > 0 && conflicts > 30 && rules > 0, "{counts}");
 }

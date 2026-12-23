@@ -78,6 +78,26 @@ fn a_failed_action_counts_as_a_result_too() {
 }
 
 #[test]
+fn what_the_user_wants_kept_is_no_result_for_the_next_wish() {
+    let phone = Phone::default();
+    let (agent, outcome) = turn(vec![calls(&[remember("Mag Tee")]), calls(&[remember("Mag keinen Kaffee")])], &phone);
+    assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
+    assert_eq!(phone.ids().len(), 2);
+    assert!(!agent.informed());
+}
+
+#[test]
+fn an_answer_is_informed_once_the_model_has_read_a_result() {
+    let informed = |replies: Vec<Value>| turn(replies, &Phone::default()).0.informed();
+    assert!(!informed(vec![]));
+    assert!(informed(vec![calls(&[read()])]));
+    // a question that says only what the model wrote, and one that comes with what was read in the same reply
+    let remove = ("note_remove", json!({"text": "Milch"}));
+    assert!(!informed(vec![calls(std::slice::from_ref(&remove))]));
+    assert!(informed(vec![calls(&[read(), remove])]));
+}
+
+#[test]
 fn calls_of_one_reply_do_not_count_for_each_other() {
     for pair in [[read(), remember("Mag Tee")], [remember("Mag Tee"), read()]] {
         let phone = Phone::default();
