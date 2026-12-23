@@ -44,21 +44,27 @@ fn sqlite_restricts_deleting_a_row_in_use() {
     assert_eq!(refused.sqlite_error_code(), Some(rusqlite::ErrorCode::ConstraintViolation));
 }
 
+/// With what its last user left in the write-ahead log, too: moving that into the file would be a change.
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
     for version in [4, -1] {
         let f = fixture();
         f.agent(|e| note(e, "Mathe", None));
         f.raw().pragma_update(None, "user_version", version).unwrap();
-        let path = f.dir.path().join(crate::workspace::FILE);
-        let Fixture { ws, dir, .. } = f;
-        drop(ws);
-        let before = std::fs::read(&path).unwrap();
+        // a copy, as if the app had been killed: closing would empty the log
+        let dir = tempfile::tempdir().unwrap();
+        let names = [crate::workspace::FILE, "workspace.db-wal"];
+        for name in names {
+            std::fs::copy(f.dir.path().join(name), dir.path().join(name)).unwrap();
+        }
+        let files = || names.map(|name| std::fs::read(dir.path().join(name)).unwrap());
+        let before = files();
+        assert!(!before[1].is_empty());
         match Workspace::open(dir.path()).err() {
             Some(Error::UnknownVersion { found, known: 3 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
-        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(files() == before, "version {version}");
     }
 }
 

@@ -424,7 +424,9 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 **Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
 same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
 first" act only when exactly one thing has exactly the name in the arguments, whatever its case, white space and Unicode
-form. What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
+form. When nothing has the name as it was said, quotes around it and `.`, `!` or `?` after it are passed over too, because
+models add them. Not for a show: two seasons can differ in the last sign only ("Rei!", "Rei!!").
+What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
 next call, with the choice word for word, asks the user with the real name. So every choice must lead to one thing when it
 comes back: two numbers of one contact are told apart by their label or last digits. These arguments are of the kind
 `line`, because names and facts carry punctuation ("Dr. Beispiel", "Termin am 3. Mai").

@@ -93,7 +93,7 @@ pub(crate) fn phrases(word: &str) -> String {
     spellings(word).iter().map(|spelling| format!("\"{}\"", spelling.replace('"', "\"\""))).collect::<Vec<_>>().join(" OR ")
 }
 
-/// The characters the index leaves out of a text (`schema_v3.sql`). It is asked without them, and only them: others that
+/// The characters an index leaves out of a text (`workspace/schema_v3.sql`, `history/schema_v1.sql`). It is asked without them, and only them: others that
 /// nobody sees, such as the one in "❤\u{fe0f}", are in the index.
 const HIDDEN: [char; 8] = ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{feff}'];
 
@@ -123,9 +123,10 @@ mod tests {
     /// Each text the index gets loses exactly the characters a query loses.
     #[test]
     fn the_index_leaves_out_what_a_query_does() {
-        let schema = include_str!("workspace/schema_v3.sql");
-        let texts: Vec<&str> = schema.lines().filter(|line| line.trim_start().starts_with("replace(")).collect();
-        assert_eq!(texts.len(), 5);
+        let schemas = concat!(include_str!("workspace/schema_v3.sql"), include_str!("history/schema_v1.sql"));
+        let texts: Vec<&str> = schemas.lines().filter(|line| line.trim_start().starts_with("replace(")).collect();
+        // two of a note, three of an item, one of a message
+        assert_eq!(texts.len(), 6);
         for text in texts {
             let left_out = text.split("char(0x").skip(1).map(|rest| u32::from_str_radix(rest.split(')').next().unwrap(), 16).unwrap());
             assert!(left_out.eq(HIDDEN.map(u32::from)), "{text}");

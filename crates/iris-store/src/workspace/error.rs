@@ -1,6 +1,7 @@
 //! Why a change was refused. These texts are for logs; what the person reads comes from the language data.
 
 use super::{DraftFault, Table};
+use crate::database::UnknownVersion;
 use rusqlite::ffi;
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -85,6 +86,12 @@ impl Reason {
             Reason::Cycle => "cycle",
             Reason::OtherList { .. } => "other_list",
         }
+    }
+}
+
+impl From<UnknownVersion> for Error {
+    fn from(UnknownVersion { found, known }: UnknownVersion) -> Self {
+        Error::UnknownVersion { found, known }
     }
 }
 

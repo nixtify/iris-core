@@ -108,10 +108,7 @@ fn answers_of_the_phone_and_results_say_where_they_come_from() {
     for wrong in ["", "notifications", "notification", "Notification.read", "notification.read "] {
         invalid(add(Content::phone(read_out, wrong)), "message_action");
     }
-    // the same for a result; the model knows the tool by the last of these names
-    for wrong in ["", "notifications", "notification_read"] {
-        invalid(add(Content::tool(wrong, json!({"text": read_out}))), "message_action");
-    }
+    invalid(add(Content::tool("", json!({"text": read_out}))), "message_action");
     assert!(f.read(|r| r.page(Scope::Everything, true, None, 9)).unwrap().messages.is_empty() && !f.on_disk("Hafen"));
 
     let kept = add(Content::phone("Das habe ich nicht verstanden.", NO_ACTION)).unwrap();
@@ -127,6 +124,53 @@ fn answers_of_the_phone_and_results_say_where_they_come_from() {
 #[test]
 fn no_action_is_called_none() {
     assert!(iris_core::actions::registry().get(NO_ACTION).is_none());
+}
+
+/// Text from a web page has them within words, and an emoji of a family is held together by one.
+#[test]
+fn characters_nobody_sees_hide_no_word() {
+    let f = fixture();
+    let id = f.begin();
+    for c in ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{feff}'] {
+        let text = "Hafermilch 👨👩👧".chars().flat_map(|letter| [letter, c]).collect::<String>();
+        let said = f.say(&id, &text);
+        assert_eq!(said.content.text, text, "the message itself keeps them");
+        for word in ["Hafermilch", "👨👩👧"] {
+            assert_eq!(f.found(word), [said.place], "{word} {c:?}");
+        }
+        assert_sound(&f.raw());
+        f.write(|w| w.forget_message(&said.id)).unwrap();
+        assert!(f.found("Hafermilch").is_empty());
+        assert_sound(&f.raw());
+    }
+}
+
+/// A provider may refuse a conversation in which a call has no answer, so what cannot be kept is kept without its content.
+#[test]
+fn every_call_keeps_an_answer() {
+    let f = fixture();
+    let id = f.begin();
+    let secret = "Treffen um acht am Hafen";
+    // the third is a tool of an MCP server, the last is what the model calls the second one
+    let results = [
+        ("clock.time", None),
+        ("notification.read", Some(Omitted::Private)),
+        ("metrolist.search", Some(Omitted::Foreign)),
+        ("notification_read", Some(Omitted::Foreign)),
+    ];
+    let call = |n: usize| json!({"id": format!("c{n}"), "type": "function", "function": {"name": results[n].0, "arguments": "{}"}});
+    let calls: Vec<Value> = (0..results.len()).map(call).collect();
+    f.write(|w| w.add(&id, &Content { tool_calls: Some(json!(calls)), shown: false, ..Content::model("", false) })).unwrap();
+    for (n, (action, omitted)) in results.into_iter().enumerate() {
+        let result = json!({"ok": true, "text": if omitted.is_some() { secret } else { "12:00" }});
+        let kept = f.write(|w| w.add(&id, &Content { tool_calls: Some(json!([call(n)])), ..Content::tool(action, result.clone()) })).unwrap();
+        assert_eq!((kept.omitted, kept.content.result), (omitted, omitted.is_none().then_some(result)), "{action}");
+        assert_eq!(kept.content.action.as_deref(), Some(action));
+    }
+    let page = f.read(|r| r.page(Scope::Conversation(&id), true, None, 9)).unwrap();
+    let ids = |m: &Message| m.content.tool_calls.as_ref().unwrap().as_array().unwrap().iter().map(|c| c["id"].clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&page.messages[0]), page.messages[1..].iter().flat_map(ids).collect::<Vec<_>>());
+    assert!(!f.on_disk(secret));
 }
 
 /// The rule goes by the name of the module; this notices when it is called something else.
