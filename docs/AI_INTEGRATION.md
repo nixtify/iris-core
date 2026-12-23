@@ -204,13 +204,17 @@ model judges what the sentence means, the core whether that may count:
   word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
   for deleting. The tick needs no words.
 - A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
+- For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
+  now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
+  gives the reason is no such word:
+  "Ja, lösch sie, die brauche ich nicht mehr" deletes.
 - When a yes does not count, the turn ends with the same question again (`confirm`, same `id` and `opened_at`).
 - `no` and `change` close it. After `change` the model calls the action anew, which asks anew with a new `id`.
 - No decision: it stays open, and the turn is like any other.
 
 Which risk needs which yes, and how long a question counts, is in `crates/iris-agent/data/confirm.toml`; the words for
-the model and the doubts in `lang/confirm/<code>.toml`; the words and the `yes_text` of an action in its module
-(`[confirm]`, `modules/README.md`).
+the model, the doubts and the words that say no in `lang/confirm/<code>.toml`; the words and the `yes_text` of an action
+in its module (`[confirm]`, `modules/README.md`).
 
 **Ten minutes** after it was asked first, neither a sentence nor the tick carries it out (`expired`), by the phone's clock;
 also when that clock went back. Asking again gives no more time. The model reads once that it expired and can ask anew,

@@ -6,7 +6,7 @@
 //! therefore noted at once, also during a turn.
 
 use super::{Executor, Session};
-use crate::confirm::named::{heard, yes_text};
+use crate::confirm::named::{heard, yes_text, Heard};
 use crate::confirm::words::{Decide, Decision, DECIDE};
 use crate::confirm::{needs_naming, Kind, Question, Refused};
 use crate::days;
@@ -143,9 +143,10 @@ impl Open {
         !self.question.confirmed && self.kind.lapsed(self.question.opened_at, now)
     }
 
-    /// Whether the user's sentence names this action, in the language of the request or the one it was asked in.
-    fn named_by(&self, said: &str, lang: &str) -> bool {
-        [lang, self.lang.as_str()].iter().any(|l| heard(&self.question.action, &self.question.args, said, l).names)
+    /// What the user's sentence says about this action, in the language of the request or the one it was asked in.
+    fn heard(&self, said: &str, lang: &str) -> Heard {
+        let [a, b] = [lang, self.lang.as_str()].map(|l| heard(&self.question.action, &self.question.args, said, l));
+        Heard { names: a.names || b.names, doubtful: a.doubtful || b.doubtful, against: a.against || b.against }
     }
 }
 
@@ -163,8 +164,12 @@ impl Papers {
     /// Takes one off to be carried out. The answer to it will be Iris's last word, so no other question is.
     fn take(&mut self, at: usize) -> Box<Open> {
         let taken = self.open.remove(at);
-        self.open.iter_mut().for_each(|o| o.question.asked = false);
+        self.moves_on();
         Box::new(taken)
+    }
+
+    fn moves_on(&mut self) {
+        self.open.iter_mut().for_each(|o| o.question.asked = false);
     }
 
     /// Ids are unlike any earlier one, also after a restart: an old button must not reach a new question.
@@ -242,6 +247,11 @@ impl Desk {
         Ok(Closed(Box::new(p.open.remove(at))))
     }
 
+    /// Iris goes on with something else: no question is her last word any more.
+    pub(super) fn moves_on(&self) {
+        self.papers().moves_on();
+    }
+
     pub(super) fn take_ticked(&self, id: &str) -> Result<Box<Open>, Refused> {
         let mut p = self.papers();
         let at = p.find(id)?;
@@ -314,11 +324,14 @@ impl Desk {
             return Verdict::Refused(Refused::Expired);
         }
         let claimed = decide.named.as_deref().is_some_and(|n| tool::name_of(n) == tool::name_of(&open.question.action));
-        let named = claimed && open.named_by(said, lang);
+        let heard = open.heard(said, lang);
+        let named = claimed && heard.names;
         // a yes to something Iris did not ask last counts only when it can mean nothing else
-        let meant = open.was_asked || (named && open.question.consent.is_none() && p.open.iter().filter(|o| !o.lapsed && o.named_by(said, lang)).count() == 1);
+        let meant = open.was_asked || (named && open.question.consent.is_none() && p.open.iter().filter(|o| !o.lapsed && o.heard(said, lang).names).count() == 1);
         let must_name = needs_naming(open.question.risk);
-        if meant && (named || !must_name) && !heard(&open.question.action, &open.question.args, said, lang).doubtful {
+        // the model may take a no for a yes: where that cannot be taken back, the sentence must not hold one
+        let final_step = must_name || open.question.consent.is_some();
+        if meant && (named || !must_name) && !heard.doubtful && !(final_step && heard.against) {
             return Verdict::Run(p.take(at));
         }
         Verdict::Ask { needs_named: must_name && !named }

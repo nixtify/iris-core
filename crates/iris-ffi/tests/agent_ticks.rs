@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const SLOW: &str = "Erzähl mir etwas über Wale";
+const SLOW: &str = "Antworte Anna und erzähl mir etwas über Wale";
 const MINUTE: i64 = 60_000;
 
 /// The last thing the user said, when the model is asked right after it.
@@ -135,6 +135,24 @@ fn a_no_during_a_turn_closes_it_at_once() {
         let read = json!(slow.fake.0.lock().unwrap().requests).to_string();
         assert_eq!((read.contains("not_found"), read.contains("declined")), (true, !cancel));
     }
+}
+
+#[test]
+fn a_no_during_a_turn_that_ends_with_a_question_leaves_that_one_unasked() {
+    let slow = Slow::new();
+    slow.fake.0.lock().unwrap().notices.push(notice("k2", "Messenger", "Anna"));
+    thread::scope(|scope| {
+        let (no, turn) = slow.during(|s| {
+            let no = scope.spawn(|| decide(&s.core, &s.id, false));
+            until("it is closed", || open(&s.core).is_empty());
+            s.goes_on(calls(&[("notification_reply", json!({"message": "Nein.", "from": "Anna"}))]));
+            no
+        });
+        assert_eq!((&turn["kind"], &turn["args"]["from"]), (&json!("confirm"), &json!("Anna")));
+        assert_eq!(no.join().unwrap()["kind"], "answer");
+    });
+    let open = open(&slow.core);
+    assert_eq!((open.len(), &open[0]["args"]["from"], &open[0]["asked"]), (1, &json!("Anna"), &json!(false)), "Iris has answered the no since");
 }
 
 #[test]

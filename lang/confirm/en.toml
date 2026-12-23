@@ -16,5 +16,12 @@ decide_named = "Only with yes, and only when the user names the action in words 
 # With one of these words a yes hangs on a condition or is unsure: it carries nothing out, and Iris asks once more.
 doubt = ["if", "unless", "once", "maybe", "perhaps", "possibly", "probably"]
 
+# What cannot be taken back (sending, deleting, paying) and the consent to an online service are not carried out by a
+# sentence with one of these words, even when the model sees a yes in it. Iris asks once more.
+stop = ["no", "nope", "stop", "wait", "hold", "cancel", "wrong", "but", "later"]
+# Nor with these, except as a reason in a part of the sentence of its own that has a word of over ("Yes, delete it, I don't need it anymore").
+not = ["not", "don", "dont", "doesn", "didn", "isn", "won", "shouldn", "cannot", "never", "nothing", "none", "nobody", "without", "instead", "rather"]
+over = ["anymore", "more", "longer"]
+
 # Parts of a name that name nobody on their own ("The neighbours", "Mum and Dad").
 small = ["the", "and", "for", "from", "with", "her", "him", "them", "please"]

@@ -23,6 +23,11 @@ pub(super) struct Words {
     decide_named: String,
     /// Words that make a yes conditional or unsure.
     pub doubt: Vec<String>,
+    /// Words that speak against what cannot be taken back.
+    pub stop: Vec<String>,
+    /// The same, except in a mere reason: a part of the sentence that has one of `over` and does not name the action.
+    pub not: Vec<String>,
+    pub over: Vec<String>,
     /// Parts of a name that name nobody on their own.
     pub small: Vec<String>,
 }

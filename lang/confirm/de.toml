@@ -16,5 +16,12 @@ decide_named = "Nur bei yes und nur, wenn der Nutzer die Aktion selbst mit einem
 # Mit einem dieser Wörter ist ein Ja an eine Bedingung geknüpft oder unsicher: Es führt nichts aus, Iris fragt noch einmal.
 doubt = ["wenn", "falls", "sofern", "sobald", "vielleicht", "eventuell", "womöglich", "vermutlich"]
 
+# Was sich nicht zurückholen lässt (senden, löschen, bezahlen) und die Zustimmung zu einem Online-Dienst führt ein Satz mit
+# einem dieser Wörter nicht aus, auch wenn das Modell ein Ja darin sieht. Iris fragt noch einmal.
+stop = ["nein", "nee", "nö", "ne", "stopp", "stop", "halt", "warte", "abbrechen", "abbruch", "lass", "falsch", "aber", "erst", "später"]
+# Diese ebenso, außer als Begründung in einem eigenen Teilsatz mit einem Wort aus over ("Ja, lösch sie, die brauche ich nicht mehr").
+not = ["nicht", "nichts", "nie", "niemals", "kein", "keine", "keinen", "keinem", "keiner", "keins", "statt", "anstatt", "stattdessen", "sondern"]
+over = ["mehr", "länger"]
+
 # Teile eines Namens, die allein niemanden benennen ("Die Nachbarn", "Oma und Opa").
 small = ["der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "und", "oder", "von", "vom", "für", "mit", "bei", "aus", "zum", "zur", "ihn", "ihm", "ihr", "sie", "bitte"]

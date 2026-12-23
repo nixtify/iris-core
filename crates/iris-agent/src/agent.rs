@@ -258,8 +258,10 @@ impl Agent {
         Ok(self.resume(paused, |s, call| finished(s, call, checked, result, Some(&told)), executor))
     }
 
-    /// Tells the model that the user does not want the action, and goes on with the turn that asked.
+    /// Tells the model that the user does not want the action, and goes on with the turn that asked. What Iris says to that
+    /// comes after a question she may have asked in the meantime.
     pub fn decline(&mut self, closed: Closed, executor: &dyn Executor) -> Outcome {
+        self.desk.moves_on();
         let told = closed.0.told(&json!({"ok": false, "error": "declined"}));
         self.resume(closed.0.paused, |s, call| tell(s, call, &told), executor)
     }

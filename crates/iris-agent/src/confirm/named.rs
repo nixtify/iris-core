@@ -10,6 +10,9 @@ use unicode_normalization::UnicodeNormalization;
 /// Fewer letters say too little about a name of several words ("de", "10").
 const TELLING: usize = 3;
 
+/// What stands between two parts of a sentence. Speech recognition often writes none of it: then it is all one part.
+const ENDS_A_PART: [char; 10] = [',', '.', ';', ':', '!', '?', '\n', '\u{2013}', '\u{2014}', '\u{2026}'];
+
 /// What a sentence of the user says about one action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Heard {
@@ -17,6 +20,9 @@ pub(crate) struct Heard {
     pub names: bool,
     /// It holds a word that makes a yes conditional or unsure.
     pub doubtful: bool,
+    /// It holds a word that says no, or not this, or not now. What such a sentence means only the model can tell; where a
+    /// mistake cannot be taken back, that is not enough.
+    pub against: bool,
 }
 
 /// The sentence that agrees to the action with the checked `args`. `None` when its module has none.
@@ -33,15 +39,26 @@ pub(crate) fn yes_text(action: &str, args: &Map<String, Value>, lang: &str) -> O
 
 /// Compares what the user `said` with the action and its checked `args`.
 pub(crate) fn heard(action: &str, args: &Map<String, Value>, said: &str, lang: &str) -> Heard {
-    let said = split(said);
+    let parts: Vec<Vec<String>> = said.split(ENDS_A_PART).map(split).collect();
+    let said = parts.concat();
     let mut of_a_name = vec![false; said.len()];
     let confirm = confirm_words(action, lang);
     let named = confirm.is_some_and(|c| names_every_slot(c, args, &said, &mut of_a_name, lang));
     // a word counts once: "Yes, Ringo" names Ringo and says nothing about ringing
-    let rest = || said.iter().zip(&of_a_name).filter(|(_, name)| !**name).map(|(word, _)| word);
-    let starts = |word: &String, beginnings: &[String]| beginnings.iter().any(|b| split(b).iter().any(|b| word.starts_with(b.as_str())));
-    let doubt: Vec<String> = words(lang).doubt.iter().flat_map(|w| split(w)).collect();
-    Heard { names: named && confirm.is_some_and(|c| rest().any(|word| starts(word, &c.words))), doubtful: rest().any(|word| doubt.contains(word)) }
+    let of_the_action = |word: &String| confirm.is_some_and(|c| c.words.iter().any(|b| split(b).iter().any(|b| word.starts_with(b.as_str()))));
+    let language = words(lang);
+    let (mut names, mut doubtful, mut against) = (false, false, false);
+    let mut of_a_name = of_a_name.into_iter();
+    for part in &parts {
+        let (names_in, rest): (Vec<_>, Vec<_>) = part.iter().zip(&mut of_a_name).partition(|(_, name)| *name);
+        let has = |list: &[String]| list.iter().flat_map(|w| split(w)).any(|w| rest.iter().any(|(word, _)| **word == w));
+        let acts = rest.iter().any(|(word, _)| of_the_action(word));
+        let reason = !acts && names_in.is_empty() && has(&language.over);
+        names |= named && acts;
+        doubtful |= has(&language.doubt);
+        against |= has(&language.stop) || has(&language.not) && !reason;
+    }
+    Heard { names, doubtful, against }
 }
 
 /// Whether the sentence names what `{slot}` stands for, for each slot; marks the words that do.
@@ -117,7 +134,7 @@ mod tests {
 
     #[test]
     fn every_action_that_needs_a_named_yes_offers_one_and_accepts_it_whatever_the_name() {
-        let names = ["Sam", "Jörg Müller-Lüdenscheidt", "Mu\u{308}ller", "Max 🎉", "🎉🎉", "Ja", "Senden", "An", "Falls Wenn", "Li", "Die", "Dr. O'Neil (Mobil)", "Klasse 10b", "СЕРГЕЙ", "李雷", "Max\nMuster", " ", "{from}"];
+        let names = ["Sam", "Jörg Müller-Lüdenscheidt", "Mu\u{308}ller", "Max 🎉", "🎉🎉", "Ja", "Senden", "An", "Falls Wenn", "Nein Nicht", "Stop, But", "Li", "Die", "Dr. O'Neil (Mobil)", "Klasse 10b", "СЕРГЕЙ", "李雷", "Max\nMuster", " ", "{from}"];
         let mut checked = 0;
         for action in registry().all().iter().filter(|a| needs_naming(a.risk)) {
             for lang in ["de", "en"] {
@@ -125,7 +142,7 @@ mod tests {
                     // every text the action takes is the name
                     let args: Map<String, Value> = action.args.iter().map(|a| (a.name.clone(), json!(name))).collect();
                     let yes = yes_text(&action.id, &args, lang).unwrap_or_else(|| panic!("{}: no yes in [confirm] of lang/{lang}.toml", action.id));
-                    assert_eq!(heard(&action.id, &args, &yes, lang), Heard { names: true, doubtful: false }, "{lang}: {yes:?}");
+                    assert_eq!(heard(&action.id, &args, &yes, lang), Heard { names: true, doubtful: false, against: false }, "{lang}: {yes:?}");
                     checked += 1;
                 }
             }
@@ -174,5 +191,29 @@ mod tests {
         assert!(doubtful("Sam", "Ja, an Sam senden, wenn es nicht regnet") && doubtful("Sam", "Vielleicht"));
         assert!(!doubtful("Sam", "Ja, an Sam senden") && !doubtful("Sam", "Ja, die brauche ich nicht mehr"));
         assert!(!doubtful("Falls", "Ja, an Falls senden"));
+    }
+
+    #[test]
+    fn a_word_that_says_no_speaks_against_it_unless_it_only_gives_the_reason() {
+        let against = |action: &str, said: &str, lang: &str| heard(action, &to("Alex"), said, lang).against;
+        let (send, delete) = ("notification.reply", "reminder.delete");
+        for said in [
+            "Nein, nicht an Alex senden", "Stopp, schick das nicht an Alex", "Alex bitte nicht antworten", "Sende das an Anna statt an Alex", "Auf keinen Fall an Alex senden",
+            "Warte mit dem Senden an Alex", "Ja, an Alex senden, aber erst morgen", "Okay, dann sende das nicht an Alex", "Sende das ja nicht an Alex", "Alex antworte ich nicht mehr", "Sende das, Alex will ich nicht mehr schreiben",
+        ] {
+            assert!(against(send, said, "de"), "{said}");
+        }
+        for said in ["Lösch das bloß nicht", "Genau das nicht löschen", "Ja, lösch es, nein, doch nicht", "Löschen, die brauche ich nicht mehr, halt, warte", "Nicht mehr löschen", "Ja, die lösche ich später"] {
+            assert!(against(delete, said, "de"), "{said}");
+        }
+        for said in ["Ja, löschen", "Ja, lösch sie, die brauche ich nicht mehr", "Lösch das. Ich habe keinen Müll mehr!", "Okay, dann lösch sie"] {
+            assert!(!against(delete, said, "de"), "{said}");
+        }
+        for said in ["No, don't delete it", "Don\u{2019}t delete it anymore", "Delete it later", "Yes, delete it, but not now"] {
+            assert!(against(delete, said, "en"), "{said}");
+        }
+        for said in ["Yes, delete it", "Yes, delete it, I don't need it anymore"] {
+            assert!(!against(delete, said, "en"), "{said}");
+        }
     }
 }
