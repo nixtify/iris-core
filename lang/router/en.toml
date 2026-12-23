@@ -6,6 +6,10 @@ multi = [
   '(?i)\b(and then|after that|afterwards|then also|and also)\b',
   '(?i)\band\s+(?:also\s+)?(?:set|turn|make|put|write|send|call|remind|show|play|open|delete|tell|add|wake|start)\b',
   '(?i)\band\s+(?:whether|if|how|when|where|what|which)\b',
+  # several lengths in one sentence: one after the other, at once or in rounds
+  '(?i)\b(?:seconds?|minutes?|hours?)\b.*\bthen\b',
+  '(?i)\bminutes?\b.*\bminutes?\b|\bseconds?\b.*\b(?:seconds?|minutes?)\b|\bhours?\b.*\bhours?\b',
+  '(?i)\brounds\b',
 ]
 combine = [
   '(?i)\b(?:for|in|over)\s+the\s+(?:whole\s+|next\s+|coming\s+)?week\b',

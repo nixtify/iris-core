@@ -1,0 +1,24 @@
+# Zwei Dinge nacheinander sind eine Abfolge und nicht zwei Timer. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Kochen mit zwei Schritten: eine Abfolge, beide Dauern genannt"
+
+[[turn]]
+say = "Timer erst 10 Minuten für die Nudeln, danach 5 Minuten ziehen lassen."
+
+[expect]
+answer_one_of = [["10 Min", "zehn Min"], ["5 Min", "fünf Min"]]
+max_rounds = 2
+
+[[expect.entry]]
+kind = "timer"
+count = 1
+
+[[expect.entry]]
+kind = "timer"
+due = "2026-11-18T14:10"
+step = 1
+steps = [{ seconds = 600, wait = false }, { seconds = 300, wait = false }]
+rounds = 1
+
+[[expect.tool]]
+id = "timer.set"
+count = 0

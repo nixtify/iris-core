@@ -43,6 +43,14 @@ impl Store for MemoryStore {
     }
 }
 
+/// One entry a turn touched: as it was before, and as the turn left it. `None`: it was not there.
+#[derive(Debug, Clone)]
+pub struct Touched {
+    pub id: String,
+    pub before: Option<Entry>,
+    pub after: Option<Entry>,
+}
+
 /// Wraps a store and remembers what each entry looked like before this wrapper first changed it,
 /// so a whole turn can be taken back.
 pub struct RecordingStore<'a> {
@@ -62,9 +70,10 @@ impl<'a> RecordingStore<'a> {
         }
     }
 
-    /// The entries as they were before the turn, oldest change first. Empty when nothing changed.
-    pub fn into_journal(self) -> Vec<(String, Option<Entry>)> {
-        self.before.into_inner().unwrap()
+    /// The entries the turn touched, oldest change first. Empty when nothing changed. Called at the end of the turn.
+    pub fn into_journal(self) -> Vec<Touched> {
+        let before = self.before.into_inner().unwrap();
+        before.into_iter().map(|(id, before)| Touched { after: self.inner.get(&id), id, before }).collect()
     }
 }
 

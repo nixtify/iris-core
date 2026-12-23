@@ -64,7 +64,8 @@ can be continued with its context.
    `due_reminders` and plans them. Done and Snooze call `apply`. Until 2.6 the reminders stay in `entries`.
 5. **Timers stay host state** in `entries` (kind TIMER). `Phone::entries` and its siblings shrink to timers. A timer
    lives for minutes, nothing links to it, it needs no search, undo or export, and its buttons (pause, +1 min, restart)
-   act without loading the core. D3 (timer sequences) may revisit this.
+   act without loading the core. D3 (timer sequences, package 2.11) keeps it that way: a sequence is
+   one entry with its steps, and the app moves it on.
 6. Desktop: the same two files, through `iris-store`.
 
 Alternatives:

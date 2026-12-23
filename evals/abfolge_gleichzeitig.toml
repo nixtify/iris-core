@@ -1,0 +1,26 @@
+# Was gleichzeitig läuft, ist keine Abfolge: Die Eier warten nicht, bis die Nudeln fertig sind. Alle Daten erfunden.
+# Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Nudeln und Eier zugleich: zwei Timer, keine Abfolge"
+
+[[turn]]
+say = "Stell einen Timer für die Nudeln auf 10 Minuten und einen für die Eier auf 6 Minuten."
+
+[expect]
+answer = ["Nudeln", "Eier"]
+max_rounds = 2
+
+[[expect.tool]]
+id = "timer.sequence"
+count = 0
+
+[[expect.entry]]
+kind = "timer"
+title = { contains = "nudel" }
+due = "2026-11-18T14:10"
+count = 1
+
+[[expect.entry]]
+kind = "timer"
+title = { contains = "ei" }
+due = "2026-11-18T14:06"
+count = 1

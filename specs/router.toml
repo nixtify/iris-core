@@ -69,3 +69,29 @@ text = "Hallo"
 lang = "de"
 difficulty = "hard"
 local = []
+
+[[case]]
+# two lengths: whether they run in turn or at once, only a model can tell
+text = "Timer 10 Minuten Nudeln und 6 Minuten Eier"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+text = "Timer erst 10 Minuten, dann 5 Minuten"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+# one length of two parts stays simple
+text = "Timer für 1 Stunde 30 Minuten"
+lang = "de"
+difficulty = "easy"
+local = ["balanced", "mostly_ai"]
+
+[[case]]
+text = "Set a timer for 10 minutes then 5 minutes"
+lang = "en"
+difficulty = "hard"
+local = []

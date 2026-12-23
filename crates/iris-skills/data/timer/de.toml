@@ -1,30 +1,46 @@
 [[pattern]]
+intent = "sequence"
+re = '^(?:start|stell|erstell|mach|leg)\w*\b.*\b(?:eine|ne|neue) (?:\w+ )?(?:timer)?abfolge\b'
+
+[[pattern]]
+intent = "skip"
+re = '^(?:(?:geh\w*|spring\w*|weiter|mach\w*) )?(?:(?:zum|mit dem|der|den) )?nächste\w* schritt(?: bitte)?$|\bschritt (?:überspringen|auslassen)$|^überspring\w* (?:den |diesen )?schritt$'
+
+[[pattern]]
+intent = "go_on"
+re = '^(?:(?:mach|geh|lass) )?(?:weiter|weitermachen|weitergehen)$|^es kann weitergehen$'
+
+[[pattern]]
 intent = "keep"
-re = '^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\b.*\b\w*timer nicht(?: (?:aus|ab|weg))?$'
+re = '^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\b.*\b(?:\w*timer|abfolge) nicht(?: (?:aus|ab|weg))?$'
 
 [[pattern]]
 intent = "pause"
-re = '\b(?:pausier\w*|unterbrech\w*|anhalt\w*|halte|pause)\b.*\b\w*timer\b(?: an| kurz an)?$|^(?:den |meinen )?\w*timer (?:pausieren|anhalten|unterbrechen)$'
+re = '\b(?:pausier\w*|unterbrech\w*|anhalt\w*|halte|pause)\b.*\b(?:\w*timer|abfolge)\b(?: an| kurz an)?$|^(?:den |meinen )?(?:\w*timer|abfolge) (?:pausieren|anhalten|unterbrechen)$'
 
 [[pattern]]
 intent = "resume"
-re = '\b(?:setz\w*|lass\w*|mach\w*)\b.*\b\w*timer\b.*\b(?:fort|weiter\w*)$|^(?:den |meinen )?\w*timer (?:fortsetzen|weiter|weiterlaufen lassen|weitermachen|weiterlaufen)$|\bfortsetz\w*\b.*\b\w*timer\b'
+re = '\b(?:setz\w*|lass\w*|mach\w*)\b.*\b(?:\w*timer|abfolge)\b.*\b(?:fort|weiter\w*)$|^(?:den |meinen )?(?:\w*timer|abfolge) (?:fortsetzen|weiter|weiterlaufen lassen|weitermachen|weiterlaufen)$|\bfortsetz\w*\b.*\b(?:\w*timer|abfolge)\b'
 
 [[pattern]]
 intent = "extend"
-re = '\bverlänger\w*\b.*\b\w*timer\b|\b\w*timer\b.*\b(?:verlängern|länger)\b|\b(?:gib|pack)\w*\b.*\bauf (?:den |meinen )?\w*timer\b'
+re = '\bverlänger\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verlängern|länger)\b|\b(?:gib|pack)\w*\b.*\bauf (?:den |meinen )?(?:\w*timer|abfolge)\b'
 
 [[pattern]]
 intent = "restart"
-re = '\b(?:start\w*|setz\w*)\b.*\b\w*timer\b.*\b(?:neu|zurück|von vorn\w*|nochmal|noch einmal)$|^(?:den |meinen )?\w*timer (?:neu starten|neustarten|zurücksetzen)$'
+re = '\b(?:start\w*|setz\w*)\b.*\b(?:\w*timer|abfolge)\b.*\b(?:neu|zurück|von vorn\w*|nochmal|noch einmal)$|^(?:den |meinen )?(?:\w*timer|abfolge) (?:neu starten|neustarten|zurücksetzen)$'
 
 [[pattern]]
 intent = "cancel"
-re = '\b(?:beend\w*|stopp\w*|lösch\w*|brich|entfern\w*|abbrechen)\b.*\b\w*timer\b|\b\w*timer\b.*\b(?:beenden|stoppen|löschen|abbrechen|aus|weg|ab)$'
+re = '\b(?:beend\w*|stopp\w*|lösch\w*|brich|entfern\w*|abbrechen)\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:beenden|stoppen|löschen|abbrechen|aus|weg|ab)$'
 
 [[pattern]]
 intent = "query"
-re = '\b(?:wie lange|wie viel zeit|wann|welche|laufen|läuft|zeig\w*|aktive\w*|laufende\w*|gibt es)\b.*\b\w*timer\b|\b\w*timer\b.*\b(?:noch|übrig)\b'
+re = '\b(?:wie lange|wie viel zeit|wann|welche|laufen|läuft|zeig\w*|aktive\w*|laufende\w*|gibt es)\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:noch|übrig)\b'
+
+[[pattern]]
+intent = "query.named"
+re = '^wie lange (?:noch|brauch\w*|dauer\w*|müss\w*|hab\w*|sind|ist)\b'
 
 [[pattern]]
 intent = "set"
@@ -35,6 +51,11 @@ re = '\b(?:\w*timer|zeitgeber|countdown)\b'
 noise = ["bis", "um", "alt", "schalt", "schalte", "schalten", "ein", "an", "aus", "timer", "zeitgeber", "countdown", "stell", "stelle", "stellen", "setz", "setze", "mach", "mache", "starte", "start", "erstelle", "mir", "einen", "ein", "eine", "nen", "neuen", "auf", "für", "von", "mit", "den", "der", "die", "das", "namens", "und", "an", "ich", "brauche", "kannst", "du"]
 name_suffix = ["timer"]
 no_name = ["nein", "nichts", "kein name", "keinen", "egal", "ohne", "ohne name", "ohne namen", "weiter"]
+# the word for several steps in one timer, and the one for its rounds after a number
+sequence = ["abfolge", "timerabfolge"]
+rounds = ["runden", "durchgänge", "durchgängen"]
+# what a sentence about a running timer consists of besides a name: none of these is one
+commands = ["beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche", "lösch", "löschen", "brich", "abbrechen", "entferne", "entfernen", "ab", "weg", "pause", "pausiere", "pausier", "pausieren", "halte", "halt", "anhalten", "kurz", "unterbrich", "unterbreche", "unterbrechen", "lass", "lasse", "laufen", "weiter", "weiterlaufen", "weitermachen", "fort", "fortsetzen", "verlängere", "verlänger", "verlängern", "länger", "gib", "pack", "um", "noch", "minuten", "neu", "neustarten", "zurück", "zurücksetzen", "vorn", "vorne", "nochmal", "einmal", "schritt", "nächste", "nächsten", "nächster", "zum", "bitte", "jetzt", "sofort", "gleich", "mal", "wieder", "meinen", "meine", "diesen", "diese"]
 all = ["alle", "alles", "sämtliche", "beide"]
 
 [messages]
@@ -72,6 +93,21 @@ extended = "{name} um {more} verlängert, noch {left}."
 ask_more = "Um wie viel soll ich ihn verlängern? Sag zum Beispiel „um fünf Minuten“."
 restarted = "{name} neu gestartet: {duration}."
 which_control = "Welchen Timer: {names}?"
+sequence_name = "Abfolge"
+sequence_set = "{name} läuft: {steps} Schritte, zusammen {duration}."
+sequence_not_set_denied = "Die Abfolge habe ich nicht gestartet. Erlaube Iris Benachrichtigungen, sonst hörst du sie nicht."
+sequence_not_set = "Die Abfolge habe ich nicht gestartet. Das Telefon hat sie nicht angenommen."
+sequence_limits = "So geht es nicht: Eine Abfolge hat 2 bis 20 Schritte ab 10 Sekunden, höchstens 100 über alle Runden und zusammen höchstens 24 Stunden."
+needs_model = "Eine Abfolge kann ich nur mit dem KI-Modell anlegen."
+several = "Das sind mehrere Zeiten, die kann ich nur mit dem KI-Modell zuordnen. Ohne Modell sag mir bitte jeden Timer einzeln."
+# where a sequence stands, in brackets after its name
+place_step = "Schritt {n} von {of}"
+place_round = "Runde {n} von {of}"
+left_in_all = "Insgesamt noch {left}."
+waiting = "{name} wartet auf dich. Sag „weiter“, dann kommt der nächste Schritt."
+skipped = "{name} läuft, noch {left}."
+finished = "{name} ist fertig."
+cancelled_sequence = "{name} beendet."
 
 [training]
 set = ["timer für {duration}", "stell einen timer auf {duration}", "{name} timer {duration}", "weck mich in {duration}"]

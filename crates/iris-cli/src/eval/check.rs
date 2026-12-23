@@ -20,7 +20,14 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
     let entries: Vec<Value> = state
         .entries
         .iter()
-        .map(|e| json!({"kind": kind_word(e.kind), "title": e.title, "list": e.collection, "due": e.due_at.map(|t| state.local(t)), "done": !e.pending, "repeat": e.repeat}))
+        .map(|e| {
+            let mut entry = json!({"kind": kind_word(e.kind), "title": e.title, "list": e.collection, "due": e.due_at.map(|t| state.local(t)), "done": !e.pending, "repeat": e.repeat});
+            if let Some(s) = &e.sequence {
+                entry["steps"] = s.steps.iter().map(|step| json!({"name": step.name, "seconds": step.duration_ms / 1000, "wait": step.wait})).collect();
+                (entry["rounds"], entry["step"]) = (json!(s.rounds), json!(s.at + 1));
+            }
+            entry
+        })
         .collect();
     let calls: Vec<Value> = state.calls.iter().map(|(action, args)| json!({"action": action, "args": args})).collect();
     let tools: Vec<Value> = done.iter().map(|d| json!({"id": d["id"], "args": d["args"], "ok": d["result"]["ok"]})).collect();

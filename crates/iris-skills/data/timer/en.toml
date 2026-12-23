@@ -1,30 +1,46 @@
 [[pattern]]
+intent = "sequence"
+re = '^(?:start|set|make|create|run)\b.*\b(?:a|new) (?:\w+ )?(?:timer )?sequence\b'
+
+[[pattern]]
+intent = "skip"
+re = '^(?:(?:go (?:on )?to|on to|start) )?(?:the )?next step(?: please)?$|^skip (?:the |this )?step$'
+
+[[pattern]]
+intent = "go_on"
+re = '^(?:go on|continue|carry on)$'
+
+[[pattern]]
 intent = "keep"
-re = '''^(?:please )?(?:don't|dont|do not|never) (?:turn|switch|shut|cancel|stop|end|dismiss|delete|remove|kill|clear)\b.*\btimers?(?: off)?$'''
+re = '''^(?:please )?(?:don't|dont|do not|never) (?:turn|switch|shut|cancel|stop|end|dismiss|delete|remove|kill|clear)\b.*\b(?:timers?|sequences?)(?: off)?$'''
 
 [[pattern]]
 intent = "pause"
-re = '\b(?:pause|hold|halt)\b.*\btimers?\b'
+re = '\b(?:pause|hold|halt)\b.*\b(?:timers?|sequences?)\b'
 
 [[pattern]]
 intent = "resume"
-re = '\b(?:resume|continue|unpause|restart counting)\b.*\btimers?\b'
+re = '\b(?:resume|continue|unpause|restart counting)\b.*\b(?:timers?|sequences?)\b'
 
 [[pattern]]
 intent = "extend"
-re = '\b(?:extend|add)\b.*\btimers?\b|\btimers?\b.*\blonger\b'
+re = '\b(?:extend|add)\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\blonger\b'
 
 [[pattern]]
 intent = "restart"
-re = '\b(?:restart|reset)\b.*\btimers?\b|\bstart\b.*\btimers? (?:again|over)$'
+re = '\b(?:restart|reset)\b.*\b(?:timers?|sequences?)\b|\bstart\b.*\b(?:timers?|sequences?) (?:again|over)$'
 
 [[pattern]]
 intent = "cancel"
-re = '\b(?:cancel|stop|end|delete|remove|kill|clear)\b.*\btimers?\b|^(?:(?:can|could|would) you )?(?:please )?(?:(?:turn|switch|shut) off|dismiss) (?:(?:the|my|this|all|both|every) )*(?:\S+ )?timers?\b|^(?:(?:can|could|would) you )?(?:please )?(?:(?:turn|switch|shut) )?(?:(?:the|my|this|all|both|every) )*(?:\S+ )?timers? off$'
+re = '\b(?:cancel|stop|end|delete|remove|kill|clear)\b.*\b(?:timers?|sequences?)\b|^(?:(?:can|could|would) you )?(?:please )?(?:(?:turn|switch|shut) off|dismiss) (?:(?:the|my|this|all|both|every) )*(?:\S+ )?(?:timers?|sequences?)\b|^(?:(?:can|could|would) you )?(?:please )?(?:(?:turn|switch|shut) )?(?:(?:the|my|this|all|both|every) )*(?:\S+ )?(?:timers?|sequences?) off$'
 
 [[pattern]]
 intent = "query"
-re = '\b(?:how long|how much time|when|which|what|show|list|active|running)\b.*\btimers?\b|\btimers?\b.*\b(?:left|remaining)\b'
+re = '\b(?:how long|how much time|when|which|what|show|list|active|running)\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\b(?:left|remaining)\b'
+
+[[pattern]]
+intent = "query.named"
+re = '^how (?:much longer|long)\b'
 
 [[pattern]]
 intent = "set"
@@ -34,6 +50,11 @@ re = '\b(?:timers?|countdown)\b'
 noise = ["until", "at", "timer", "countdown", "set", "start", "make", "create", "me", "a", "an", "the", "new", "for", "to", "of", "with", "named", "called", "and", "i", "need", "can", "you"]
 name_suffix = []
 no_name = ["no", "nothing", "no name", "none", "skip", "whatever", "without a name"]
+# the word for several steps in one timer, and the one for its rounds after a number
+sequence = ["sequence", "sequences"]
+rounds = ["rounds", "sets"]
+# what a sentence about a running timer consists of besides a name: none of these is one
+commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just"]
 all = ["all", "every", "both", "everything"]
 
 [messages]
@@ -71,6 +92,21 @@ extended = "{name} extended by {more}, {left} left."
 ask_more = "By how much? Say for example “by five minutes”."
 restarted = "{name} restarted: {duration}."
 which_control = "Which timer: {names}?"
+sequence_name = "Sequence"
+sequence_set = "{name} is running: {steps} steps, {duration} in all."
+sequence_not_set_denied = "I did not start the sequence. Allow notifications for Iris, or you will not hear it."
+sequence_not_set = "I did not start the sequence. The phone did not accept it."
+sequence_limits = "That does not work: a sequence has 2 to 20 steps of at least 10 seconds, at most 100 over all rounds, and 24 hours in all."
+needs_model = "I can only set up a sequence with the AI model."
+several = "Those are several times, and I can only tell them apart with the AI model. Without it, please give me one timer at a time."
+# where a sequence stands, in brackets after its name
+place_step = "step {n} of {of}"
+place_round = "round {n} of {of}"
+left_in_all = "{left} left in all."
+waiting = "{name} is waiting for you. Say “continue” for the next step."
+skipped = "{name} is running, {left} left."
+finished = "{name} is finished."
+cancelled_sequence = "{name} cancelled."
 
 [training]
 set = ["set a timer for {duration}", "{duration} timer", "set a {name} timer for {duration}"]

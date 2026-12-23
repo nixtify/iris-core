@@ -26,3 +26,25 @@ calls = [{ tool = "timer_extend", args = { seconds = 300, label = "pasta" } }]
 [[case]]
 text = "Wie lange läuft der Timer noch?"
 calls = [{ tool = "timer_show", args = {} }]
+
+[[case]]
+text = "Erst zehn Minuten Nudeln, dann fünf Minuten ziehen lassen"
+calls = [{ tool = "timer_sequence", args = { steps = [{ name = "Nudeln", seconds = 600 }, { name = "ziehen lassen", seconds = 300 }] } }]
+
+[[case]]
+text = "Eight rounds of 20 seconds exercise and 10 seconds rest"
+lang = "en"
+calls = [{ tool = "timer_sequence", args = { steps = [{ name = "exercise", seconds = 20 }, { name = "rest", seconds = 10 }], rounds = 8 } }]
+
+[[case]]
+text = "Nudeln zehn Minuten und Eier sechs Minuten"
+calls = [{ tool = "timer_set", args = { seconds = 600, label = "Nudeln" } }, { tool = "timer_set", args = { seconds = 360, label = "Eier" } }]
+
+[[case]]
+text = "Nächster Schritt"
+calls = [{ tool = "timer_skip", args = {} }]
+
+[[case]]
+text = "Skip to the next step of the workout"
+lang = "en"
+calls = [{ tool = "timer_skip", args = { label = "workout" } }]
