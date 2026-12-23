@@ -122,22 +122,36 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
    | `notification.reply` | `message`, `from`: the real sender, `app` |
    | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
    | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
-   | `alarm.dismiss` without `time` | `at`: when the next alarm rings, if the phone tells |
+   | `alarm.dismiss` | `time?`, `at?`: when it rings, if the phone tells; while something rings `ringing: true` with `next?`, `other_app?`, `app_unknown?` instead of `at` |
 
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
-   (`Checked::target`). When it is gone, has another name or sender, or (for the next alarm) another one is next by then,
+   (`Checked::target`). When it is gone, has another name or sender, or (for an alarm) is not as it was at the question,
    the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
    note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. The core cannot
    resolve an action of the phone (`call.start`): after the yes the app must act only when exactly one thing has exactly
    the name in the arguments, and answer `ambiguous` with `choices` otherwise, also for a single one, so that the next
    call asks with the real name.
 
-   **An alarm** is known to Iris only by when it rings: the phone's next one, or the next time the clock shows the `time`
-   the user named (the question does not say which day that is). When that moment has come by the yes, nothing is
-   dismissed and the result is `not_found`: the alarm may be ringing or already turned off by hand, Iris cannot tell
-   which, and after the second the clock app would take the alarm of the next day. Rather an alarm too many than one too
-   few. The offline dialog does the same. Still open: when an alarm rings already at the time of the question, the phone
-   names the one after it as the next (roadmap 1.17d, part 2).
+   **An alarm** is known to Iris only by when it rings: the phone names the next one of all apps and no other, and the
+   clock app takes two requests, "the next one" and "the one at this time". When the alarm of today is already off, both
+   take the one of the next day. `Phone::alarm_state` therefore tells three things of one moment: `next`, whose it is
+   (`next_app`) and whether something rings. The yes counts only when they are as they were at the question; otherwise
+   nothing is dismissed and the result is `not_found`. Rather an alarm too many than one too few. The offline dialog
+   follows the same rule (`alarm/dismiss.rs`).
+   - *Nothing rings.* The question has `at` when the phone told it: for the next alarm, and for a named `time` when the
+     next alarm of the clock app has exactly that time. For any other named time it has no day, and the next time the
+     clock shows it counts as its moment. When the moment has come by the yes, the alarm may be ringing or already be
+     turned off by hand, and Iris cannot tell which.
+   - *Something rings* (`ringing: true`). Then that is meant. But the sound does not say what makes it, a timer of the
+     clock app sounds the same, and there is no request for the ringing one alone. So the question must also say what else
+     it could hit: the one at `next`; without `next` but with `other_app` or `app_unknown`, the next one of the clock
+     app, whose time is not known; with `time` and no `next`, the next one at that time. With none of them the first
+     sentence is enough. When it has stopped by the yes, the result has `ringing_stopped: true`.
+   - *Nobody is asked* when the phone names no alarm and nothing rings, or when the next alarm is not surely the clock
+     app's and no time was named, or when it is another app's and has the named time.
+
+   What is left: an alarm that only vibrates is not noticed. When something else rings at the question and at the yes,
+   the request takes what the question named as the other possibility.
 4. A core action runs its skill with the checked values (`Engine::execute`, **never a sentence to read again**); an action
    of the phone goes to `Phone::call(action, args)`. A skill that asks a question inside the loop has its question
    dropped; the model gets a code with what the question is about (`ambiguous` with `choices`) and asks the user in its
@@ -367,6 +381,18 @@ wrong. No result claims an alert that will not come:
 
 A reminder that went to the task app or the calendar has none of these fields: that app reminds of it.
 
+**Why no alarm was turned off.** `not_found` of `alarm.dismiss` has the `time` when the user named one, and says what
+Iris knows. The first three come at once, without a question, the others after the yes:
+
+| Field | What it means |
+|---|---|
+| `reported: false` | the phone names no alarm. That is not the same as none being set: whether every clock app tells the phone is not known |
+| `other_app: true` | the alarm at `next` belongs to another app and Iris cannot turn it off. One of the clock app she can, by its time |
+| `app_unknown: true` | the same, but the phone does not tell whose the alarm at `next` is |
+| `at` | when the alarm of the question rings or rang |
+| `may_be_ringing: true` | its time has come, or something rings that did not at the question |
+| `ringing_stopped: true` | what rang at the question no longer does |
+
 | Action | `ok: true` carries | Errors besides `unavailable`, `denied`, `failed` |
 |---|---|---|
 | `timer.set` | `label?, seconds, ends_at, may_ring_late?` | `denied` names the `permission` |
@@ -376,7 +402,7 @@ A reminder that went to the task app or the calendar has none of these fields: t
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
-| `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, the `time` or `at` of the alarm the user confirmed, `may_be_ringing: true` when that has come, `next?` |
+| `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
 | `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |

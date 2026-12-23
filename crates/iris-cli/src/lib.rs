@@ -11,6 +11,9 @@
 //! @tasklist Arbeit               the task app has this list
 //! @tasks down                    the task app cannot be reached (@calendar down: the calendar)
 //! @clock missing                 no clock app / @alarms unconfirmed: the clock app gives no receipt
+//! @next_alarm 2026-11-11T07:00   the phone names this alarm; Iris did not set it (or: none)
+//! @next_app other                whose the next alarm is (or: unknown; clock, which it is without this line)
+//! @ringing yes                   an alarm rings, or a timer of the clock app (or: no)
 //! @advance 90s                   time passes (s, m, h)
 //! @ring denied                   timers and reminders cannot ring for want of a permission (or: failed; late: only
 //!                                roughly on time; ok)
@@ -41,7 +44,7 @@
 
 pub mod eval;
 
-use iris_core::{AlarmRequest, Capability, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, LevelChange, MemoryStore, Notice, NowPlaying, Reply, ReplyKind};
+use iris_core::{AlarmApp, AlarmRequest, AlarmState, Capability, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, LevelChange, MemoryStore, Notice, NowPlaying, Reply, ReplyKind};
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use std::collections::HashMap;
@@ -63,6 +66,11 @@ pub struct FakeState {
     pub ring_mode: String,
     pub alarms: Vec<iris_core::AlarmRequest>,
     pub alarms_unconfirmed: bool,
+    /// An alarm the phone names that Iris did not set.
+    pub next_alarm: Option<i64>,
+    /// Whose the next alarm is; `None`: the clock app's.
+    pub next_app: Option<AlarmApp>,
+    pub ringing: bool,
     pub clock_missing: bool,
     /// "denied", "failed", "missing" or "" (works).
     pub device_mode: String,
@@ -123,9 +131,10 @@ impl Host for FakeHost {
         s.alarms.push(alarm.clone());
         Ok(!s.alarms_unconfirmed)
     }
-    fn next_alarm(&self) -> Option<i64> {
+    fn alarm_state(&self) -> AlarmState {
         let s = self.0.lock().unwrap();
-        s.alarms.iter().map(|a| a.at_ms).filter(|t| *t > s.now_ms).min()
+        let next = s.alarms.iter().map(|a| a.at_ms).chain(s.next_alarm).filter(|t| *t > s.now_ms).min();
+        AlarmState { next, next_app: s.next_app.unwrap_or(AlarmApp::Clock), ringing: s.ringing }
     }
     fn show_alarms(&self) -> Result<(), HostError> {
         if self.0.lock().unwrap().clock_missing { Err(HostError::Unavailable) } else { Ok(()) }
@@ -290,6 +299,16 @@ pub fn run_spec(source: &str) -> (usize, Vec<Failure>) {
                 },
                 "clock" => host.clock_missing = value == "missing",
                 "alarms" => host.alarms_unconfirmed = value == "unconfirmed",
+                "next_alarm" => match (value, millis(value, &host.zone)) {
+                    ("none", _) => host.next_alarm = None,
+                    (_, Ok(ms)) => host.next_alarm = Some(ms),
+                    (_, Err(e)) => fail(e),
+                },
+                "next_app" => match serde_json::from_value(value.into()) {
+                    Ok(app) => host.next_app = Some(app),
+                    Err(e) => fail(e.to_string()),
+                },
+                "ringing" => host.ringing = value == "yes",
                 "device" => host.device_mode = value.to_string(),
                 "playing" => {
                     host.playing = if value == "none" {
