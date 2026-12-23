@@ -7,7 +7,7 @@ multi = [
   '(?i)\band\s+(?:also\s+)?(?:set|turn|make|put|write|send|call|remind|show|play|open|delete|tell|add|wake|start)\b',
   '(?i)\band\s+(?:whether|if|how|when|where|what|which)\b',
   # several lengths in one sentence: one after the other, at once or in rounds
-  '(?i)\b(?:seconds?|minutes?|hours?)\b.*\bthen\b',
+  '(?i)\b(?:seconds?|minutes?|hours?)\b.*\bthen\b|\btimer\b.*\bthen\b.*\b(?:seconds?|minutes?|hours?)\b',
   '(?i)\bminutes?\b.*\bminutes?\b|\bseconds?\b.*\b(?:seconds?|minutes?)\b|\bhours?\b.*\bhours?\b',
   '(?i)\brounds\b',
 ]

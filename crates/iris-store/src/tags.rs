@@ -98,6 +98,7 @@ pub fn of(r: &Reader, owner: Owner, id: &str) -> Result<Vec<Tag>> {
 /// The ids of the notes or items that carry a tag, the one changed last first.
 pub fn holders(r: &Reader, owner: Owner, tag_id: &str) -> Result<Vec<String>> {
     r.need(Table::Tag, tag_id)?;
+    r.require_known(Table::Tag, Some(tag_id))?;
     let (table, (links, column)) = (owner.table().name(), owner.links());
     let sql = format!(
         "SELECT {table}.id FROM {table} JOIN {0} ON {0}.{column} = {table}.id WHERE {0}.tag_id = ?1

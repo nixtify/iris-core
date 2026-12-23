@@ -20,6 +20,9 @@ pub(super) fn preview(title: &str, start: &str) -> String {
     let mut lines = start.split(['\n', '\r', '\u{2028}', '\u{2029}']).map(str::trim).peekable();
     let mut fence: Option<Fence> = None;
     while let Some(line) = lines.next() {
+        if line.is_empty() {
+            continue;
+        }
         let text = match &fence {
             Some(open) => {
                 let code = if open.quoted { line.trim_start_matches(['>', ' ']) } else { line };
@@ -30,7 +33,8 @@ pub(super) fn preview(title: &str, start: &str) -> String {
                 code.to_string()
             }
             None => {
-                let (rest, heading) = without_markers(line);
+                let next = lines.clone().find(|line| !line.is_empty()).unwrap_or_default();
+                let (rest, heading) = without_markers(line, next);
                 fence = Fence::begin(rest, line.starts_with('>'));
                 if fence.is_some() || is_rule(rest) {
                     continue;
@@ -89,14 +93,15 @@ fn is_rule(line: &str) -> bool {
 }
 
 /// `line` without what says that it is a quote, an item of a list, a task or a heading, and whether it is a heading.
-fn without_markers(line: &str) -> (&str, bool) {
+/// `next` is the next line with something in it.
+fn without_markers<'a>(line: &'a str, next: &str) -> (&'a str, bool) {
     let mut line = line;
     loop {
         line = line.trim_start();
         if let Some(quoted) = line.strip_prefix('>') {
             line = quoted;
-        } else if let Some(item) = after_marker(line, &["-", "*", "+", "0.", "0)", "1.", "1)"]) {
-            line = after_marker(item, &["[ ]", "[x]", "[X]"]).unwrap_or(item);
+        } else if let Some(item) = after_marker(line, &["-", "*", "+"]).or_else(|| after_number(line, next)) {
+            line = after_marker(item, &BOXES).unwrap_or(item);
         } else if let Some(heading) = after_marker(line, &["#", "##", "###", "####", "#####", "######"]) {
             let open = heading.trim_end_matches('#');
             return (if open.is_empty() || open.ends_with(char::is_whitespace) { open } else { heading }, true);
@@ -106,9 +111,28 @@ fn without_markers(line: &str) -> (&str, bool) {
     }
 }
 
-/// What follows one of `markers`, which count only with white space behind them. The first line of a list has the
-/// number 0 or 1; another number says something itself ("24. Dezember").
+const BOXES: [&str; 3] = ["[ ]", "[x]", "[X]"];
+
+/// What follows one of `markers`, which count only with white space behind them.
 fn after_marker<'a>(line: &'a str, markers: &[&str]) -> Option<&'a str> {
     let rest = markers.iter().filter_map(|marker| line.strip_prefix(marker)).find(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))?;
     Some(rest.trim_start())
+}
+
+/// What follows the number of the first item of a list. "1. Mai" looks the same and must keep its number, so the line
+/// also has to be empty behind it or have a box, or the next one goes on counting.
+fn after_number<'a>(line: &'a str, next: &str) -> Option<&'a str> {
+    let (number, sign, item) = numbered(line)?;
+    // Markdown counts by itself, so every item may have the same number
+    let goes_on = || numbered(next.trim_start_matches(['>', ' '])).is_some_and(|(n, s, _)| s == sign && [number, number + 1].contains(&n));
+    let begins = number <= 1 && (after_marker(item, &BOXES).is_some() || goes_on());
+    (begins || item.is_empty()).then_some(item)
+}
+
+/// The number at the beginning of `line`, the sign behind it and the rest: 1, '.' and "Milch" for "1. Milch".
+fn numbered(line: &str) -> Option<(u32, char, &str)> {
+    let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let number = line[..digits].parse().ok()?;
+    let sign = line[digits..].chars().next().filter(|c| ['.', ')'].contains(c))?;
+    Some((number, sign, after_marker(&line[digits..], &[".", ")"])?))
 }

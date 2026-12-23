@@ -43,9 +43,10 @@ capabilities fit.
 7. **Verify** with the `verify` skill. `crates/iris-ffi/tests/agent_tools.rs` plays every spec through the boundary to
    its executor; `crates/iris-core/src/modules/tests.rs` checks the module against its directory.
 8. **The app side** (only for `exec = "host"` or a new capability): after the iris-core PR is merged to `main`, open the
-   iris-android PR that moves the `core` submodule to that commit and adds the capability there, as its own
-   `add-capability` skill describes (one class per capability under `app.iris.capabilities.<feature>`, registered,
-   answering the format from step 5, with a Robolectric test). Link both PRs and say which is merged first.
+   iris-android PR that moves the `core` submodule to that commit and adds the capability there, as its
+   `docs/CONTRIBUTING.md` describes under "Something new the phone does for the model" (one class per action under
+   `app.iris.capabilities.<module>`, bound in the module's own bindings file, answering the format from step 5, with a
+   Robolectric test). Link both PRs and say which is merged first.
 
 In the PR: the example sentences, what the tests prove (validation, executor reached, confirmation), and what only a
 device can show (permissions, the other app's behaviour).

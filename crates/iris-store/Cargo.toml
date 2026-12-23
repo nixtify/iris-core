@@ -1,6 +1,6 @@
 [package]
 name = "iris-store"
-description = "The core's own data in SQLite: the workspace (notes and task lists, with undo), and the entries store of the desktop."
+description = "The core's own data in SQLite: the workspace (notes and task lists, with undo), the conversations, and the entries store of the desktop."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

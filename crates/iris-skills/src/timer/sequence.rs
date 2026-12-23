@@ -59,7 +59,25 @@ fn refused(cx: &Cx, limit: Limit, asked: (i64, i64)) -> Reply {
 /// and which steps are meant only a model can tell.
 pub(super) fn asked_for(cx: &Cx, tokens: &[&str]) -> bool {
     let rounds = |pair: &[&str]| cx.lang.number(pair[0]).is_some() && cx.list("rounds").iter().any(|w| w == pair[1]);
-    lengths::separate(tokens, cx.lang) > 1 || tokens.windows(2).any(rounds)
+    lengths::separate(tokens, cx.lang) > 1 || tokens.windows(2).any(rounds) || share_a_unit(cx, tokens)
+}
+
+/// "10, dann 5 Minuten": a number without a unit, and after "then" a length that has one.
+fn share_a_unit(cx: &Cx, tokens: &[&str]) -> bool {
+    let then = |i: usize| tokens.get(i).is_some_and(|t| cx.list("then").iter().any(|w| w == t));
+    let and = |i: usize| tokens.get(i).is_some_and(|t| cx.lang.time.and_words.iter().any(|w| w == t));
+    let number_before = |i: usize| cx.lang.number(tokens[i]).is_some() && (then(i + 1) || (and(i + 1) && then(i + 2)));
+    (0..tokens.len()).any(|i| number_before(i) && lengths::separate(&tokens[i + 1..], cx.lang) > 0)
+}
+
+/// What is said to several lengths, or to the wish for a sequence: that a model is needed (`key` says it), or that none
+/// was started when the sentence asked for just that.
+pub(super) fn not_offline(cx: &Cx, key: &str) -> Reply {
+    let but = cx.utt.tokens.iter().any(|t| cx.list("but").contains(&t.norm));
+    if !but && cx.expr("none_of_several").is_some_and(|re| re.is_match(&cx.utt.norm)) {
+        return Reply::done(cx.msg("left_out", &[]));
+    }
+    Reply::failed(cx.msg(key, &[]))
 }
 
 /// The sentence speaks of a sequence by that word.

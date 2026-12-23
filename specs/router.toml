@@ -95,3 +95,16 @@ text = "Set a timer for 10 minutes then 5 minutes"
 lang = "en"
 difficulty = "hard"
 local = []
+
+[[case]]
+# one unit for both lengths
+text = "Timer 10, dann 5 Minuten"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+text = "Set a timer for 10, then 5 minutes"
+lang = "en"
+difficulty = "hard"
+local = []

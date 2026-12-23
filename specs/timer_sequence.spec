@@ -276,3 +276,131 @@
 > Next step
 < finished
 = count timer 0
+
+# ---- "not" in front of several lengths ----
+
+## no timer: with two units
+> Stell keinen Timer auf 10 Minuten und dann 5 Minuten
+= kind done
+< keinen Timer gestellt
+= count timer 0
+
+## no timer: with one unit for both
+> Stell den Timer nicht auf 10, dann 5 Minuten
+= kind done
+< keinen Timer gestellt
+= count timer 0
+
+## no timer: with names
+> Stell keinen Timer erst auf 10 Minuten Nudeln, dann 5 Minuten ziehen lassen
+= kind done
+= count timer 0
+
+## no timer: rounds
+> Keinen Timer für 8 Runden 20 Sekunden
+= kind done
+= count timer 0
+
+## without the word timer nothing is set either
+> Stell nicht 10, dann 5 Minuten
+= count timer 0
+
+## "not this but those": several are wanted after all
+> Stell den Timer nicht auf 10, sondern erst 5 Minuten, dann 3 Minuten
+= kind failed
+< KI-Modell
+= count timer 0
+
+## no sequence
+> Starte keine Abfolge
+= kind done
+= count timer 0
+
+## English: no timer
+@lang en
+> Don't set a timer for 10, then 5 minutes
+= kind done
+< not set a timer
+= count timer 0
+
+## English: with two units
+@lang en
+> Don't set a timer for 10 minutes and then 5 minutes
+= kind done
+= count timer 0
+
+## English: no sequence
+@lang en
+> Don't start a sequence
+= kind done
+= count timer 0
+
+## English: several are wanted after all
+@lang en
+> Don't set a timer for 10 minutes but for 5 minutes and then 3 minutes
+= kind failed
+= count timer 0
+
+# ---- one unit for two lengths ----
+
+## German
+> Timer 10, dann 5 Minuten
+= kind failed
+< KI-Modell
+= count timer 0
+
+## with "first", "and" and a preposition
+> Stell einen Timer erst auf zehn und dann auf fünf Minuten
+= kind failed
+= count timer 0
+
+## English
+@lang en
+> Set a timer for 10, then 5 minutes
+= kind failed
+= count timer 0
+
+# ---- "not" and a sequence that runs ----
+
+## it goes on
+@call timer.sequence {"label": "Kochen", "steps": [{"name": "Nudeln", "seconds": 600}, {"name": "ziehen lassen", "seconds": 300}]}
+> Stopp die Abfolge nicht
+< läuft weiter
+= timer "Kochen" 600s step=1
+> Stopp nicht die Abfolge
+= timer "Kochen" 600s step=1
+> Die Abfolge noch nicht beenden
+= timer "Kochen" 600s step=1
+> Pausiere die Abfolge nicht
+< läuft weiter
+= timer "Kochen" 600s step=1
+> Verlängere die Abfolge nicht um 5 Minuten
+< läuft weiter
+= timer "Kochen" 600s step=1
+> Timer nicht stoppen
+= timer "Kochen" 600s step=1
+> Überspring den Schritt nicht
+= timer "Kochen" 600s step=1
+> Nicht zum nächsten Schritt
+= timer "Kochen" 600s step=1
+> Noch nicht weiter
+= timer "Kochen" 600s step=1
+
+## English
+@lang en
+@call timer.sequence {"label": "Cooking", "steps": [{"name": "Pasta", "seconds": 600}, {"name": "resting", "seconds": 300}]}
+> Don't stop the sequence
+< goes on
+= timer "Cooking" 600s step=1
+> Don't end the sequence yet
+= timer "Cooking" 600s step=1
+> Don't pause the sequence
+= timer "Cooking" 600s step=1
+> Don't skip the step
+= timer "Cooking" 600s step=1
+> Don't go to the next step
+= timer "Cooking" 600s step=1
+
+## "then" after the only length: still one timer
+> Stell dann einen Timer auf 5 Minuten
+= count timer 1

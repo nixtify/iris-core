@@ -1,6 +1,6 @@
 [[pattern]]
 intent = "sequence"
-re = '^(?:start|stell|erstell|mach|leg)\w*\b.*\b(?:eine|ne|neue) (?:\w+ )?(?:timer)?abfolge\b'
+re = '^(?:start|stell|erstell|mach|leg)\w*\b.*\b(?:eine|ne|neue|keine) (?:\w+ )?(?:timer)?abfolge\b'
 
 [[pattern]]
 intent = "skip"
@@ -12,7 +12,12 @@ re = '^(?:(?:mach|geh|lass) )?(?:weiter|weitermachen|weitergehen)$|^es kann weit
 
 [[pattern]]
 intent = "keep"
-re = '^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\b.*\b(?:\w*timer|abfolge) nicht(?: (?:aus|ab|weg))?$'
+re = '''(?x)
+  ^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\b.*\b(?:\w*timer|abfolge)\ (?:noch\ )?nicht(?:\ (?:aus|ab|weg))?(?:\ sondern\b.*)?$
+ |^(?:schalt|mach|stell|beend|stopp|lösch|brich|entfern)\w*\ (?:noch\ )?nicht\ (?:(?:den|die|meinen|meine|alle)\ )*(?:\w*timer|abfolge)\b
+ |^(?:(?:den|die|meinen|meine|alle)\ )*(?:\w*timer|abfolge)\ (?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:machen|schalten|stellen|brechen)|stoppen|beenden|löschen|entfernen)$
+ |^(?:pausier|unterbrich|halt|verlänger|setz|start)\w*\ (?:die|meine)\ abfolge\ (?:noch\ )?nicht\b
+'''
 
 [[pattern]]
 intent = "pause"
@@ -54,11 +59,26 @@ no_name = ["nein", "nichts", "kein name", "keinen", "egal", "ohne", "ohne name",
 # the word for several steps in one timer, and the one for its rounds after a number
 sequence = ["abfolge", "timerabfolge"]
 rounds = ["runden", "durchgänge", "durchgängen"]
+# between two lengths that share a unit ("10, dann 5 Minuten"), and what takes a "not" back ("nicht 10, sondern erst 5 …")
+then = ["dann", "danach", "anschließend"]
+but = ["sondern"]
 # what a sentence about a running timer consists of besides a name: none of these is one
 commands = ["beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche", "lösch", "löschen", "brich", "abbrechen", "entferne", "entfernen", "ab", "weg", "pause", "pausiere", "pausier", "pausieren", "halte", "halt", "anhalten", "kurz", "unterbrich", "unterbreche", "unterbrechen", "lass", "lasse", "laufen", "weiter", "weiterlaufen", "weitermachen", "fort", "fortsetzen", "verlängere", "verlänger", "verlängern", "länger", "gib", "pack", "um", "noch", "minuten", "neu", "neustarten", "zurück", "zurücksetzen", "vorn", "vorne", "nochmal", "einmal", "schritt", "nächste", "nächsten", "nächster", "zum", "bitte", "jetzt", "sofort", "gleich", "mal", "wieder", "meinen", "meine", "diesen", "diese"]
 all = ["alle", "alles", "sämtliche", "beide"]
 
+[expressions]
+# without its duration: a request to set none, to set another one, and to leave a running one alone
+none = '''(?x)
+  ^(?:(?:stell|start|setz|mach|erstell)\w*\ (?:mir\ )?|ich\ (?:brauch|brauche|will|möchte)\ )?keinen\ (?:neuen\ )?\w*timer(?:\ (?:für|auf|von|mit))?(?:\ (?:stellen|starten))?$
+ |^(?:stell|start|setz|erstell)\w*\ (?:mir\ )?(?:(?:den|einen)\ )?\w*timer\ nicht(?:\ (?:für|auf|von|mit))?$
+'''
+# as `none`, for a sentence with several lengths, which stay in it, or about a sequence
+none_of_several = '^(?:(?:(?:stell|start|setz|mach|erstell)\w* (?:mir )?|ich (?:brauch|brauche|will|möchte) )?keinen? (?:neuen? )?(?:\w*timer|abfolge)|(?:stell|start|setz|erstell)\w* (?:mir )?(?:(?:den|einen) )?\w*timer nicht)\b'
+other = '(?:\btimer nicht|\bkeinen \w*timer)(?: (?:für|auf|von)\b.*)? sondern(?: (?:für|auf|von)\b.*)?$'
+leave = '^(?:pausier|unterbrich|halt|verlänger|setz|start)\w* (?:(?:den|die|meinen|meine) )?(?:\w*timer|abfolge) nicht(?: (?:an|fort|neu|zurück|um))*$'
+
 [messages]
+left_out = "Ich habe keinen Timer gestellt."
 kept = "Der Timer läuft weiter."
 set = "Timer für {duration} läuft."
 set_named = "{name}-Timer für {duration} läuft."

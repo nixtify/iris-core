@@ -1,6 +1,6 @@
 [[pattern]]
 intent = "sequence"
-re = '^(?:start|set|make|create|run)\b.*\b(?:a|new) (?:\w+ )?(?:timer )?sequence\b'
+re = '''^(?:(?:please )?(?:don't|dont|do not|never) )?(?:start|set|make|create|run)\b.*\b(?:a|new) (?:\w+ )?(?:timer )?sequence\b'''
 
 [[pattern]]
 intent = "skip"
@@ -12,7 +12,10 @@ re = '^(?:go on|continue|carry on)$'
 
 [[pattern]]
 intent = "keep"
-re = '''^(?:please )?(?:don't|dont|do not|never) (?:turn|switch|shut|cancel|stop|end|dismiss|delete|remove|kill|clear)\b.*\b(?:timers?|sequences?)(?: off)?$'''
+re = '''(?x)
+  ^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:turn|switch|shut|cancel|stop|end|dismiss|delete|remove|kill|clear)\ (?:off\ )?(?:\S+\ ){0,3}(?:timers?|sequences?)\b
+ |^(?:(?:the|my|this)\ )*(?:\S+\ )?(?:timers?|sequences?)\ not\ off$
+'''
 
 [[pattern]]
 intent = "pause"
@@ -53,11 +56,27 @@ no_name = ["no", "nothing", "no name", "none", "skip", "whatever", "without a na
 # the word for several steps in one timer, and the one for its rounds after a number
 sequence = ["sequence", "sequences"]
 rounds = ["rounds", "sets"]
+# between two lengths that share a unit ("10, then 5 minutes"), and what takes a "not" back ("not 10 but first 5 …")
+then = ["then"]
+but = ["but"]
 # what a sentence about a running timer consists of besides a name: none of these is one
 commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just"]
 all = ["all", "every", "both", "everything"]
 
+[expressions]
+# without its duration: a request to set none, to set another one, and to leave a running one alone
+none = '''(?x)
+  ^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:set|start|make|create|add)\ (?:me\ )?(?:(?:a|an|any|the|another|new)\ )*(?:\S+\ )?timers?(?:\ (?:for|of|to|with))?$
+ |^i\ (?:don't|dont|do\ not)\ (?:need|want)\ (?:a|an|any|another)\ (?:\S+\ )?timers?(?:\ (?:for|of|to|with))?$
+ |^no\ timers?$
+'''
+# as `none`, for a sentence with several lengths, which stay in it, or about a sequence
+none_of_several = '''^(?:(?:please )?(?:don't|dont|do not|never) (?:set|start|make|create|add)|i (?:don't|dont|do not) (?:need|want)|no)\b(?: \S+){0,3} (?:timers?|sequences?)\b'''
+other = '''(?:\btimer not|^(?:please )?(?:don't|dont|do not|never) (?:set|start|make|create)\b.*\btimer)(?: (?:for|to)\b.*)? but(?: (?:for|to)\b.*)?$'''
+leave = '''^(?:please )?(?:don't|dont|do not|never) (?:pause|hold|halt|resume|continue|extend|restart|reset|add)\b.*\b(?:timers?|sequences?)(?: by)?$'''
+
 [messages]
+left_out = "I have not set a timer."
 kept = "The timer goes on."
 set = "Timer set for {duration}."
 set_named = "{name} timer set for {duration}."

@@ -4,7 +4,7 @@
 mod names;
 mod sequence;
 
-use crate::{choice, data};
+use crate::{choice, data, denied};
 use iris_core::time::{describe, describe_duration, resolve, scan, scan_duration, HalfDay};
 use iris_core::actions::Args;
 use iris_core::{ring, Card, Cx, Entry, EntryKind, HostError, Reply, Ring, Skill};
@@ -62,6 +62,13 @@ impl Skill for Timer {
             return None;
         }
         match intent {
+            "set" | "pause" | "resume" | "extend" | "restart" if asks(cx, "leave") => self.handle("keep", cx),
+            "set" if asks(cx, "none") => Some(Reply::done(cx.msg("left_out", &[]))),
+            // "nicht auf 5 sondern auf 10 Minuten": which one is meant is not guessed
+            "set" if asks(cx, "other") => {
+                cx.ask("set.duration", json!({ "name": "" }));
+                Some(Reply::question(cx.msg("ask_duration", &[])))
+            }
             "set" => set(cx, None),
             "set.duration" => {
                 let name = cx.state["name"].as_str().unwrap_or_default().to_string();
@@ -79,7 +86,7 @@ impl Skill for Timer {
                 let timers = named(cx, &running(cx));
                 (!timers.is_empty()).then(|| show(cx, timers))
             }
-            "sequence" => Some(Reply::failed(cx.msg("needs_model", &[]))),
+            "sequence" => Some(sequence::not_offline(cx, "needs_model")),
             "skip" => (!sequence::all_running(cx).is_empty()).then(|| control(cx, intent, false)),
             // a bare "weiter" is for a sequence that stands still
             "go_on" => sequence::all_running(cx).iter().any(stands).then(|| control(cx, intent, false)),
@@ -93,6 +100,13 @@ impl Skill for Timer {
             _ => None,
         }
     }
+}
+
+/// Whether the sentence without its duration is `what`, as the language's expression of that name describes it.
+fn asks(cx: &Cx, what: &str) -> bool {
+    let words = cx.utt.norms();
+    let used = scan_duration(&words, cx.lang).map_or_else(|| vec![false; words.len()], |(_, used)| used);
+    denied::is_about(cx, what, &words, &used)
 }
 
 /// The timers that run, are paused or wait. A sequence is taken as it stands now, also when its alert is late.
@@ -117,7 +131,7 @@ fn stands(timer: &Entry) -> bool {
 fn set(cx: &mut Cx, answering: Option<String>) -> Option<Reply> {
     let norms = cx.utt.norms();
     if sequence::asked_for(cx, &norms) {
-        return Some(Reply::failed(cx.msg("several", &[])));
+        return Some(sequence::not_offline(cx, "several"));
     }
     let mut found = scan_duration(&norms, cx.lang);
     let mut until = None;

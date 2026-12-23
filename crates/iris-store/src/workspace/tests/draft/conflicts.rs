@@ -237,6 +237,23 @@ fn every_row_in_the_way_is_named_at_once() {
     assert_eq!(codes, [("Idee", "Plan C", "changed"), ("Schule", "Uni", "name_taken"), ("a", "a", "missing")]);
 }
 
+/// The person has deleted the rows so long ago that the journal of it is gone. The draft still knows their names.
+#[test]
+fn a_row_nobody_remembers_is_named_all_the_same() {
+    let f = filled();
+    f.user(|e| ["a", "b", "c"].into_iter().try_for_each(|id| note(e, id, None).map(drop)));
+    let draft = previewed(&f, |e| {
+        set(e, Table::Note, "a", json!({"pinned": 1}))?;
+        e.reorder(Table::Note, "b", Slot::First)?;
+        e.delete(Table::Note, "c")
+    });
+    f.user(|e| ["a", "b", "c"].into_iter().try_for_each(|id| e.delete(Table::Note, id)));
+    f.pass(60 * 24 * 60 * 60 * 1000);
+    (0..110).for_each(|n| drop(f.user(|e| note(e, &format!("n{n}"), None))));
+    let DraftFault::Conflicts { rows, .. } = fault(f.commit_draft(&draft.id, 1)) else { panic!("another fault") };
+    assert_eq!(rows, ["a", "b", "c"].map(|id| problem(Table::Note, id, Reason::Changed)));
+}
+
 #[test]
 fn many_conflicts_are_counted_and_twenty_named() {
     let f = fixture();
