@@ -19,6 +19,8 @@ struct Word {
     text: String,
     /// It belongs to the request ("lösche", "die", "Erinnerung") and not to a name. Words of the language file.
     command: bool,
+    /// It says which one by its place in the list ("die erste", "2"). Alone that names none: "Erste Hilfe" is not "the first".
+    order: bool,
     /// It belongs to a time.
     time: bool,
 }
@@ -35,26 +37,28 @@ pub(super) fn find(cx: &Cx, items: &[Entry]) -> Spoken {
     let mut top = fits.iter().filter(|(fit, _)| *fit == best).map(|(_, e)| *e);
     let (Some(entry), None) = (top.next(), top.next()) else { return Spoken::Unclear };
     let title = words(&entry.title);
-    let mut names = said.iter().filter(|w| !w.command && !w.time).peekable();
-    let certain = names.peek().is_some() && names.all(|w| title.contains(&w.text));
+    let names = || said.iter().filter(|w| !w.command && !w.time);
+    let certain = names().any(|w| !w.order) && names().all(|w| title.contains(&w.text));
     if certain { Spoken::Certain(entry.clone()) } else { Spoken::Perhaps(entry.clone()) }
 }
 
 fn fit(said: &[Word], sentence: &str, title: &str) -> Fit {
     let words = words(title);
     let whole = !words.is_empty() && said.windows(words.len()).any(|part| part.iter().map(|w| &w.text).eq(&words));
-    let hits = said.iter().filter(|w| !w.command && words.contains(&w.text)).count();
+    let hits = || said.iter().filter(|w| !w.command && words.contains(&w.text));
+    let hits = if hits().any(|w| !w.order) { hits().count() } else { 0 };
     // "Zahn" for "Zahnarzt"
     let begins = |w: &Word| w.text.chars().count() >= 4 && !words.contains(&w.text) && words.iter().any(|t| t.starts_with(&w.text));
-    let beginnings = said.iter().filter(|w| !w.command && !w.time && begins(w)).count();
+    let beginnings = said.iter().filter(|w| !w.command && !w.order && !w.time && begins(w)).count();
     (hits, beginnings, if whole { words.len() } else { 0 }, whole && sentence.contains(&title.to_lowercase()))
 }
 
 fn said(cx: &Cx) -> Vec<Word> {
     let norms = cx.utt.norms();
     let used = scan(&norms, cx.lang).used;
-    let command = cx.list("delete_words");
-    norms.iter().zip(used).flat_map(|(norm, time)| words(norm).into_iter().map(move |text| Word { command: command.contains(&text), text, time })).collect()
+    let (command, order) = (cx.list("delete_words"), cx.list("order_words"));
+    let word = |text: String, time| Word { command: command.contains(&text), order: order.contains(&text) || text.chars().all(char::is_numeric), text, time };
+    norms.iter().zip(used).flat_map(|(norm, time)| words(norm).into_iter().map(move |text| (text, time))).map(|(text, time)| word(text, time)).collect()
 }
 
 /// The words of a text in lower case: "E-Mail an Chef" is four, "Mathe/Deutsch" two.

@@ -52,6 +52,8 @@ lead = ["erstellen", "erstelle", "anlegen", "einrichten", "setze", "setz", "kann
 trail = ["muss", "soll", "möchte", "will", "müssen", "sollen", "kann", "könnte", "darf", "sollte", "kannst", "an", "ein", "und", "dran", "daran", "denken"]
 # belongs to the request to delete one and not to its name; a word missing here only leads to a question
 delete_words = ["lösche", "lösch", "löschen", "löschst", "entferne", "entfern", "entfernen", "entfernst", "streiche", "streich", "streichen", "streichst", "erinnerung", "erinnerungen", "erinnert", "bitte", "kannst", "könntest", "würdest", "du", "ich", "möchte", "will", "mir", "mich", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einer", "meine", "meinen", "meiner", "diese", "dieser", "an", "ans", "am", "im", "in", "um", "für", "zu", "zum", "zur", "mit", "von", "vom", "wegen", "über", "namens", "und", "dass", "jetzt", "wieder", "gleich", "auch", "ja", "nein"]
+# say which one by its place in the list; alone they name none, beside a name they have to stand in the title too
+order_words = ["erste", "ersten", "erster", "zweite", "zweiten", "dritte", "dritten", "letzte", "letzten", "letzter", "vorletzte", "vorletzten", "nächste", "nächsten", "nächster", "neue", "neuen", "neueste", "neuesten", "neuste", "neusten", "alte", "alten", "älteste", "ältesten", "andere", "anderen", "oberste", "obersten", "unterste", "untersten"]
 all = ["alle", "alles", "sämtliche"]
 next = ["nächste", "nächstes", "als nächstes"]
 

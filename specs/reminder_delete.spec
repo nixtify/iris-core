@@ -41,6 +41,14 @@
 < „Oma Geburtstag feiern“ gelöscht
 = reminder "Oma"
 
+## a title that begins with an order
+> Erinnere mich um 17 Uhr an Erste Rate zahlen
+> Erinnere mich um 18 Uhr an Letzte Rate zahlen
+> Lösche die Erinnerung letzte Rate
+< „Letzte Rate zahlen“ gelöscht
+= reminder "Erste Rate zahlen"
+= count reminder 1
+
 ## the time beside the title is no name
 > Erinnere mich um 17 Uhr an Müll rausbringen
 > Lösche die Erinnerung Müll heute um 17 Uhr
@@ -86,6 +94,30 @@
 > Nein
 = kind done
 <! gelöscht
+= count reminder 1
+
+## only a clear yes deletes: a no with another name
+> Erinnere mich um 17 Uhr an Müll rausbringen
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die Erinnerung Müll trennen
+= kind question
+> Nein, Oma
+<! gelöscht
+= count reminder 2
+
+## only a clear yes deletes: a yes with a but
+> Erinnere mich um 17 Uhr an Müll rausbringen
+> Lösche die Erinnerung Müll trennen
+= kind question
+> Ja, aber nicht heute
+<! gelöscht
+= count reminder 1
+
+## an order beside a name that is not in the title
+> Erinnere mich um 17 Uhr an Erste Rate zahlen
+> Lösche die Erinnerung letzte Rate
+= kind question
+< „Erste Rate zahlen“
 = count reminder 1
 
 ## a word beside a whole title
@@ -188,6 +220,41 @@
 > Ja
 = reminder "Oma"
 = count reminder 1
+
+## the first one is no name
+> Erinnere mich um 17 Uhr an Erste Hilfe Kurs
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die erste Erinnerung
+< Welche Erinnerung
+= count reminder 2
+
+## the last one is no name
+> Erinnere mich um 17 Uhr an Letzte Rate zahlen
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die letzte Erinnerung
+< Welche Erinnerung
+= count reminder 2
+
+## the new one is no name
+> Erinnere mich um 17 Uhr an Neue Reifen
+> Lösche die neue Erinnerung
+< Welche Erinnerung
+= count reminder 1
+
+## a number alone is no name
+> Erinnere mich um 17 Uhr an Übung 2
+> Erinnere mich um 18 Uhr an Oma
+> Lösche Erinnerung 2
+< Welche Erinnerung
+= count reminder 2
+
+## en: the first one is no name
+@lang en
+> Remind me at 5 pm to go to the first aid course
+> Remind me at 6 pm to call Grandma
+> Delete the first reminder
+< Which reminder
+= count reminder 2
 
 ## en: several fit
 @lang en
