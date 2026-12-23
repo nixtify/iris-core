@@ -250,7 +250,7 @@ fn delete(cx: &mut Cx, answering: bool) -> Reply {
     if items.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
-    if let Some(reply) = exception(cx) {
+    if let Some(reply) = exception(cx, &items) {
         return reply;
     }
     if cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm)) {

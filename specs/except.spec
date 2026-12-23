@@ -37,6 +37,32 @@
 > Ja
 = count reminder 2
 
+## reminders: a title that holds such a word, said word for word
+> Erinnere mich um 17 Uhr an Außer Haus essen
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die Erinnerung Außer Haus essen
+< „Außer Haus essen“ gelöscht
+= reminder "Oma"
+= count reminder 1
+
+## reminders: the same title, but another one is left out
+> Erinnere mich um 17 Uhr an Außer Haus essen
+> Erinnere mich um 18 Uhr an Oma
+> Lösche alle Erinnerungen außer Oma
+< nichts geändert
+> Ja
+> Lösche die Erinnerung Außer Haus essen, aber nicht Oma
+< nichts geändert
+= count reminder 2
+
+## reminders: "all but" is never a title
+> Erinnere mich um 17 Uhr an Oma
+> Erinnere mich um 18 Uhr an Außer Oma
+> Lösche alle Erinnerungen außer Oma
+< nichts geändert
+> Ja
+= count reminder 2
+
 ## reminders: as the answer to "which one"
 > Erinnere mich um 17 Uhr an Oma
 > Erinnere mich um 18 Uhr an Müll rausbringen
@@ -114,6 +140,27 @@
 < nichts geändert
 = count timer 2
 
+## timers: the other ones
+> Stell einen Nudeltimer auf 5 Minuten
+> Stell einen Pizzatimer auf 9 Minuten
+> Stopp alle anderen Timer
+< nichts geändert
+= count timer 2
+
+## timers: both, but not one
+> Stell einen Nudeltimer auf 5 Minuten
+> Stell einen Pizzatimer auf 9 Minuten
+> Stopp beide Timer, nur die Nudeln nicht
+< nichts geändert
+= count timer 2
+
+## timers: one goes on
+> Stell einen Nudeltimer auf 5 Minuten
+> Stell einen Pizzatimer auf 9 Minuten
+> Stopp alle Timer, Nudeln läuft weiter
+< nichts geändert
+= count timer 2
+
 ## timers: a sequence and a timer
 > Stell einen Pizzatimer auf 9 Minuten
 @call timer.sequence {"label": "Kochen", "steps": [{"name": "Nudeln", "seconds": 600}, {"name": "ziehen lassen", "seconds": 300}]}
@@ -134,6 +181,22 @@
 > Cancel all timers except pasta
 < not changed anything
 = kind failed
+= count timer 2
+
+## en: timers: the other ones
+@lang en
+> Set a pasta timer for 5 minutes
+> Set a pizza timer for 9 minutes
+> Cancel all the other timers
+< not changed anything
+= count timer 2
+
+## en: timers: both, but not one
+@lang en
+> Set a pasta timer for 5 minutes
+> Set a pizza timer for 9 minutes
+> Stop both timers, keep pasta
+< not changed anything
 = count timer 2
 
 ## en: timers: keep
@@ -169,6 +232,13 @@
 = kind failed
 > Ja
 = count note 2
+
+## notes: a title that holds such a word, said word for word
+> Notiz: Bis auf Weiteres geschlossen
+> Notiz: Milch ist leer
+> Lösche die Notiz Bis auf Weiteres geschlossen
+< gelöscht
+= count note 1
 
 ## notes: as the answer to "which one"
 > Notiz: Reifen wechseln

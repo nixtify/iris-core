@@ -2,12 +2,14 @@
 //! language's, as expressions of the skill (`[expressions]` in its TOML).
 
 use iris_core::time::{scan, TimeExpr};
-use iris_core::{Cx, Reply};
+use iris_core::{Cx, Entry, Reply};
 
 /// The answer to a request that leaves something out ("Lösche alles außer Milch"). What is left out is not understood here:
 /// taken as said it would be the only thing named, and the one that is deleted. So nothing changes, and the answer says so.
-pub(crate) fn exception(cx: &Cx) -> Option<Reply> {
-    cx.lang.dialog.has_exception(&cx.utt.norm).then(|| Reply::failed(cx.lang.messages.get("exception", &[])))
+/// `entries` are those whose title the sentence may say word for word.
+pub(crate) fn exception(cx: &Cx, entries: &[Entry]) -> Option<Reply> {
+    let titles: Vec<&str> = entries.iter().map(|e| e.title.as_str()).collect();
+    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| Reply::failed(cx.lang.messages.get("exception", &[])))
 }
 
 /// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence

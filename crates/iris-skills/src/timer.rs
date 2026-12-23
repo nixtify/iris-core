@@ -270,7 +270,7 @@ fn cancel(cx: &mut Cx, answering: bool) -> Reply {
     if timers.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
-    if let Some(reply) = denied::exception(cx) {
+    if let Some(reply) = denied::exception(cx, &[]) {
         return reply;
     }
     let named = named(cx, &timers);
@@ -343,7 +343,7 @@ fn control(cx: &mut Cx, action: &str, answering: bool) -> Reply {
     if timers.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
-    if let Some(reply) = denied::exception(cx) {
+    if let Some(reply) = denied::exception(cx, &[]) {
         return reply;
     }
     // said with the request, or with the answer to "which one?"

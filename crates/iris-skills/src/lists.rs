@@ -304,9 +304,9 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
         if cx.utt.tokens.iter().any(|t| cx.list("school").contains(&t.norm)) {
             return Some(Reply::failed(cx.msg("school_items", &[])));
         }
-        return refers_to_a_list(cx).then(|| exception(cx).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
+        return refers_to_a_list(cx).then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
     }
-    if let Some(reply) = exception(cx) {
+    if let Some(reply) = exception(cx, &hits) {
         return Some(reply);
     }
     // the same name on two lists: the recent list decides
@@ -411,7 +411,7 @@ fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
     if items.is_empty() {
         return Some(Reply::done(if list.is_some() { cx.msg("empty", &[("list", &name)]) } else { cx.msg("no_lists", &[]) }));
     }
-    if let Some(reply) = exception(cx) {
+    if let Some(reply) = exception(cx, &[]) {
         return Some(reply);
     }
     if tick {

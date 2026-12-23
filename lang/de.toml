@@ -131,9 +131,9 @@ joiners = ["und"]
 # "alles außer Milch": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("alle Timer, nur die Nudeln nicht", "aber nicht die Milch")
 [dialog.exception]
-words = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme", "abgesehen von", "nur nicht"]
-first = ["alle", "alles", "allen", "sämtliche", "jede", "jeden", "jedes", "aber"]
-then = ["aber", "ohne", "nur", "nicht", "kein", "keine", "keinen", "behalte", "behalt", "behalten", "lass", "bleibt", "bleiben"]
+words = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme", "abgesehen von", "nur nicht", "alle anderen", "alle übrigen"]
+first = ["alle", "beide", "beiden", "alles", "allen", "sämtliche", "jede", "jeden", "jedes", "aber"]
+then = ["aber", "ohne", "nur", "nicht", "kein", "keine", "keinen", "behalte", "behalt", "behalten", "lass", "bleibt", "bleiben", "weiter", "weiterlaufen"]
 
 # what the speech recogniser makes of common words
 [[repair]]

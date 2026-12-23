@@ -119,9 +119,9 @@ joiners = ["and"]
 # "everything but milk": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("all timers but pasta", "but not the milk")
 [dialog.exception]
-words = ["except", "excepting", "excluding", "with the exception", "other than", "apart from", "aside from", "besides"]
-first = ["all", "every", "everything", "but"]
-then = ["but", "without", "only", "not", "don't", "keep", "leave"]
+words = ["except", "excepting", "excluding", "with the exception", "other than", "apart from", "aside from", "besides", "all the other", "all other", "save for"]
+first = ["all", "both", "every", "everything", "but"]
+then = ["but", "without", "only", "not", "don't", "keep", "leave", "keeps"]
 
 [format]
 clock = "{h}:{mm}"

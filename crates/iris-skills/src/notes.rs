@@ -102,7 +102,7 @@ fn remove(cx: &mut Cx, answering: bool) -> Reply {
     if notes.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
-    if let Some(reply) = crate::denied::exception(cx) {
+    if let Some(reply) = crate::denied::exception(cx, &notes) {
         return reply;
     }
     if cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm)) {

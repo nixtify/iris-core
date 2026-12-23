@@ -76,7 +76,7 @@ impl Skill for Alarm {
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
             "next" => Some(next(cx)),
-            "dismiss" | "delete" if exception(cx).is_some() => exception(cx),
+            "dismiss" | "delete" if exception(cx, &[]).is_some() => exception(cx, &[]),
             "dismiss" | "delete" => {
                 // a time names the alarm ("Lösche den Wecker für 15 Uhr"); without one it is the next alarm
                 let expr = scan(&cx.utt.norms(), cx.lang).expr;
