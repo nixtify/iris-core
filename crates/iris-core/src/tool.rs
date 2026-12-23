@@ -316,8 +316,10 @@ mod tests {
         assert_eq!(p["properties"]["title"]["maxLength"], 80);
         assert_eq!(p["properties"]["repeat"]["enum"], json!(["daily", "weekdays", "weekly"]));
         assert!(p["properties"]["date"]["description"].as_str().unwrap().contains("YYYY-MM-DD"));
-        // a title may not hold sentence punctuation (actions::clean); the model is told so instead of finding out by an error
-        assert!(p["properties"]["title"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
+        assert!(p["properties"]["title"]["description"].as_str().unwrap().contains("punctuation allowed"));
+        // a plain phrase may not hold sentence punctuation (actions::clean); the model is told so instead of finding out by an error
+        let note = tool(registry().get("note.add").unwrap(), "en").unwrap();
+        assert!(note.parameters["properties"]["text"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
         let list = tool(registry().get("list.add").unwrap(), "de").unwrap();
         assert_eq!(list.parameters["properties"]["items"]["maxItems"], 20);
         assert_eq!(list.parameters["properties"]["items"]["minItems"], 1);

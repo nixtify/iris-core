@@ -14,7 +14,7 @@ exec = "skill:reminder"
 need = ["calendar"]
 confirm = true
 moment = ["date", "time", false]
-args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }, { name = "minutes", kind = "int", min = 5, max = 1440 }]
+args = [{ name = "title", kind = "line", required = true, max = 80 }, { name = "date", kind = "date", required = true }, { name = "time", kind = "time", required = true }, { name = "minutes", kind = "int", min = 5, max = 1440 }]
 
 [[action]]
 id = "calendar.show"

@@ -174,6 +174,20 @@ fn deleting_a_reminder_asks_for_the_real_one_and_deletes_only_that() {
 }
 
 #[test]
+fn a_title_with_punctuation_is_asked_about_and_deleted_as_it_is_kept() {
+    // the model leaves out the full stop at the end
+    for named in ["Mathe: S. 12 Nr. 3.", "Mathe: S. 12 Nr. 3"] {
+        let (core, fake) = asked("reminder_delete", json!({"title": named}), vec![]);
+        fake.0.lock().unwrap().entries = vec![reminder("r1", "Mathe"), reminder("r2", "Mathe: S. 12 Nr. 3.")];
+        let r = turn(&core, "Lösch die Erinnerung Mathe Seite 12 Nummer 3");
+        assert_eq!((&r["kind"], &r["args"]["title"]), (&json!("confirm"), &json!("Mathe: S. 12 Nr. 3.")), "{r}");
+        yes(&core);
+        assert_eq!(titles(&fake), ["Mathe"], "{named}");
+        assert_eq!(told(&fake)["title"], "Mathe: S. 12 Nr. 3.");
+    }
+}
+
+#[test]
 fn deleting_all_reminders_says_how_many_and_spares_a_later_one() {
     let (core, fake) = asked("reminder_clear", json!({}), vec![]);
     fake.0.lock().unwrap().entries = vec![reminder("r1", "Zahnarzt"), reminder("r2", "Oma anrufen")];
