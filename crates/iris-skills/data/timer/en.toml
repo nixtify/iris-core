@@ -60,7 +60,11 @@ rounds = ["rounds", "sets"]
 then = ["then"]
 but = ["but"]
 # what a sentence about a running timer consists of besides a name: none of these is one
-commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like"]
+commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning"]
+# the same for several words that count only together, because one of them alone changes what is meant
+asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right"]
+# a word is the same one with such an ending and without it: "egg", "eggs"
+name_endings = ["s"]
 all = ["all", "every", "both", "everything"]
 
 [expressions]

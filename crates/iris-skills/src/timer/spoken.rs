@@ -20,9 +20,9 @@ pub(super) enum Spoken {
 /// The timers among `timers` that the sentence means. `answering` "which one?": the only timer is not offered again when
 /// the answer has another name.
 pub(super) fn find(cx: &Cx, timers: &[Entry], answering: bool) -> Spoken {
-    let said = words(&cx.utt.norm);
-    let rest = rest(cx);
     let own: Vec<Vec<String>> = timers.iter().map(|t| label(cx, t).map(|l| words(&l)).unwrap_or_default()).collect();
+    let as_named = |said: Vec<String>| said.into_iter().map(|word| as_in_a_name(cx, word, &own)).collect::<Vec<_>>();
+    let (said, rest) = (as_named(words(&cx.utt.norm)), as_named(rest(cx)));
     // said as a whole, and not only as a part of a longer name that was said as well
     let whole = |name: &[String]| !name.is_empty() && said.windows(name.len()).any(|part| part == name);
     let longer = |name: &[String]| own.iter().any(|o| o.len() > name.len() && whole(o) && o.windows(name.len()).any(|part| part == name));
@@ -78,10 +78,42 @@ pub(super) fn answered(cx: &mut Cx) -> Option<Reply> {
 /// A word the language file does not know only leads to a question.
 fn rest(cx: &Cx) -> Vec<String> {
     let norms = cx.utt.norms();
-    let used = scan_duration(&norms, cx.lang).map_or_else(|| vec![false; norms.len()], |(_, used)| used);
+    let mut used = scan_duration(&norms, cx.lang).map_or_else(|| vec![false; norms.len()], |(_, used)| used);
+    used.iter_mut().zip(asides(cx, &norms)).for_each(|(used, aside)| *used |= aside);
     let command = |word: &str| ["noise", "commands", "sequence", "all"].iter().any(|list| cx.list(list).iter().any(|w| w == word));
     let left = norms.iter().zip(used).filter(|(word, used)| !used && cx.lang.number(word).is_none() && !command(word));
     left.flat_map(|(word, _)| words(word)).filter(|word| !command(word)).collect()
+}
+
+/// Which words belong to a phrase that says nothing about a timer: "alles klar", "brauche ich nicht mehr".
+fn asides(cx: &Cx, norms: &[&str]) -> Vec<bool> {
+    let mut found = vec![false; norms.len()];
+    for aside in cx.list("asides") {
+        let aside: Vec<&str> = aside.split(' ').collect();
+        for at in 0..(norms.len() + 1).saturating_sub(aside.len()) {
+            if norms[at..at + aside.len()] == aside[..] {
+                found[at..at + aside.len()].fill(true);
+            }
+        }
+    }
+    found
+}
+
+/// Whether the sentence asks for all timers.
+pub(super) fn all(cx: &Cx) -> bool {
+    let norms = cx.utt.norms();
+    norms.iter().zip(asides(cx, &norms)).any(|(word, aside)| !aside && cx.list("all").iter().any(|all| all == word))
+}
+
+/// `word` as it stands in one of `names` when only its ending differs: "Nudeln" for a timer that was set as "Nudeltimer".
+/// A word that is in a name as it was said stays as it is.
+fn as_in_a_name(cx: &Cx, word: String, names: &[Vec<String>]) -> String {
+    let stem = |a: &str, b: &str| a.chars().count() >= 3 && b.strip_prefix(a).is_some_and(|end| cx.list("name_endings").iter().any(|e| e == end));
+    let mut all = names.iter().flatten();
+    if all.clone().any(|name| *name == word) {
+        return word;
+    }
+    all.find(|name| stem(name, &word) || stem(&word, name)).cloned().unwrap_or(word)
 }
 
 fn steps(timer: &Entry) -> impl Iterator<Item = String> + '_ {

@@ -273,7 +273,7 @@ fn cancel(cx: &mut Cx, answering: bool) -> Reply {
     if timers.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
-    let all = cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm));
+    let all = spoken::all(cx);
     match spoken::find(cx, &timers, answering) {
         Spoken::Certain(targets) => remove(cx, targets),
         Spoken::Perhaps(one) if !all => spoken::ask(cx, &one, "cancel", None),

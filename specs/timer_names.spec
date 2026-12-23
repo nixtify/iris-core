@@ -160,6 +160,101 @@
 > Eier
 = count timer 1
 
+# ---- words around the request are no name ----
+
+## Okay stopp den Timer
+> Timer 10 Minuten Eier
+> Okay stopp den Timer
+= count timer 0
+
+## Ok, lösch den Timer
+> Timer 10 Minuten Eier
+> Ok, lösch den Timer
+= count timer 0
+
+## Alles klar, stopp den Timer
+> Timer 10 Minuten Eier
+> Alles klar, stopp den Timer
+= count timer 0
+
+## So, stopp den Timer
+> Timer 10 Minuten Eier
+> So, stopp den Timer
+= count timer 0
+
+## Lösche den Timer, den brauche ich nicht mehr
+> Timer 10 Minuten Eier
+> Lösche den Timer, den brauche ich nicht mehr
+= count timer 0
+
+## Stopp jetzt endlich den Timer
+> Timer 10 Minuten Eier
+> Stopp jetzt endlich den Timer
+= count timer 0
+
+## Lösche den letzten Timer
+> Timer 10 Minuten Eier
+> Lösche den letzten Timer
+= count timer 0
+
+## Also gut, beende den Timer
+> Timer 10 Minuten Eier
+> Also gut, beende den Timer
+= count timer 0
+
+## Pausiere den Timer für einen Moment
+> Timer 10 Minuten Eier
+> Pausiere den Timer für einen Moment
+< Eier angehalten
+
+## such a word can still be a name
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Moment
+> Lösche den Timer Moment
+= count timer 1
+= timer "Eier" 600s
+
+## with several, such a word names none
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Reis
+> Okay stopp den Timer
+= kind question
+= count timer 2
+
+## "alles klar" does not ask for all of them
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Reis
+> Alles klar, stopp den Timer
+= kind question
+= count timer 2
+> Alles klar, stopp alle Timer
+= count timer 0
+
+# ---- another ending of the same word ----
+
+## the name came from "Nudeltimer"
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp den Timer für die Nudeln
+= count timer 0
+
+## the other way round
+> Timer 10 Minuten Nudeln
+> Stopp den Timer für die Nudel
+= count timer 0
+
+## only one of two
+> Stell einen Nudeltimer auf 10 Minuten
+> Timer 12 Minuten Reis
+> Pausiere den Timer für die Nudeln
+< Nudel angehalten
+
+## the word as it was said goes before
+> Timer 10 Minuten Nudel
+> Timer 12 Minuten Nudeln
+> Lösche den Timer Nudeln
+= count timer 1
+= timer "Nudel" 600s
+
 # ---- English ----
 
 ## ending
@@ -208,3 +303,64 @@
 > Cancel the pasta timer
 < without a name
 = count timer 1
+
+## OK stop the timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> OK stop the timer
+= count timer 0
+
+## Okay, cancel the timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Okay, cancel the timer
+= count timer 0
+
+## Alright, stop the timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Alright, stop the timer
+= count timer 0
+
+## Stop the timer, I don't need it anymore
+@lang en
+> Set a timer for 10 minutes for eggs
+> Stop the timer, I don't need it anymore
+= count timer 0
+
+## Finally stop the timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Finally stop the timer
+= count timer 0
+
+## Cancel the last timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Cancel the last timer
+= count timer 0
+
+## So stop the timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> So stop the timer
+= count timer 0
+
+## Pause the timer for a moment
+@lang en
+> Set a timer for 10 minutes for eggs
+> Pause the timer for a moment
+< Eggs
+
+## Restart the timer from the beginning
+@lang en
+> Set a timer for 10 minutes for eggs
+> Restart the timer from the beginning
+< Eggs
+= kind done
+
+## another ending of the same word
+@lang en
+> Set a timer for 10 minutes for eggs
+> Cancel the timer for the egg
+= count timer 0
