@@ -6,17 +6,20 @@
 //! gets an [`Edit`] or a [`Reader`], never the connection, so it cannot write past the journal.
 
 mod check;
+mod draft;
 mod edit;
 mod error;
 mod journal;
 mod order;
 mod read;
+mod replay;
 mod schema;
 mod step;
 mod table;
 mod undo;
 mod write;
 
+pub use draft::{BroughtBack, Draft, DraftFault, DraftNotice, DraftState, Named, OpenDraft, Scope, Why};
 pub use edit::Edit;
 pub use error::{Error, Problem, Reason, Result};
 pub use order::Slot;
@@ -26,14 +29,14 @@ pub use table::{link, Row, Table};
 pub use undo::{LostTag, TakenBack};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
-use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The workspace's file inside the directory the host passes.
 const FILE: &str = "workspace.db";
 
-type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
+type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// One open workspace. Several may be open on the same file, for example one in a broadcast receiver: writes take
 /// turns, and a read sees the state of one moment.
@@ -41,27 +44,48 @@ pub struct Workspace {
     conn: Mutex<Connection>,
     /// Now, in epoch milliseconds.
     clock: Clock,
+    /// The directory of the file; `None` in memory, where there are no drafts.
+    home: Option<PathBuf>,
+    /// Set for the file of a draft, which is a workspace of its own (see [`OpenDraft`]).
+    copy: Option<Copy>,
+    limits: draft::Limits,
+}
+
+/// What is different in the file of a draft.
+#[derive(Debug, Clone, Copy)]
+struct Copy {
+    /// It holds only a part of the workspace.
+    partial: bool,
 }
 
 impl Workspace {
-    /// Opens the workspace in `dir` and creates what is missing. A file of a newer version is refused, unchanged.
+    /// Opens the workspace in `dir` and creates what is missing. A file of a newer version is refused, unchanged. The
+    /// first time in a process it also clears up after a draft that a crash has cut short; what the person should hear
+    /// of that is in [`Workspace::draft_notices`].
     pub fn open(dir: &Path) -> Result<Self> {
         std::fs::create_dir_all(dir)?;
-        Self::with(Connection::open(dir.join(FILE))?)
+        let mut conn = Connection::open(dir.join(FILE))?;
+        schema::prepare(&mut conn, system_time())?;
+        let ws = Self { home: Some(dir.canonicalize()?), ..Self::over(conn) };
+        // tried again by the next draft; whoever only wants to read must not fail with it
+        let _ = ws.sweep();
+        Ok(ws)
     }
 
+    /// A workspace without a file. It cannot have drafts.
     pub fn in_memory() -> Result<Self> {
-        Self::with(Connection::open_in_memory()?)
+        let mut conn = Connection::open_in_memory()?;
+        schema::prepare(&mut conn, system_time())?;
+        Ok(Self::over(conn))
     }
 
-    fn with(mut conn: Connection) -> Result<Self> {
-        schema::prepare(&mut conn)?;
-        Ok(Self { conn: Mutex::new(conn), clock: Box::new(system_time) })
+    fn over(conn: Connection) -> Self {
+        Self { conn: Mutex::new(conn), clock: Arc::new(system_time), home: None, copy: None, limits: draft::Limits::default() }
     }
 
     /// Takes the time from `clock` (epoch milliseconds) instead of the system.
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
-        self.clock = Box::new(clock);
+        self.clock = Arc::new(clock);
         self
     }
 
@@ -69,7 +93,7 @@ impl Workspace {
     pub fn read<T>(&self, f: impl FnOnce(&Reader) -> Result<T>) -> Result<T> {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
-        f(&Reader::new(&tx))
+        f(&Reader::of(&tx, self.copy.is_some_and(|copy| copy.partial))).map_err(|e| self.told(e))
     }
 
     /// Runs `f` as one change of the open step `step`: all of it lands, or nothing when `f` or a check fails.
@@ -78,7 +102,7 @@ impl Workspace {
         let now = (self.clock)();
         self.transact(|tx| {
             step::require_open(tx, step)?;
-            let mut edit = Edit::new(tx, step, now);
+            let mut edit = Edit::new(tx, step, now, self.copy);
             let out = f(&mut edit)?;
             edit.finish()?;
             Ok(out)
@@ -88,11 +112,19 @@ impl Workspace {
     /// One write transaction. It takes the write lock at once, so what `f` reads cannot change before it writes; an
     /// error or a panic in `f` rolls back.
     fn transact<T>(&self, f: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
-        let mut conn = self.lock();
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let out = f(&tx)?;
-        tx.commit()?;
-        Ok(out)
+        let run = || {
+            let mut conn = self.lock();
+            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let out = f(&tx)?;
+            tx.commit()?;
+            Ok(out)
+        };
+        run().map_err(|e| self.told(e))
+    }
+
+    /// The file of a draft has failures of its own.
+    fn told(&self, error: Error) -> Error {
+        if self.copy.is_some() { draft::in_file(error) } else { error }
     }
 
     /// A panic inside a transaction has rolled it back while unwinding, so the connection is still good.

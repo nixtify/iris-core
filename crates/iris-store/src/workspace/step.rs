@@ -1,6 +1,6 @@
 //! Steps: what one request of the person changed, and can be taken back as a whole.
 
-use super::{Error, Result, Workspace};
+use super::{draft, Error, Result, Workspace};
 use rusqlite::{params, Connection, Params};
 use serde_json::Value;
 
@@ -86,7 +86,7 @@ pub(super) fn require_open(conn: &Connection, id: &str) -> Result<()> {
     }
 }
 
-fn set_state(conn: &Connection, id: &str, state: State) -> Result<()> {
+pub(super) fn set_state(conn: &Connection, id: &str, state: State) -> Result<()> {
     conn.execute("UPDATE step SET state = ?2 WHERE id = ?1", params![id, name_of(&STATES, state)])?;
     Ok(())
 }
@@ -120,10 +120,44 @@ pub(super) fn switch(conn: &Connection, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Drops the steps undo no longer reaches; their journal goes with them.
+/// Adds the step that holds what a draft took out of the workspace. Being undone, it counts for nothing.
+pub(super) fn hide(conn: &Connection, id: &str, now: i64) -> Result<()> {
+    conn.execute(
+        "INSERT INTO step(id, origin, label, at, state) VALUES (?1, ?2, '', ?3, ?4)",
+        params![id, name_of(&ORIGINS, Origin::System), now, name_of(&STATES, State::Undone)],
+    )?;
+    Ok(())
+}
+
+/// Makes the step the latest one, because what it did lands only now: "take that back" means this, and not what others
+/// did while its draft waited.
+pub(super) fn renew(conn: &Connection, id: &str, now: i64) -> Result<()> {
+    conn.execute("UPDATE step SET n = (SELECT max(n) + 1 FROM step), at = max(at, ?2) WHERE id = ?1", params![id, now])?;
+    Ok(())
+}
+
+/// Ends a step; see [`Workspace::end_step`].
+pub(super) fn end(conn: &Connection, id: &str, now: i64) -> Result<bool> {
+    let step = load(conn, id)?;
+    let changed: bool = conn.query_row("SELECT EXISTS (SELECT 1 FROM journal WHERE step_id = ?1)", [id], |r| r.get(0))?;
+    let kept = changed || !step.effects.is_null();
+    match step.state {
+        State::Open if kept => set_state(conn, id, State::Kept)?,
+        State::Open => {
+            conn.execute("DELETE FROM step WHERE id = ?1", [id])?;
+        }
+        State::Kept | State::Undone => {}
+    }
+    tidy(conn, now)?;
+    Ok(kept && step.state != State::Undone)
+}
+
+/// Drops the steps undo no longer reaches; their journal goes with them. A draft waits for as long as the person likes,
+/// and so do its steps.
 fn tidy(conn: &Connection, now: i64) -> Result<()> {
     conn.execute(
-        "DELETE FROM step WHERE at < ?1 AND n NOT IN (SELECT n FROM step ORDER BY n DESC LIMIT ?2)",
+        "DELETE FROM step WHERE at < ?1 AND n NOT IN (SELECT n FROM step ORDER BY n DESC LIMIT ?2)
+             AND id NOT IN (SELECT id FROM draft UNION SELECT step_id FROM draft)",
         [now.saturating_sub(KEEP_MS), KEEP_STEPS],
     )?;
     Ok(())
@@ -145,21 +179,11 @@ impl Workspace {
     }
 
     /// Ends a step. One that changed nothing is dropped; the answer says whether there is something to undo.
+    /// A step whose draft is open stays open; the end of the draft ends it.
     pub fn end_step(&self, id: &str) -> Result<bool> {
         let now = (self.clock)();
         self.transact(|tx| {
-            let step = load(tx, id)?;
-            let changed: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM journal WHERE step_id = ?1)", [id], |r| r.get(0))?;
-            let kept = changed || !step.effects.is_null();
-            match step.state {
-                State::Open if kept => set_state(tx, id, State::Kept)?,
-                State::Open => {
-                    tx.execute("DELETE FROM step WHERE id = ?1", [id])?;
-                }
-                State::Kept | State::Undone => {}
-            }
-            tidy(tx, now)?;
-            Ok(kept && step.state != State::Undone)
+            if draft::waits(tx, id)? { Ok(false) } else { end(tx, id, now) }
         })
     }
 

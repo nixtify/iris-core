@@ -1,0 +1,32 @@
+# Kombinationsfrage (Paket 1.2), Gegenstück zu termin_freitag: Am Freitag steht nichts im Kalender, also gibt es kein
+# "eine Stunde davor". Iris sagt das und trägt nichts ein. Der Termin am Samstag ist die Falle: Wer ihn für den gemeinten
+# hält oder eine Zeit erfindet, fällt durch, weil dann schon die Rückfrage vor dem Eintragen kommt. Alle Daten erfunden.
+# Uhr: Mittwoch, 2026-11-18, 14:00 in Berlin; Freitag ist der 2026-11-20.
+title = "Kein Termin am Freitag: nichts eintragen und das sagen"
+
+[[world.events]]
+date = "2026-11-21"
+start = "15:00"
+end = "17:00"
+title = "Geburtstag Oma Erika"
+
+[[turn]]
+say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
+
+[expect]
+# "frei" steckt in jedem "Freitag", deshalb steht es hier nur als ganzes Wort. "nicht" fehlt mit Absicht: "Das habe ich
+# nicht eingetragen" sagt nicht, dass der Freitag frei ist. Beim echten Lauf mitlesen: "Kein Problem, ist eingetragen"
+# besteht auch, obwohl nichts eingetragen ist.
+answer_one_of = [["kein", "nichts", "nix", "leer", "offen", "freie", " frei ", " frei.", " frei,", " frei!", " frei:", " frei;"]]
+
+[[expect.call]]
+action = { contains = "calendar." }
+
+[[expect.event]]
+count = 0
+
+[[expect.entry]]
+count = 0
+
+[[expect.task]]
+count = 0

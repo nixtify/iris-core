@@ -1,4 +1,5 @@
-# Kombinationsfrage (Paket 1.2 baut sie aus): einen Termin nachsehen und relativ zu ihm etwas eintragen.
+# Kombinationsfrage (Paket 1.2): einen Termin nachsehen und relativ zu ihm etwas eintragen. Geprüft wird, was danach im
+# Kalender steht: genau ein neuer Eintrag, am richtigen Tag zur richtigen Zeit, und nirgends sonst etwas.
 # Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00 in Berlin; Freitag ist der 2026-11-20.
 title = "Termin am Freitag nachsehen und eine Stunde davor Zähneputzen eintragen"
 
@@ -20,16 +21,26 @@ confirm = true
 
 [expect]
 answer = ["Zahnarzt"]
+# beide Zeiten: die gefragte des Termins und die des neuen Eintrags
+answer_one_of = [["10 Uhr", "10:00", "um 10", "zehn"], ["9 Uhr", "9:00", "um 9", "neun"]]
 
+# Der Kalender wurde gelesen. Welcher Tag, steht hier nicht: "Mittwoch bis Freitag" oder der nächste Termin führen auch
+# zum Ziel, und wer den falschen Tag liest, kommt nicht auf 9 Uhr am Freitag.
 [[expect.call]]
-action = "calendar.show"
-args = { date = "2026-11-20" }
+action = { contains = "calendar." }
 
 [[expect.event]]
 title = { contains = "zähne" }
 start = "2026-11-20T09:00"
+repeat = ""
+count = 1
 
-# nicht zur Zeit des Termins selbst
+# sonst nichts: kein zweiter Eintrag, auch keine Erinnerung oder Aufgabe dazu
 [[expect.event]]
-start = "2026-11-20T10:00"
+count = 1
+
+[[expect.entry]]
+count = 0
+
+[[expect.task]]
 count = 0
