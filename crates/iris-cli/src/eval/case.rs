@@ -33,16 +33,32 @@ pub struct Case {
 #[serde(deny_unknown_fields)]
 pub struct Turn {
     pub say: String,
-    /// The turn is expected to ask for a confirmation, and the user answers yes (true) or no (false). Without it a
-    /// confirmation is not expected and fails the case.
+    /// The turn is expected to ask for a confirmation, and this is what the user does. Without it a confirmation is not
+    /// expected and fails the case.
     #[serde(default)]
-    pub confirm: Option<bool>,
+    pub confirm: Option<Confirm>,
     /// Words this turn's answer must contain (case does not matter); `[expect] answer` checks the last answer.
     #[serde(default)]
     pub answer: Vec<String>,
     /// Groups of words: this turn's answer must contain at least one of each group.
     #[serde(default)]
     pub answer_one_of: Vec<Vec<String>>,
+}
+
+/// What the user does when Iris asks for a yes.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum Confirm {
+    /// Ticks (true) or dismisses (false) it.
+    Direct(bool),
+    /// `"open"`: says something else next, or answers in words.
+    Later(Open),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Open {
+    Open,
 }
 
 /// The world at the start: the clock, the phone's data and what the phone answers.
@@ -356,6 +372,14 @@ mod tests {
         assert_eq!((case.world.now.as_str(), case.world.zone.as_str(), case.world.lang.as_str()), (DEFAULT_NOW, DEFAULT_ZONE, "de"));
         assert_eq!(case.expect.call[0].count, Some(0));
         assert_eq!(case.expect.call[0].fields["action"], "clock.time");
+    }
+
+    #[test]
+    fn a_confirmation_is_ticked_dismissed_or_left_open() {
+        let confirm = |value: &str| Case::parse(&format!("[[turn]]\nsay = \"x\"\nconfirm = {value}")).map(|c| c.turns[0].confirm);
+        assert_eq!(confirm("true"), Ok(Some(Confirm::Direct(true))));
+        assert_eq!(confirm("\"open\""), Ok(Some(Confirm::Later(Open::Open))));
+        assert!(confirm("\"yes\"").is_err());
     }
 
     #[test]

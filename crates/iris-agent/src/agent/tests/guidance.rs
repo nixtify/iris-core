@@ -21,7 +21,7 @@ fn sent(guidance: Source, modules: &[&str], likely: &[&str], replies: Vec<Value>
     let (m, phone) = (model(), Phone::default());
     let actions: Vec<&Action> = every().into_iter().filter(|a| modules.contains(&a.family())).collect();
     let likely: Vec<String> = likely.iter().map(|m| m.to_string()).collect();
-    let mut agent = Agent { guidance, ..Agent::new(script.clone()) };
+    let mut agent = Agent { guidance, ..new_agent(script.clone()) };
     let outcome = agent.start(Request { likely: &likely, memory: "Mag Tee.", ..request("Was steht an?", &m, &actions) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
     script.sent()
@@ -95,7 +95,7 @@ fn guidance_without_room_is_left_out_and_named() {
     let long: Source = |id| ["timer", "weather"].contains(&id).then(|| &*"a".repeat(MAX_OFFERED_TOKENS * 2).leak());
     let script = Script::new(vec![text("Nichts."), text("Nichts.")]);
     let (m, phone, actions) = (model(), Phone::default(), every());
-    let mut agent = Agent { guidance: long, ..Agent::new(script.clone()) };
+    let mut agent = Agent { guidance: long, ..new_agent(script.clone()) };
     let likely = ["weather".to_string(), "timer".to_string()];
     let _ = agent.start(Request { likely: &likely, ..request("Was steht an?", &m, &actions) }, &phone);
     assert_eq!(agent.guidance_left_out(), ["timer"]);

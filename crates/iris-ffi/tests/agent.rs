@@ -83,37 +83,37 @@ fn sending_waits_for_the_user_and_a_no_sends_nothing() {
     let reply = calls(&[("notification_reply", json!({"message": "Bin in zehn Minuten da", "from": "Alex"}))]);
     let (core, fake) = setup(vec![(200, reply.clone()), (200, text("Gut, ich schicke nichts."))]);
     let r = turn(&core, "only_ai", true, "Antworte Alex, dass ich in zehn Minuten da bin");
-    assert_eq!((r["kind"].as_str(), r["id"].as_str(), r["risk"].as_str()), (Some("confirm"), Some("notification.reply"), Some("send")), "{r}");
-    assert!(core.agent_waiting());
+    assert_eq!((r["kind"].as_str(), r["action"].as_str(), r["risk"].as_str()), (Some("confirm"), Some("notification.reply"), Some("send")), "{r}");
+    assert_eq!(json!(open(&core)), r["open"]);
+    assert_eq!(r["open"][0]["id"], r["id"]);
     assert!(fake.0.lock().unwrap().replies.is_empty(), "nothing is sent before the answer");
-    let r: Value = serde_json::from_str(&core.agent_confirm(false)).unwrap();
+    let r = answer(&core, false);
     assert_eq!(r["kind"], "answer", "{r}");
     assert!(fake.0.lock().unwrap().replies.is_empty());
-    assert!(!core.agent_waiting());
+    assert_eq!((open(&core).len(), &r["open"]), (0, &json!([])));
 }
 
 #[test]
 fn a_yes_sends_once_without_a_second_question() {
     let reply = calls(&[("notification_reply", json!({"message": "Bin in zehn Minuten da", "from": "Alex"}))]);
     let (core, fake) = setup(vec![(200, reply), (200, text("Gesendet."))]);
-    turn(&core, "only_ai", true, "Antworte Alex, dass ich in zehn Minuten da bin");
-    let r: Value = serde_json::from_str(&core.agent_confirm(true)).unwrap();
+    let id = turn(&core, "only_ai", true, "Antworte Alex, dass ich in zehn Minuten da bin")["id"].as_str().unwrap().to_string();
+    let r = decide(&core, &id, true);
     assert_eq!(r["kind"], "answer", "{r}");
     assert_eq!(fake.0.lock().unwrap().replies, vec![("k1".to_string(), "Bin in zehn Minuten da".to_string())]);
     assert!(!core.awaits_answer(), "the skill did not ask again");
-    // a confirmation without a waiting turn does nothing
-    let r: Value = serde_json::from_str(&core.agent_confirm(true)).unwrap();
-    assert_eq!(r["error"], "protocol");
+    // a second tick does nothing, and the app has nothing to answer itself
+    assert_eq!(decide(&core, &id, true), json!({"kind": "failed", "error": "not_found", "open": []}));
     assert_eq!(fake.0.lock().unwrap().replies.len(), 1);
 }
 
 #[test]
-fn a_new_request_drops_the_waiting_action() {
+fn a_new_request_leaves_the_question_open_and_carries_out_nothing() {
     let reply = calls(&[("notification_reply", json!({"message": "Ja", "from": "Alex"}))]);
     let (core, fake) = setup(vec![(200, reply), (200, text("Es ist 14 Uhr."))]);
-    turn(&core, "only_ai", true, "Antworte Alex mit Ja");
-    turn(&core, "only_ai", true, "Wie spät ist es");
-    assert!(!core.agent_waiting());
+    let id = turn(&core, "only_ai", true, "Antworte Alex mit Ja")["id"].clone();
+    let r = turn(&core, "only_ai", true, "Wie spät ist es");
+    assert_eq!((&r["kind"], &r["open"][0]["id"], &r["open"][0]["asked"]), (&json!("answer"), &id, &json!(false)), "{r}");
     assert!(fake.0.lock().unwrap().replies.is_empty());
 }
 

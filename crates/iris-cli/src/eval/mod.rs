@@ -16,7 +16,7 @@ pub mod world;
 
 pub use cli::main;
 
-use case::Case;
+use case::{Case, Confirm};
 use cassette::{Cassette, Recorder, Replay, Source, Upstream};
 use iris_ffi::IrisCore;
 use serde_json::{json, Value};
@@ -254,23 +254,34 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
         phone.start_turn();
         let mut r = parse(core.agent_turn(request.to_string()))?;
         let mut confirmed = false;
+        let mut question = None;
         out.answer = String::new();
         loop {
             if let Some(p) = problem() {
                 return Err(p);
             }
             match r["kind"].as_str() {
-                Some("confirm") => match turn.confirm {
-                    Some(yes) => {
-                        confirmed = true;
-                        r = parse(core.agent_confirm(yes))?;
+                Some("confirm") => {
+                    let id = r["id"].as_str().unwrap_or_default().to_string();
+                    match turn.confirm {
+                        Some(Confirm::Direct(yes)) => {
+                            confirmed = true;
+                            r = parse(core.agent_confirm(id, yes))?;
+                        }
+                        Some(Confirm::Later(_)) => {
+                            confirmed = true;
+                            out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
+                            // the app writes its question into the history; here its data stand for the words
+                            question = Some(format!("{} {}?", r["action"].as_str().unwrap_or_default(), r["args"]));
+                            break;
+                        }
+                        None => {
+                            out.failures.push(format!("turn {n}: unexpected confirmation of {} {}", r["action"], r["args"]));
+                            core.agent_cancel(id);
+                            break;
+                        }
                     }
-                    None => {
-                        out.failures.push(format!("turn {n}: unexpected confirmation of {} {}", r["id"], r["args"]));
-                        core.agent_cancel();
-                        break;
-                    }
-                },
+                }
                 Some("answer") => {
                     out.answer = r["text"].as_str().unwrap_or_default().to_string();
                     out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
@@ -301,8 +312,9 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, m
         out.first_text.push(phone.first_text());
         out.answers.push(out.answer.clone());
         history.push(json!({"role": "user", "content": turn.say}));
-        if !out.answer.is_empty() {
-            history.push(json!({"role": "assistant", "content": out.answer, "informed": r["informed"]}));
+        let said = question.unwrap_or_else(|| out.answer.clone());
+        if !said.is_empty() {
+            history.push(json!({"role": "assistant", "content": said, "informed": r["informed"]}));
         }
     }
     Ok(out)
