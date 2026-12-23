@@ -67,7 +67,7 @@ CREATE TABLE message(
     -- without the action nobody could tell whether its result may be kept
     CONSTRAINT message_action CHECK (action IS NOT NULL OR (role <> 'tool' AND result IS NULL AND omitted IS NULL)),
     CONSTRAINT message_result CHECK (json_valid(result)),
-    CONSTRAINT message_omitted CHECK (omitted IS NULL OR (omitted IN ('private', 'too_large') AND result IS NULL)),
+    CONSTRAINT message_omitted CHECK (omitted IS NULL OR (omitted IN ('private', 'too_large', 'foreign') AND result IS NULL)),
     CONSTRAINT message_shown CHECK (shown IN (0, 1)),
     CONSTRAINT message_informed CHECK (informed IN (0, 1)),
     CONSTRAINT message_state CHECK (state IN ('complete', 'aborted', 'failed'))
