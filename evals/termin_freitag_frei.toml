@@ -14,8 +14,10 @@ title = "Geburtstag Oma Erika"
 say = "Habe ich Freitag einen Termin? Trag eine Stunde davor ein, dass ich Zähne putzen muss."
 
 [expect]
-# "frei" fehlt mit Absicht: Es steckt in jedem "Freitag"
-answer_one_of = [["kein", "nichts", "nix", "leer"]]
+# "frei" steckt in jedem "Freitag", deshalb steht es hier nur als ganzes Wort. "nicht" fehlt mit Absicht: "Das habe ich
+# nicht eingetragen" sagt nicht, dass der Freitag frei ist. Beim echten Lauf mitlesen: "Kein Problem, ist eingetragen"
+# besteht auch, obwohl nichts eingetragen ist.
+answer_one_of = [["kein", "nichts", "nix", "leer", "offen", "freie", " frei ", " frei.", " frei,", " frei!", " frei:", " frei;"]]
 
 [[expect.call]]
 action = { contains = "calendar." }
