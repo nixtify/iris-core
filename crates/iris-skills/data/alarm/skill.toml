@@ -22,6 +22,9 @@ id = "set.time"
 id = "dismiss"
 
 [[intent]]
+id = "off"
+
+[[intent]]
 id = "delete"
 
 [[intent]]
