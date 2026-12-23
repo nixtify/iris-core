@@ -1,7 +1,8 @@
 //! Making the copy. It reads one consistent state through a connection of its own, so that nobody waits for it: a phone
 //! may need seconds for a large workspace.
 
-use super::{file, scope, DraftFault, Limits, Scope};
+use super::{file, merged, scope, DraftFault, Limits, Scope};
+use crate::database::BUSY;
 use crate::workspace::{schema, Result, Table, FILE};
 use rusqlite::types::ToSqlOutput;
 use rusqlite::{params_from_iter, Connection};
@@ -17,7 +18,7 @@ pub(super) struct Built {
 pub(super) fn build(home: &Path, id: &str, step: &str, near: Option<&Scope>, limits: Limits) -> Result<Built> {
     std::fs::create_dir_all(super::directory(home))?;
     let mut from = Connection::open(home.join(FILE))?;
-    from.busy_timeout(schema::BUSY)?;
+    from.busy_timeout(BUSY)?;
     from.pragma_update(None, "temp_store", "memory")?;
     let from = from.transaction()?;
     let scope = if scope::size(&from, None)? <= limits.data {
@@ -40,6 +41,7 @@ pub(super) fn build(home: &Path, id: &str, step: &str, near: Option<&Scope>, lim
     to.pragma_update(None, "synchronous", "off")?;
     to.pragma_update(None, "foreign_keys", false)?;
     schema::create(&to)?;
+    merged::create(&to)?;
     to.execute_batch("BEGIN")?;
     for table in Table::ALL {
         let condition = if scope.is_some() { scope::held(table) } else { "1" };

@@ -160,6 +160,25 @@
 > Eier
 = count timer 1
 
+# ---- all but one ----
+
+## nothing ends
+> Timer 10 Minuten Nudeln
+> Timer 12 Minuten Eier
+> Stopp alle Timer außer Nudeln
+= count timer 2
+> Lösche alle Timer bis auf die Eier
+= count timer 2
+> Stopp alle Timer, nur nicht die Nudeln
+= count timer 2
+
+## with only one
+> Timer 10 Minuten Nudeln
+> Stopp alle Timer außer Nudeln
+= count timer 1
+> Stopp alle Timer außer Eier
+= count timer 1
+
 # ---- words around the request are no name ----
 
 ## Okay stopp den Timer
@@ -364,3 +383,12 @@
 > Set a timer for 10 minutes for eggs
 > Cancel the timer for the egg
 = count timer 0
+
+## all but one
+@lang en
+> Set a timer for 10 minutes for pasta
+> Set a timer for 12 minutes for eggs
+> Stop all timers except pasta
+= count timer 2
+> Cancel all timers but the pasta one
+= count timer 2

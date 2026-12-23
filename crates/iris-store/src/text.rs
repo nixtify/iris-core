@@ -1,4 +1,5 @@
-//! Names and titles as text: cleaning them, comparing them, folding them for a search, and their natural order.
+//! Names and titles as text: cleaning them, comparing them, folding them for a search, and their natural order; and how
+//! lines end.
 //! Folders, lists, sections and tags share these rules, so a name means the same everywhere.
 
 use unicode_normalization::char::is_combining_mark;
@@ -101,6 +102,12 @@ pub(crate) fn cut_before(text: &str, at: usize) -> usize {
     }
     // nothing but one endless picture: better a part of it than nothing
     if end == 0 { at } else { end }
+}
+
+/// The text with `\n` at the end of its lines. A note keeps the `\r\n` it came with until its text changes; from then on
+/// it has one form, and a passage fits whichever of the two it was sent with.
+pub(crate) fn unix(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
 /// Two names are the same when their folded forms are. What does not count: the case ("Straße" and "STRASSE"), how an

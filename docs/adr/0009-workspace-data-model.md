@@ -244,8 +244,8 @@ commits it. A new request, a timeout or a tool result never does.
   for as long as the person likes, and survives a restart of the app.
 - **Decision** (0.5a and its rule per risk class): voice alone always works, the tick is never required. A draft counts as
   `delete` when it removes a row that is not merged; otherwise it counts as `act`. A row counts as merged when the note it
-  was is removed by `note.merge` and, in the frozen draft, its title and its body still stand word for word in another
-  note; the core checks that, not the model. A draft of class `delete` needs a yes that names the deletion ("ja,
+  was is removed by `note.merge` and, in the frozen draft, its title and its body still stand word for word in the note
+  it went into; the note that took it in must keep its own words in the same way. The core checks that, not the model. A draft of class `delete` needs a yes that names the deletion ("ja,
   löschen") or the tick. A yes commits exactly the frozen revision, never anything the model adds at that moment. A no
   discards the whole step and cannot fail; the answer names what the step had changed before the draft began. When the
   person wants something else ("lass den Schulordner in Ruhe"), the model goes on in the same draft, and the next preview
@@ -428,11 +428,13 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - Not kept: results of the module `notification`, because they are messages of other people, and results over 64 KiB.
   What the model said about them stays. When the phone reads notifications out itself (`notification.read`), its answer is
   their wording, so it is kept without its text. The answer to `notification.reply` holds the person's own words and stays.
-- Whether a result or an answer of the phone may be kept goes by its action alone. So one without an action, or with a name
-  the core does not know, is refused. `none` stands for an answer of the phone that comes from no action, such as "I did not
-  understand". Results of tools outside the core (0008, MCP) need a rule of their own before they can be kept.
+- Whether a result or an answer of the phone may be kept goes by its action alone. So an answer without an action, or with a
+  name the core does not know, is refused. `none` stands for one that comes from no action, such as "I did not understand".
+  Of a result with such a name, as from a tool of an MCP server (0008), only the name is kept (`omitted = foreign`): the call
+  of the model must not stay without an answer.
 - What is said belongs to the conversation that goes on, unless the last message is more than 30 minutes old
   (`PAUSE_MS`) or it may go to another provider than the one the conversation was held with (`Writer::go_on`).
+- The search index leaves out the characters nobody sees, as the one of the workspace does. The message keeps them.
 - A message is never changed, and there is no undo. Deleting one also deletes what the model made from it: the summary of
   its conversation, and the summary and the title of its topic, unless the person gave the title. The runs that made them
   are due again. No run that was under way at that moment can save its result, whichever conversation it is for

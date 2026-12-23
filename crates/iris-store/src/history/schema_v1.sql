@@ -67,20 +67,26 @@ CREATE TABLE message(
     -- without the action nobody could tell whether its result may be kept
     CONSTRAINT message_action CHECK (action IS NOT NULL OR (role <> 'tool' AND result IS NULL AND omitted IS NULL)),
     CONSTRAINT message_result CHECK (json_valid(result)),
-    CONSTRAINT message_omitted CHECK (omitted IS NULL OR (omitted IN ('private', 'too_large') AND result IS NULL)),
+    CONSTRAINT message_omitted CHECK (omitted IS NULL OR (omitted IN ('private', 'too_large', 'foreign') AND result IS NULL)),
     CONSTRAINT message_shown CHECK (shown IN (0, 1)),
     CONSTRAINT message_informed CHECK (informed IN (0, 1)),
     CONSTRAINT message_state CHECK (state IN ('complete', 'aborted', 'failed'))
 ) STRICT;
 
--- For the search over all conversations (package E1). A message is written once and never changed, so there is no trigger
--- for an update. Nor is there one for a deletion: that depends on how many go at once (`Writer::drop_messages`). Without
--- 'secure-delete' the index would only note that a text is gone and keep its pieces until some later merge.
+-- For the search over all conversations (package E1). The index leaves out the characters nobody sees, as the one of the
+-- workspace does (`workspace/schema_v3.sql`), or a word with one inside would not be found.
+CREATE VIEW message_words AS SELECT place,
+        replace(replace(replace(replace(replace(replace(replace(replace(text, char(0xAD), ''), char(0x200B), ''), char(0x200C), ''), char(0x200D), ''), char(0x200E), ''), char(0x200F), ''), char(0x2060), ''), char(0xFEFF), '') AS text
+    FROM message;
+
+-- A message is written once and never changed, so there is no trigger for an update. Nor is there one for a deletion:
+-- that depends on how many go at once (`Writer::drop_messages`). Without 'secure-delete' the index would only note that a
+-- text is gone and keep its pieces until some later merge.
 CREATE VIRTUAL TABLE message_fts USING fts5(
-    text, content='message', content_rowid='place', tokenize='trigram remove_diacritics 1');
+    text, content='message_words', content_rowid='place', tokenize='trigram remove_diacritics 1');
 INSERT INTO message_fts(message_fts, rank) VALUES ('secure-delete', 1);
 CREATE TRIGGER message_fts_insert AFTER INSERT ON message BEGIN
-    INSERT INTO message_fts(rowid, text) VALUES (new.place, new.text);
+    INSERT INTO message_fts(rowid, text) SELECT place, text FROM message_words WHERE place = new.place;
 END;
 
 -- A row for each deletion, until its text is gone from the free parts of the file as well (`History::write`).

@@ -5,6 +5,7 @@ mod hits;
 mod import;
 mod listing;
 mod preview;
+mod rewrite;
 mod search;
 mod single;
 mod tagging;

@@ -5,7 +5,7 @@
 //! off. So the yes counts only for what the question was about, in the state it was in: rather an alarm too many than one
 //! too few.
 
-use super::{clock, next_time, no_clock};
+use super::{clock, hidden, next_time, no_clock};
 use crate::data;
 use iris_core::time::describe;
 use iris_core::{AlarmApp, AlarmState, Cx, DeviceAction, Reply, Target};
@@ -24,8 +24,8 @@ pub(super) struct Meant {
     pub told: bool,
     /// Something rings: then that is meant, and `due` is what the request takes when it was no alarm.
     pub ringing: bool,
-    /// While something rings: the phone's next alarm is not surely the clock app's, and the question says that when that
-    /// one's rings is not known.
+    /// While something rings: the phone's next alarm is not surely the clock app's, or hidden behind a timer of Iris, and the
+    /// question says that when that one's rings is not known.
     pub foreign: bool,
 }
 
@@ -55,6 +55,8 @@ impl Meant {
 enum Nothing {
     /// The phone names no alarm. Whether every clock app tells it of its alarms is not known, so none may still be set.
     Reported,
+    /// A timer of Iris comes first, and the phone tells of no alarm after it.
+    Hidden,
     /// The next alarm is not, or not surely, one of the clock app, which would turn off its own next one instead.
     OfTheClockApp,
 }
@@ -72,26 +74,28 @@ fn shows(cx: &Cx, ms: i64, time: Time) -> bool {
 
 fn meant(cx: &Cx, state: &AlarmState, time: Time) -> Result<Meant, Nothing> {
     if !state.ringing {
-        let next = state.next.ok_or(Nothing::Reported)?;
-        let foreign = match time {
-            None => state.next_app != AlarmApp::Clock,
-            // whose it is may be unknown here: the clock app looks for the time among its own
-            Some(_) => state.next_app == AlarmApp::Other && shows(cx, next, time),
-        };
-        if foreign {
-            return Err(Nothing::OfTheClockApp);
+        match (state.next, time) {
+            // the clock app looks for the time among its own alarms, which the phone may only not show
+            (None, Some(_)) if state.hidden => {}
+            (None, None) if state.hidden => return Err(Nothing::Hidden),
+            (None, _) => return Err(Nothing::Reported),
+            (Some(_), None) if state.next_app != AlarmApp::Clock => return Err(Nothing::OfTheClockApp),
+            // whose it is may be unknown here, for the same reason
+            (Some(next), Some(_)) if state.next_app == AlarmApp::Other && shows(cx, next, time) => return Err(Nothing::OfTheClockApp),
+            _ => {}
         }
     }
     let next_of_that_time = || time.and_then(|(hour, minute)| next_time(&cx.now, hour, minute)).map(|at| at.as_millisecond());
-    let foreign = state.ringing && time.is_none() && state.next.is_some() && state.next_app != AlarmApp::Clock;
+    let not_the_clock_apps = hidden(state) || state.next.is_some() && state.next_app != AlarmApp::Clock;
+    let foreign = state.ringing && time.is_none() && not_the_clock_apps;
     let known = known(cx, state, time);
     Ok(Meant { due: known.or_else(next_of_that_time), told: known.is_some(), ringing: state.ringing, foreign })
 }
 
-/// Whose the phone's next alarm is, when it is not surely the clock app's.
+/// Whose the phone's next alarm is, when it is not surely the clock app's, or that a timer of Iris hides it.
 fn owner(state: &AlarmState) -> Value {
     let is = |app| (state.next.is_some() && state.next_app == app).then_some(true);
-    json!({"other_app": is(AlarmApp::Other), "app_unknown": is(AlarmApp::Unknown)})
+    json!({"other_app": is(AlarmApp::Other), "app_unknown": is(AlarmApp::Unknown), "hidden_by_timer": hidden(state).then_some(true)})
 }
 
 fn named(time: Time) -> Value {
@@ -120,6 +124,7 @@ fn nothing(cx: &Cx, state: &AlarmState, time: Time, why: Nothing) -> Reply {
             };
             cx.msg(key, &[("when", &when(cx, next))])
         }
+        (Nothing::Hidden, _) => cx.msg("dismiss_hidden", &[]),
         _ => cx.msg("dismiss_none", &[]),
     };
     refuse(text, data::with(named(time), left(cx, state)))
@@ -180,7 +185,7 @@ pub(super) fn ask_dismiss(cx: &mut Cx, time: Time) -> Reply {
         _ if !state.ringing => None,
         (Some(known), _) => Some(cx.msg("dismiss_or_next", &[("when", &known)])),
         (None, Some(_)) => Some(cx.msg("dismiss_or_that_time", &[])),
-        (None, None) => state.next.map(|_| cx.msg("dismiss_or_unknown", &[])),
+        (None, None) => meant.foreign.then(|| cx.msg("dismiss_or_unknown", &[])),
     };
     if let Some(otherwise) = otherwise {
         text = format!("{text} {otherwise}");

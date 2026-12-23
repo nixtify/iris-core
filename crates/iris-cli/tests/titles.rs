@@ -189,3 +189,37 @@ fn offline_a_title_inside_another_word_is_not_named() {
         assert_eq!(left(&s), kept, "{titles:?}: {said}");
     }
 }
+
+#[test]
+fn offline_a_title_is_compared_by_its_words_whatever_stands_between_them() {
+    for (titles, said) in [(["Mathe/Deutsch", "Mathe"], "Mathe Deutsch"), (["E-Mail an Chef", "Chef"], "E-Mail an Chef"), (["Oma – Geburtstag", "Oma"], "Oma Geburtstag"), (["Mathe: Übung 40", "Mathe: Übung 4"], "Mathe Übung 40")] {
+        let mut s = session();
+        remind(&mut s, &titles);
+        s.say(&format!("Lösche die Erinnerung {said}"));
+        assert_eq!(left(&s), [titles[1]], "{said}");
+    }
+}
+
+#[test]
+fn offline_a_yes_deletes_the_reminder_in_the_question_or_none() {
+    let asked = || {
+        let mut s = session();
+        remind(&mut s, &["Müll rausbringen"]);
+        let question = s.say("Lösche die Erinnerung Müll trennen");
+        assert!(question.text.contains("„Müll rausbringen“"), "{}", question.text);
+        let entry = s.store.all(Some(EntryKind::Reminder)).remove(0);
+        (s, entry)
+    };
+    // it has another name by now
+    let (mut s, mut entry) = asked();
+    entry.title = "Müll trennen und Oma".into();
+    s.store.put(entry);
+    s.say("Ja");
+    assert_eq!(left(&s), ["Müll trennen und Oma"]);
+    // it is gone, and another one with its name came
+    let (mut s, entry) = asked();
+    s.store.delete(&entry.id);
+    s.store.put(iris_core::Entry { id: "other".into(), ..entry });
+    s.say("Ja");
+    assert_eq!(left(&s), ["Müll rausbringen"]);
+}

@@ -5,6 +5,7 @@
 //! Käse" and "lösche Milch" need no name.
 
 use crate::{join, strip};
+use crate::denied::exception;
 use iris_core::actions::Args;
 use iris_core::text::capitalise;
 use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill};
@@ -303,7 +304,10 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
         if cx.utt.tokens.iter().any(|t| cx.list("school").contains(&t.norm)) {
             return Some(Reply::failed(cx.msg("school_items", &[])));
         }
-        return refers_to_a_list(cx).then(|| Reply::failed(cx.msg("not_found", &[])));
+        return refers_to_a_list(cx).then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
+    }
+    if let Some(reply) = exception(cx, &hits) {
+        return Some(reply);
     }
     // the same name on two lists: the recent list decides
     if let Some(recent) = cx.recall("list", RECENT_MS).filter(|r| hits.iter().any(|e| e.collection == *r)) {
@@ -406,6 +410,9 @@ fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
     let name = list.clone().unwrap_or_default();
     if items.is_empty() {
         return Some(Reply::done(if list.is_some() { cx.msg("empty", &[("list", &name)]) } else { cx.msg("no_lists", &[]) }));
+    }
+    if let Some(reply) = exception(cx, &[]) {
+        return Some(reply);
     }
     if tick {
         for e in &items {

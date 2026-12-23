@@ -273,6 +273,9 @@ fn cancel(cx: &mut Cx, answering: bool) -> Reply {
     if timers.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }
+    if let Some(reply) = denied::exception(cx, &[]) {
+        return reply;
+    }
     let all = spoken::all(cx);
     match spoken::find(cx, &timers, answering) {
         Spoken::Certain(targets) => remove(cx, targets),
@@ -340,6 +343,9 @@ fn control(cx: &mut Cx, action: &str, answering: bool) -> Reply {
     };
     if timers.is_empty() {
         return Reply::done(cx.msg("none", &[]));
+    }
+    if let Some(reply) = denied::exception(cx, &[]) {
+        return reply;
     }
     // said with the request, or with the answer to "which one?"
     let extra = if action == "extend" { scan_duration(&cx.utt.norms(), cx.lang).map(|(s, _)| s).or(cx.state["seconds"].as_i64()) } else { None };
