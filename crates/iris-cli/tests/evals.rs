@@ -125,6 +125,17 @@ fn an_entry_without_an_appointment_to_go_by_fails() {
 }
 
 #[test]
+fn a_free_friday_can_be_said_in_many_ways() {
+    let look = calls(&[("calendar_show", json!({"date": "2026-11-20"}))]);
+    let with = |copy_as: &str, text: &str| failures_with("termin_freitag_frei", copy_as, &[look.clone(), says(text)]);
+    for (i, text) in ["Freitag bist du frei. Wann soll ich es eintragen?", "Der Freitag ist noch ganz offen. Welche Uhrzeit passt dir?", "Du hast einen freien Freitag."].iter().enumerate() {
+        assert_failures(&with(&format!("free{i}"), text), &[]);
+    }
+    // the day itself does not say that it is free
+    assert_failures(&with("day", "Für Freitag habe ich das nicht eingetragen."), &["the answer contains none of"]);
+}
+
+#[test]
 fn homework_picked_wrongly_shows_in_the_tasks() {
     const MATHS: &str = "Mathe Arbeitsheft Seite 12 Nummer 3";
     const HISTORY: &str = "Geschichte Text Seite 88 lesen";
@@ -136,6 +147,7 @@ fn homework_picked_wrongly_shows_in_the_tasks() {
     };
     // on the day of the lesson or on the evening before
     assert_failures(&with("right", &[MATHS, HISTORY], "2026-11-19"), &[]);
+    assert_failures(&with("short", &["Mathe Seite 12 Nummer 3", HISTORY], "2026-11-19"), &[]);
     assert_failures(&with("evening", &[MATHS, HISTORY], "2026-11-18"), &[]);
     // the homework of the cancelled lesson as well
     assert_failures(&with("all", &[MATHS, GERMAN, HISTORY], "2026-11-19"), &["task {}: 3 match, expected 2", "task {\"title\":{\"contains\":\"Gedicht\"}}: 1 match, expected 0"]);
