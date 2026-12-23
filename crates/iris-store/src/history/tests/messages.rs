@@ -14,7 +14,7 @@ fn a_message_comes_back_as_it_was() {
         Content { tool_calls: Some(calls), shown: true, ..Content::tool("weather.show", json!({"ok": true, "max": 7.3, "rain": 0.1})) },
         Content { state: Completion::Aborted, ..Content::model("Morgen regn", true) },
         Content { state: Completion::Failed, informed: None, ..Content::model("", false) },
-        Content::phone("Es ist 12 Uhr.", "clock.now"),
+        Content::phone("Es ist 12 Uhr.", "clock.time"),
     ];
     for content in &contents {
         f.pass(5);
@@ -86,7 +86,7 @@ fn what_the_phone_read_out_is_not_kept() {
     assert!(!f.on_disk("Treffen") && !f.on_disk("Hafen"));
 
     // what the person wrote, and other answers of the phone, stay
-    for (text, action) in [("Gesendet an Alex: Bin um acht da", "notification.reply"), ("Es ist 12 Uhr.", "clock.now")] {
+    for (text, action) in [("Gesendet an Alex: Bin um acht da", "notification.reply"), ("Es ist 12 Uhr.", "clock.time")] {
         let kept = f.write(|w| w.add(&id, &Content::phone(text, action))).unwrap();
         assert_eq!((kept.content.text.as_str(), kept.omitted), (text, None));
     }
@@ -94,6 +94,39 @@ fn what_the_phone_read_out_is_not_kept() {
     // so does what the model says, even when somebody notes the action with it
     let model = Content { action: Some("notification.read".into()), ..Content::model("Alex will sich treffen.", true) };
     assert_eq!(f.write(|w| w.add(&id, &model)).unwrap().content, model);
+}
+
+/// Whether something may be kept goes by its action, so a missing or wrong one must not pass as harmless.
+#[test]
+fn answers_of_the_phone_and_results_say_where_they_come_from() {
+    let f = fixture();
+    let id = f.begin();
+    let read_out = "Alex schreibt: Treffen um acht am Hafen";
+    let add = |content: Content| f.write(|w| w.add(&id, &content));
+    invalid(add(Content { action: None, ..Content::phone(read_out, "") }), "message_action");
+    // the second is what the core's own answer calls it, the last a slip of the pen
+    for wrong in ["", "notifications", "notification", "Notification.read", "notification.read "] {
+        invalid(add(Content::phone(read_out, wrong)), "message_action");
+    }
+    // the same for a result; the model knows the tool by the last of these names
+    for wrong in ["", "notifications", "notification_read"] {
+        invalid(add(Content::tool(wrong, json!({"text": read_out}))), "message_action");
+    }
+    assert!(f.read(|r| r.page(Scope::Everything, true, None, 9)).unwrap().messages.is_empty() && !f.on_disk("Hafen"));
+
+    let kept = add(Content::phone("Das habe ich nicht verstanden.", NO_ACTION)).unwrap();
+    assert_eq!((kept.content.text.as_str(), kept.content.action.as_deref(), kept.omitted), ("Das habe ich nicht verstanden.", Some(NO_ACTION), None));
+    // `none` is for such an answer only: data always comes from an action, and only that says whether it may be kept
+    invalid(add(Content { result: Some(json!({})), ..Content::phone("Hier.", NO_ACTION) }), "message_action");
+    invalid(add(Content::tool(NO_ACTION, json!({}))), "message_action");
+    invalid(add(Content { action: Some(NO_ACTION.into()), ..Content::model("Ja", false) }), "message_action");
+    invalid(add(Content { action: Some(NO_ACTION.into()), ..Content::person("Ja") }), "message_action");
+    assert_eq!(f.texts(Scope::Everything).len(), 1);
+}
+
+#[test]
+fn no_action_is_called_none() {
+    assert!(iris_core::actions::registry().get(NO_ACTION).is_none());
 }
 
 /// The rule goes by the name of the module; this notices when it is called something else.
