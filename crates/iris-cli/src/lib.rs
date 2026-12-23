@@ -22,11 +22,12 @@
 //! @notice "App" "Title" "Text" reply   a notification of another app; "reply": it can be answered
 //! @fire Title                    the app reports that the reminder or timer with this title went off
 //! @rang Title                    the app rang it with its own scheduler (the core only remembers which one)
+//! @call timer.sequence {"steps": [...]}   a model calls this action (its arguments as JSON); the reply is the core's
 //! > what the user says
 //! < text the reply must contain  (case does not matter)
 //! <! text the reply must not contain
 //! = reminder "Title" 2026-11-11T08:00 repeat=daily
-//! = timer "Title" 600s
+//! = timer "Title" 600s           (step=2: a sequence at its second step, counted over all rounds)
 //! = task "Title" 2026-11-11T08:00 list=Arbeit
 //! = event "Title" 2026-11-11T08:00
 //! = alarm 2026-11-11T07:00
@@ -358,6 +359,15 @@ pub fn run_spec(source: &str) -> (usize, Vec<Failure>) {
                     }
                     continue;
                 }
+                "call" => {
+                    drop(host);
+                    let (action, args) = value.split_once(' ').unwrap_or((value, "{}"));
+                    match serde_json::from_str(args) {
+                        Ok(args) => last = Some(session.engine.execute(action, &args, &session.lang, true)),
+                        Err(e) => fail(e.to_string()),
+                    }
+                    continue;
+                }
                 "advance" => {
                     let (number, unit) = value.split_at(value.len().saturating_sub(1));
                     let scale = match unit {
@@ -480,6 +490,8 @@ fn verify(check: &str, session: &Session, last: Option<&Reply>) -> Result<(), St
                     found.iter().any(|e| e.pending == (part == "open"))
                 } else if let Some(code) = part.strip_prefix("repeat=") {
                     found.iter().any(|e| e.repeat == code)
+                } else if let Some(step) = part.strip_prefix("step=") {
+                    found.iter().filter_map(|e| e.sequence.as_ref()).any(|s| (s.at + 1).to_string() == step)
                 } else if let Some(secs) = part.strip_suffix('s').and_then(|s| s.parse::<i64>().ok()) {
                     found.iter().any(|e| e.duration_ms == secs * 1000)
                 } else {

@@ -50,6 +50,10 @@ drop = ["nochmal", "noch einmal", "später", "erneut", "schlummern", "erinnert w
 lead = ["erstellen", "erstelle", "anlegen", "einrichten", "setze", "setz", "kannst du", "könntest du", "würdest du", "ich möchte", "ich will", "ich muss", "erstelle", "erstell", "stelle", "stell", "lege", "leg", "mache", "mach", "mir", "mich", "eine", "einen", "ein", "neue", "für", "an", "ans", "am", "daran", "dran", "dass ich", "dass", "den", "die", "das", "dem", "zum", "zur", "zu", "und", "oder", "ja", "noch", "dich", "an", "um", "daran"]
 # removed from the end of the title
 trail = ["muss", "soll", "möchte", "will", "müssen", "sollen", "kann", "könnte", "darf", "sollte", "kannst", "an", "ein", "und", "dran", "daran", "denken"]
+# belongs to the request to delete one and not to its name; a word missing here only leads to a question
+delete_words = ["lösche", "lösch", "löschen", "löschst", "entferne", "entfern", "entfernen", "entfernst", "streiche", "streich", "streichen", "streichst", "erinnerung", "erinnerungen", "erinnert", "bitte", "kannst", "könntest", "würdest", "du", "ich", "möchte", "will", "mir", "mich", "der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einer", "meine", "meinen", "meiner", "diese", "dieser", "an", "ans", "am", "im", "in", "um", "für", "zu", "zum", "zur", "mit", "von", "vom", "wegen", "über", "namens", "und", "dass", "jetzt", "wieder", "gleich", "auch", "ja", "nein"]
+# say which one by its place in the list; alone they name none, beside a name they have to stand in the title too
+order_words = ["erste", "ersten", "erster", "zweite", "zweiten", "dritte", "dritten", "letzte", "letzten", "letzter", "vorletzte", "vorletzten", "nächste", "nächsten", "nächster", "neue", "neuen", "neueste", "neuesten", "neuste", "neusten", "alte", "alten", "älteste", "ältesten", "andere", "anderen", "oberste", "obersten", "unterste", "untersten"]
 all = ["alle", "alles", "sämtliche"]
 next = ["nächste", "nächstes", "als nächstes"]
 
@@ -92,6 +96,7 @@ item = "{title} {when}"
 next = "Als Nächstes: {title} {when}."
 card_title = "Erinnerungen"
 deleted = "Erinnerung „{title}“ gelöscht."
+confirm_one = "Soll ich „{title}“ löschen?"
 which_delete = "Welche Erinnerung soll ich löschen?"
 "confirm_all.one" = "Wirklich deine Erinnerung löschen?"
 "confirm_all.other" = "Wirklich alle {n} Erinnerungen löschen?"
@@ -102,6 +107,7 @@ created_tasks_undated = "„{title}“ steht in deiner Aufgabenliste {list}."
 tasks_unreachable = "Deine Aufgaben-App war nicht erreichbar. Ich habe nichts eingetragen."
 calendar_unreachable = "Der Kalender war nicht erreichbar. Ich habe nichts eingetragen."
 kept = "Okay, sie bleiben."
+kept_one = "Okay, sie bleibt."
 not_found = "Diese Erinnerung habe ich nicht gefunden."
 
 [training]

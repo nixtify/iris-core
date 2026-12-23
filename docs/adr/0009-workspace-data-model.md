@@ -65,7 +65,8 @@ can be continued with its context.
    `due_reminders` and plans them. Done and Snooze call `apply`. Until 2.6 the reminders stay in `entries`.
 5. **Timers stay host state** in `entries` (kind TIMER). `Phone::entries` and its siblings shrink to timers. A timer
    lives for minutes, nothing links to it, it needs no search, undo or export, and its buttons (pause, +1 min, restart)
-   act without loading the core. D3 (timer sequences) may revisit this.
+   act without loading the core. D3 (timer sequences, package 2.11) keeps it that way: a sequence is
+   one entry with its steps, and the app moves it on.
 6. Desktop: the same two files, through `iris-store`.
 
 Alternatives:
@@ -427,6 +428,13 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - Not kept: results of the module `notification`, because they are messages of other people, and results over 64 KiB.
   What the model said about them stays. When the phone reads notifications out itself (`notification.read`), its answer is
   their wording, so it is kept without its text. The answer to `notification.reply` holds the person's own words and stays.
+- Whether a result or an answer of the phone may be kept goes by its action alone. So an answer without an action, or with a
+  name the core does not know, is refused. `none` stands for one that comes from no action, such as "I did not understand".
+  Of a result with such a name, as from a tool of an MCP server (0008), only the name is kept (`omitted = foreign`): the call
+  of the model must not stay without an answer.
+- What is said belongs to the conversation that goes on, unless the last message is more than 30 minutes old
+  (`PAUSE_MS`) or it may go to another provider than the one the conversation was held with (`Writer::go_on`).
+- The search index leaves out the characters nobody sees, as the one of the workspace does. The message keeps them.
 - A message is never changed, and there is no undo. Deleting one also deletes what the model made from it: the summary of
   its conversation, and the summary and the title of its topic, unless the person gave the title. The runs that made them
   are due again. No run that was under way at that moment can save its result, whichever conversation it is for

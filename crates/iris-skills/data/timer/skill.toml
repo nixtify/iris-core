@@ -30,6 +30,22 @@ id = "extend"
 [[intent]]
 id = "restart"
 
+# a question that is about a timer only when one has the name in it
+[[intent]]
+id = "query.named"
+
+# a wish for several steps, which only a model can read
+[[intent]]
+id = "sequence"
+
+[[intent]]
+id = "skip"
+
+# "weiter": also an answer to a question ("ohne Namen"), so it ends none
+[[intent]]
+id = "go_on"
+interrupts = false
+
 # answers to the skill's own questions
 [[intent]]
 id = "control.which"

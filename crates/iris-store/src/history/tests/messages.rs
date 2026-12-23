@@ -14,7 +14,7 @@ fn a_message_comes_back_as_it_was() {
         Content { tool_calls: Some(calls), shown: true, ..Content::tool("weather.show", json!({"ok": true, "max": 7.3, "rain": 0.1})) },
         Content { state: Completion::Aborted, ..Content::model("Morgen regn", true) },
         Content { state: Completion::Failed, informed: None, ..Content::model("", false) },
-        Content::phone("Es ist 12 Uhr.", "clock.now"),
+        Content::phone("Es ist 12 Uhr.", "clock.time"),
     ];
     for content in &contents {
         f.pass(5);
@@ -86,7 +86,7 @@ fn what_the_phone_read_out_is_not_kept() {
     assert!(!f.on_disk("Treffen") && !f.on_disk("Hafen"));
 
     // what the person wrote, and other answers of the phone, stay
-    for (text, action) in [("Gesendet an Alex: Bin um acht da", "notification.reply"), ("Es ist 12 Uhr.", "clock.now")] {
+    for (text, action) in [("Gesendet an Alex: Bin um acht da", "notification.reply"), ("Es ist 12 Uhr.", "clock.time")] {
         let kept = f.write(|w| w.add(&id, &Content::phone(text, action))).unwrap();
         assert_eq!((kept.content.text.as_str(), kept.omitted), (text, None));
     }
@@ -94,6 +94,83 @@ fn what_the_phone_read_out_is_not_kept() {
     // so does what the model says, even when somebody notes the action with it
     let model = Content { action: Some("notification.read".into()), ..Content::model("Alex will sich treffen.", true) };
     assert_eq!(f.write(|w| w.add(&id, &model)).unwrap().content, model);
+}
+
+/// Whether something may be kept goes by its action, so a missing or wrong one must not pass as harmless.
+#[test]
+fn answers_of_the_phone_and_results_say_where_they_come_from() {
+    let f = fixture();
+    let id = f.begin();
+    let read_out = "Alex schreibt: Treffen um acht am Hafen";
+    let add = |content: Content| f.write(|w| w.add(&id, &content));
+    invalid(add(Content { action: None, ..Content::phone(read_out, "") }), "message_action");
+    // the second is what the core's own answer calls it, the last a slip of the pen
+    for wrong in ["", "notifications", "notification", "Notification.read", "notification.read "] {
+        invalid(add(Content::phone(read_out, wrong)), "message_action");
+    }
+    invalid(add(Content::tool("", json!({"text": read_out}))), "message_action");
+    assert!(f.read(|r| r.page(Scope::Everything, true, None, 9)).unwrap().messages.is_empty() && !f.on_disk("Hafen"));
+
+    let kept = add(Content::phone("Das habe ich nicht verstanden.", NO_ACTION)).unwrap();
+    assert_eq!((kept.content.text.as_str(), kept.content.action.as_deref(), kept.omitted), ("Das habe ich nicht verstanden.", Some(NO_ACTION), None));
+    // `none` is for such an answer only: data always comes from an action, and only that says whether it may be kept
+    invalid(add(Content { result: Some(json!({})), ..Content::phone("Hier.", NO_ACTION) }), "message_action");
+    invalid(add(Content::tool(NO_ACTION, json!({}))), "message_action");
+    invalid(add(Content { action: Some(NO_ACTION.into()), ..Content::model("Ja", false) }), "message_action");
+    invalid(add(Content { action: Some(NO_ACTION.into()), ..Content::person("Ja") }), "message_action");
+    assert_eq!(f.texts(Scope::Everything).len(), 1);
+}
+
+#[test]
+fn no_action_is_called_none() {
+    assert!(iris_core::actions::registry().get(NO_ACTION).is_none());
+}
+
+/// Text from a web page has them within words, and an emoji of a family is held together by one.
+#[test]
+fn characters_nobody_sees_hide_no_word() {
+    let f = fixture();
+    let id = f.begin();
+    for c in ['\u{ad}', '\u{200b}', '\u{200c}', '\u{200d}', '\u{200e}', '\u{200f}', '\u{2060}', '\u{feff}'] {
+        let text = "Hafermilch 👨👩👧".chars().flat_map(|letter| [letter, c]).collect::<String>();
+        let said = f.say(&id, &text);
+        assert_eq!(said.content.text, text, "the message itself keeps them");
+        for word in ["Hafermilch", "👨👩👧"] {
+            assert_eq!(f.found(word), [said.place], "{word} {c:?}");
+        }
+        assert_sound(&f.raw());
+        f.write(|w| w.forget_message(&said.id)).unwrap();
+        assert!(f.found("Hafermilch").is_empty());
+        assert_sound(&f.raw());
+    }
+}
+
+/// A provider may refuse a conversation in which a call has no answer, so what cannot be kept is kept without its content.
+#[test]
+fn every_call_keeps_an_answer() {
+    let f = fixture();
+    let id = f.begin();
+    let secret = "Treffen um acht am Hafen";
+    // the third is a tool of an MCP server, the last is what the model calls the second one
+    let results = [
+        ("clock.time", None),
+        ("notification.read", Some(Omitted::Private)),
+        ("metrolist.search", Some(Omitted::Foreign)),
+        ("notification_read", Some(Omitted::Foreign)),
+    ];
+    let call = |n: usize| json!({"id": format!("c{n}"), "type": "function", "function": {"name": results[n].0, "arguments": "{}"}});
+    let calls: Vec<Value> = (0..results.len()).map(call).collect();
+    f.write(|w| w.add(&id, &Content { tool_calls: Some(json!(calls)), shown: false, ..Content::model("", false) })).unwrap();
+    for (n, (action, omitted)) in results.into_iter().enumerate() {
+        let result = json!({"ok": true, "text": if omitted.is_some() { secret } else { "12:00" }});
+        let kept = f.write(|w| w.add(&id, &Content { tool_calls: Some(json!([call(n)])), ..Content::tool(action, result.clone()) })).unwrap();
+        assert_eq!((kept.omitted, kept.content.result), (omitted, omitted.is_none().then_some(result)), "{action}");
+        assert_eq!(kept.content.action.as_deref(), Some(action));
+    }
+    let page = f.read(|r| r.page(Scope::Conversation(&id), true, None, 9)).unwrap();
+    let ids = |m: &Message| m.content.tool_calls.as_ref().unwrap().as_array().unwrap().iter().map(|c| c["id"].clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&page.messages[0]), page.messages[1..].iter().flat_map(ids).collect::<Vec<_>>());
+    assert!(!f.on_disk(secret));
 }
 
 /// The rule goes by the name of the module; this notices when it is called something else.

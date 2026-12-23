@@ -1,6 +1,6 @@
 //! Why the history said no. These texts are for logs; what the person reads comes from the language data.
 
-use crate::database::Fault;
+use crate::database::UnknownVersion;
 use crate::text::NameFault;
 use rusqlite::ffi;
 
@@ -43,12 +43,9 @@ impl Error {
     }
 }
 
-impl From<Fault> for Error {
-    fn from(fault: Fault) -> Self {
-        match fault {
-            Fault::UnknownVersion { found, known } => Error::UnknownVersion { found, known },
-            Fault::Sqlite(e) => Error::Sqlite(e),
-        }
+impl From<UnknownVersion> for Error {
+    fn from(UnknownVersion { found, known }: UnknownVersion) -> Self {
+        Error::UnknownVersion { found, known }
     }
 }
 

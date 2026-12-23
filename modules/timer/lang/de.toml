@@ -1,5 +1,7 @@
 [tools]
 "timer.set" = "Einen Timer (Countdown) starten."
+"timer.sequence" = "Mehrere Timer nacheinander als eine Abfolge starten, auch in Runden. Nur wenn etwas nacheinander läuft; was gleichzeitig läuft, sind einzelne timer_set."
+"timer.skip" = "In einer Abfolge sofort zum nächsten Schritt gehen, auch wenn sie wartet oder angehalten ist."
 "timer.cancel" = "Einen laufenden Timer abbrechen. Nur wenn der Nutzer das will."
 "timer.pause" = "Einen laufenden Timer anhalten."
 "timer.resume" = "Einen angehaltenen Timer weiterlaufen lassen."
@@ -8,6 +10,12 @@
 
 [args]
 "timer.set.label" = "Wofür der Timer ist, etwa Nudeln."
+"timer.sequence.steps" = "Mindestens zwei Schritte, die Schritte einer Runde nur einmal."
+"timer.sequence.steps.name" = "Nur wenn der Nutzer sagt, was der Schritt ist."
+"timer.sequence.steps.wait" = "true: nach dem Schritt warten, bis der Nutzer weitermacht."
+"timer.sequence.rounds" = "Wie oft alle Schritte laufen."
+"timer.sequence.label" = "Wofür die Abfolge ist."
+"timer.skip.label" = "Welche Abfolge."
 "timer.cancel.label" = "Welcher Timer; nur nötig, wenn mehrere laufen."
 "timer.cancel.all" = "true, um alle Timer abzubrechen, mit label alle dieses Namens."
 "timer.pause.label" = "Welcher Timer."
