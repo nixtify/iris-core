@@ -60,6 +60,9 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     if call.function.name == select::LOAD {
         return Step::Load;
     }
+    if s.veil.as_ref().is_some_and(|v| v.unresolved(&call.function.arguments)) {
+        return Step::Refuse(json!({"ok": false, "error": "unknown_placeholder"}));
+    }
     let checked = match registry().check_call(&call.function.name, &call.function.arguments, &s.allowed, &s.now) {
         Ok(checked) => checked,
         Err(rejection) => return Step::Refuse(refusal(&rejection)),

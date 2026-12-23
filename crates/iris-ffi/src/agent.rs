@@ -4,7 +4,7 @@
 
 use crate::Phone;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Earlier, Executor, Message, Options, Outcome};
+use iris_agent::{select, Agent, Earlier, Executor, Message, Options, Outcome, Privacy};
 use iris_core::actions::{registry, Checked};
 use iris_core::{Engine, Reply, ReplyKind};
 use serde::{Deserialize, Serialize};
@@ -110,6 +110,9 @@ pub(crate) struct TurnJson {
     /// `[{"role":"user"|"assistant","content","informed"?}]`.
     #[serde(default)]
     history: Vec<Earlier>,
+    /// The names of the phone the model must not read: `{"contacts":[…],"places":[…]}`. Missing: nothing is hidden.
+    #[serde(default)]
+    privacy: Option<Privacy>,
 }
 
 #[derive(Deserialize, Default)]
@@ -263,6 +266,7 @@ impl AgentSlot {
             actions: &actions,
             likely: &likely,
             on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
+            privacy: r.privacy.as_ref(),
         };
         let outcome = agent.start(req, &run);
         let (left_out, informed) = (agent.guidance_left_out().to_vec(), agent.informed());

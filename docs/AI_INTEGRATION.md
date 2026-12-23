@@ -75,6 +75,32 @@ and from the first that has no room on the rest is left out. The answer of `agen
 those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (117 tokens by
 that count) and `reminder` (141) have guidance, so nothing is ever left out.
 
+### Names the model does not read (`iris_agent`, `veil.rs`)
+
+An app that sends `"privacy": {"contacts": [...], "places": [...]}` with `agent_turn` has these names replaced by
+placeholders before a request leaves: `[Kontakt 1]`, `[Ort 1]`, `[Nummer 1]`, numbered by first appearance, the words in
+`lang/agent/<code>.toml`, `[privacy]`. Without the field nothing is replaced and the body is the same as before. A field
+it does not know ends the turn with `protocol`, so a misspelt one sends nothing.
+
+**This is a little care, no anonymisation.** It hides only what the phone names. A name the phone does not know goes
+out, and the words around a placeholder can still tell who is meant.
+
+- **Replaced:** the names, and their parts of at least 3 characters, the longest first, at word ends, whatever the case
+  ("Annas" becomes `[Kontakt 1]s`); without the phone's help, phone numbers (at least 7 digits), mail addresses and IBANs,
+  all as `[Nummer n]`. Dates and times stay. Not replaced: parts that name nobody ("von", `small` in the language file)
+  and names without a letter.
+- **Where:** the sentence, the history, the memory and the tool results, in JSON only the text values. **Not** in the
+  results of modules with `plain_results = true` (`calendar`, `day`, `list`, `reminder`, `school`, `task`): they go out
+  in clear text with every name in them. The instruction itself is not changed; a rule about placeholders follows it.
+- **Everything else is clear text.** The answer, its stream and the arguments of tool calls are turned back before
+  anything reads them; skills, `Phone`, questions, `done` and the store never see a placeholder. So a research question
+  reaches the research service with the real name. What stands behind a placeholder is kept for one turn only.
+- **Letter by letter:** what comes back is exactly what was hidden. "Anna" and "anna" therefore have two placeholders, and
+  so have "Anna" and "Anna Müller": the model does not know that they are one person.
+- **A placeholder nobody handed out** in a tool call, or a misspelt one, refuses the call with `unknown_placeholder`, so it
+  is never stored. In an answer it stays as the model wrote it.
+- **The stream** holds back an open `[` until it is clear whether a placeholder follows.
+
 ### The loop (`Agent`)
 
 1. The model answers with tool calls or text, at most 6 rounds per request. The first 8 calls of an answer are carried

@@ -1,5 +1,6 @@
 [module]
 id = "reminder"
+plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]

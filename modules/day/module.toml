@@ -1,5 +1,6 @@
 [module]
 id = "day"
+plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]

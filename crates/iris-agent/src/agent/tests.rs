@@ -9,6 +9,7 @@ use std::sync::Mutex;
 mod after_results;
 mod days;
 mod guidance;
+mod privacy;
 mod rounds;
 
 /// Answers each request with the next of a list of replies and keeps the requests.
@@ -67,7 +68,7 @@ fn model() -> ModelRef {
 const NOW: i64 = 1_795_006_800_000;
 
 fn request<'a>(text: &'a str, model: &'a ModelRef, actions: &'a [&'a Action]) -> Request<'a> {
-    Request { lang: "de", now_ms: NOW, zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None }
+    Request { lang: "de", now_ms: NOW, zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None, privacy: None }
 }
 
 fn names(request: &Value) -> Vec<String> {

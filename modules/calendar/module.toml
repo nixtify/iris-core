@@ -1,6 +1,7 @@
 [module]
 id = "calendar"
 group = "calendar"
+plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]

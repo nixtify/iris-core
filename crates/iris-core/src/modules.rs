@@ -79,6 +79,8 @@ pub struct Module {
     pub group: Option<String>,
     /// Offered to the model in every request, whatever the request is about (memory, undo).
     pub base: bool,
+    /// The results of its actions go to the model as they are, also when names are hidden (`iris_agent`, `veil.rs`).
+    pub plain_results: bool,
     pub profiles: Vec<Profile>,
     /// The local network's labels for this feature.
     pub labels: HashMap<String, Label>,
@@ -106,6 +108,8 @@ struct Header {
     group: Option<String>,
     #[serde(default)]
     base: bool,
+    #[serde(default)]
+    plain_results: bool,
     profiles: Vec<Profile>,
 }
 
@@ -161,7 +165,7 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
     if actions.is_empty() && file.labels.is_empty() {
         return Err(format!("modules/{dir}/module.toml: neither actions nor labels"));
     }
-    Ok(Module { id, group: file.module.group, base: file.module.base, profiles: file.module.profiles, labels: file.labels, actions, words, skill })
+    Ok(Module { id, group: file.module.group, base: file.module.base, plain_results: file.module.plain_results, profiles: file.module.profiles, labels: file.labels, actions, words, skill })
 }
 
 /// `---\nname: x\ndescription: y\n---\nbody`. None of the three may be empty.

@@ -7,6 +7,7 @@ use crate::select;
 use crate::stream::TextSink;
 use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
 use crate::tier::ModelRef;
+use crate::veil::{self, Privacy, Veil};
 use crate::Error;
 use iris_cloud::Transport;
 use iris_core::actions::{Action, Checked};
@@ -72,6 +73,8 @@ pub struct Request<'a> {
     /// Streams each model reply: gets the text written so far, whole each time. Text before a tool call is shown too
     /// and replaced by the next reply's. `None`: the replies come whole.
     pub on_text: Option<TextSink>,
+    /// The names the model must not read ([`crate::veil`]). `None`: it reads everything as it is.
+    pub privacy: Option<&'a Privacy>,
 }
 
 /// An action that was carried out in this turn.
@@ -125,6 +128,7 @@ struct Session {
     results: bool,
     /// [`Session::results`] when the model was last asked: whether it knew such words when it made the queued calls.
     informed: bool,
+    veil: Option<Veil>,
 }
 
 /// The agent of one conversation: at most one turn at a time, which may wait for a confirmation.
@@ -157,7 +161,14 @@ impl Agent {
         let allowed = all.iter().map(|t| t.id.clone()).collect();
         let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
         self.left_out = guidance.left_out;
-        let mut messages = vec![Message::System { content: prompt::system(request.lang, &now, &guidance.text, request.memory) }];
+        let mut veil = request.privacy.map(|p| Veil::new(p, request.lang));
+        let memory = veil.as_mut().map(|v| v.hide(request.memory));
+        let mut system = prompt::system(request.lang, &now, &guidance.text, memory.as_deref().unwrap_or(request.memory));
+        if let Some(veil) = &veil {
+            system.push_str("\n\n");
+            system.push_str(veil.rule());
+        }
+        let mut messages = vec![Message::System { content: system }];
         let (earlier, informed) = history::sent(request.history);
         messages.extend(earlier);
         messages.push(Message::User { content: request.text.to_string() });
@@ -180,6 +191,7 @@ impl Agent {
             done: Vec::new(),
             results: informed,
             informed,
+            veil,
         });
         self.drive(executor)
     }
@@ -238,10 +250,10 @@ impl Agent {
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
             let (transport, m) = (self.transport.as_ref(), &s.model);
-            let reply = match &s.on_text {
-                Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, &s.messages, &sent, &s.options, sink.clone()),
-                None => provider::complete(transport, &m.provider, &m.model, &s.messages, &sent, &s.options),
-            };
+            let reply = veil::around(s.veil.as_mut(), &s.messages, s.on_text.clone(), |messages, on_text| match on_text {
+                Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, messages, &sent, &s.options, sink),
+                None => provider::complete(transport, &m.provider, &m.model, messages, &sent, &s.options),
+            });
             let reply = match reply {
                 Ok(r) => r,
                 Err(e) => {

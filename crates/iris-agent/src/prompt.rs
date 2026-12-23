@@ -4,7 +4,8 @@
 //!    its form of address (`core/lang/agent/<code>.toml`, `address`);
 //! 2. the technical rules of `core/lang/agent/<code>.toml` (`rules`): the turn's clock, tools, confirmation;
 //! 3. the guidance of the offered modules ([`crate::guidance`]), when one has any;
-//! 4. the memory, when there is some.
+//! 4. the memory, when there is some;
+//! 5. the sentence about placeholders (`[privacy]`), when names are hidden ([`crate::veil`]).
 //!
 //! The parts are separated by a blank line. A change of the pack changes only the first part.
 

@@ -25,3 +25,15 @@ load_module_arg = "Die Module, die du brauchst."
 [address]
 informal = "Du duzt den Nutzer, auch wenn er dich siezt."
 formal = "Du siezt den Nutzer, auch wenn er dich duzt."
+
+# Namen, Orte und Nummern, die das Modell nicht lesen soll (crates/iris-agent/src/veil.rs). Nur wenn die App `privacy`
+# mitschickt, steht rule in der Anweisung und ein Platzhalter wie [Kontakt 1] an der Stelle des Namens.
+[privacy]
+contact = "Kontakt"
+place = "Ort"
+number = "Nummer"
+rule = "Platzhalter wie [Kontakt 1], [Ort 1] und [Nummer 1] (auch für Mailadressen) stehen für echte Namen und Angaben: Übernimm sie unverändert in Antworten und Werkzeuge und erfinde keine; Termine, Aufgaben und Schule zeigen dagegen echte Namen, und wenn dort ein Platzhalter zu keinem Eintrag passt, nenne die gefundenen Einträge, statt nein zu sagen."
+# Womit ein Name im Satz enden kann ("Annas").
+endings = ["s"]
+# Teile eines Namens, die allein niemanden benennen ("von der Heide", "Frau Beispiel", "Bad Musterstadt").
+small = ["der", "die", "das", "den", "dem", "des", "ein", "eine", "mein", "meine", "und", "oder", "von", "vom", "vor", "für", "mit", "bei", "bin", "aus", "auf", "zum", "zur", "van", "ten", "ter", "del", "della", "the", "and", "herr", "frau", "neu", "neue", "alt", "alte", "new", "bad"]
