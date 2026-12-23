@@ -20,7 +20,7 @@ fn a_note_shows_its_tags_wherever_it_is_listed() {
         tag(&f, &id, name);
     }
     let expected = ["\"Eilig\"", "Woche 2", "Woche 10"];
-    let listed = f.look(|r| contents(r, None, Sort::default())).notes;
+    let listed = f.look(|r| names(r, None, Sort::default())).1;
     assert_eq!(listed[0].tags, expected);
     assert!(listed[1].tags.is_empty());
     assert_eq!(f.look(|r| search(r, "binome"))[0].tags, expected);

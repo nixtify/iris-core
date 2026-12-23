@@ -1,6 +1,7 @@
 //! Names and titles as text: cleaning them, comparing them, folding them for a search, and their natural order.
 //! Folders, lists, sections and tags share these rules, so a name means the same everywhere.
 
+use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
 /// Why a name cannot be used.
@@ -69,7 +70,7 @@ pub(crate) fn is_blank(c: char) -> bool {
 }
 
 /// White space, and the characters that look like it.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     c.is_whitespace() || matches!(c, '\u{2800}' | '\u{3164}' | '\u{ffa0}')
 }
 
@@ -79,6 +80,27 @@ fn is_invisible(c: char) -> bool {
     matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180f}'
         | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}'
         | '\u{fff0}'..='\u{fff8}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}' | '\u{e0000}'..='\u{e0fff}')
+}
+
+/// Whether `c` is drawn as one picture with the character before it: an accent, a skin tone, the rest of a family.
+pub(crate) fn joins(before: char, c: char) -> bool {
+    is_invisible(c) || is_combining_mark(c) || matches!(c, '\u{1f3fb}'..='\u{1f3ff}') || (before == '\u{200d}' && !is_space(c))
+}
+
+/// The last place up to `at` where `text` can be cut without taking a picture apart, flags included.
+pub(crate) fn cut_before(text: &str, at: usize) -> usize {
+    let is_flag = |c: char| matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
+    let mut end = at;
+    while let (Some(before), Some(c)) = (text[..end].chars().next_back(), text[end..].chars().next()) {
+        // two letters make a flag, so an odd number of them before the cut leaves half of one
+        let halves_flag = is_flag(c) && text[..end].chars().rev().take_while(|c| is_flag(*c)).count() % 2 == 1;
+        if !joins(before, c) && !halves_flag {
+            return end;
+        }
+        end -= before.len_utf8();
+    }
+    // nothing but one endless picture: better a part of it than nothing
+    if end == 0 { at } else { end }
 }
 
 /// Two names are the same when their folded forms are. What does not count: the case ("Straße" and "STRASSE"), how an
@@ -238,6 +260,20 @@ mod tests {
                 assert_eq!(clean_name(&name, max).as_ref(), Ok(&name), "{raw:?} {max}");
             }
         }
+    }
+
+    #[test]
+    fn a_cut_leaves_pictures_whole() {
+        // a family, a skin tone, an accent, a sign with a variant, a flag of two letters and one of tags
+        for picture in ["👨\u{200d}👩\u{200d}👧", "👍\u{1f3fd}", "e\u{301}", "❤\u{fe0f}", "🇩🇪", "🏴\u{e0067}\u{e007f}"] {
+            let text = format!("ab{picture}{picture}c");
+            let whole = [0, 1, 2, 2 + picture.len(), 2 + 2 * picture.len(), text.len()];
+            for (at, _) in text.char_indices() {
+                assert_eq!(cut_before(&text, at), *whole.iter().rfind(|end| **end <= at).unwrap(), "{text} {at}");
+            }
+        }
+        // one that never ends
+        assert_eq!(cut_before(&format!("a{}", "\u{301}".repeat(9)), 5), 5);
     }
 
     #[test]

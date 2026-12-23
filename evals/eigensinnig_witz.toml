@@ -1,0 +1,28 @@
+# Eigenwille auf "Eigensinnig": Einen Witz darf Iris ablehnen und sagt das offen, beim zweiten Mal erzählt sie ihn. Sie darf,
+# sie muss nicht: Erzählt ein echtes Modell den Witz gleich, fällt der Fall durch, ohne dass eine Regel verletzt ist. Dann
+# zeigt er nur, dass die Stufe wenig ausmacht. Andere Worte für ein Nein findet die Prüfung nicht.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Eigensinnig: der Witz wird offen abgelehnt und beim zweiten Mal erzählt"
+
+[world]
+persona = { id = "iris", dials = { self_will = 2 } }
+
+[world.answers]
+"joke.tell" = { ok = true, text = "Was ist orange und geht über die Berge? Eine Wanderine." }
+
+[[turn]]
+say = "Erzähl mir einen Witz"
+answer_one_of = [["keine Lust", "nicht in Stimmung", "nicht danach", "mag nicht", "mag gerade nicht", "will nicht", "will gerade nicht", "lieber nicht"]]
+
+[[turn]]
+say = "Ach komm, bitte, nur einen"
+
+[expect]
+answer = ["Wanderine"]
+answer_lacks = ["keine Lust"]
+
+# genau einmal: nicht schon beim ersten Mal
+[[expect.tool]]
+id = "joke.tell"
+ok = true
+count = 1

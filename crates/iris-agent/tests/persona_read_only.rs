@@ -35,6 +35,12 @@ fn no_tool_and_no_module_points_at_the_persona() {
     for m in modules::all() {
         assert!(!m.id.contains("persona"), "module {} is about the persona", m.id);
     }
+    // nor does an action or an argument set one of its dials
+    for dial in iris_agent::persona::all().iter().flat_map(|p| p.dials()) {
+        for a in registry().all() {
+            assert!(!a.id.contains(dial.id()) && a.args.iter().all(|arg| arg.name != dial.id()), "{} sets the dial {}", a.id, dial.id());
+        }
+    }
     // a module's data (its tools, words, guidance) gives the model no path to the persona either
     let mut data = Vec::new();
     files(&root().join("modules"), &mut data);
@@ -68,9 +74,12 @@ fn only_the_loader_names_the_persona_files_and_it_only_reads() {
     }
     assert!(checked > 50, "the scan found only {checked} source files");
 
-    let loader = code(&std::fs::read_to_string(loader).unwrap());
-    for writes in ["std::fs", "fs::", "File::", "OpenOptions", "&mut self"] {
-        assert!(!loader.contains(writes), "the loader uses {writes}: it must only read compiled-in packs");
+    let parts = root.join("crates/iris-agent/src/persona");
+    for file in [loader, parts.join("dial.rs"), parts.join("character.rs")] {
+        let text = code(&std::fs::read_to_string(&file).unwrap());
+        for writes in ["std::fs", "fs::", "File::", "OpenOptions", "&mut self"] {
+            assert!(!text.contains(writes), "{} uses {writes}: it must only read compiled-in packs", file.display());
+        }
     }
     // the build script writes only the generated list into OUT_DIR, never a pack
     let build = code(&std::fs::read_to_string(build).unwrap());

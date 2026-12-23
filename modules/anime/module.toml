@@ -54,7 +54,7 @@ exec = "host"
 risk = "act"
 confirm = true
 need = ["tracker"]
-args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "episode", kind = "int", required = true, min = 0, max = 5000 }]
+args = [{ name = "title", kind = "line", required = true, max = 200 }, { name = "episode", kind = "int", required = true, min = 0, max = 5000 }]
 
 [[action]]
 id = "anime.status"
@@ -62,7 +62,7 @@ exec = "host"
 risk = "act"
 confirm = true
 need = ["tracker"]
-args = [{ name = "title", kind = "text", required = true, max = 80 }, { name = "status", kind = "enum", required = true, values = ["watching", "planning", "completed", "paused", "dropped"] }]
+args = [{ name = "title", kind = "line", required = true, max = 200 }, { name = "status", kind = "enum", required = true, values = ["watching", "planning", "completed", "paused", "dropped"] }]
 
 [[action]]
 id = "anime.refresh"
