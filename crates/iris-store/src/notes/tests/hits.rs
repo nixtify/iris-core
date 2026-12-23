@@ -78,3 +78,15 @@ fn only_the_first_hits_are_shown_in_the_order_of_the_search() {
     let all = f.look(|r| search(r, "milch"));
     assert!(hits.first.iter().map(|hit| &hit.row).eq(&all[..50]));
 }
+
+/// Soft hyphens from a web page, and the joiners that make one picture of three.
+#[test]
+fn characters_nobody_sees_hide_no_word() {
+    let f = fixture();
+    let family = "👨\u{200d}👩\u{200d}👧";
+    f.note(None, "Reise", &format!("{family} mit dem Donau\u{ad}dampf\u{200b}schiff {family}"));
+    for query in ["donaudampfschiff", "DONAUDAMPF\u{ad}SCHIFF"] {
+        assert_eq!(shown(&f, query), [pair("Reise", &format!("{family} mit dem [Donau\u{ad}dampf\u{200b}schiff] {family}"))]);
+    }
+    assert_eq!(f.look(|r| contents(r, None, Sort::default())).notes[0].preview, f.body(&f.look(|r| search(r, "reise"))[0].id));
+}

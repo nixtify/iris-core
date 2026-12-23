@@ -2,7 +2,7 @@
 
 use crate::excerpt::{excerpt, marked, Piece};
 use crate::refusal::{Refusal, Result};
-use crate::text::fold_search;
+use crate::text::{fold_search, is_invisible};
 use crate::workspace::{Reader, Table};
 use std::collections::BTreeSet;
 
@@ -92,12 +92,13 @@ pub(crate) fn phrases(word: &str) -> String {
     spellings(word).iter().map(|spelling| format!("\"{}\"", spelling.replace('"', "\"\""))).collect::<Vec<_>>().join(" OR ")
 }
 
-/// The index keeps "ß" apart from "ss", which names and titles do not. So it is asked for both at every place of the
+/// The index has no invisible characters (`schema_v3.sql`), so none is asked for. It keeps "ß" apart from "ss", which
+/// names and titles do not. So it is asked for both at every place of the
 /// word: "Wasserstraße" has one of each, and may be typed or written with two of the same.
 fn spellings(word: &str) -> Vec<String> {
     /// Four places in every combination. Real words have fewer; behind that only "ss" is tried.
     const MOST: usize = 16;
-    let typed = word.to_lowercase();
+    let typed = word.chars().filter(|c| !is_invisible(*c)).collect::<String>().to_lowercase();
     let double = typed.replace('ß', "ss");
     let mut parts = double.split("ss");
     let mut all = vec![parts.next().unwrap_or_default().to_string()];
