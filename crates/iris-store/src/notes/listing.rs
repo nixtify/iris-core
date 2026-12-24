@@ -162,6 +162,29 @@ pub fn names(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<(Vec<F
     Ok((folders, notes))
 }
 
+/// Every folder with how many levels it lies below the top, each right before those in it, and neighbours in the order of
+/// [`names`].
+pub fn folders(r: &Reader, top_level: Sort) -> Result<Vec<(Folder, usize)>> {
+    let mut within: BTreeMap<Option<String>, Vec<Folder>> = BTreeMap::new();
+    for folder in Folder::select(r, "?1 IS NULL ORDER BY position, id", None)? {
+        within.entry(folder.parent_id.clone()).or_default().push(folder);
+    }
+    let mut found = Vec::new();
+    // the next one to be listed is the last
+    let mut open: Vec<(Folder, usize)> = Vec::new();
+    let mut inside = |open: &mut Vec<(Folder, usize)>, parent: Option<String>, sort: Sort, depth: usize| {
+        let mut folders = within.remove(&parent).unwrap_or_default();
+        arrange(&mut folders, sort, |f| (&f.name, f.created_at, f.modified_at));
+        open.extend(folders.into_iter().rev().map(|folder| (folder, depth)));
+    };
+    inside(&mut open, None, top_level, 0);
+    while let Some((folder, depth)) = open.pop() {
+        inside(&mut open, Some(folder.id.clone()), folder.sort, depth + 1);
+        found.push((folder, depth));
+    }
+    Ok(found)
+}
+
 /// Sorts `items`, which come in their manual order; that decides where `sort` finds no difference. `keys` gives an
 /// item's name, creation and last change.
 fn arrange<T>(items: &mut [T], sort: Sort, keys: impl Fn(&T) -> (&str, i64, i64)) {

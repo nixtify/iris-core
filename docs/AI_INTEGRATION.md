@@ -733,8 +733,8 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant for the rest of the conversation.
 - **What the app does without the core**, such as an answer of its own local mode, it reports with
   `IrisCore.acted_elsewhere(action, args)`. That is a request of its own like any other.
-- **The conversation is the limit.** Nothing from before it began is taken back: `began_at` of `agent_turn`, else the
-  moment `set_workspace` was called. After a restart the workspace still knows the steps of the conversation, also those
+- **The conversation is the limit.** Nothing from before it began is taken back: `began_at` of `agent_turn`, or
+  `IrisCore.conversation_began` before a `process`, else the moment `set_workspace` was called. After a restart the workspace still knows the steps of the conversation, also those
   that wrote nothing there: each gets a step in the workspace that says what it did elsewhere. It says so from each change
   on, not only at the end, because the app may end in the middle of a request.
 

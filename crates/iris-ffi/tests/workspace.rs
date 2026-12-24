@@ -107,12 +107,15 @@ fn a_folder_is_listed_with_counts_previews_and_its_path() {
     let all = top(&ws);
     assert_eq!((&all["path"], column(&all["folders"], "name"), column(&all["folders"], "notes")), (&json!([]), vec![json!("Schule")], vec![json!(3)]));
     let inside = query(&ws, json!({"get": "folder", "id": id(&school, 0)}));
-    assert_eq!((&inside["path"], column(&inside["folders"], "name"), column(&inside["notes"], "title")), (&json!(["Schule"]), vec![json!("Mathe")], vec![json!("Bücher"), json!("Termine")]));
+    assert_eq!((&inside["path"], column(&inside["folders"], "name"), column(&inside["notes"], "title")), (&json!([{"id": id(&school, 0), "name": "Schule"}]), vec![json!("Mathe")], vec![json!("Bücher"), json!("Termine")]));
+    let way = json!([{"id": id(&school, 0), "name": "Schule"}, {"id": id(&maths, 0), "name": "Mathe"}]);
     let deep = query(&ws, json!({"get": "folder", "id": id(&maths, 0)}));
-    assert_eq!((&deep["path"], &deep["notes"][0]["preview"]), (&json!(["Schule", "Mathe"]), &json!("a und b")));
+    assert_eq!((&deep["path"], &deep["notes"][0]["preview"]), (&way, &json!("a und b")));
     assert!(deep["notes"][0].get("body").is_none());
+    let folders = query(&ws, json!({"get": "folders", "sort": "name"}));
+    assert_eq!(folders["folders"], json!([{"id": id(&school, 0), "name": "Schule", "depth": 0}, {"id": id(&maths, 0), "name": "Mathe", "depth": 1}]));
     let note = query(&ws, json!({"get": "note", "id": deep["notes"][0]["id"]}));
-    assert_eq!((&note["path"], &note["note"]["body"]), (&json!(["Schule", "Mathe"]), &json!("# Formeln\n**a** und b")));
+    assert_eq!((&note["path"], &note["note"]["body"]), (&way, &json!("# Formeln\n**a** und b")));
 }
 
 #[test]
@@ -133,6 +136,21 @@ fn a_search_shows_where_it_found_the_words() {
     let found = query(&ws, json!({"get": "search", "text": "ausflug"}));
     assert_eq!((&found["total"], &found["hits"][0]["path"], &found["hits"][0]["note"]["title"]), (&json!(1), &json!(["Schule"]), &json!("Termine")));
     assert_eq!(found["hits"][0]["found"], json!([{"text": "Am Montag ", "hit": false}, {"text": "Ausflug", "hit": true}]));
+    assert_eq!((&found["left_out"], &query(&ws, json!({"get": "search", "text": "ausflug 8"}))["left_out"]), (&json!([]), &json!(["8"])));
+}
+
+#[test]
+fn tags_come_with_how_many_notes_carry_them() {
+    let ws = room();
+    let made = apply(&ws, json!([{"do": "note.create", "folder_id": null, "title": "a"}, {"do": "note.create", "folder_id": null, "title": "b"}]));
+    let [a, b] = [0, 1].map(|at| id(&made, at));
+    apply(&ws, json!([{"do": "note.tag", "id": a, "add": ["Schule", "Bio"]}, {"do": "note.tag", "id": b, "add": ["Schule"]}]));
+    let counted = |request: Value| column(&query(&ws, request)["tags"], "notes");
+    assert_eq!(column(&query(&ws, json!({"get": "tags", "notes": []}))["tags"], "name"), ["Bio", "Schule"]);
+    assert_eq!(counted(json!({"get": "tags", "notes": [a, b]})), [1, 2]);
+    assert_eq!(counted(json!({"get": "tags", "notes": [b]})), [0, 1]);
+    assert_eq!(counted(json!({"get": "tags", "notes": []})), [0, 0]);
+    assert_eq!(error(&read(ws.query(json!({"get": "tags", "notes": ["weg"]}).to_string()))), "not_found");
 }
 
 #[test]
@@ -281,7 +299,7 @@ fn the_old_notes_and_items_come_in_once_and_stay() {
     assert_eq!(import(), json!({"ok": true, "notes": 0, "list_items": 0}));
     assert_eq!(titles(&ws), ["Idee", "Unbenannt"]);
     let inbox = query(&ws, json!({"get": "about"}))["inbox"].clone();
-    assert_eq!(query(&ws, json!({"get": "folder", "id": inbox}))["path"], json!(["Eingang"]));
+    assert_eq!(query(&ws, json!({"get": "folder", "id": inbox}))["path"], json!([{"id": inbox, "name": "Eingang"}]));
     let step = ws.store().latest_step(Origin::Import, 0, None).unwrap().unwrap();
     assert_eq!(step.state, State::Kept);
     assert_eq!(error(&read(ws.undo(step.id))), "imported");

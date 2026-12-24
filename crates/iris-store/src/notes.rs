@@ -20,7 +20,7 @@ mod preview;
 mod search;
 
 pub use import::{import, inbox, known_inbox, title_of};
-pub use listing::{all, contents, get, names, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
+pub use listing::{all, contents, folders, get, names, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
 pub use merge::merge;
 pub use search::{hits, search, tagged};
 

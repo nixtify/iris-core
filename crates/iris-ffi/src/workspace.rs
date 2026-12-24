@@ -80,14 +80,19 @@ impl Workspace {
     /// Reads. `request` is one of:
     /// - `{"get":"folder","id":"..."|null,"sort":"manual"|"name"|"created"|"modified","desc":false}`: what lies directly in
     ///   a folder, `null` for the top level. A folder has its own order; `sort` and `desc` are that of the top level and
-    ///   can be missing. Answers `path` (the names from the top level to the folder), `folders` (`{"id","parent_id","name",
+    ///   can be missing. Answers `path` (`{"id","name"}` from the top level to the folder), `folders` (`{"id","parent_id","name",
     ///   "sort","desc","notes","created_at","modified_at"}`, `notes` counts those at any depth) and `notes` (`{"id",
     ///   "folder_id","title","pinned","tags","created_at","modified_at","preview"}`).
+    /// - `{"get":"folders","sort":...,"desc":...}`: every folder, each right before those in it: `folders` (`{"id","name",
+    ///   "depth"}`, 0 at the top level).
     /// - `{"get":"notes"}`: every note, whatever folder it is in, the one changed last first: `notes`, with `body` in place
     ///   of `preview`.
     /// - `{"get":"note","id":"..."}`: `note` with `body`, and the `path` of its folder.
-    /// - `{"get":"search","text":"..."}`: `hits`, the best first (`{"note","path","title","found"}`), and `total`. `title` and
-    ///   `found` are pieces `{"text","hit"}` to show; `found` is empty when only the title fits.
+    /// - `{"get":"search","text":"..."}`: `hits`, the best first (`{"note","path","title","found"}`), `total` and `left_out`. `title` and
+    ///   `found` are pieces `{"text","hit"}` to show; `found` is empty when only the title fits. `left_out` are words of one or two
+    ///   letters that no note has beside the others: the hits were found without them, and the screen says so.
+    /// - `{"get":"tags","notes":["..."]}`: `tags`, every one by name (`{"name","color","notes"}`); `notes` is how many of these
+    ///   notes carry it.
     /// - `{"get":"about"}`: `inbox` (the id of the folder for notes without a place, or null) and `sqlite` (the version of
     ///   the database library).
     pub fn query(&self, request: String) -> String {

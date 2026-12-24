@@ -3,6 +3,7 @@
 use super::answer::{refused, request, Answer};
 use iris_store::notes::{self, folder, Folder, Note, Sort, SortBy};
 use iris_store::search::Piece;
+use iris_store::tags;
 use iris_store::workspace::Reader;
 use iris_store::{refusal, Workspace};
 use serde::Deserialize;
@@ -19,9 +20,16 @@ enum Query {
         #[serde(default)]
         desc: bool,
     },
+    Folders {
+        #[serde(default)]
+        sort: Order,
+        #[serde(default)]
+        desc: bool,
+    },
     Notes {},
     Note { id: String },
     Search { text: String },
+    Tags { notes: Vec<String> },
     About {},
 }
 
@@ -60,6 +68,10 @@ fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
             let lines: Vec<Value> = listing.notes.iter().map(|line| with(note_json(&line.note), "preview", json!(line.preview))).collect();
             json!({"path": path(r, id.as_deref())?, "folders": folders, "notes": lines})
         }
+        Query::Folders { sort, desc } => {
+            let all: Vec<Value> = notes::folders(r, Sort { by: sort.by(), desc })?.iter().map(|(folder, depth)| json!({"id": folder.id, "name": folder.name, "depth": depth})).collect();
+            json!({"folders": all})
+        }
         Query::Notes {} => {
             let all: Vec<Value> = notes::all(r)?.iter().map(|(note, body)| with(note_json(note), "body", json!(body))).collect();
             json!({"notes": all})
@@ -72,14 +84,19 @@ fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
             let hits = notes::hits(r, &text)?;
             let pieces = |pieces: &[Piece]| pieces.iter().map(|p| json!({"text": p.text, "hit": p.hit})).collect::<Vec<_>>();
             let shown: Vec<Value> = hits.first.iter().map(|hit| json!({"note": note_json(&hit.row), "path": hit.path, "title": pieces(&hit.title), "found": pieces(&hit.found)})).collect();
-            json!({"hits": shown, "total": hits.total})
+            json!({"hits": shown, "total": hits.total, "left_out": hits.left_out})
+        }
+        Query::Tags { notes } => {
+            let used: Vec<Value> = tags::usage_among(r, &notes)?.iter().map(|(tag, notes)| json!({"name": tag.name, "color": tag.color, "notes": notes})).collect();
+            json!({"tags": used})
         }
         Query::About {} => json!({"inbox": notes::known_inbox(r)?, "sqlite": iris_store::sqlite_version()}),
     })
 }
 
-fn path(r: &Reader, folder: Option<&str>) -> refusal::Result<Vec<String>> {
-    folder.map_or(Ok(Vec::new()), |id| folder::names_to(r, id))
+fn path(r: &Reader, folder: Option<&str>) -> refusal::Result<Vec<Value>> {
+    let way = folder.map_or(Ok(Vec::new()), |id| folder::way_to(r, id))?;
+    Ok(way.iter().map(|(id, name)| json!({"id": id, "name": name})).collect())
 }
 
 fn with(mut object: Value, key: &str, value: Value) -> Value {

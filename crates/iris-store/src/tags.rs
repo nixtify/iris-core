@@ -9,6 +9,7 @@ use crate::rows::columns;
 use crate::text::{clean_name, fold_name, natural_key};
 use crate::workspace::{link, Edit, Reader, Table};
 use rusqlite::Params;
+use std::collections::BTreeMap;
 
 const NAME_MAX: usize = 40;
 
@@ -64,6 +65,17 @@ pub fn all(r: &Reader) -> Result<Vec<Tag>> {
 pub fn find(r: &Reader, name: &str) -> Result<Option<Tag>> {
     let name = fold_name(name.trim());
     Ok(all(r)?.into_iter().find(|tag| fold_name(&tag.name) == name))
+}
+
+/// Every tag with how many of `notes` carry it, by name.
+pub fn usage_among(r: &Reader, notes: &[String]) -> Result<Vec<(Tag, usize)>> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for note in notes {
+        for tag in of(r, Owner::Note, note)? {
+            *counts.entry(tag.id).or_default() += 1;
+        }
+    }
+    Ok(all(r)?.into_iter().map(|tag| (counts.remove(&tag.id).unwrap_or_default(), tag)).map(|(count, tag)| (tag, count)).collect())
 }
 
 /// Adds a tag and returns its id. A name that another tag has is refused; [`add`] takes the existing one.
