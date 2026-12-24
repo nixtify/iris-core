@@ -44,7 +44,7 @@ neunzig = 90
 
 [time]
 in_words = ["in"]
-and_words = ["und"]
+and_words = ["und", "sowie"]
 clock_markers = ["um", "gegen", "ab", "auf"]
 oclock = ["uhr"]
 half = ["halb"]
@@ -58,7 +58,7 @@ pm = []
 date_fillers = ["am", "den", "dem", "vom"]
 date_joiners = []
 next_words = ["nächsten", "nächste", "nächster", "kommenden", "kommende"]
-every_words = ["jeden", "jede", "jedes"]
+every_words = ["jeden", "jede", "jedes", "jedem", "jeder"]
 [time.units]
 second = ["sekunde", "sekunden", "sek"]
 minute = ["minute", "minuten", "min"]
@@ -113,15 +113,50 @@ afternoon = ["nachmittags", "am nachmittag", "nachmittag"]
 evening = ["abends", "am abend", "abend"]
 night = ["nachts", "in der nacht", "nacht"]
 [time.repeat]
-daily = ["täglich", "jeden tag"]
-weekdays = ["werktags", "an werktagen", "unter der woche"]
-weekly = ["wöchentlich", "jede woche"]
+daily = ["täglich", "jeden tag", "jeden einzelnen tag", "an jedem tag", "alle tage", "täglichen wecker", "tägliche erinnerung"]
+weekdays = ["werktags", "wochentags", "an werktagen", "an wochentagen", "an arbeitstagen", "an allen werktagen", "an allen wochentagen", "an allen arbeitstagen", "jeden werktag", "jeden wochentag", "jeden arbeitstag", "an jedem werktag", "an jedem wochentag", "an jedem arbeitstag", "unter der woche"]
+weekly = ["wöchentlich", "jede woche", "wöchentlichen wecker", "wöchentliche erinnerung"]
 # "jeden Tag außer Sonntag", "aber nicht am Wochenende", "sonntags nicht"
 except = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme von", "aber nicht", "nur nicht"]
+but = ["ohne"]
 not = ["nicht"]
-day_fillers = ["am", "an", "den", "dem", "der"]
+except_behind = ["ausgenommen", "ausgeschlossen"]
+except_lead = ["aber", "nur"]
+day_fillers = ["am", "an", "den", "dem", "der", "zum"]
 day_endings = ["s", "e", "en"]
-weekend = ["wochenende", "wochenenden", "wochenends"]
+weekend = ["wochenende"]
+# without "jeden": "montags", "an Wochenenden", "von Montag bis Freitag", "immer am Montag"
+weekends = ["wochenenden", "wochenends"]
+all_endings = ["s"]
+from = ["von", "vom"]
+through = ["bis"]
+always = ["immer", "stets"]
+# "jeden Tag bis Freitag", "jeden Montag im Dezember", "jeden Tag ab Montag"
+until = ["bis"]
+within = ["im", "ab"]
+starting = ["ab"]
+# what a reminder is about: "morgen an …", "daran, dass …"
+about = ["an", "ans"]
+clause = ["dass", "daran"]
+# noticed, so that nothing wrong is set
+other = '''(?x)\b(?:
+  jede[nrsm]?\ (?:\d+|(?:erste|zweite|dritte|vierte|fünfte|sechste|letzte|vorletzte|andere|übernächste)[nrsm]?)\.?\ (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag|tag|werktag|arbeitstag|woche|monat|jahr|stunde|morgen|abend|nacht)\w*
+ |alle\ (?:\d+|\w+)\ (?:minuten|stunden|tage|wochen|monate|jahre)
+ |jede[nrsm]?\ (?:monat|jahr|quartal|stunde|halbe\ stunde|minute|feiertag|schultag)
+ |monatlich|jährlich|stündlich|vierteljährlich|halbjährlich|(?:zwei|drei|vier)wöchentlich|(?:vier|14-?|14\ )(?:zehn)?tägig
+ |(?:ein|zwei|drei|vier|fünf|sechs)mal\ (?:die|in\ der|pro|am|im)\ (?:tag|woche|monat|jahr)
+ |(?:un)?geraden?\ (?:kalender)?wochen?
+ |(?:nächste|diese|kommende)[nr]?\ woche\b.*\bbis
+)\b'''
+# "jeden Morgen", "Montagabend"; a noon hour is not guessed
+[time.repeat.parts]
+"früh" = "morning"
+morgen = "morning"
+vormittag = "morning"
+mittag = "noon"
+nachmittag = "afternoon"
+abend = "evening"
+nacht = "night"
 
 [dialog]
 fillers = ["bitte", "mal", "ähm", "äh", "hm", "doch", "eben", "halt", "iris", "hey", "hallo", "hi"]
@@ -149,6 +184,11 @@ to = '${1}liste'
 [[repair]]
 re = '^(?:hüge|huge|fuge|hüte)$'
 to = 'füge'
+
+[[normalize]]
+# "Montag-Freitag"
+re = '(?i)\b((?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag)s?) ?[-–] ?((?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonnabend|sonntag)s?)\b'
+to = '${1} bis ${2}'
 
 [[normalize]]
 # the list's name said as two words: "Einkaufs Liste"
@@ -183,6 +223,7 @@ cancelled = "Okay, abgebrochen."
 not_understood = "Das habe ich nicht verstanden."
 action_denied = "Dafür fehlt die Erlaubnis."
 action_unavailable = "Das geht auf diesem Gerät gerade nicht."
+rhythm = "An welchen Tagen und wie oft das sein soll, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 "when.today" = "heute um {time}"

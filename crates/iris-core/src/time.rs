@@ -12,7 +12,9 @@ use jiff::{Timestamp, ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
 
 mod repeat;
+mod rhythm;
 pub use repeat::Repeat;
+pub use rhythm::Unclear;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -70,23 +72,18 @@ pub struct Scan {
     pub expr: TimeExpr,
     /// One flag per token: true where the token was part of the time expression.
     pub used: Vec<bool>,
-    /// It repeats with an exception that is not understood: "jeden Tag außer in den Ferien".
-    pub unclear: bool,
+    /// When it repeats is not understood: nothing may be set.
+    pub unclear: Option<Unclear>,
 }
 
 /// Finds everything about time in `tokens`.
 pub fn scan(tokens: &[&str], lang: &LangPack) -> Scan {
-    repeat::leave_out(tokens, lang, |out| {
-        let mut s = Scanner { t: tokens, lang, expr: TimeExpr::default(), used: vec![false; tokens.len()] };
-        let mut i = 0;
-        while i < tokens.len() {
-            i += if out[i] { 1 } else { s.step(i).max(1) };
-        }
-        if let Some(Repeat::Days(days)) = &s.expr.repeat {
-            s.expr.repeat = Repeat::on(days);
-        }
-        Scan { expr: s.expr, used: s.used, unclear: false }
-    })
+    rhythm::read(tokens, lang, false)
+}
+
+/// The same for a sentence that is about nothing but a time ("Weck mich …"): a day in it that is not understood makes it unclear.
+pub fn scan_whole(tokens: &[&str], lang: &LangPack) -> Scan {
+    rhythm::read(tokens, lang, true)
 }
 
 /// A length of time ("5 minutes", "eine halbe Stunde", "1 hour 30 minutes") and the tokens it used.
@@ -132,6 +129,7 @@ struct Scanner<'a> {
     lang: &'a LangPack,
     expr: TimeExpr,
     used: Vec<bool>,
+    heard: rhythm::Heard,
 }
 
 impl Scanner<'_> {
@@ -152,27 +150,12 @@ impl Scanner<'_> {
         if self.word(i, &w.clock_markers) && self.t.get(i + 1).is_some_and(|next| w.in_words.iter().any(|x| x == next) || w.day_offsets.contains_key(*next)) {
             return self.mark(i, 1);
         }
-        // repetition
-        for (list, rep) in [(&w.repeat.daily, Repeat::Daily), (&w.repeat.weekdays, Repeat::Weekdays), (&w.repeat.weekly, Repeat::Weekly)] {
-            if let Some(n) = LangPack::phrase_at(self.t, i, list) {
-                self.expr.repeat = Some(rep);
-                return self.mark(i, n);
-            }
-        }
-        if self.word(i, &w.every_words) {
-            let (named, end, _) = repeat::days_at(self.t, i + 1, lang);
-            if !named.is_empty() {
-                let mut days = match self.expr.repeat.take() {
-                    Some(Repeat::Days(d)) => d,
-                    _ => Vec::new(),
-                };
-                days.extend(named);
-                self.expr.repeat = Some(Repeat::Days(days));
-                return self.mark(i, end - i);
-            }
+        let n = self.repetition(i);
+        if n > 0 {
+            return n;
         }
         // "heute morgen": a day word that means a part of the day once the day is known
-        if self.expr.day.is_some() && self.expr.period.is_none() {
+        if self.behind_day(i) && self.expr.period.is_none() {
             if let Some(p) = w.period_after_day.get(self.t[i]).and_then(|p| period_of(p)) {
                 self.expr.period = Some(p);
                 return self.mark(i, 1);
@@ -201,9 +184,10 @@ impl Scanner<'_> {
                 return self.mark(i, n);
             }
         }
-        if self.expr.day.is_none() {
+        if self.expr.day.is_none() && !self.beside_repeat(i) {
             let n = self.day(i);
             if n > 0 {
+                self.day_named(i);
                 return self.mark(i, n);
             }
         }
