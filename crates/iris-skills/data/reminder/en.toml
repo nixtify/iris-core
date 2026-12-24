@@ -23,6 +23,12 @@ intent = "create"
 re = '\bremind\w*\b|\b(?:set|create|add|make|schedule)\b.*\breminder\b|\blet me know\b'
 
 [expressions]
+# a yes to "Should I remind you instead?", once the time is taken out of the sentence
+accept = '''(?x)
+  ^(?:(?:yes|yeah|yep|sure|okay|ok|then|but|rather)\ )*
+   (?:yes|sure|but|rather|(?:do|please\ do)(?:\ (?:that|it|so))?|gladly|of\ course|i'd\ like\ that|that\ works
+     |(?:remind\ me|(?:set|make|create)\ (?:me\ )?(?:a|the)\ reminder|a\ reminder)(?:\ (?:instead|then|of\ that|about\ that|about\ it))*)$
+'''
 # the word for the thing: a "not" in front of it is about the request
 subject = '\b(?:remind\w*|let me know)\b'
 # a request to leave the reminders as they are, once the time is taken out of the sentence
