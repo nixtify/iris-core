@@ -7,6 +7,7 @@
 //! JSON, empty for everything else) came later: [`SqliteStore::open`] adds it to a table without it.
 
 mod color;
+pub mod compare;
 mod database;
 mod excerpt;
 pub mod export;

@@ -11,6 +11,7 @@ drafts alike, is `src/workspace/replay.rs`.
 | `begin_draft(step, near)` | Copies the workspace into the draft's file. Then, in one transaction, takes what the step has changed so far out of the workspace and writes the row in `draft`. |
 | `open_draft(id)` | Gives `read`, `edit`, `try_read` and `try_edit` as on the workspace. Everything built on `Reader` and `Edit` (notes, lists, search) works in it unchanged. |
 | `OpenDraft::deletions()` | The rows a yes would delete, see below. |
+| `OpenDraft::diff()`, `compare(table, id)` | What the person sees before the yes, see below. |
 | `freeze_draft(id)` | Ends the building. The draft gets a new `revision` and cannot change any more. |
 | `resume_draft(id)` | Goes on building after the person asked for something else. The old revision is void. |
 | `commit_draft(id, revision)` | The yes: writes the changes of that revision into the workspace, all or nothing. |
@@ -130,6 +131,28 @@ drops or rewrites some of it, the note is a deletion again.
 The note that took others in is held to the same, because to the person it is all the same which one went into which: when
 its own title or text from before the step no longer stands in it, `deletions` names it, although the note stays. A note
 that took nothing in may be rewritten freely, that is a change.
+
+## What the person sees
+
+`diff` has one row for each folder, note, list, section, item, tag and place that is another one after the yes, and the
+counts per table. It is worked out from the draft's file alone, so what the person has changed meanwhile is not in it; the
+commit checks that.
+
+- **Order:** the tree as it is in the draft, by the manual order. What is gone stands where it was. Whatever a row lies in
+  comes first, if it is listed at all: `path` has the names either way.
+- **Kinds:** added, removed, merged (with the note it went into) or kept. A kept row has moved, changed or both and is
+  one row. `from` is the old path, if it lay in something else.
+- **`loses`** marks a kept note that took others in and lost words of its own. Together with the removed rows these are what
+  `deletions` names.
+- **Not listed** is what only follows: the notes in a folder that moved, the subtasks of an item that changed its list, the
+  notes that carried a tag that is gone. The same goes for a row that looks as before.
+- **Values:** `was` and `now` have the columns that differ, a place by its name. Tags given and taken are names.
+- **Text:** the row only has the number of lines that differ. `compare` gives them when the person opens the row: line by
+  line, the words that differ marked, three lines around each change. How a line ends is no difference. If that takes more
+  than **300 ms**, the answer is both texts as they are. Counting for all rows takes **500 ms** at most; after that a
+  number may be too high.
+- A row that was moved away and back counts as moved.
+- In a draft of a part, `unchanged` counts only what the draft knows in full.
 
 ## A part of the workspace
 

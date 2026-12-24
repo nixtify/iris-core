@@ -6,7 +6,7 @@ use super::*;
 use crate::workspace::check;
 use std::collections::BTreeSet;
 
-fn mix(e: &mut Edit, dice: &mut Dice) -> Result<()> {
+pub(super) fn mix(e: &mut Edit, dice: &mut Dice) -> Result<()> {
     match dice.roll(6) {
         0 => tag(e, dice),
         1 | 2 => scribble(e, dice),
@@ -30,7 +30,7 @@ fn mix(e: &mut Edit, dice: &mut Dice) -> Result<()> {
 }
 
 /// Runs up to `count` changes with `edit`. Some are refused, which is fine as long as nothing else goes wrong.
-fn run(f: &Fixture, dice: &mut Dice, count: usize, edit: impl Fn(&mut Dice) -> Result<()>) {
+pub(super) fn run(f: &Fixture, dice: &mut Dice, count: usize, edit: impl Fn(&mut Dice) -> Result<()>) {
     for _ in 0..dice.roll(count + 1) {
         f.pass(1_000);
         match edit(dice) {
@@ -41,7 +41,7 @@ fn run(f: &Fixture, dice: &mut Dice, count: usize, edit: impl Fn(&mut Dice) -> R
 }
 
 /// A small world: whoever changes something in it is likely to meet the other.
-fn started(seed: u64) -> (Fixture, Dice) {
+pub(super) fn started(seed: u64) -> (Fixture, Dice) {
     let f = filled();
     f.user(|e| {
         (0..3).try_for_each(|n| folder(e, &format!("F{n}"), None).map(drop))?;
