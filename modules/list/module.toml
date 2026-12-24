@@ -1,5 +1,6 @@
 [module]
 id = "list"
+plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]

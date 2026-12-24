@@ -57,4 +57,7 @@ id = "set.duration"
 id = "cancel.which"
 
 [[intent]]
+id = "one.confirm"
+
+[[intent]]
 id = "set.name"

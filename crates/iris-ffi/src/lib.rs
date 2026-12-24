@@ -391,7 +391,8 @@ impl IrisCore {
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
     /// `{"text","lang","online","settings":{"mode","tier","private_only","models"},"options":{"deny_data_collection",
-    /// "reasoning","max_tokens"},"memory","history":[{"role","content","informed"}]}`; `mode` is `local`,
+    /// "reasoning","max_tokens"},"memory","history":[{"role","content","informed"}],
+    /// "privacy":{"contacts","places"}}` (`privacy` only when names are to be hidden from the model); `mode` is `local`,
     /// `balanced`, `ai_first`, `mostly_ai` or `only_ai`, `tier` `"auto"` or `{"fixed":"blitz"|"standard"|"max"|"private"}`, a model
     /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","private"}`.
     ///
@@ -470,7 +471,8 @@ impl IrisCore {
         self.engine.lock().unwrap().fired(&id);
     }
 
-    /// The app answered the last sentence itself: "say that again" and "do that again" are no longer the core's.
+    /// The app answered the last sentence itself: "say that again" and "do that again" are no longer the core's. After an
+    /// answer or a question of the model the core knows that itself.
     pub fn answered_elsewhere(&self) {
         self.engine.lock().unwrap().answered_elsewhere();
     }

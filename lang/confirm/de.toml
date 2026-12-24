@@ -18,7 +18,7 @@ doubt = ["wenn", "falls", "sofern", "sobald", "vielleicht", "eventuell", "womög
 
 # Was sich nicht zurückholen lässt (senden, löschen, bezahlen) und die Zustimmung zu einem Online-Dienst führt ein Satz mit
 # einem dieser Wörter nicht aus, auch wenn das Modell ein Ja darin sieht. Iris fragt noch einmal.
-stop = ["nein", "nee", "nö", "stopp", "stop", "halt", "warte", "abbrechen", "abbruch", "lass", "falsch", "aber", "erst", "später"]
+stop = ["nein", "nee", "nö", "stopp", "stop", "halt", "warte", "abbrechen", "abbruch", "lass", "falsch", "aber", "außer", "ausser", "ausgenommen", "ausnahme", "bis", "erst", "später"]
 # Diese ebenso, außer als Begründung in einem eigenen Teilsatz mit einem Wort aus over ("Ja, lösch sie, die brauche ich nicht mehr").
 not = ["nicht", "nichts", "nie", "niemals", "niemand", "ohne", "ungern", "keinesfalls", "keinerlei", "kein", "keine", "keinen", "keinem", "keiner", "keins", "statt", "anstatt", "stattdessen", "sondern"]
 over = ["mehr", "länger"]

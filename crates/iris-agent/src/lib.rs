@@ -25,6 +25,7 @@ pub mod stream;
 mod thinking;
 pub mod tier;
 pub mod tokens;
+mod veil;
 
 pub use agent::{Agent, Begun, Closed, Desk, Done, Executor, Outcome, Prepared, Request};
 pub use confirm::{Question, Refused};
@@ -32,6 +33,7 @@ pub use history::{Earlier, MAX_HISTORY};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};
 pub use tier::{ModelRef, Tier};
+pub use veil::Privacy;
 
 /// What went wrong with a request to a model. The codes are stable; the host words them for the user. Deliberately
 /// without provider text, prompt or key.
