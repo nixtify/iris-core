@@ -66,6 +66,37 @@ fn a_note_that_leaves_every_folder_goes_behind_the_others() {
     assert_eq!(picture(&f).1["note folder_id=null"], ["Idee", "Brüche"]);
 }
 
+/// It cannot say of a folder it does not know that nothing changed in there.
+#[test]
+fn the_diff_counts_only_what_the_draft_knows() {
+    let f = large();
+    let (_, open) = begin(&f, &begin_step(&f), Scope::Folder("Schule".into()));
+    open.edit(|e| set(e, Table::Note, "Brüche", json!({"folder_id": "Archiv"})).and(set(e, Table::Folder, "Schule", json!({"name": "Uni"})))).unwrap();
+    let diff = open.diff().unwrap();
+    let rows: Vec<_> = diff.rows.iter().map(|row| (row.id.as_str(), &row.path[..], row.from.clone())).collect();
+    // the folder has its new name everywhere, except in what was
+    let expected: [(&str, &[String], _); 2] = [("Schule", &[], None), ("Brüche", &["Archiv".into()], Some(vec!["Schule".into(), "Mathe".into()]))];
+    assert_eq!(rows, expected);
+    let unchanged: Vec<_> = diff.counts.iter().map(|(table, counts)| (*table, counts.unchanged)).collect();
+    assert_eq!(unchanged, [(Table::Folder, 1), (Table::Note, 0)]);
+}
+
+#[test]
+fn the_diff_has_what_the_step_did_outside_before_the_draft() {
+    let f = large();
+    let step = begin_step(&f);
+    f.try_edit(&step, |e| {
+        tags::remove(e, tags::Owner::Task, "Milch", "Eilig")?;
+        Ok(set(e, Table::Folder, "Archiv", json!({"name": "Ablage"}))?)
+    })
+    .unwrap();
+    let (_, open) = begin(&f, &step, Scope::Folder("Schule".into()));
+    let diff = open.diff().unwrap();
+    assert_eq!(diff.rows.iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), ["Ablage", "Milch"]);
+    let counts: Vec<_> = diff.counts.iter().map(|(table, counts)| (*table, counts.changed, counts.unchanged)).collect();
+    assert_eq!(counts, [(Table::Folder, 1, 2), (Table::Note, 0, 1), (Table::Task, 1, 0)]);
+}
+
 #[test]
 fn a_draft_of_a_list_holds_its_items() {
     let f = large();
