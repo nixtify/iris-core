@@ -197,6 +197,10 @@ yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "do it", "right", "correct"]
 no = ["no", "nope", "do not", "wrong"]
 done = ["no", "nope", "that is all", "that's all", "that is it", "that's it", "done", "nothing", "nothing else", "thanks", "no thanks", "enough"]
 joiners = ["and"]
+# how the answer to "When?" or "How long?" begins, besides with a time; whatever begins otherwise can be a new request
+time_answer = '''^(?:at|on|in|by|until|till|for|from|after|before|around|about|between|next|this|the|an?|just|maybe|perhaps|probably|preferably|roughly|approximately|sometime|some time|as soon as|once|if|whenever|better|rather|make (?:it|that)|do (?:it|that|\d+|\w+ (?:minutes?|hours?|seconds?))|let s say|lets say|say|not|it|that|when (?:i|you|we|he|she|it|they|the|my)|i (?:d|would|think|guess|say)|i'd|(?:can|could) (?:you|we) (?:do|make|say)|is \d+|as (?:usual|always)|like)\b'''
+# the same for what says so only with a time right behind it: "How about 9", but not "What about the weather"
+time_offer = '^(?:how|what) about(?: (?:at|in|around|on))?\b'
 # "everything but milk": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("all timers but pasta", "but not the milk")
 [dialog.exception]

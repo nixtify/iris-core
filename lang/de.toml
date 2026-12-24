@@ -214,6 +214,10 @@ yes = ["ja", "jo", "jep", "klar", "genau", "mach das", "ja bitte", "okay", "ok",
 no = ["nein", "nö", "ne", "nicht", "lieber nicht", "falsch"]
 done = ["nein", "nö", "das war's", "das wars", "das war alles", "reicht", "das reicht", "fertig", "nichts mehr", "nichts", "danke", "nein danke", "passt"]
 joiners = ["und"]
+# how the answer to "Wann?" or "Wie lange?" begins, besides with a time; whatever begins otherwise can be a new request
+time_answer = '^(?:am|um|in|im|ab|an|bis|gegen|gleich|nach|vor|seit|zu[mr]?|für|so|wenn|sobald|sowie|bevor|ehe|nachdem|vielleicht|lieber|eher|besser|gerne?|(?:ist |das ist )?(?:mir )?(?:egal|wurscht)|sag(?:e|en)? wir|ungefähr|circa|ca|etwa|spätestens|frühestens|kurz|erst|noch|schon|genau|nicht|die|das|der|den|es|uhrzeit|wie (?:immer|üblich|sonst|gewohnt|gehabt|gesagt|gestern|jede[nrs]?|letzte[nrs]?|vorher|beim)|geht|ginge|passt|klappt|reicht|hauptsache|mach \S+ (?:draus|daraus)|was weiß ich|wann (?:es|du|ich|ihr|wir|sie|er|immer|auch|der|die|das))\b'
+# the same for what says so only with a time right behind it: "Wie wäre es mit 9 Uhr", but not "Wie wäre es mit Musik"
+time_offer = '^(?:wie (?:wäre es|wäre|wärs|wär s|ist es|sieht es aus|sieht es) mit|was hältst du von)\b'
 # "alles außer Milch": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("alle Timer, nur die Nudeln nicht", "aber nicht die Milch")
 [dialog.exception]
