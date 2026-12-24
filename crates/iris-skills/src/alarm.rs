@@ -6,11 +6,11 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, ruled_out};
+use crate::denied::{about, exception, ruled_out};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
-use iris_core::{AlarmRequest, Cx, HostError, Reply, Skill, Target};
+use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
 use serde_json::{json, Value};
 
 pub struct Alarm;
@@ -76,6 +76,7 @@ impl Skill for Alarm {
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
             "next" => Some(next(cx)),
+            "dismiss" | "delete" if exception(cx, &[]).is_some() => exception(cx, &[]),
             "dismiss" | "delete" => {
                 // a time names the alarm ("Lösche den Wecker für 15 Uhr"); without one it is the next alarm
                 let expr = scan(&cx.utt.norms(), cx.lang).expr;
@@ -109,9 +110,15 @@ fn named_time(args: &Args) -> Option<(u8, u8)> {
     Some((hour.parse().ok()?, minute.parse().ok()?))
 }
 
-/// The next alarm as a language model sees it, `at` the time the phone reports: without `next` when it reports none.
-fn upcoming(cx: &Cx, at: Option<i64>) -> Value {
-    data::known(json!({"next": at.and_then(|ms| data::local(cx, ms))}))
+/// A timer or reminder of Iris is the phone's next alarm, and the phone tells of none after it.
+fn hidden(state: &AlarmState) -> bool {
+    state.hidden && state.next.is_none()
+}
+
+/// The next alarm as a language model sees it: without `next` when the phone reports none, or cannot show it.
+fn upcoming(cx: &Cx, state: &AlarmState) -> Value {
+    let unseen = hidden(state);
+    data::known(json!({"next": state.next.and_then(|ms| data::local(cx, ms)), "reported": unseen.then_some(false), "hidden_by_timer": unseen.then_some(true)}))
 }
 
 /// An alarm the clock app was asked for: when it rings, or at what time and how it repeats.
@@ -126,18 +133,18 @@ fn requested(cx: &Cx, request: &AlarmRequest) -> Value {
 }
 
 fn next(cx: &mut Cx) -> Reply {
-    let at = cx.host.alarm_state().next;
-    match at.and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
+    let state = cx.host.alarm_state();
+    match state.next.and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
         Some(at) => Reply::done(cx.msg("next", &[("when", &describe(at, &cx.now, cx.lang, false))])),
-        None => Reply::done(cx.msg("none", &[])),
+        None => Reply::done(cx.msg(if hidden(&state) { "hidden" } else { "none" }, &[])),
     }
-    .with_data(upcoming(cx, at))
+    .with_data(upcoming(cx, &state))
 }
 
 fn show(cx: &mut Cx) -> Reply {
     match cx.host.show_alarms() {
         // the clock app shows its list; Android tells Iris only the next alarm
-        Ok(()) => Reply::done(cx.msg("list_opened", &[])).with_data(data::with(json!({"opened": "clock_app"}), upcoming(cx, cx.host.alarm_state().next))),
+        Ok(()) => Reply::done(cx.msg("list_opened", &[])).with_data(data::with(json!({"opened": "clock_app"}), upcoming(cx, &cx.host.alarm_state()))),
         Err(error) => no_clock(cx, &error),
     }
 }

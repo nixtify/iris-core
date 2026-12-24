@@ -13,6 +13,7 @@
 //! @clock missing                 no clock app / @alarms unconfirmed: the clock app gives no receipt
 //! @next_alarm 2026-11-11T07:00   the phone names this alarm; Iris did not set it (or: none)
 //! @next_app other                whose the next alarm is (or: unknown; clock, which it is without this line)
+//! @alarm_hidden yes             a timer of Iris comes first, and the phone names no alarm after it (or: no)
 //! @ringing yes                   an alarm rings, or a timer of the clock app (or: no)
 //! @advance 90s                   time passes (s, m, h)
 //! @ring denied                   timers and reminders cannot ring for want of a permission (or: failed; late: only
@@ -71,6 +72,8 @@ pub struct FakeState {
     pub next_alarm: Option<i64>,
     /// Whose the next alarm is; `None`: the clock app's.
     pub next_app: Option<AlarmApp>,
+    /// The phone's next alarm is one of Iris' own timers: it names none of the user's.
+    pub alarm_hidden: bool,
     pub ringing: bool,
     pub clock_missing: bool,
     /// "denied", "failed", "missing" or "" (works).
@@ -134,8 +137,8 @@ impl Host for FakeHost {
     }
     fn alarm_state(&self) -> AlarmState {
         let s = self.0.lock().unwrap();
-        let next = s.alarms.iter().map(|a| a.at_ms).chain(s.next_alarm).filter(|t| *t > s.now_ms).min();
-        AlarmState { next, next_app: s.next_app.unwrap_or(AlarmApp::Clock), ringing: s.ringing }
+        let next = s.alarms.iter().map(|a| a.at_ms).chain(s.next_alarm).filter(|t| *t > s.now_ms && !s.alarm_hidden).min();
+        AlarmState { next, next_app: s.next_app.unwrap_or(AlarmApp::Clock), hidden: s.alarm_hidden, ringing: s.ringing }
     }
     fn show_alarms(&self) -> Result<(), HostError> {
         if self.0.lock().unwrap().clock_missing { Err(HostError::Unavailable) } else { Ok(()) }
@@ -309,6 +312,7 @@ pub fn run_spec(source: &str) -> (usize, Vec<Failure>) {
                     Ok(app) => host.next_app = Some(app),
                     Err(e) => fail(e.to_string()),
                 },
+                "alarm_hidden" => host.alarm_hidden = value == "yes",
                 "ringing" => host.ringing = value == "yes",
                 "device" => host.device_mode = value.to_string(),
                 "playing" => {

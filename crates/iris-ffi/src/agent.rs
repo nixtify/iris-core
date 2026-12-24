@@ -4,7 +4,7 @@
 use crate::Phone;
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Question, Refused};
+use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Privacy, Question, Refused};
 use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -39,6 +39,9 @@ pub(crate) struct TurnJson {
     /// `[{"role":"user"|"assistant","content","informed"?}]`.
     #[serde(default)]
     history: Vec<Earlier>,
+    /// The names of the phone the model must not read: `{"contacts":[…],"places":[…]}`. Missing: nothing is hidden.
+    #[serde(default)]
+    privacy: Option<Privacy>,
 }
 
 #[derive(Deserialize, Default)]
@@ -120,7 +123,15 @@ impl AgentSlot {
         let (decision, zone, actions, likely, step) = {
             let mut engine = engine.lock().unwrap();
             let ranking = engine.ranking(&r.text, &r.lang);
-            let signals = Signals { text: &r.text, lang: &r.lang, top: ranking.first(), open_question: engine.has_question(), open_confirmation: self.desk.waits(now), online: r.online };
+            let signals = Signals {
+                text: &r.text,
+                lang: &r.lang,
+                top: ranking.first(),
+                open_question: engine.has_question(),
+                open_confirmation: self.desk.waits(now),
+                repeat: engine.can_repeat(&r.text, &r.lang),
+                online: r.online,
+            };
             // the previous request of the conversation, so that a follow-up keeps its tools
             let previous = r.history.iter().rev().find_map(|e| match &e.message {
                 Message::User { content } => Some(engine.ranking(content, &r.lang)),
@@ -150,6 +161,7 @@ impl AgentSlot {
             actions: &actions,
             likely: &likely,
             on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
+            privacy: r.privacy.as_ref(),
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, step, slot: self, replies: RefCell::default() };
         let outcome = agent.start(request, &run);
@@ -228,6 +240,10 @@ impl AgentSlot {
 
     /// The turn's result. A turn that ends with a question is kept for the answer to it.
     fn ended(&self, outcome: Outcome, mut turn: Turn, agent: &Agent, run: Run) -> Value {
+        // after a failure the phone may still answer, and then what it said before is still the last thing said
+        if !matches!(outcome, Outcome::Failed { .. }) {
+            run.engine.lock().unwrap().answered_elsewhere();
+        }
         let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out());
         let engine = run.engine.lock().unwrap();
         let mut turns = self.turns();
