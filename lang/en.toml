@@ -149,7 +149,7 @@ night = "night"
 
 [dialog]
 fillers = ["please", "um", "uh", "hey", "iris", "just"]
-cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now"]
+cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now", "rather not", "not at all", "none", "none of them", "neither"]
 soft = ["oh", "no", "nope", "ok", "okay", "so", "then", "please", "now", "well", "yes"]
 say_again = ["say that again", "repeat that", "what did you say", "pardon"]
 repeat = ["do that again", "once more", "again"]
@@ -181,6 +181,8 @@ before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
 not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
 # a whole request for something not to happen ("Don't call Anna")
 refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
+# a clause that gives the reason for a request beside it ("Turn it up, I can't hear anything")
+reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)'''
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
 
 [format]

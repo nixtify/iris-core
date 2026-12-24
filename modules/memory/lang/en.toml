@@ -10,7 +10,7 @@
 
 [labels]
 memory_recall = { title = "Recall a memory", name = "asking your memory" }
-memory_remember = { title = "Remember this", name = "remembering something", refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never) (?:remember|memorize|save|store|keep|note)\b''' }
+memory_remember = { title = "Remember this", name = "remembering something", refused = '''^(?:no )?(?:(?:please|just|really|better|you) )*(?:don't|dont|do not|never|not|shouldn't|should not) (?:remember|memorize|save|store|keep|note)\b''' }
 
 [confirm]
 "memory.forget" = { words = ["forget", "delet", "remov"], yes = "Yes, forget it" }

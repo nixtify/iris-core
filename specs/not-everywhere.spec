@@ -548,6 +548,209 @@
 = kind done
 = count reminder 2
 
+# ---- "not this, but that": only what is named behind the comma ----
+
+## Lösch die Milch nicht, lösch das Brot
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch die Milch nicht, lösch das Brot
+= kind done
+= item "Milch" list=Einkauf
+= count item 1
+
+## Lösch nicht die Milch, streich das Brot
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch nicht die Milch, streich das Brot
+= kind done
+= item "Milch" list=Einkauf
+= count item 1
+
+## Lösch nicht die Milch, sondern lösch das Brot
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch nicht die Milch, sondern lösch das Brot
+= kind done
+= item "Milch" list=Einkauf
+= count item 1
+
+## Nein, nicht die Milch, lösch das Brot
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Nein, nicht die Milch, lösch das Brot
+= kind done
+= item "Milch" list=Einkauf
+= count item 1
+
+## ticked off
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Hak die Milch nicht ab, hak das Brot ab
+< Brot ist abgehakt
+
+## Don't delete the milk, delete the bread
+@lang en
+> Put milk on the shopping list
+> Put bread on the shopping list
+> Don't delete the milk, delete the bread
+= kind done
+= item "Milk" list=Shopping
+= count item 1
+
+## No, not the milk, delete the bread
+@lang en
+> Put milk on the shopping list
+> Put bread on the shopping list
+> No, not the milk, delete the bread
+= kind done
+= item "Milk" list=Shopping
+= count item 1
+
+## asks: Lösch die Milch nicht, setz Käse auf die Einkaufsliste
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch die Milch nicht, setz Käse auf die Einkaufsliste
+< nichts geändert
+= kind question
+= count item 2
+
+## asks: Lösch nicht alles, lösch die Milch
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch nicht alles, lösch die Milch
+< nichts geändert
+= kind question
+= count item 2
+
+## asks: Leere die Einkaufsliste nicht, lösch das Brot
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Leere die Einkaufsliste nicht, lösch das Brot
+< nichts geändert
+= kind question
+= count item 2
+
+## asks: Milch gibt es nicht, lösch sie
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Milch gibt es nicht, lösch sie
+< nichts geändert
+= kind question
+= count item 2
+
+## is done: Nein, lösch die Milch
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Nein, lösch die Milch
+= kind done
+= item "Brot" list=Einkauf
+= count item 1
+
+## is done: Die Milch brauchen wir nicht, lösch sie
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Die Milch brauchen wir nicht, lösch sie
+= kind done
+= item "Brot" list=Einkauf
+= count item 1
+
+## is done: Ich kann nicht einkaufen, lösch die Milch
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Ich kann nicht einkaufen, lösch die Milch
+= kind done
+= item "Brot" list=Einkauf
+= count item 1
+
+# ---- "Auf welche Liste?" ----
+
+## Nicht auf die Einkaufsliste
+> Setz Käse auf die Liste
+> Nicht auf die Einkaufsliste
+= kind question
+= count item 0
+> Auf die Arbeitsliste
+= item "Käse" list=Arbeit
+
+## Einkaufsliste nicht
+> Setz Käse auf die Liste
+> Einkaufsliste nicht
+= kind question
+= count item 0
+> Auf die Arbeitsliste
+= item "Käse" list=Arbeit
+
+## Nicht Einkauf
+> Setz Käse auf die Liste
+> Nicht Einkauf
+= kind done
+= count item 0
+
+## Keine
+> Setz Käse auf die Liste
+> Keine
+= kind done
+= count item 0
+
+## Auf keine
+> Setz Käse auf die Liste
+> Auf keine
+= kind done
+= count item 0
+
+## Gar nicht
+> Setz Käse auf die Liste
+> Gar nicht
+= kind done
+= count item 0
+
+## Lieber nicht
+> Setz Käse auf die Liste
+> Lieber nicht
+= kind done
+= count item 0
+
+# ---- as it is spoken ----
+
+## nich
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch die Milch nich
+< nichts geändert
+= count item 2
+
+## net
+> Setz Milch auf die Einkaufsliste
+> Setz Brot auf die Einkaufsliste
+> Lösch die Milch net
+< nichts geändert
+= count item 2
+
+## Notiere das jetzt nicht
+> Notiere das jetzt nicht
+= kind done
+= count note 0
+
+## Notiere lieber nichts
+> Notiere lieber nichts
+= kind done
+= count note 0
+
+## Das musst du nicht notieren
+> Das musst du nicht notieren
+= kind done
+= count note 0
+
+## Mach daraus keine Notiz
+> Mach daraus keine Notiz
+= kind done
+= count note 0
+
+## Ich will keine Notiz
+> Ich will keine Notiz
+= kind done
+= count note 0
+
 # ---- The phone ----
 
 ## off is off

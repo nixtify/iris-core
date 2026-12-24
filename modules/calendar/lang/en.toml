@@ -8,7 +8,7 @@
 "calendar.show.days" = "How many days from date on."
 
 [labels]
-calendar_create = { title = "Create an appointment …", name = "creating an appointment", refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never) (?:create|add|make|put|set|schedule|book|plan)\b|\bno (?:new )?(?:appointment|event|meeting)\b''' }
+calendar_create = { title = "Create an appointment …", name = "creating an appointment", refused = '''^(?:no )?(?:(?:please|just|really|better|you) )*(?:don't|dont|do not|never|not|shouldn't|should not) (?:create|add|make|put|set|schedule|book|plan)\b|\bno (?:new )?(?:appointment|event|meeting)\b''' }
 calendar_query = { title = "Appointments", name = "your appointments" }
 
 [confirm]
