@@ -10,6 +10,7 @@ use crate::select;
 use crate::stream::TextSink;
 use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
 use crate::tier::ModelRef;
+use crate::veil::{self, Privacy, Veil};
 use crate::Error;
 use iris_cloud::Transport;
 use iris_core::actions::{Action, Checked};
@@ -90,6 +91,8 @@ pub struct Request<'a> {
     /// Streams each model reply: gets the text written so far, whole each time. Text before a tool call is shown too
     /// and replaced by the next reply's. `None`: the replies come whole.
     pub on_text: Option<TextSink>,
+    /// The names the model must not read ([`crate::veil`]). `None`: it reads everything as it is.
+    pub privacy: Option<&'a Privacy>,
 }
 
 /// An action that was carried out in this turn.
@@ -151,6 +154,7 @@ struct Session {
     informed: bool,
     /// Offered modules whose guidance had no room.
     left_out: Vec<String>,
+    veil: Option<Veil>,
 }
 
 /// Runs the turns of a conversation, one at a time. What waits for the user is on the [`Desk`].
@@ -189,8 +193,15 @@ impl Agent {
         // a call of an available tool that was not sent is checked like any other: it could have been sent
         let allowed = all.iter().map(|t| t.id.clone()).collect();
         let guidance = guidance::offered_from(self.guidance, &offered, request.likely);
-        let (open, quoted) = self.desk.for_model(now.date());
-        let mut system = prompt::system_as(&self.character, request.lang, &now, &guidance.text, request.memory);
+        let (mut open, quoted) = self.desk.for_model(now.date());
+        let mut veil = request.privacy.map(|p| Veil::new(p, request.lang));
+        let memory = veil.as_mut().map(|v| v.hide(request.memory));
+        let mut system = prompt::system_as(&self.character, request.lang, &now, &guidance.text, memory.as_deref().unwrap_or(request.memory));
+        if let Some(veil) = &mut veil {
+            system.push_str("\n\n");
+            system.push_str(veil.rule());
+            open.iter_mut().for_each(|question| veil.hide_values(question));
+        }
         if !open.is_empty() {
             system.push_str("\n\n");
             system.push_str(&confirming::instruction(&open, request.lang));
@@ -220,6 +231,7 @@ impl Agent {
             results: informed || quoted,
             informed: informed || quoted,
             left_out: guidance.left_out,
+            veil,
         };
         self.drive(session, executor)
     }
@@ -319,10 +331,10 @@ impl Agent {
                 sent.push(confirming::tool(&s.lang));
             }
             let (transport, m) = (self.transport.as_ref(), &s.model);
-            let reply = match &s.on_text {
-                Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, &s.messages, &sent, &s.options, sink.clone()),
-                None => provider::complete(transport, &m.provider, &m.model, &s.messages, &sent, &s.options),
-            };
+            let reply = veil::around(s.veil.as_mut(), &s.messages, s.on_text.clone(), |messages, on_text| match on_text {
+                Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, messages, &sent, &s.options, sink),
+                None => provider::complete(transport, &m.provider, &m.model, messages, &sent, &s.options),
+            });
             let reply = match reply {
                 Ok(r) => r,
                 Err(e) => return failed(e, s.done),
