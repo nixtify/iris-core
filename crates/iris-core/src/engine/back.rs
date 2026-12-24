@@ -104,7 +104,7 @@ impl Engine {
 }
 
 /// What cannot be taken back, in the words of the language: "der Wecker, der Anruf".
-fn lasting_words(lang: &LangPack, lasting: &[Value]) -> String {
+pub(super) fn lasting_words(lang: &LangPack, lasting: &[Value]) -> String {
     let mut words: Vec<String> = Vec::new();
     for fact in lasting {
         let action = fact["did"].as_str().unwrap_or_default();

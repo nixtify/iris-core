@@ -70,18 +70,17 @@ pub(crate) enum Does {
 }
 
 /// The question what is meant, when a "not" may ask for the opposite of the request and no expression of the skill explains
-/// it: rather a question too many than the opposite of what was said. `used`: the words of the time.
+/// it, or when it is not clear what a "no" in it corrects: rather a question too many than something else than was meant.
+/// `used`: the words of the time.
 pub(crate) fn doubt(cx: &mut Cx, does: Does, used: &[bool]) -> Option<Reply> {
-    if !unexplained(cx, does, used) {
-        return None;
-    }
-    Some(ask(cx))
+    (cx.utt.correction_unclear || unexplained(cx, does, used)).then(|| ask(cx))
 }
 
 /// The question itself.
 pub(crate) fn ask(cx: &mut Cx) -> Reply {
     cx.ask(UNSURE, Value::Null);
-    Reply::question(cx.lang.messages.get("negation_unclear", &[]))
+    let key = if cx.utt.correction_unclear { "correction_unclear" } else { "negation_unclear" };
+    Reply::question(cx.lang.messages.get(key, &[]))
 }
 
 /// Where the sentence goes on behind a part that says what not to do: "Lösch die Milch nicht, lösch das Brot" goes on with
