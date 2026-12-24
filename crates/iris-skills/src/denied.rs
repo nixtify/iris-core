@@ -17,9 +17,16 @@ pub(crate) fn exception(cx: &Cx, entries: &[Entry]) -> Option<Reply> {
 pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
     let key = match why {
         Unclear::Exception => "exception",
+        Unclear::NothingRepeats => "nothing_repeats",
         Unclear::Rhythm => "rhythm",
     };
     Reply::failed(cx.lang.messages.get(key, &[]))
+}
+
+/// The answer to a time with days left out where nothing repeats: "um 7, sonntags nicht mehr".
+pub(crate) fn nothing_repeats(cx: &Cx) -> Option<Reply> {
+    let found = scan(&cx.utt.norms(), cx.lang);
+    (found.expr.clock.is_some() && found.unclear == Some(Unclear::NothingRepeats)).then(|| unclear(cx, Unclear::NothingRepeats))
 }
 
 /// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence

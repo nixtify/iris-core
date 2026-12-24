@@ -6,7 +6,7 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, answered, doubt, exception, ruled_out, time_denied, unclear, Does, UNSURE};
+use crate::denied::{about, answered, doubt, exception, nothing_repeats, ruled_out, time_denied, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr};
@@ -62,6 +62,9 @@ impl Skill for Alarm {
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
+        if let Some(reply) = nothing_repeats(cx).filter(|_| intent == "set") {
+            return Some(reply);
+        }
         match intent {
             // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
             "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),

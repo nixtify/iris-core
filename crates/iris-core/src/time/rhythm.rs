@@ -10,6 +10,8 @@ use std::ops::Range;
 pub enum Unclear {
     /// It leaves something out that is no weekday: "jeden Tag außer in den Ferien".
     Exception,
+    /// It leaves days out, and nothing repeats they could be left out of: "um 7, Sonntag ausgenommen".
+    NothingRepeats,
     /// Another rhythm than by weekdays, several days without one, or several times: "jeden zweiten Montag".
     Rhythm,
 }
@@ -44,9 +46,13 @@ pub(super) fn read(tokens: &[&str], lang: &LangPack, whole: bool) -> Scan {
         scan.used.iter_mut().zip(out).for_each(|(used, out)| *used |= out);
         return scan;
     }
+    let repeats = scan.expr.repeat.is_some();
+    let left_out = |i: usize| out[i] && day_word(tokens[i], lang).is_some();
     let scan = plain(tokens, lang, whole, &nothing);
-    let unclear = if scan.expr.repeat.is_some() { Some(Unclear::Exception) } else { scan.unclear };
-    Scan { unclear, ..scan }
+    // the day that is left out must not be the one that is taken
+    let taken = scan.expr.repeat.is_some() || (0..tokens.len()).any(|i| left_out(i) && scan.used[i]);
+    let why = if clear && !repeats { Unclear::NothingRepeats } else { Unclear::Exception };
+    Scan { unclear: if taken { Some(why) } else { scan.unclear }, ..scan }
 }
 
 /// The scan without the tokens that are `out`.
@@ -356,12 +362,13 @@ fn exception(tokens: &[&str], lang: &LangPack) -> Option<(Range<usize>, Vec<u8>,
     // "nicht" can belong to what a reminder is about ("daran, nicht am Sonntag zu arbeiten"): only at the end of the sentence
     let at_end = || {
         (0..tokens.len()).find_map(|i| {
-            let from = i + usize::from(is(i, &w.not));
-            let (days, end, clear) = days_at(tokens, from, lang);
-            let behind = from == i && (is(end, &w.not) || is(end, &w.except_behind));
-            let whole = !days.is_empty() && (from > i || behind) && end + usize::from(behind) == tokens.len();
+            let not = LangPack::phrase_at(tokens, i, &w.not);
+            let (days, end, clear) = days_at(tokens, i + not.unwrap_or(0), lang);
+            // "sonntags nicht mehr", or "not on Sundays anymore"
+            let behind = LangPack::phrase_at(tokens, end, if not.is_some() { &w.not_end } else { &w.except_behind });
+            let whole = !days.is_empty() && (not.is_some() || behind.is_some()) && end + behind.unwrap_or(0) == tokens.len();
             let start = i - usize::from(i > 0 && is(i - 1, &w.except_lead));
-            whole.then_some((start..tokens.len(), days, clear || behind))
+            whole.then_some((start..tokens.len(), days, clear || behind.is_some()))
         })
     };
     // "außer Sonntag" stands anywhere, "every day but Sunday" too, but "but" alone is no exception
