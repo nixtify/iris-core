@@ -2,6 +2,7 @@
 //! belong together. The model gets it when it gets the module's tools, and once: for the modules offered from the start
 //! in the system instruction ([`crate::prompt`]), for one loaded later in the result of `load_module`.
 
+use crate::budget;
 use crate::tokens;
 use iris_core::actions::Action;
 use iris_core::modules;
@@ -9,7 +10,7 @@ use iris_core::modules;
 /// Most estimated tokens ([`tokens::estimate`]) of one module's guidance. A test holds every module to it.
 pub const MAX_TOKENS: usize = 300;
 /// Most estimated tokens of all guidance in the system instruction together, with the modules' ids.
-pub const MAX_OFFERED_TOKENS: usize = 800;
+pub const MAX_OFFERED_TOKENS: usize = budget::GUIDANCE;
 
 /// Where the guidance of a module comes from: its id to its text. [`of`], except in tests.
 pub(crate) type Source = fn(&str) -> Option<&'static str>;

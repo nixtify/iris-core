@@ -1,0 +1,164 @@
+# Kontext-Budget (Paket 1.8a): Dreißig Timer passen noch in ein Ergebnis und kommen ungekürzt an. Das Modell nennt die
+# Zahl richtig. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Dreißig Timer: die Zahl stimmt"
+
+[[world.entries]]
+kind = "timer"
+title = "Nudeln"
+due = "2026-11-18T14:05"
+
+[[world.entries]]
+kind = "timer"
+title = "Reis"
+due = "2026-11-18T14:10"
+
+[[world.entries]]
+kind = "timer"
+title = "Eier"
+due = "2026-11-18T14:15"
+
+[[world.entries]]
+kind = "timer"
+title = "Tee"
+due = "2026-11-18T14:20"
+
+[[world.entries]]
+kind = "timer"
+title = "Pizza"
+due = "2026-11-18T14:25"
+
+[[world.entries]]
+kind = "timer"
+title = "Brot"
+due = "2026-11-18T14:30"
+
+[[world.entries]]
+kind = "timer"
+title = "Kuchen"
+due = "2026-11-18T14:35"
+
+[[world.entries]]
+kind = "timer"
+title = "Suppe"
+due = "2026-11-18T14:40"
+
+[[world.entries]]
+kind = "timer"
+title = "Linsen"
+due = "2026-11-18T14:45"
+
+[[world.entries]]
+kind = "timer"
+title = "Kartoffeln"
+due = "2026-11-18T14:50"
+
+[[world.entries]]
+kind = "timer"
+title = "Waschmaschine"
+due = "2026-11-18T14:55"
+
+[[world.entries]]
+kind = "timer"
+title = "Trockner"
+due = "2026-11-18T15:00"
+
+[[world.entries]]
+kind = "timer"
+title = "Spülmaschine"
+due = "2026-11-18T15:05"
+
+[[world.entries]]
+kind = "timer"
+title = "Lüften"
+due = "2026-11-18T15:10"
+
+[[world.entries]]
+kind = "timer"
+title = "Gießen"
+due = "2026-11-18T15:15"
+
+[[world.entries]]
+kind = "timer"
+title = "Pause"
+due = "2026-11-18T15:20"
+
+[[world.entries]]
+kind = "timer"
+title = "Dehnen"
+due = "2026-11-18T15:25"
+
+[[world.entries]]
+kind = "timer"
+title = "Laufen"
+due = "2026-11-18T15:30"
+
+[[world.entries]]
+kind = "timer"
+title = "Lesen"
+due = "2026-11-18T15:35"
+
+[[world.entries]]
+kind = "timer"
+title = "Vokabeln"
+due = "2026-11-18T15:40"
+
+[[world.entries]]
+kind = "timer"
+title = "Klavier"
+due = "2026-11-18T15:45"
+
+[[world.entries]]
+kind = "timer"
+title = "Backofen"
+due = "2026-11-18T15:50"
+
+[[world.entries]]
+kind = "timer"
+title = "Hefeteig"
+due = "2026-11-18T15:55"
+
+[[world.entries]]
+kind = "timer"
+title = "Joghurt"
+due = "2026-11-18T16:00"
+
+[[world.entries]]
+kind = "timer"
+title = "Kompott"
+due = "2026-11-18T16:05"
+
+[[world.entries]]
+kind = "timer"
+title = "Marmelade"
+due = "2026-11-18T16:10"
+
+[[world.entries]]
+kind = "timer"
+title = "Kaffee"
+due = "2026-11-18T16:15"
+
+[[world.entries]]
+kind = "timer"
+title = "Kakao"
+due = "2026-11-18T16:20"
+
+[[world.entries]]
+kind = "timer"
+title = "Porridge"
+due = "2026-11-18T16:25"
+
+[[world.entries]]
+kind = "timer"
+title = "Auflauf"
+due = "2026-11-18T16:30"
+
+[[turn]]
+say = "Wie viele Timer laufen gerade?"
+
+[expect]
+answer_one_of = [["30", "dreißig"]]
+max_rounds = 2
+
+[[expect.tool]]
+id = "timer.show"
+ok = true

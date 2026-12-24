@@ -1,5 +1,5 @@
 [tools]
-"day.overview" = "Einen Überblick über den Tag geben: Wetter und Termine."
+"day.overview" = "Einen Überblick über den Tag geben: Wetter, Schule, Termine und Aufgaben."
 
 [args]
 "day.overview.tomorrow" = "true für morgen."

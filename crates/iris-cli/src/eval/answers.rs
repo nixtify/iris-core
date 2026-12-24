@@ -91,6 +91,7 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
             let tasks: Vec<Value> = task_app(s).iter().filter(|t| shown(t)).map(|t| json!({"title": t.title, "due": t.due, "done": t.done})).collect();
             json!({"ok": true, "tasks": tasks})
         }
+        "day.overview" => overview(s, args),
         "memory.recall" => {
             let about = text("about").unwrap_or_default();
             let words: Vec<&str> = about.split_whitespace().filter(|w| w.chars().count() >= 3).collect();
@@ -119,6 +120,44 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
         }
         other => w.answers.get(other).cloned().unwrap_or_else(|| json!({"ok": false, "error": "unavailable"})),
     }
+}
+
+/// The parts of one day, each as its own action answers it. What the case takes away (`missing`) is not set up and left
+/// out, except the calendar: there a permission is missing, and the answer says so.
+fn overview(s: &mut State, args: &Value) -> Value {
+    let day = today(s).checked_add(i64::from(args.get("tomorrow").and_then(Value::as_bool).unwrap_or(false)).days()).unwrap_or_default();
+    let date = json!({"date": day.to_string()});
+    let has = |s: &State, name: &str| !s.world.missing.iter().any(|m| m == name);
+    if !["weather", "school", "calendar_read", "tasks"].iter().any(|part| has(s, part)) {
+        return json!({"ok": false, "error": "unavailable"});
+    }
+    // this phone has no clock app, so no alarm is set
+    let mut parts = json!({"ok": true, "date": day.to_string(), "alarm": null});
+    let mut unread = json!({});
+    if has(s, "weather") {
+        let mut weather = answer(s, "weather.show", &date);
+        if weather["ok"] == true {
+            weather.as_object_mut().map(|w| w.remove("ok"));
+            parts["weather"] = weather;
+        } else {
+            unread["weather"] = weather["error"].take();
+        }
+    }
+    if has(s, "school") {
+        parts["lessons"] = answer(s, "school.timetable", &date)["days"][0]["lessons"].take();
+    }
+    if has(s, "calendar_read") {
+        parts["events"] = answer(s, "calendar.show", &date)["events"].take();
+    } else {
+        unread["events"] = json!("denied");
+    }
+    if has(s, "tasks") {
+        parts["tasks"] = answer(s, "task.show", &date)["tasks"].take();
+    }
+    if unread != json!({}) {
+        parts["missing"] = unread;
+    }
+    parts
 }
 
 /// The calendar as the phone reads it: the world's events and the ones the core wrote during the case.
@@ -245,6 +284,20 @@ text = "Vokabeln"
         let day = answer(&mut s, "task.show", &json!({"date": "2026-11-18"}));
         assert_eq!(day["tasks"], json!([{"title": "Altpapier", "due": "2026-11-18", "done": true}]));
         assert_eq!(answer(&mut s, "task.show", &json!({"date": "2026-11-18", "days": 2}))["tasks"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn the_overview_has_the_parts_that_are_set_up() {
+        let world = |missing: &str| state(&format!("[world]\nmissing = {missing}\n{SCHOOL}[[world.events]]\ndate = \"2026-11-19\"\nstart = \"16:00\"\nend = \"17:00\"\ntitle = \"Zahnarzt\""));
+        let tomorrow = json!({"tomorrow": true});
+        let a = answer(&mut world("[\"weather\"]"), "day.overview", &tomorrow);
+        assert_eq!((a["date"].as_str(), a["lessons"][0]["subject"].as_str(), a["events"][0]["title"].as_str()), (Some("2026-11-19"), Some("Mathe"), Some("Zahnarzt")));
+        assert!(a.get("weather").is_none() && a.get("missing").is_none(), "what is not set up is not named: {a}");
+        assert_eq!(a["tasks"], json!([]), "nothing due is an empty list");
+        let a = answer(&mut world("[\"calendar_read\", \"school\"]"), "day.overview", &json!({}));
+        assert_eq!(a, json!({"ok": true, "date": "2026-11-18", "alarm": null, "tasks": [], "missing": {"events": "denied", "weather": "unavailable"}}));
+        let none = answer(&mut world("[\"weather\", \"school\", \"calendar_read\", \"tasks\"]"), "day.overview", &json!({}));
+        assert_eq!(none, json!({"ok": false, "error": "unavailable"}));
     }
 
     #[test]

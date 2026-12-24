@@ -57,7 +57,7 @@ subject = "Mathe"
 text = "Arbeitsheft S. 12 Nr. 3"
 done = false
 
-[[world.events]]                       # calendar.show, calendar.next
+[[world.events]]                       # calendar.show, calendar.next, day.overview
 date = "2026-11-20"
 start = "10:00"
 end = "11:00"
