@@ -84,6 +84,38 @@ fn sharp_s_and_double_s_are_the_same() {
     assert_eq!(found(&f, "SPASS"), ["Spaß"]);
 }
 
+/// "aß" has two characters, "ass" has three: the index has only one of them.
+#[test]
+fn a_word_that_is_short_in_one_spelling_is_found_beside_a_longer_one() {
+    let f = fixture();
+    f.note(None, "Sonntag", "Er aß Kuchen, iß mit");
+    f.note(None, "Montag", "Kuchen gebacken");
+    for query in ["er aß kuchen", "iß kuchen", "kuchen ass", "KUCHEN ISS", "aß iß kuchen", "sonntag aß"] {
+        assert_eq!(found(&f, query), ["Sonntag"], "{query}");
+    }
+    // like any other longer word it is not left out
+    f.note(None, "Dienstag", "Torte gebacken");
+    assert!(found(&f, "torte aß").is_empty());
+    assert_eq!(f.look(|r| hits(r, "er aß kuchen")).left_out, Vec::<String>::new());
+}
+
+/// Some keyboards and files write "ö" as an "o" and an accent behind it.
+#[test]
+fn an_accent_typed_by_itself_does_not_make_a_word_longer() {
+    let f = fixture();
+    f.note(None, "Einkauf", "Kuchen, Öl");
+    assert_eq!(found(&f, "kuchen o\u{308}l"), ["Einkauf"]);
+    assert_eq!(found(&f, "kuchen öl"), ["Einkauf"]);
+}
+
+#[test]
+fn a_short_word_in_the_text_ranks_behind_all_words_in_the_title() {
+    let f = fixture();
+    f.note(None, "Arzt am Montag", "");
+    f.note(None, "Arzt, Montag", "am Vormittag");
+    assert_eq!(found(&f, "arzt am montag"), ["Arzt am Montag", "Arzt, Montag"]);
+}
+
 #[test]
 fn a_word_may_have_both_spellings_at_once() {
     let f = fixture();

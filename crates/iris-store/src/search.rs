@@ -2,7 +2,7 @@
 
 use crate::excerpt::{excerpt, marked, Piece, Sought};
 use crate::refusal::{Refusal, Result};
-use crate::text::fold_search;
+use crate::text::{fold_search, is_accent};
 use crate::workspace::{Reader, Table};
 use std::collections::BTreeSet;
 
@@ -20,6 +20,9 @@ pub(crate) struct Found<T> {
 /// a longer word has to narrow the rows down first; a query of short words alone looks at titles only. And a short word
 /// counts in a text only where a word or a number begins, because "am" is somewhere in nearly every text. When no row has
 /// the short words as well, they are left out, and the result says so.
+///
+/// "aß" is a longer word, because it is also written "ass", but the index knows only that spelling. So beside a word it
+/// knows for certain, the texts are read for the other one.
 pub(crate) fn matching<T>(
     r: &Reader,
     table: Table,
@@ -32,22 +35,28 @@ pub(crate) fn matching<T>(
     if short.is_empty() && long.is_empty() {
         return Err(Refusal::invalid("query").into());
     }
-    let long = long.into_iter().map(|(word, folded)| Ok((folded, indexed(r, table, word)?))).collect::<Result<Vec<_>>>()?;
+    let long = long.into_iter().map(|(word, folded)| Long::look_up(r, table, word, folded)).collect::<Result<Vec<_>>>()?;
+    let narrowed = long.iter().any(|word| !word.partly);
     let (mut with_all, mut without_short) = (Ranked::default(), Ranked::default());
     for row in rows {
         let (id, title) = keys(&row);
         let title = fold_search(title);
-        if !long.iter().all(|(word, ids)| title.contains(word) || ids.contains(id)) {
+        let unknown: Vec<&Long> = long.iter().filter(|word| !title.contains(&word.folded) && !word.ids.contains(id)).collect();
+        if unknown.iter().any(|word| !word.partly || !narrowed) {
             continue;
         }
-        let long_in_title = long.iter().all(|(word, _)| title.contains(word));
+        let long_in_title = long.iter().all(|word| title.contains(&word.folded));
         let missing: Vec<Sought> = short.iter().filter(|(_, word)| !title.contains(word)).map(|(_, word)| Sought::beginning(word)).collect();
+        let reads = !unknown.is_empty() || !missing.is_empty() && !long.is_empty();
+        let texts = if reads { texts(&row)? } else { Vec::new() };
+        let has = |word: Sought| texts.iter().any(|text| word.is_in(text));
+        if !unknown.iter().all(|word| has(Sought::anywhere(&word.folded))) {
+            continue;
+        }
         if missing.is_empty() {
             with_all.add(row, long_in_title);
         } else if !long.is_empty() {
-            let texts = texts(&row)?;
-            let found = missing.iter().all(|word| texts.iter().any(|text| word.is_in(text)));
-            if found { with_all.add(row, false) } else { without_short.add(row, long_in_title) }
+            if missing.into_iter().all(has) { with_all.add(row, false) } else { without_short.add(row, long_in_title) }
         }
     }
     let rows = with_all.rows();
@@ -55,6 +64,21 @@ pub(crate) fn matching<T>(
         return Ok(Found { rows, left_out: Vec::new() });
     }
     Ok(Found { rows: without_short.rows(), left_out: short.into_iter().map(|(word, _)| word.to_string()).collect() })
+}
+
+/// A word the index is asked for.
+struct Long {
+    folded: String,
+    /// The rows the index has it in.
+    ids: BTreeSet<String>,
+    /// One of its spellings is too short for the index.
+    partly: bool,
+}
+
+impl Long {
+    fn look_up(r: &Reader, table: Table, word: &str, folded: String) -> Result<Self> {
+        Ok(Self { folded, ids: indexed(r, table, word)?, partly: spellings(word).iter().any(|spelling| is_too_short(spelling)) })
+    }
 }
 
 /// Rows that have the words in the title, and those that have some of them only in the text.
@@ -83,7 +107,12 @@ impl<T> Ranked<T> {
 
 /// Whether the index does not know the word, because no spelling of it has three characters.
 fn is_short(word: &str) -> bool {
-    spellings(word).iter().all(|spelling| spelling.chars().count() < 3)
+    spellings(word).iter().all(|spelling| is_too_short(spelling))
+}
+
+/// An accent is no character of its own in the index, however it is typed.
+fn is_too_short(spelling: &str) -> bool {
+    spelling.chars().filter(|c| !is_accent(*c)).count() < 3
 }
 
 /// The words of a query as they were typed and as they are compared.
