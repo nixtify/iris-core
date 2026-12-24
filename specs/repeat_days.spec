@@ -124,6 +124,25 @@
 > Weck mich sonnabends um 9
 < jeden Samstag um 9:
 
+## alarm, de: a later start is not possible, it would ring before
+> Weck mich jeden Tag ab Montag um 7
+< morgen um 7:
+> Weck mich ab 7. Dezember jeden Montag um 7
+< am Montag um 7:
+> Weck mich jeden Montag um 7 ab dem 7. Dezember
+< am Montag um 7:
+> Weck mich jede Woche am 7. Dezember um 7
+< keinen gestellt
+
+## alarm, de: a start that moves nothing
+> Weck mich ab Freitag jeden Montag um 7
+< jeden Montag um 7:
+
+## alarm, en: a later start is not possible, it would ring before
+@lang en
+> Wake me every day at 7 from Monday
+< have not set one
+
 ## alarm, de: not understood, an exception
 > Weck mich jeden Tag außer Sonntag und an Feiertagen um 7
 < Ausnahme
@@ -186,8 +205,6 @@
 > Weck mich am Wochenende um 9
 < wie oft
 > Weck mich jeden Mittag um 1
-< wie oft
-> Weck mich jeden Tag ab Montag um 7
 < wie oft
 > Weck mich jeden Feiertag um 7
 < wie oft
@@ -800,3 +817,9 @@
 > Move the reminder Grandma from Monday to Friday
 < not changed anything
 = reminder "Call Grandma" 2026-11-10T17:00
+
+## reminder, de: a start named with the month
+> Erinnere mich ab 7. Dezember jeden Montag um 9 an Müll
+= reminder "Müll" 2026-12-07T09:00 repeat=days:1
+> Erinnere mich ab 7. Dezember um 9 an Heizung
+= reminder "Heizung" 2026-12-07T09:00

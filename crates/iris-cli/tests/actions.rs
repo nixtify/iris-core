@@ -380,6 +380,38 @@ fn an_alarm_repeats_on_certain_weekdays_and_the_answer_names_them() {
     }
 }
 
+/// The clock app knows no start day: what should begin later than it would ring first is not set. Asked on Wednesday,
+/// 2026-11-18, 14:00.
+#[test]
+fn a_repeating_alarm_is_not_set_when_it_would_ring_before_its_start() {
+    for (lang, would_ring) in [("de", "am Montag um 7:00 Uhr"), ("en", "on Monday at 7:00")] {
+        let mut s = session(lang);
+        for later in [
+            json!({"type":"alarm.set","time":"07:00","date":"2026-12-07","days":["mon"]}),
+            json!({"type":"alarm.set","time":"07:00","date":"2026-12-07","repeat":"weekly"}),
+        ] {
+            let reply = one(&mut s, later);
+            assert_eq!(reply.kind, ReplyKind::Failed);
+            assert!(reply.text.contains(would_ring), "{lang}: {}", reply.text);
+        }
+        for later in [
+            json!({"type":"alarm.set","time":"07:00","date":"2026-11-20","repeat":"daily"}),
+            json!({"type":"alarm.set","time":"15:00","date":"2026-11-19","repeat":"daily"}),
+            json!({"type":"alarm.set","time":"07:00","date":"2026-11-21","repeat":"weekdays"}),
+            json!({"type":"alarm.set","time":"07:00","date":"2026-11-24","days":["mon","tue"]}),
+        ] {
+            assert_eq!(one(&mut s, later.clone()).kind, ReplyKind::Failed, "{lang}: {later}");
+        }
+        assert!(s.host.0.lock().unwrap().alarms.is_empty(), "{lang}");
+        // a date that moves nothing: the first Monday from it on is the next one anyway
+        for date in ["2026-11-19", "2026-11-21", "2026-11-23"] {
+            done(&one(&mut s, json!({"type":"alarm.set","time":"07:00","date":date,"days":["mon"]})));
+        }
+        let asked: Vec<_> = s.host.0.lock().unwrap().alarms.iter().map(|a| a.at_ms).collect();
+        assert_eq!(asked, [ms("2026-11-23T07:00"); 3], "{lang}");
+    }
+}
+
 #[test]
 fn a_reminder_that_just_rang_is_snoozed_by_the_given_time() {
     let mut s = session("de");

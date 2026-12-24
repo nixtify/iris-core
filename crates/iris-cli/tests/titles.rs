@@ -239,9 +239,15 @@ fn offline_an_alarm_asks_the_clock_app_for_the_days_that_were_said() {
 /// Another rhythm than by weekdays, several days that are not said to repeat, and a second time: a guess would ring on the wrong day.
 #[test]
 fn offline_no_alarm_is_set_when_its_days_are_not_clear() {
-    for said in ["Weck mich jeden zweiten Montag um 7", "Weck mich alle zwei Wochen am Montag um 7", "Weck mich am Montag und Dienstag um 7", "Weck mich jeden Tag ab Montag um 7", "Weck mich montags um 7 und dienstags um 8"] {
+    for said in ["Weck mich jeden zweiten Montag um 7", "Weck mich alle zwei Wochen am Montag um 7", "Weck mich am Montag und Dienstag um 7", "Weck mich montags um 7 und dienstags um 8"] {
         let mut s = session();
         let reply = s.say(said);
         assert_eq!((s.host.0.lock().unwrap().alarms.len(), reply.text.contains("nichts geändert")), (0, true), "{said}");
+    }
+    // the days are clear, but the clock app would ring before the start
+    for said in ["Weck mich jeden Tag ab übermorgen um 7", "Weck mich ab 7. Dezember jeden Montag um 7"] {
+        let mut s = session();
+        let reply = s.say(said);
+        assert_eq!((s.host.0.lock().unwrap().alarms.len(), reply.text.contains("keinen gestellt")), (0, true), "{said}: {}", reply.text);
     }
 }

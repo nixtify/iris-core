@@ -85,7 +85,7 @@ fn meant(cx: &Cx, state: &AlarmState, time: Time) -> Result<Meant, Nothing> {
             _ => {}
         }
     }
-    let next_of_that_time = || time.and_then(|(hour, minute)| next_time(&cx.now, hour, minute)).map(|at| at.as_millisecond());
+    let next_of_that_time = || time.and_then(|(hour, minute)| next_time(&cx.now, hour, minute)).map(|z| z.timestamp().as_millisecond());
     let not_the_clock_apps = hidden(state) || state.next.is_some() && state.next_app != AlarmApp::Clock;
     let foreign = state.ringing && time.is_none() && not_the_clock_apps;
     let known = known(cx, state, time);

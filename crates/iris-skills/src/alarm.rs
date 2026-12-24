@@ -9,7 +9,7 @@ use crate::data;
 use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
+use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr};
 use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
 use jiff::ToSpan;
 use serde_json::{json, Value};
@@ -36,7 +36,7 @@ impl Skill for Alarm {
                 // with a date the plan resolved the moment; without one it is the next time the clock shows it
                 let at = match args.at_ms() {
                     Some(ms) => jiff::Timestamp::from_millisecond(ms).ok()?,
-                    None => next_time(&cx.now, hour, minute)?,
+                    None => next_time(&cx.now, hour, minute)?.timestamp(),
                 };
                 // certain weekdays win over a plain repetition
                 let repeat = Repeat::on(&args.weekdays("days")).or(match args.text("repeat") {
@@ -95,10 +95,12 @@ impl Skill for Alarm {
 }
 
 /// The next moment the clock shows `hour:minute`: today when it is still ahead, otherwise tomorrow.
-fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Timestamp> {
+fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Zoned> {
     let today = now.date().at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()?;
-    let at = if today.timestamp() > now.timestamp() { today } else { now.date().tomorrow().ok()?.at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()? };
-    Some(at.timestamp())
+    if today.timestamp() > now.timestamp() {
+        return Some(today);
+    }
+    now.date().tomorrow().ok()?.at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()
 }
 
 /// The time of an alarm the assistant was told, as hour and minute.
@@ -186,33 +188,30 @@ fn set(cx: &mut Cx) -> Reply {
             return Reply::question(cx.msg(key, &[]));
         }
     };
-    if starts_later(&expr, &resolved, cx) {
-        return unclear(cx, Unclear::Rhythm);
-    }
     let z = resolved.at.to_zoned(cx.now.time_zone().clone());
     request(cx, resolved.at, (z.hour() as u8, z.minute() as u8), resolved.repeat)
 }
 
 /// Asks the clock app for the alarm that rings at `at`, or from then on at `hour:minute` on the days of `repeat`.
 fn request(cx: &mut Cx, at: jiff::Timestamp, (hour, minute): (u8, u8), repeat: Option<Repeat>) -> Reply {
-    let weekday = |at: jiff::Timestamp| at.to_zoned(cx.now.time_zone().clone()).weekday().to_monday_one_offset() as u8;
+    let weekday = |z: &jiff::Zoned| z.weekday().to_monday_one_offset() as u8;
+    let start = at.to_zoned(cx.now.time_zone().clone());
     // "every week" is every week on the day of the date
-    let repeat = repeat.and_then(|r| if r == Repeat::Weekly { Repeat::on(&[weekday(at)]) } else { Some(r) });
-    // the days the clock app repeats it on (Monday = 1)
-    let days = repeat.as_ref().map(Repeat::days).unwrap_or_default();
-    let at = (0..7).filter_map(|n| at.to_zoned(cx.now.time_zone().clone()).checked_add(n.days()).ok()).map(|z| z.timestamp()).find(|at| days.contains(&weekday(*at))).unwrap_or(at);
-    let when = match &repeat {
-        None => describe(at, &cx.now, cx.lang, false),
-        Some(repeat) => cx.msg("repeating_when", &[("repeat", &repeat.spoken(cx.lang)), ("time", &clock(cx, hour, minute))]),
+    let repeat = repeat.and_then(|r| if r == Repeat::Weekly { Repeat::on(&[weekday(&start)]) } else { Some(r) });
+    let Some(repeat) = repeat else {
+        return send(cx, &AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days: Vec::new() }, &describe(at, &cx.now, cx.lang, false));
     };
-    send(cx, &AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days }, &when)
-}
-
-/// Whether a repeating alarm should start later than the clock app would ring it first ("jeden Tag ab Montag"): it takes no
-/// start day.
-fn starts_later(expr: &TimeExpr, resolved: &Resolved, cx: &Cx) -> bool {
-    let of_days = !matches!(expr.repeat, None | Some(Repeat::Weekly));
-    of_days && expr.day.is_some() && resolve(&TimeExpr { day: None, ..expr.clone() }, &cx.now, HalfDay::AsSaid).is_ok_and(|soon| soon.at != resolved.at)
+    // the days the clock app repeats it on (Monday = 1), and the first one from a moment on
+    let days = repeat.days();
+    let first = |from: &jiff::Zoned| (0..7).filter_map(|n| from.checked_add(n.days()).ok()).find(|z| days.contains(&weekday(z)));
+    let first_wanted = first(&start).unwrap_or(start);
+    // it takes no start day and rings on the first of the days there is
+    if let Some(sooner) = next_time(&cx.now, hour, minute).and_then(|z| first(&z)).filter(|z| z.date() < first_wanted.date()) {
+        let when = describe(sooner.timestamp(), &cx.now, cx.lang, false);
+        return Reply::failed(cx.msg("no_start_day", &[("when", &when)])).with_error("no_start_day", json!({"would_ring": data::local(cx, sooner.timestamp().as_millisecond())}));
+    }
+    let when = cx.msg("repeating_when", &[("repeat", &repeat.spoken(cx.lang)), ("time", &clock(cx, hour, minute))]);
+    send(cx, &AlarmRequest { at_ms: first_wanted.timestamp().as_millisecond(), hour, minute, days }, &when)
 }
 
 /// Hands the alarm to the clock app and says what is known: set (confirmed), handed over (no receipt) or not possible.
