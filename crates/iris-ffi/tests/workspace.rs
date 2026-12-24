@@ -1,6 +1,7 @@
 //! The workspace across the boundary, as a screen uses it. Invented examples.
 
 use iris_ffi::{Workspace, WorkspaceError, WorkspaceListener};
+use iris_store::tags;
 use iris_store::workspace::{Origin, State};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -152,6 +153,13 @@ fn tags_come_with_how_many_notes_carry_them() {
     let counted = |request: Value| column(&query(&ws, request)["tags"], "notes");
     assert_eq!(column(&query(&ws, json!({"get": "tags", "notes": []}))["tags"], "name"), ["Bio", "Schule"]);
     assert_eq!(counted(json!({"get": "tags", "notes": [a, b]})), [1, 2]);
+    let colors = |ws: &Workspace| column(&query(ws, json!({"get": "tags", "notes": []}))["tags"], "color");
+    assert_eq!(colors(&ws), ["", ""]);
+    let store = ws.store();
+    let school = store.try_read(|r| tags::find(r, "Schule")).unwrap().unwrap();
+    let step = store.begin_step(Origin::User, None, "").unwrap();
+    store.try_edit(&step, |e| tags::set_color(e, &school.id, "blue")).unwrap();
+    assert_eq!(colors(&ws), ["", "blue"]);
     assert_eq!(counted(json!({"get": "tags", "notes": [b]})), [0, 1]);
     assert_eq!(counted(json!({"get": "tags", "notes": []})), [0, 0]);
     assert_eq!(error(&read(ws.query(json!({"get": "tags", "notes": ["weg"]}).to_string()))), "not_found");

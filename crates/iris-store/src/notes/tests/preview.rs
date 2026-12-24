@@ -31,6 +31,8 @@ fn a_line_that_repeats_the_title_is_passed_over() {
         assert_eq!(line(body), "Milch", "{body:?}");
     }
     assert_eq!([line("# Einkauf"), line("Einkauf")], ["", ""]);
+    // called by its first line as it stands there
+    assert_eq!(preview("# Einkauf", "# Einkauf\nMilch"), "Milch");
     assert_eq!(line("# Einkauf am Samstag\nMilch"), "Einkauf am Samstag");
 }
 

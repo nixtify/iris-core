@@ -220,7 +220,7 @@ fn tags_are_counted_among_some_notes() {
     };
     let counted = |bio, german| vec![("Alt".to_string(), 0), ("Bio".to_string(), bio), ("Deutsch".to_string(), german)];
     assert_eq!(found(&["Referat", &other]), counted(1, 2));
-    assert_eq!(found(&["Referat"]), counted(0, 1));
+    assert_eq!(found(&["Referat", "Referat"]), counted(0, 1));
     assert_eq!(found(&[]), counted(0, 0));
     assert!(ws.try_read(|r| usage_among(r, &["weg".to_string()])).is_err());
 }
