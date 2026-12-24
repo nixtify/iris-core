@@ -10,14 +10,16 @@
 //! reaches them (`tests/persona_read_only.rs`). An imported pack (roadmap C6) goes through the same [`Persona::parse`].
 
 use crate::tokens;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 mod character;
+mod choice;
 mod dial;
 
 pub use character::{Character, NoSuchChoice};
+pub use choice::{Fallback, Part};
 pub use dial::{Bounds, Dial, Problem, Step};
 
 /// The language every pack must have and every other language falls back to.
@@ -50,7 +52,7 @@ pub struct Config {
 }
 
 /// How the persona addresses the user.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Address {
     /// du, tu
@@ -85,6 +87,8 @@ pub struct Persona {
     voice: Option<String>,
     avatar: Option<String>,
     texts: BTreeMap<String, String>,
+    /// Per language: [`Persona::tokens_max`].
+    tokens_max: BTreeMap<String, usize>,
 }
 
 /// Why a pack was refused. `pack` is its directory.
@@ -173,6 +177,7 @@ impl Persona {
             checked.insert(code.clone(), text.to_string());
         }
         let dials = dial::check(raw.dial, &languages, config).map_err(|(at, problem)| Error::Dial { pack: pack(), at, problem })?;
+        let mut tokens_max = BTreeMap::new();
         for (code, text) in &checked {
             // every position of the dials must fit, so the longest one of each counts
             let longest: Vec<(&Dial, usize)> = dials.iter().map(|d| (d, d.longest(code))).collect();
@@ -181,8 +186,9 @@ impl Persona {
                 let with = longest.iter().map(|(d, n)| format!("{} {n}", d.id())).collect::<Vec<_>>().join(", ");
                 return Err(Error::TooLong { pack: pack(), code: code.clone(), with, tokens, max: config.max_tokens });
             }
+            tokens_max.insert(code.clone(), tokens);
         }
-        Ok(Self { id, name, address, dials, disposition: raw.disposition, voice: raw.voice, avatar: raw.avatar, texts: checked })
+        Ok(Self { id, name, address, dials, disposition: raw.disposition, voice: raw.voice, avatar: raw.avatar, texts: checked, tokens_max })
     }
 
     pub fn id(&self) -> &str {
@@ -224,6 +230,12 @@ impl Persona {
     /// The pack's own text for `lang`, without its dials ([`Character::text`]), trimmed; the English one for a language the pack has no text for.
     pub fn text(&self, lang: &str) -> &str {
         self.texts.get(lang).unwrap_or_else(|| &self.texts[FALLBACK])
+    }
+
+    /// The most estimated tokens this character takes in `lang`, whatever its dials say: the number the budget was checked
+    /// with, its text and the longest step of each dial.
+    pub fn tokens_max(&self, lang: &str) -> usize {
+        self.tokens_max.get(lang).copied().unwrap_or_else(|| self.tokens_max[FALLBACK])
     }
 }
 

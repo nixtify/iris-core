@@ -30,6 +30,9 @@ memory = "Was du über den Nutzer weißt:"
 # Das Werkzeug load_module: Es lädt Module, deren Werkzeuge in dieser Anfrage noch nicht angeboten sind. Danach folgt die Liste "Modul (Werkzeuge)".
 load_module = "Lädt weitere Werkzeuge, wenn keins der angebotenen passt; danach heißen sie modul_verb (etwa weather_forecast). Ladbar:"
 load_module_arg = "Die Module, die du brauchst."
+# Das Werkzeug load_more: Es liest ein gekürztes Ergebnis weiter und ist nur dabei, wenn etwas gekürzt wurde. Deshalb steht hier auch, wie von einem gekürzten Ergebnis zu reden ist.
+load_more = "Liest ein gekürztes Ergebnis weiter. Neben einer gekürzten Liste steht mit …_left_out, wie viele Einträge fehlen, und mit …_total, wie viele es insgesamt sind; bei …_cut fehlt das Ende. Lade nach, wenn du den Rest für die Antwort brauchst. Sonst nenne die Gesamtzahl und sag, dass es mehr gibt. Bei no_room geht nichts mehr: Sag, dass du nicht alles gesehen hast."
+load_more_arg = "Der Wert von load_more aus dem gekürzten Ergebnis."
 
 # Wie das Paket den Nutzer anredet (`address` in persona.toml). Der passende Satz steht direkt hinter dem Pakettext.
 [address]

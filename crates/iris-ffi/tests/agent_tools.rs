@@ -218,3 +218,23 @@ fn every_tool_has_an_example_sentence_in_both_languages_of_its_description() {
     }
     assert!(cases.iter().any(|c| c.lang == "en") && cases.iter().any(|c| c.lang == "de"));
 }
+
+/// The overview has the parts that are there, so it does not wait for the weather; with no part at all (`day`) it is gone.
+#[test]
+fn the_overview_of_the_day_does_not_need_the_weather() {
+    let turn_without = |missing: &[&'static str]| {
+        let load = calls(&[("load_module", json!({"modules": ["day"]}))]);
+        let (core, fake) = setup_with(vec![(200, load), (200, calls(&[("day_overview", json!({"tomorrow": true}))])), (200, text("Morgen hast du Mathe."))], true);
+        fake.0.lock().unwrap().missing = missing.to_vec();
+        turn(&core, "Was steht morgen an?");
+        let world = fake.0.lock().unwrap();
+        let loaded: Value = serde_json::from_str(world.requests[1]["messages"].as_array().unwrap().last().unwrap()["content"].as_str().unwrap()).unwrap();
+        (loaded, world.calls.clone())
+    };
+    let (loaded, called) = turn_without(&["weather"]);
+    assert_eq!(loaded["tools"], json!(["day_overview"]));
+    assert_eq!(called, vec![("day.overview".to_string(), json!({"tomorrow": true}))]);
+    let (loaded, called) = turn_without(&["day", "weather", "school", "calendar_read", "tasks"]);
+    assert_eq!(loaded["ok"], false, "{loaded}");
+    assert!(called.is_empty(), "neither offered nor accepted: {called:?}");
+}
