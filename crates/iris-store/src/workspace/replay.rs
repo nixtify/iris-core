@@ -76,21 +76,27 @@ pub(super) fn changed_since(conn: &Connection, table: Table, id: &str, now: Opti
 }
 
 /// The reminders that have come further since `lines`: they rang, or the person put them off or is done with them. How
-/// far they are now stays, whatever the lines say about it.
+/// far they are now stays, whatever the lines say about it. One that the lines deleted may have been back meanwhile and
+/// gone again; it had come as far as it was then.
 fn gone_on(conn: &Connection, lines: &[Entry]) -> Result<BTreeSet<String>> {
-    let mut left: BTreeMap<&str, &Row> = BTreeMap::new();
+    // how far each was, and whether it was there
+    let mut left: BTreeMap<&str, (&Row, bool)> = BTreeMap::new();
     for line in lines.iter().filter(|line| line.table == Table::Reminder) {
-        match &line.after {
-            Some(after) if after.keys().any(|c| line.table.is_course(c)) => left.insert(&line.id, after),
-            Some(_) => continue,
-            None => left.remove(line.id.as_str()),
+        match (&line.before, &line.after) {
+            (_, Some(after)) if after.keys().any(|c| line.table.is_course(c)) => left.insert(&line.id, (after, true)),
+            (Some(before), None) => left.insert(&line.id, (before, false)),
+            _ => continue,
         };
     }
     let reader = Reader::new(conn);
     let mut found = BTreeSet::new();
-    for (id, after) in left {
-        let Some(now) = reader.get(Table::Reminder, id)? else { continue };
-        if after.iter().any(|(c, v)| Table::Reminder.is_course(c) && !same(v, &now[c])) {
+    for (id, (was, was_there)) in left {
+        let now = reader.get(Table::Reminder, id)?;
+        if now.is_some() != was_there {
+            continue;
+        }
+        let Some(now) = now.map_or_else(|| journal::last_row(conn, Table::Reminder, id), |now| Ok(Some(now)))? else { continue };
+        if was.iter().any(|(c, v)| Table::Reminder.is_course(c) && !same(v, &now[c])) {
             found.insert(id.to_string());
         }
     }
@@ -218,9 +224,14 @@ impl<'a> Replay<'a> {
         }
         let mut row = current.clone().unwrap_or_default();
         row.extend(before.clone());
-        if let Some(current) = current.as_ref().filter(|_| *table == Table::Reminder && self.gone_on.contains(id)) {
-            row.extend(current.iter().filter(|(c, _)| table.is_course(c)).map(|(c, v)| (c.clone(), v.clone())));
-            if reminder::is_moved(&reader, current, &row, &self.now)? {
+        let further = match &current {
+            _ if *table != Table::Reminder || !self.gone_on.contains(id) => None,
+            Some(current) => Some(current.clone()),
+            None => journal::last_row(self.conn, *table, id)?,
+        };
+        if let Some(further) = further {
+            row.extend(further.iter().filter(|(c, _)| table.is_course(c)).map(|(c, v)| (c.clone(), v.clone())));
+            if reminder::is_moved(&reader, &further, &row, &self.now)? {
                 self.moved.insert(id.clone());
             } else if before.keys().any(|c| reminder::says_when(c)) {
                 self.settled.insert(id.clone());
