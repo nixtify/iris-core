@@ -6,10 +6,10 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, answered, doubt, exception, ruled_out, Does, UNSURE};
+use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
+use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
 use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
 use serde_json::{json, Value};
 
@@ -180,7 +180,11 @@ fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
 fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
     // with the time ruled out there is none left to set, and it asks
-    let expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { scan(&norms, cx.lang).expr };
+    let found = scan_whole(&norms, cx.lang);
+    if let Some(why) = found.unclear {
+        return unclear(cx, why);
+    }
+    let expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { found.expr };
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {
@@ -189,13 +193,15 @@ fn set(cx: &mut Cx) -> Reply {
             return Reply::question(cx.msg(key, &[]));
         }
     };
+    if starts_later(&expr, &resolved, cx) {
+        return unclear(cx, Unclear::Rhythm);
+    }
     let z = resolved.at.to_zoned(cx.now.time_zone().clone());
     // a repeating alarm is one the clock app repeats on these weekdays (Monday = 1)
     let days: Vec<u8> = match &resolved.repeat {
-        Some(Repeat::Daily) => (1..=7).collect(),
-        Some(Repeat::Weekdays) => (1..=5).collect(),
         Some(Repeat::Weekly) => vec![z.weekday().to_monday_one_offset() as u8],
-        _ => Vec::new(),
+        Some(repeat) => repeat.days(),
+        None => Vec::new(),
     };
     let request = AlarmRequest { at_ms: resolved.at.as_millisecond(), hour: z.hour() as u8, minute: z.minute() as u8, days: days.clone() };
     let when = if days.is_empty() {
@@ -205,11 +211,19 @@ fn set(cx: &mut Cx) -> Reply {
         let repeat = match &resolved.repeat {
             Some(Repeat::Daily) => cx.msg("repeat.daily", &[]),
             Some(Repeat::Weekdays) => cx.msg("repeat.weekdays", &[]),
+            Some(days @ Repeat::Days(_)) => days.spoken(cx.lang),
             _ => cx.msg("repeat.weekly", &[]),
         };
         cx.msg("repeating_when", &[("repeat", &repeat), ("time", &time)])
     };
     send(cx, &request, &when)
+}
+
+/// Whether a repeating alarm should start later than the clock app would ring it first ("jeden Tag ab Montag"): it takes no
+/// start day.
+fn starts_later(expr: &TimeExpr, resolved: &Resolved, cx: &Cx) -> bool {
+    let of_days = !matches!(expr.repeat, None | Some(Repeat::Weekly));
+    of_days && expr.day.is_some() && resolve(&TimeExpr { day: None, ..expr.clone() }, &cx.now, HalfDay::AsSaid).is_ok_and(|soon| soon.at != resolved.at)
 }
 
 /// Hands the alarm to the clock app and says what is known: set (confirmed), handed over (no receipt) or not possible.

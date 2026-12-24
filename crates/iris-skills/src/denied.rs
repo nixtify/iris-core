@@ -2,7 +2,7 @@
 //! language's, as expressions of the skill (`[expressions]` in its TOML).
 
 use iris_core::lang::Pattern;
-use iris_core::time::{scan, TimeExpr};
+use iris_core::time::{scan, TimeExpr, Unclear};
 use iris_core::{Cx, Entry, Reply};
 use serde_json::Value;
 
@@ -11,7 +11,16 @@ use serde_json::Value;
 /// `entries` are those whose title the sentence may say word for word.
 pub(crate) fn exception(cx: &Cx, entries: &[Entry]) -> Option<Reply> {
     let titles: Vec<&str> = entries.iter().map(|e| e.title.as_str()).collect();
-    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| Reply::failed(cx.lang.messages.get("exception", &[])))
+    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| unclear(cx, Unclear::Exception))
+}
+
+/// The answer when it is not clear on which days something repeats. A guess would ring on the wrong day, so nothing changes.
+pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
+    let key = match why {
+        Unclear::Exception => "exception",
+        Unclear::Rhythm => "rhythm",
+    };
+    Reply::failed(cx.lang.messages.get(key, &[]))
 }
 
 /// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence
@@ -113,5 +122,6 @@ fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
             Does::Write | Does::Delete => denies_time(),
         })
     };
-    (0..words.len()).any(|i| not.word.0.is_match(words[i]) && !harmless(i) && denies(i))
+    // "jeden Tag um 7, sonntags nicht": a "not" that the time has understood is explained
+    (0..words.len()).any(|i| not.word.0.is_match(words[i]) && !used[i] && !harmless(i) && denies(i))
 }

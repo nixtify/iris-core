@@ -16,7 +16,7 @@ re = '\b(?:welche|zeig\w*|liste|alle)\b.*\bwecker\b|\bwecker(?:liste)?\b.*\b(?:z
 
 [[pattern]]
 intent = "set"
-re = '\b(?:stell\w*|setz\w*|erstell\w*|mach\w*|richte\w*|programmier\w*|neue[nr]?)\b.*\bwecker\b|\bweck\w* mich\b|\bwecker (?:für|auf|um|in|morgen|heute)\b|^wecker$'
+re = '\b(?:stell\w*|setz\w*|erstell\w*|mach\w*|richte\w*|programmier\w*|neue[nr]?)\b.*\bwecker\b|\bweck\w* mich\b|\bwecker (?:für|auf|um|in|morgen|heute|täglich|jeden|(?:mon|diens|donners|frei|sams|sonn|werk)tags|mittwochs)\b|^wecker$'
 
 # what may be a request to turn one off; `off` below decides
 [[pattern]]

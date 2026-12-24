@@ -31,7 +31,10 @@ permission.
 | `mostly_ai` | the model, except easy single commands | local, the user is told | network: local with notice; else an error |
 | `only_ai` | the model | local, the user is told | network: local with notice; else an error |
 
-An answer to an open question of the core stays local in every mode. **Difficulty** (`router::difficulty`) is judged by
+An answer to an open question of the core stays local in every mode. In `balanced`, "say that again" and "do that again"
+(`say_again` and `repeat` in `lang/<code>.toml`) stay local too, with and without a connection, as long as the core spoke
+last (`Engine::can_repeat`, reason `repeat`): the model knows a private answer of the phone only as a placeholder. Once
+the model has answered or asked, or the app has called `answered_elsewhere`, they go the usual way. **Difficulty** (`router::difficulty`) is judged by
 the shape of the request, not its topic: *hard* when it holds several requests, data to look up and combine, a question
 about earlier turns (words in `lang/router/<code>.toml`), or something the network does not read as a local action;
 *easy* when it is one action of at most 8 words the network is at least 95 % sure of; *normal* in between (at most 14
@@ -629,7 +632,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | knowledge question with web research | – | `research.ask` | the research service the user chose (Lumo); the question keeps its sentence (`message`) |
 | translation | yes | – | the model translates itself; nothing leaves for a second service (lingva.ml stays the local way) |
 | smalltalk | yes | – | answered by the model, or locally |
-| repeat, say again, revise, "the second one" | yes | – | the history the app sends |
+| repeat, say again, revise, "the second one" | yes | – | the history the app sends; `balanced`: what the core said or did last it repeats itself |
 
 **Stated on purpose.** A calendar entry with a repeat and an alarm further than a year ahead are not offered. Every tool
 is offered at once (about 30,700 characters of tool definitions with all capabilities, compact JSON; roughly 9,000 tokens

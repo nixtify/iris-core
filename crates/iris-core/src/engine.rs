@@ -7,6 +7,7 @@
 //!
 //! A skill can decline at every step by returning `None`; the next candidate is then tried.
 
+mod again;
 mod target;
 
 use crate::entry::{Entry, EntryKind};
@@ -138,6 +139,10 @@ impl Engine {
         (self.host.now_ms(), self.host.zone())
     }
 
+    fn phone_zone(&self) -> TimeZone {
+        TimeZone::get(&self.host.zone()).unwrap_or(TimeZone::UTC)
+    }
+
     pub fn has_question(&self) -> bool {
         self.pending.is_some()
     }
@@ -179,13 +184,6 @@ impl Engine {
         self.skills.push(Registered { skill, manifest, langs });
         self.skills.sort_by_key(|r| -r.manifest.priority);
         Ok(())
-    }
-
-    /// Answers one utterance said or typed in the language `code`.
-    pub fn process(&mut self, text: &str, code: &str) -> Reply {
-        let reply = self.answer(text, code);
-        self.remember_turn(text, code, &reply);
-        reply
     }
 
     /// The actions the host can carry out now (`actions::registry`, intersected with `Host::has`): the tools on offer.
@@ -246,21 +244,17 @@ impl Engine {
             None => None,
         };
         let Some(reply) = reply else { return nothing() };
-        self.remember_turn(action, code, &reply);
+        // the act counts as context; the reply is data for the model, so it is not what was said last
+        if reply.kind != ReplyKind::Unhandled && reply.skill != "core" {
+            self.remember_act(&reply);
+        }
         reply
     }
 
-    fn remember_turn(&mut self, text: &str, code: &str, reply: &Reply) {
-        if reply.kind == ReplyKind::Unhandled || reply.skill == "core" {
-            return;
-        }
+    fn remember_act(&mut self, reply: &Reply) {
         let act = self.skills.iter().find(|r| r.manifest.id == reply.skill).and_then(|r| r.manifest.intents.iter().find(|i| i.id == reply.intent)).and_then(|i| i.acts.first().cloned()).unwrap_or_default();
         self.history.insert(0, act);
         self.history.truncate(2);
-        self.last_reply = Some(reply.text.clone());
-        if reply.kind != ReplyKind::Question {
-            self.last_request = Some((text.to_string(), code.to_string()));
-        }
         self.last_turn_ms = self.host.now_ms();
     }
 
@@ -302,21 +296,6 @@ impl Engine {
             r.skill = "core".into();
             r.intent = "undo".into();
             return r;
-        }
-        // "say that again" and "do that again" work on what the core did last
-        if lang.dialog.is_say_again(&raw_words) {
-            if let Some(last) = self.last_reply.clone() {
-                let mut r = Reply::done(last);
-                r.skill = "core".into();
-                r.intent = "say_again".into();
-                return r;
-            }
-        }
-        if lang.dialog.is_repeat(&raw_words) {
-            if let Some((again, again_code)) = self.last_request.clone() {
-                self.pending = None;
-                return self.answer(&again, &again_code);
-            }
         }
         // 1. an open question
         let matches = self.grammar(&utt, &lang);
@@ -455,8 +434,7 @@ impl Engine {
         let reg = &self.skills[index];
         let loaded = reg.langs.get(&lang.code)?;
         let now_ms = self.host.now_ms();
-        let tz = TimeZone::get(&self.host.zone()).unwrap_or(TimeZone::UTC);
-        let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(tz);
+        let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.phone_zone());
         let recording = RecordingStore::new(self.store.as_ref());
         let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
         let handled = call(reg.skill.as_ref(), &mut cx);
@@ -529,7 +507,9 @@ impl Engine {
             return self.sequence_fired(entry);
         }
         let now = Timestamp::from_millisecond(self.host.now_ms()).unwrap_or(Timestamp::UNIX_EPOCH);
-        let next = entry.due_at.and_then(|d| Timestamp::from_millisecond(d).ok()).and_then(|due| next_occurrence(due, &entry.repeat, &entry.zone, now));
+        // An entry does not carry its wished time of day yet, so that of `due` counts. It rang, so its time is over, whatever
+        // the clock says now.
+        let next = entry.due_at.and_then(|d| Timestamp::from_millisecond(d).ok()).and_then(|due| next_occurrence(due, "", &entry.repeat, &entry.zone, &self.phone_zone(), now.max(due)));
         if entry.kind == EntryKind::Reminder {
             self.memory.insert("reminder.fired".into(), (id.to_string(), self.host.now_ms()));
         }
@@ -568,12 +548,6 @@ impl Engine {
     }
 
     /// Languages the engine can be spoken to in.
-    /// Another part of the app answered the last sentence: what the core said or was asked before is no longer "the last".
-    pub fn answered_elsewhere(&mut self) {
-        self.last_reply = None;
-        self.last_request = None;
-    }
-
     pub fn languages(&self) -> Vec<String> {
         let mut codes: Vec<String> = self.langs.keys().cloned().collect();
         codes.sort();

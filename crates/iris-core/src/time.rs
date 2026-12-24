@@ -5,11 +5,20 @@
 //! instant against a clock and a time zone. The two are separate so a skill can hold a
 //! half-finished request ("remind me at five" … "about what?") as plain data.
 
+mod recurrence;
+
+pub use recurrence::next_occurrence;
+
 use crate::lang::LangPack;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
+
+mod repeat;
+mod rhythm;
+pub use repeat::Repeat;
+pub use rhythm::Unclear;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,28 +45,6 @@ pub struct Clock {
     pub minute: u8,
     /// Said in a way that leaves no doubt about the half of the day: "17 Uhr", "08:00", "5 pm".
     pub exact: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Repeat {
-    Daily,
-    Weekdays,
-    Weekly,
-    /// ISO weekdays.
-    Days(Vec<u8>),
-}
-
-impl Repeat {
-    /// The stored form, shared with the Android app's database.
-    pub fn code(&self) -> String {
-        match self {
-            Repeat::Daily => "daily".into(),
-            Repeat::Weekdays => "weekdays".into(),
-            Repeat::Weekly => "weekly".into(),
-            Repeat::Days(d) => format!("days:{}", d.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",")),
-        }
-    }
 }
 
 /// What was said about time, not yet tied to a date.
@@ -89,17 +76,18 @@ pub struct Scan {
     pub expr: TimeExpr,
     /// One flag per token: true where the token was part of the time expression.
     pub used: Vec<bool>,
+    /// When it repeats is not understood: nothing may be set.
+    pub unclear: Option<Unclear>,
 }
 
 /// Finds everything about time in `tokens`.
 pub fn scan(tokens: &[&str], lang: &LangPack) -> Scan {
-    let mut s = Scanner { t: tokens, lang, expr: TimeExpr::default(), used: vec![false; tokens.len()] };
-    let mut i = 0;
-    while i < tokens.len() {
-        let n = s.step(i);
-        i += n.max(1);
-    }
-    Scan { expr: s.expr, used: s.used }
+    rhythm::read(tokens, lang, false)
+}
+
+/// The same for a sentence that is about nothing but a time ("Weck mich …"): a day in it that is not understood makes it unclear.
+pub fn scan_whole(tokens: &[&str], lang: &LangPack) -> Scan {
+    rhythm::read(tokens, lang, true)
 }
 
 /// A length of time ("5 minutes", "eine halbe Stunde", "1 hour 30 minutes") and the tokens it used.
@@ -145,6 +133,7 @@ struct Scanner<'a> {
     lang: &'a LangPack,
     expr: TimeExpr,
     used: Vec<bool>,
+    heard: rhythm::Heard,
 }
 
 impl Scanner<'_> {
@@ -165,26 +154,12 @@ impl Scanner<'_> {
         if self.word(i, &w.clock_markers) && self.t.get(i + 1).is_some_and(|next| w.in_words.iter().any(|x| x == next) || w.day_offsets.contains_key(*next)) {
             return self.mark(i, 1);
         }
-        // repetition
-        for (list, rep) in [(&w.repeat.daily, Repeat::Daily), (&w.repeat.weekdays, Repeat::Weekdays), (&w.repeat.weekly, Repeat::Weekly)] {
-            if let Some(n) = LangPack::phrase_at(self.t, i, list) {
-                self.expr.repeat = Some(rep);
-                return self.mark(i, n);
-            }
-        }
-        if self.word(i, &w.every_words) {
-            if let Some(dow) = self.t.get(i + 1).and_then(|x| w.weekdays.get(*x)) {
-                let mut days = match self.expr.repeat.take() {
-                    Some(Repeat::Days(d)) => d,
-                    _ => Vec::new(),
-                };
-                days.push(*dow);
-                self.expr.repeat = Some(Repeat::Days(days));
-                return self.mark(i, 2);
-            }
+        let n = self.repetition(i);
+        if n > 0 {
+            return n;
         }
         // "heute morgen": a day word that means a part of the day once the day is known
-        if self.expr.day.is_some() && self.expr.period.is_none() {
+        if self.behind_day(i) && self.expr.period.is_none() {
             if let Some(p) = w.period_after_day.get(self.t[i]).and_then(|p| period_of(p)) {
                 self.expr.period = Some(p);
                 return self.mark(i, 1);
@@ -213,9 +188,10 @@ impl Scanner<'_> {
                 return self.mark(i, n);
             }
         }
-        if self.expr.day.is_none() {
+        if self.expr.day.is_none() && !self.beside_repeat(i) {
             let n = self.day(i);
             if n > 0 {
+                self.day_named(i);
                 return self.mark(i, n);
             }
         }
@@ -588,36 +564,6 @@ fn first_repeat(z: Zoned, repeat: &Option<Repeat>, tz: &TimeZone) -> Result<Zone
         date = date.checked_add(1.days()).map_err(|_| TimeError::Invalid)?;
     }
     Err(TimeError::Invalid)
-}
-
-/// The next instant after `now` for a repeating entry that was due at `due`. `None` when it does not repeat.
-pub fn next_occurrence(due: Timestamp, repeat_code: &str, zone: &str, now: Timestamp) -> Option<Timestamp> {
-    let days: Vec<i8> = repeat_code.strip_prefix("days:").map(|d| d.split(',').filter_map(|x| x.parse().ok()).filter(|x| (1..=7).contains(x)).collect()).unwrap_or_default();
-    if !matches!(repeat_code, "daily" | "weekdays" | "weekly") && days.is_empty() {
-        return None;
-    }
-    let tz = TimeZone::get(zone).ok()?;
-    let first = due.to_zoned(tz.clone());
-    let (time, weekday) = (first.time(), first.date().weekday());
-    let mut date = first.date().max(now.to_zoned(tz.clone()).date());
-    for _ in 0..370 {
-        let dow = date.weekday().to_monday_one_offset();
-        let fits = match repeat_code {
-            "weekdays" => dow <= 5,
-            "weekly" => date.weekday() == weekday,
-            "daily" => true,
-            _ => days.contains(&dow),
-        };
-        if fits {
-            if let Ok(z) = tz.to_ambiguous_zoned(DateTime::from_parts(date, time)).compatible() {
-                if z.timestamp() > now && z.timestamp() > due {
-                    return Some(z.timestamp());
-                }
-            }
-        }
-        date = date.checked_add(1.days()).ok()?;
-    }
-    None
 }
 
 /// "heute um 17:00 Uhr", "on Friday at 15:00": an instant in the words of `lang`, seen from `now`.
