@@ -85,7 +85,7 @@ fn meant(cx: &Cx, state: &AlarmState, time: Time) -> Result<Meant, Nothing> {
             _ => {}
         }
     }
-    let next_of_that_time = || time.and_then(|(hour, minute)| next_time(&cx.now, hour, minute)).map(|at| at.as_millisecond());
+    let next_of_that_time = || time.and_then(|(hour, minute)| next_time(&cx.now, hour, minute)).map(|z| z.timestamp().as_millisecond());
     let not_the_clock_apps = hidden(state) || state.next.is_some() && state.next_app != AlarmApp::Clock;
     let foreign = state.ringing && time.is_none() && not_the_clock_apps;
     let known = known(cx, state, time);
@@ -224,7 +224,10 @@ fn dismiss(cx: &mut Cx, time: Time) -> Reply {
     // the clock app does not say whether it did it, so neither does the result
     let data = data::with(json!({"confirmed": false}), named(time));
     match cx.host.device(&DeviceAction::DismissAlarm { hour: time.map(|t| t.0), minute: time.map(|t| t.1) }) {
-        Ok(_) => Reply::done(cx.msg(if time.is_some() { "dismissed_at" } else { "dismissed" }, &[])).with_data(data),
+        Ok(_) => {
+            cx.lasting("alarm.dismiss", named(time));
+            Reply::done(cx.msg(if time.is_some() { "dismissed_at" } else { "dismissed" }, &[])).with_data(data)
+        }
         Err(error) => no_clock(cx, &error),
     }
 }

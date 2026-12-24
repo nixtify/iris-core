@@ -116,6 +116,8 @@ fn a_thousand_lives_of_a_sequence() {
             life.store.delete(&left.id);
             life.phone.unschedule(&left.id);
         }
+        // the clock is back at the start, so the changes of the last life would not be old
+        life.restart();
         let (args, all) = steps(&mut dice);
         let mut story = vec![format!("seed {seed}: {args}")];
         assert_eq!(life.call("timer.sequence", args)["ok"], true);

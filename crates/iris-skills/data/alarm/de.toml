@@ -16,7 +16,7 @@ re = '\b(?:welche|zeig\w*|liste|alle)\b.*\bwecker\b|\bwecker(?:liste)?\b.*\b(?:z
 
 [[pattern]]
 intent = "set"
-re = '\b(?:stell\w*|setz\w*|erstell\w*|mach\w*|richte\w*|programmier\w*|neue[nr]?)\b.*\bwecker\b|\bweck\w* mich\b|\bwecker (?:für|auf|um|in|morgen|heute)\b|^wecker$'
+re = '\b(?:stell\w*|setz\w*|erstell\w*|mach\w*|richte\w*|programmier\w*|neue[nr]?)\b.*\bwecker\b|\bweck\w* mich\b|\bwecker (?:für|auf|um|in|morgen|heute|täglich|jeden|(?:mon|diens|donners|frei|sams|sonn|werk)tags|mittwochs)\b|^wecker$'
 
 # what may be a request to turn one off; `off` below decides
 [[pattern]]
@@ -24,6 +24,8 @@ intent = "off"
 re = '\bwecker\b.*\b(?:aus|ab|weg|raus|\w+en)$|-wecker\b'
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\w*wecker\b|\bweck\w* mich\b'
 # a request to turn an alarm off, once the time is taken out of the sentence
 off = '''(?x)
   ^(?:(?:(?:kannst|könntest|würdest)\ du|ich\ (?:will|möchte))\ )?(?:(?:schalt|mach|stell|dreh|nimm|brich)\w*\ )?
@@ -41,7 +43,8 @@ leave = '''(?x)
    (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
  |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
  |^(?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?(?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:schalten|machen|stellen)|deaktivieren|löschen|entfernen|beenden|stoppen|stellen)$
- |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an$
+ |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an(?:\ sein)?$
+ |^(?:(?:der|mein|nächste)\ )*wecker\ (?:(?:für|von)\ )?(?:bleibt\ an|(?:soll|sollte|muss|darf)\ (?:ruhig\ )?an\ ?bleiben)$
  |^(?:schalt|mach|stell)\w*\ .*\bnicht\ (?:aus|ab)\ sondern\b
 '''
 # "nicht auf 7 sondern auf 8", but not "nicht nur um 7 sondern auch um 8"
@@ -81,9 +84,7 @@ dismiss_other_next = "Der Wecker, nach dem ich gefragt habe, ist nicht mehr der 
 dismissed_at = "Ich habe die Uhr-App gebeten, diesen Wecker auszuschalten. Prüfe es bitte dort; ganz löschen kannst du ihn nur in der Uhr-App."
 dismissed = "Ich habe die Uhr-App gebeten, den Wecker auszuschalten. Prüfe es bitte dort."
 repeating_when = "{repeat} um {time}"
-"repeat.daily" = "täglich"
-"repeat.weekdays" = "werktags"
-"repeat.weekly" = "wöchentlich"
+no_start_day = "Einen späteren Beginn kennt die Uhr-App bei einer Wiederholung nicht, der Wecker würde schon {when} klingeln. Ich habe keinen gestellt. Eine Erinnerung könnte später beginnen."
 list_opened = "Ich habe die Weckerliste in der Uhr-App geöffnet. Android gibt mir nur den nächsten Wecker frei."
 
 [words]

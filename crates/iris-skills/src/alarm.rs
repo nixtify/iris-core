@@ -6,11 +6,12 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, exception, ruled_out};
+use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
+use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr};
 use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
+use jiff::ToSpan;
 use serde_json::{json, Value};
 
 pub struct Alarm;
@@ -35,24 +36,16 @@ impl Skill for Alarm {
                 // with a date the plan resolved the moment; without one it is the next time the clock shows it
                 let at = match args.at_ms() {
                     Some(ms) => jiff::Timestamp::from_millisecond(ms).ok()?,
-                    None => next_time(&cx.now, hour, minute)?,
+                    None => next_time(&cx.now, hour, minute)?.timestamp(),
                 };
-                let z = at.to_zoned(cx.now.time_zone().clone());
-                let days: Vec<u8> = match args.text("repeat") {
-                    Some("daily") => (1..=7).collect(),
-                    Some("weekdays") => (1..=5).collect(),
-                    Some("weekly") => vec![z.weekday().to_monday_one_offset() as u8],
-                    _ => Vec::new(),
-                };
-                let request = AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days: days.clone() };
-                let when = if days.is_empty() {
-                    describe(at, &cx.now, cx.lang, false)
-                } else {
-                    let time = clock(cx, hour, minute);
-                    let repeat = cx.msg(match args.text("repeat") { Some("daily") => "repeat.daily", Some("weekdays") => "repeat.weekdays", _ => "repeat.weekly" }, &[]);
-                    cx.msg("repeating_when", &[("repeat", &repeat), ("time", &time)])
-                };
-                send(cx, &request, &when)
+                // certain weekdays win over a plain repetition
+                let repeat = Repeat::on(&args.weekdays("days")).or(match args.text("repeat") {
+                    Some("daily") => Some(Repeat::Daily),
+                    Some("weekdays") => Some(Repeat::Weekdays),
+                    Some("weekly") => Some(Repeat::Weekly),
+                    _ => None,
+                });
+                request(cx, at, (hour, minute), repeat)
             }
             "alarm.next" => next(cx),
             "alarm.show" => show(cx),
@@ -72,12 +65,16 @@ impl Skill for Alarm {
         match intent {
             // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
             "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
-            "set" => Some(turn_off(cx).unwrap_or_else(|| set(cx))),
+            "set" => Some(turn_off(cx).or_else(|| not_clear(cx, Does::Start)).unwrap_or_else(|| set(cx))),
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
             "next" => Some(next(cx)),
+            UNSURE => answered(cx),
             "dismiss" | "delete" if exception(cx, &[]).is_some() => exception(cx, &[]),
             "dismiss" | "delete" => {
+                if let Some(question) = not_clear(cx, Does::End) {
+                    return Some(question);
+                }
                 // a time names the alarm ("Lösche den Wecker für 15 Uhr"); without one it is the next alarm
                 let expr = scan(&cx.utt.norms(), cx.lang).expr;
                 Some(ask_dismiss(cx, expr.clock.map(|c| (c.hour, c.minute))))
@@ -98,10 +95,12 @@ impl Skill for Alarm {
 }
 
 /// The next moment the clock shows `hour:minute`: today when it is still ahead, otherwise tomorrow.
-fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Timestamp> {
+fn next_time(now: &jiff::Zoned, hour: u8, minute: u8) -> Option<jiff::Zoned> {
     let today = now.date().at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()?;
-    let at = if today.timestamp() > now.timestamp() { today } else { now.date().tomorrow().ok()?.at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()? };
-    Some(at.timestamp())
+    if today.timestamp() > now.timestamp() {
+        return Some(today);
+    }
+    now.date().tomorrow().ok()?.at(hour as i8, minute as i8, 0, 0).to_zoned(now.time_zone().clone()).ok()
 }
 
 /// The time of an alarm the assistant was told, as hour and minute.
@@ -164,10 +163,23 @@ fn turn_off(cx: &mut Cx) -> Option<Reply> {
     Some(ask_dismiss(cx, clock.map(|c| (c.hour, c.minute))))
 }
 
+/// The question what a "not" in the sentence means, unless it only rules out one time of two: then the time is asked for.
+fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
+    if ruled_out(cx).is_some() {
+        return None;
+    }
+    let used = scan(&cx.utt.norms(), cx.lang).used;
+    doubt(cx, does, &used)
+}
+
 fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
     // with the time ruled out there is none left to set, and it asks
-    let expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { scan(&norms, cx.lang).expr };
+    let found = scan_whole(&norms, cx.lang);
+    if let Some(why) = found.unclear {
+        return unclear(cx, why);
+    }
+    let expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { found.expr };
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {
@@ -177,32 +189,36 @@ fn set(cx: &mut Cx) -> Reply {
         }
     };
     let z = resolved.at.to_zoned(cx.now.time_zone().clone());
-    // a repeating alarm is one the clock app repeats on these weekdays (Monday = 1)
-    let days: Vec<u8> = match &resolved.repeat {
-        Some(Repeat::Daily) => (1..=7).collect(),
-        Some(Repeat::Weekdays) => (1..=5).collect(),
-        Some(Repeat::Weekly) => vec![z.weekday().to_monday_one_offset() as u8],
-        _ => Vec::new(),
+    request(cx, resolved.at, (z.hour() as u8, z.minute() as u8), resolved.repeat)
+}
+
+/// Asks the clock app for the alarm that rings at `at`, or from then on at `hour:minute` on the days of `repeat`.
+fn request(cx: &mut Cx, at: jiff::Timestamp, (hour, minute): (u8, u8), repeat: Option<Repeat>) -> Reply {
+    let weekday = |z: &jiff::Zoned| z.weekday().to_monday_one_offset() as u8;
+    let start = at.to_zoned(cx.now.time_zone().clone());
+    // "every week" is every week on the day of the date
+    let repeat = repeat.and_then(|r| if r == Repeat::Weekly { Repeat::on(&[weekday(&start)]) } else { Some(r) });
+    let Some(repeat) = repeat else {
+        return send(cx, &AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days: Vec::new() }, &describe(at, &cx.now, cx.lang, false));
     };
-    let request = AlarmRequest { at_ms: resolved.at.as_millisecond(), hour: z.hour() as u8, minute: z.minute() as u8, days: days.clone() };
-    let when = if days.is_empty() {
-        describe(resolved.at, &cx.now, cx.lang, false)
-    } else {
-        let time = clock(cx, z.hour() as u8, z.minute() as u8);
-        let repeat = match &resolved.repeat {
-            Some(Repeat::Daily) => cx.msg("repeat.daily", &[]),
-            Some(Repeat::Weekdays) => cx.msg("repeat.weekdays", &[]),
-            _ => cx.msg("repeat.weekly", &[]),
-        };
-        cx.msg("repeating_when", &[("repeat", &repeat), ("time", &time)])
-    };
-    send(cx, &request, &when)
+    // the days the clock app repeats it on (Monday = 1), and the first one from a moment on
+    let days = repeat.days();
+    let first = |from: &jiff::Zoned| (0..7).filter_map(|n| from.checked_add(n.days()).ok()).find(|z| days.contains(&weekday(z)));
+    let first_wanted = first(&start).unwrap_or(start);
+    // it takes no start day and rings on the first of the days there is
+    if let Some(sooner) = next_time(&cx.now, hour, minute).and_then(|z| first(&z)).filter(|z| z.date() < first_wanted.date()) {
+        let when = describe(sooner.timestamp(), &cx.now, cx.lang, false);
+        return Reply::failed(cx.msg("no_start_day", &[("when", &when)])).with_error("no_start_day", json!({"would_ring": data::local(cx, sooner.timestamp().as_millisecond())}));
+    }
+    let when = cx.msg("repeating_when", &[("repeat", &repeat.spoken(cx.lang)), ("time", &clock(cx, hour, minute))]);
+    send(cx, &AlarmRequest { at_ms: first_wanted.timestamp().as_millisecond(), hour, minute, days }, &when)
 }
 
 /// Hands the alarm to the clock app and says what is known: set (confirmed), handed over (no receipt) or not possible.
 fn send(cx: &mut Cx, request: &AlarmRequest, when: &str) -> Reply {
     match cx.host.set_alarm(request) {
         Ok(confirmed) => {
+            cx.lasting("alarm.set", json!({"time": data::clock(request.hour, request.minute)}));
             let text = cx.msg(if confirmed { "set" } else { "handed_over" }, &[("when", when)]);
             Reply::done(text).with_data(data::with(requested(cx, request), json!({"confirmed": confirmed})))
         }

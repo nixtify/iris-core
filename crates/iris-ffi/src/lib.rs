@@ -467,7 +467,8 @@ impl IrisCore {
         self.engine.lock().unwrap().fired(&id);
     }
 
-    /// The app answered the last sentence itself: "say that again" and "do that again" are no longer the core's.
+    /// The app answered the last sentence itself: "say that again" and "do that again" are no longer the core's. After an
+    /// answer or a question of the model the core knows that itself.
     pub fn answered_elsewhere(&self) {
         self.engine.lock().unwrap().answered_elsewhere();
     }

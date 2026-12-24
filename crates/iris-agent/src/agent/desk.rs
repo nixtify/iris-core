@@ -108,7 +108,7 @@ impl Open {
 
     /// Carries out exactly what was checked and shown.
     pub fn execute(&self, executor: &dyn Executor) -> Value {
-        executor.execute(&self.checked, self.question.consent.as_deref())
+        executor.execute_confirmed(&self.question.id, &self.checked, self.question.consent.as_deref())
     }
 
     /// The result the model reads once it is decided. `result` is what the executor said, or why nothing was done.

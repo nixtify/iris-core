@@ -9,10 +9,10 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, exception, ruled_out};
+use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
+use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target};
 use serde_json::{json, Value};
 use spoken::Spoken;
@@ -50,13 +50,14 @@ impl Skill for Reminder {
                 if weak && scan(&cx.utt.norms(), cx.lang).expr.is_empty() {
                     return None;
                 }
-                Some(create(cx, Draft::default()))
+                Some(not_clear(cx, Does::Write).unwrap_or_else(|| create(cx, Draft::default())))
             }
+            UNSURE => answered(cx),
             "create.time" | "create.title" => {
                 let draft: Draft = serde_json::from_value(cx.state.clone()).unwrap_or_default();
                 Some(create(cx, draft))
             }
-            "move" => Some(shift(cx, None, TimeExpr::default(), false)),
+            "move" => Some(not_clear(cx, Does::Write).unwrap_or_else(|| shift(cx, None, TimeExpr::default(), false))),
             "move.which" => {
                 let expr: TimeExpr = serde_json::from_value(cx.state["time"].clone()).unwrap_or_default();
                 Some(shift(cx, None, expr, true))
@@ -65,10 +66,10 @@ impl Skill for Reminder {
                 let id = cx.state["id"].as_str().map(str::to_string);
                 Some(shift(cx, id, TimeExpr::default(), true))
             }
-            "snooze" => snooze(cx),
+            "snooze" => not_clear(cx, Does::Write).or_else(|| snooze(cx)),
             "today" => Some(today(cx)),
             "list" => Some(list(cx)),
-            "delete" => Some(delete(cx, false)),
+            "delete" => Some(not_clear(cx, Does::Delete).unwrap_or_else(|| delete(cx, false))),
             "delete.which" => Some(delete(cx, true)),
             "delete.confirm" => Some(delete_all(cx)),
             "delete.one.confirm" => delete_asked(cx),
@@ -78,6 +79,15 @@ impl Skill for Reminder {
             _ => None,
         }
     }
+}
+
+/// The question what a "not" in the sentence means, unless it only rules out one time of two: then the time is asked for.
+fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
+    if ruled_out(cx).is_some() {
+        return None;
+    }
+    let used = scan(&cx.utt.norms(), cx.lang).used;
+    doubt(cx, does, &used)
 }
 
 /// A reminder being put together over several turns.
@@ -93,6 +103,9 @@ struct Draft {
 fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     let norms = cx.utt.norms();
     let mut found = scan(&norms, cx.lang);
+    if let Some(why) = found.unclear {
+        return unclear(cx, why);
+    }
     if let Some(end) = ruled_out(cx) {
         // with the time ruled out it asks; what it is about stands behind the other time
         found.expr = TimeExpr::default();
@@ -165,6 +178,11 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         _ => None,
     };
     let (list, calendar) = (list.and_then(Result::ok), calendar.and_then(Result::ok));
+    for (action, place) in [("task.create", &list), ("calendar.event", &calendar)] {
+        if place.is_some() {
+            cx.lasting(action, json!({"title": title}));
+        }
+    }
     let places = json!({"list": list, "calendar": calendar, "unreachable": unreachable, "saved_in": unreachable.map(|_| "iris")});
     let data = data::with(data::scheduled(cx, title, Some(due), &repeat), places);
     let outside = match (&list, &calendar) {
@@ -194,7 +212,7 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         (_, false, true) => "created",
         (_, false, false) => "created_repeat",
     };
-    let every = cx.lang.messages.get(&format!("repeat.{}", if repeat.starts_with("days:") { "weekly" } else { repeat.as_str() }), &[]);
+    let every = at.repeat.as_ref().map(|r| r.spoken(cx.lang)).unwrap_or_default();
     let mut text = told(cx, &ring, key, &[("title", title), ("when", &when), ("repeat", &every)]);
     if let Some(app) = unreachable {
         text = format!("{} {text}", cx.msg(&format!("unreachable.{app}"), &[]));
@@ -301,6 +319,7 @@ fn write_event(cx: &mut Cx) -> Reply {
     let when = jiff::Timestamp::from_millisecond(start_at).map(|t| describe(t, &cx.now, cx.lang, false)).unwrap_or_default();
     match cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() }) {
         Ok(calendar) => {
+            cx.lasting("calendar.event", json!({"title": title}));
             let data = data::with(data::scheduled(cx, &title, Some(start_at), ""), json!({"minutes": minutes, "calendar": calendar}));
             Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)])).with_data(data)
         }
@@ -324,6 +343,10 @@ fn delete_all(cx: &mut Cx) -> Reply {
 /// when this utterance answers one of the skill's own questions.
 fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -> Reply {
     let found = scan(&cx.utt.norms(), cx.lang);
+    if let Some(why) = found.unclear {
+        return unclear(cx, why);
+    }
+    let repeat = found.expr.repeat.as_ref().map(Repeat::code);
     if id.is_none() || cx.state.is_null() || expr.is_empty() {
         expr.merge(found.expr.clone());
     }
@@ -346,6 +369,10 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
         cx.ask("move.which", json!({ "time": expr }));
         return Reply::question(cx.msg("which_move", &[])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items });
     };
+    // moving changes the time and not the days it repeats on
+    if repeat.is_some_and(|code| code != target.repeat) {
+        return unclear(cx, Unclear::Rhythm);
+    }
     let resolved = match resolve(&expr, &cx.now, HalfDay::Nearest) {
         Ok(r) => r,
         Err(error) => {

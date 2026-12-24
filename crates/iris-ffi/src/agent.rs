@@ -5,7 +5,7 @@ use crate::Phone;
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
 use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Privacy, Question, Refused};
-use iris_core::{Engine, Reply};
+use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cell::RefCell;
@@ -102,6 +102,8 @@ struct Turn {
     lang: String,
     mode: Mode,
     decision: Decision,
+    /// What it changes, for "undo".
+    step: StepId,
 }
 
 impl AgentSlot {
@@ -119,23 +121,31 @@ impl AgentSlot {
     }
 
     fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, r: &TurnJson, begun: Begun, now: i64) -> Value {
-        let (decision, zone, actions, likely) = {
-            let engine = engine.lock().unwrap();
+        let (decision, zone, actions, likely, step) = {
+            let mut engine = engine.lock().unwrap();
             let ranking = engine.ranking(&r.text, &r.lang);
-            let signals = Signals { text: &r.text, lang: &r.lang, top: ranking.first(), open_question: engine.has_question(), open_confirmation: self.desk.waits(now), online: r.online };
+            let signals = Signals {
+                text: &r.text,
+                lang: &r.lang,
+                top: ranking.first(),
+                open_question: engine.has_question(),
+                open_confirmation: self.desk.waits(now),
+                repeat: engine.can_repeat(&r.text, &r.lang),
+                online: r.online,
+            };
             // the previous request of the conversation, so that a follow-up keeps its tools
             let previous = r.history.iter().rev().find_map(|e| match &e.message {
                 Message::User { content } => Some(engine.ranking(content, &r.lang)),
                 _ => None,
             });
             let likely = select::likely(&ranking, previous.as_deref().unwrap_or_default());
-            (router::route(&r.settings, &signals), engine.turn_clock().1, engine.available_actions(), likely)
+            (router::route(&r.settings, &signals), engine.turn_clock().1, engine.available_actions(), likely, engine.begin_step())
         };
         let model = match &decision.route {
             Route::Agent { model, .. } => model.clone(),
             Route::Local { offline } => return json!({"kind": "local", "offline": offline, "reason": decision.reason, "difficulty": decision.difficulty}),
         };
-        let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision };
+        let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
         let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[]);
         let Some(mut agent) = self.agent() else { return failed("network") };
         let Some(options) = r.options.options() else { return failed("protocol") };
@@ -156,7 +166,7 @@ impl AgentSlot {
             on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
             privacy: r.privacy.as_ref(),
         };
-        let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, replies: RefCell::default() };
+        let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, step, slot: self, replies: RefCell::default() };
         let outcome = agent.start(request, &run);
         let mut result = self.ended(outcome, turn, &agent, run);
         if !fell_back.is_empty() {
@@ -191,9 +201,14 @@ impl AgentSlot {
     /// Goes on with a turn that waited for the user.
     fn goes_on(&self, engine: &Mutex<Engine>, phone: &dyn Phone, turn: Option<Turn>, answer: impl FnOnce(&mut Agent, &Run) -> Result<Outcome, Refused>) -> Result<Value, Refused> {
         // a question is only ever asked by a turn that is on record, with somebody to carry its requests
-        let (Some(turn), Some(mut agent)) = (turn, self.agent()) else { return Err(Refused::NotFound) };
+        let (Some(mut turn), Some(mut agent)) = (turn, self.agent()) else { return Err(Refused::NotFound) };
+        turn.step = {
+            let mut engine = engine.lock().unwrap();
+            let new = engine.begin_step();
+            engine.go_on(turn.step, new)
+        };
         let lang = turn.lang.clone();
-        let run = Run { engine, phone, lang: &lang, replies: RefCell::default() };
+        let run = Run { engine, phone, lang: &lang, step: turn.step, slot: self, replies: RefCell::default() };
         let outcome = answer(&mut agent, &run)?;
         Ok(self.ended(outcome, turn, &agent, run))
     }
@@ -227,11 +242,18 @@ impl AgentSlot {
     }
 
     /// The turn's result. A turn that ends with a question is kept for the answer to it.
-    fn ended(&self, outcome: Outcome, turn: Turn, agent: &Agent, run: Run) -> Value {
+    fn ended(&self, outcome: Outcome, mut turn: Turn, agent: &Agent, run: Run) -> Value {
+        // after a failure the phone may still answer, and then what it said before is still the last thing said
+        if !matches!(outcome, Outcome::Failed { .. }) {
+            run.engine.lock().unwrap().answered_elsewhere();
+        }
         let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out());
+        let engine = run.engine.lock().unwrap();
         let mut turns = self.turns();
         turns.retain(|id, _| self.desk.holds(id));
         if let Outcome::Confirm { question, .. } = outcome {
+            // asked once more: what is done after the yes still belongs to the request that asked first
+            turn.step = turns.get(&question.id).map_or(turn.step, |first| engine.go_on(first.step, turn.step));
             turns.insert(question.id, turn);
         }
         result
@@ -266,7 +288,7 @@ mod tests {
     #[test]
     fn a_turn_names_left_out_guidance_only_when_there_is_some() {
         let decision = Decision { route: Route::Local { offline: false }, difficulty: router::Difficulty::Normal, reason: "ai" };
-        let turn = Turn { lang: "de".into(), mode: Mode::OnlyAi, decision };
+        let turn = Turn { lang: "de".into(), mode: Mode::OnlyAi, decision, step: StepId::default() };
         let result = |left_out: &[String]| {
             let answer = Outcome::Answer { text: "Ja.".into(), done: Vec::new(), truncated: false };
             finish(&answer, &turn, Vec::new(), false, left_out)

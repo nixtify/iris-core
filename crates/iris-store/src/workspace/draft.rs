@@ -3,6 +3,7 @@
 
 mod build;
 mod changes;
+mod diff;
 mod file;
 mod fault;
 mod land;
@@ -12,6 +13,7 @@ mod record;
 mod scope;
 mod sweep;
 
+pub use diff::{Change, Counts, Diff, Kind};
 pub use fault::DraftFault;
 pub use notice::{BroughtBack, DraftNotice, Named, Why};
 pub use record::{Draft, DraftState};

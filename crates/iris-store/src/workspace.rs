@@ -20,7 +20,7 @@ mod table;
 mod undo;
 mod write;
 
-pub use draft::{BroughtBack, Draft, DraftFault, DraftNotice, DraftState, Named, OpenDraft, Scope, Why};
+pub use draft::{BroughtBack, Change, Counts, Diff, Draft, DraftFault, DraftNotice, DraftState, Kind, Named, OpenDraft, Scope, Why};
 pub use edit::Edit;
 pub use error::{Error, Problem, Reason, Result};
 pub use order::Slot;
