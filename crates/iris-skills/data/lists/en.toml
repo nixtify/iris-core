@@ -85,11 +85,13 @@ placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry
 entry_words = ["entry", "entries", "item", "items", "list"]
 all = ["all", "everything", "every"]
 today = ["today", "from today", "today's"]
+# the answer to "which entry do you mean?" that means every entry in it
+both = ["both", "all", "them", "everything"]
 # behind "all": still about the list
-all_noise = ["them", "it", "this", "that", "things", "thing", "stuff", "on", "now", "right", "today", "today's", "entries", "items", "points", "groceries", "products"]
+all_noise = ["ingredients", "drinks", "them", "it", "this", "that", "things", "thing", "stuff", "on", "now", "right", "today", "today's", "entries", "items", "points", "groceries", "products"]
 
 # in a sentence that deletes an entry: no part of its name
-remove_noise = ["empty", "clear", "delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
+remove_noise = ["can", "could", "would", "you", "also", "too", "now", "right", "just", "immediately", "then", "me", "empty", "clear", "delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
 
 [messages]
 moved = "{item} is now on the list {list} instead of {from}."

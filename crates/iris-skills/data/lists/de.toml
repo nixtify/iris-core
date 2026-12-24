@@ -97,11 +97,13 @@ entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
 all = ["alle", "alles", "komplett", "sämtliche"]
 today = ["heute", "von heute", "heutigen"]
 
+# the answer to "which entry do you mean?" that means every entry in it
+both = ["beide", "beiden", "beides", "alle", "alles"]
 # behind "alle": still about the list
-all_noise = ["sachen", "dinge", "davon", "drauf", "darauf", "draufstehen", "jetzt", "einfach", "sofort", "heute", "heutigen", "einträge", "punkte", "artikel", "produkte", "lebensmittel", "einkäufe"]
+all_noise = ["posten", "zutaten", "getränke", "sachen", "dinge", "davon", "drauf", "darauf", "draufstehen", "jetzt", "einfach", "sofort", "heute", "heutigen", "einträge", "punkte", "artikel", "produkte", "lebensmittel", "einkäufe"]
 
 # in a sentence that deletes an entry: no part of its name
-remove_noise = ["leere", "leer", "leeren", "lösche", "lösch", "löschen", "streich", "streiche", "streichen", "entferne", "entfern", "entfernen", "nimm", "von", "vom", "aus", "ab", "runter", "raus", "weg", "der", "die", "das", "den", "dem", "meine", "meinen", "meiner", "bitte", "mal", "eintrag", "punkt", "liste"]
+remove_noise = ["kannst", "könntest", "kann", "würdest", "du", "ich", "auch", "noch", "sofort", "jetzt", "gleich", "einfach", "mir", "dann", "leere", "leer", "leeren", "lösche", "lösch", "löschen", "streich", "streiche", "streichen", "entferne", "entfern", "entfernen", "nimm", "von", "vom", "aus", "ab", "runter", "raus", "weg", "der", "die", "das", "den", "dem", "meine", "meinen", "meiner", "bitte", "mal", "eintrag", "punkt", "liste"]
 
 [messages]
 moved = "{item} steht jetzt auf der Liste {list} statt {from}."

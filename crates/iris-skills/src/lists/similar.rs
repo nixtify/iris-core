@@ -2,7 +2,7 @@
 //! with its real name, and the yes is for that entry.
 
 use super::{named, open, spoken};
-use crate::denied;
+use crate::{denied, meant};
 use iris_core::{Cx, Entry, Reply, Utterance};
 use serde_json::json;
 
@@ -23,12 +23,12 @@ pub(super) fn more_said(cx: &Cx, hits: &[Entry]) -> bool {
     if hits.len() < 2 {
         return false;
     }
-    let (noise, separators) = (cx.list("remove_noise"), cx.list("separators"));
+    let (noise, both, separators) = (cx.list("remove_noise"), cx.list("both"), cx.list("separators"));
     let mut name = vec![false; cx.utt.len()];
     hits.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut name));
     let phrase = super::in_list_phrase(cx);
     let part = |tokens: &[usize]| {
-        let more = |i: &usize| !name[*i] && !phrase[*i] && !noise.contains(&cx.utt.tokens[*i].norm);
+        let more = |i: &usize| !name[*i] && !phrase[*i] && !noise.contains(&cx.utt.tokens[*i].norm) && !both.contains(&cx.utt.tokens[*i].norm);
         tokens.iter().any(|i| name[*i]) && tokens.iter().any(more)
     };
     let all: Vec<usize> = (0..cx.utt.len()).collect();
@@ -57,23 +57,30 @@ pub(super) fn ask_about(cx: &mut Cx, entries: &[Entry]) -> Option<Reply> {
         }
         several => {
             let items = spoken(cx, &several.iter().map(|e| e.title.clone()).collect::<Vec<_>>());
-            cx.ask("remove.which", json!({}));
+            cx.ask("remove.which", json!({ "asked": several.iter().map(meant::as_asked).collect::<Vec<_>>() }));
             Some(Reply::question(cx.msg("ask_which", &[("items", &items)])))
         }
     }
 }
 
 /// The answer to "which entry do you mean?". Only the name alone, or several with "und", deletes: "Die Hafermilch bleibt"
-/// has it too. Part of a name is asked about, and anything else is a request of its own (`None`);
-/// with a list in it ("Die Milch bleibt auf der Liste Einkauf") it would be one to add something, so there everything stays.
+/// has it too, and then everything stays. "Beide" is for the entries of the question. Part of a name is asked about, and
+/// anything else is a request of its own (`None`); with a list in it it would be one to add something, so there everything stays.
 pub(super) fn which(cx: &mut Cx) -> Option<Reply> {
     let (list, said) = (named(cx), said(cx));
     let there: Vec<Entry> = open(cx).into_iter().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).collect();
     let called = |words: &[String]| there.iter().find(|e| !words.is_empty() && Utterance::words(&e.title) == words).cloned();
     let one_by_one = || said.split(|w| cx.list("separators").contains(w)).map(called).collect::<Option<Vec<Entry>>>();
+    let both = cx.list("both");
+    if !said.is_empty() && said.iter().all(|w| both.contains(w)) {
+        let asked = cx.state["asked"].as_array().cloned().unwrap_or_default();
+        let entries: Vec<Entry> = there.into_iter().filter(|e| asked.iter().any(|a| *a == meant::as_asked(e))).collect();
+        return Some(if entries.is_empty() { Reply::failed(cx.msg("not_found", &[])) } else { delete(cx, &entries) });
+    }
+    let stays = list.is_some() || !super::named_in(cx, None, &cx.utt.norms()).is_empty();
     match called(&said).map(|one| vec![one]).or_else(one_by_one) {
         Some(entries) => Some(delete(cx, &entries)),
-        None => ask(cx).or_else(|| list.map(|_| Reply::done(cx.msg("kept", &[])))),
+        None => ask(cx).or_else(|| stays.then(|| Reply::done(cx.msg("kept", &[])))),
     }
 }
 

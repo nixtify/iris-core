@@ -554,3 +554,131 @@
 > Lösch die Notiz
 < Welche Notiz
 = count item 1
+
+## a polite sentence asks nothing: "Kannst du Hafermilch und Brot löschen"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Kannst du Hafermilch und Brot löschen
+= item "Buttermilch"
+= count item 1
+
+## a polite sentence asks nothing: "Hafermilch und Brot kannst du löschen"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Hafermilch und Brot kannst du löschen
+= item "Buttermilch"
+= count item 1
+
+## a polite sentence asks nothing: "Lösch auch Hafermilch und Brot"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch auch Hafermilch und Brot
+= item "Buttermilch"
+= count item 1
+
+## a polite sentence asks nothing: "Lösch bitte sofort Hafermilch und Brot"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch bitte sofort Hafermilch und Brot
+= item "Buttermilch"
+= count item 1
+
+## en: a polite sentence asks nothing: "Can you delete oat milk and bread"
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+@item "Bread" Shopping
+> Can you delete oat milk and bread
+= item "Buttermilk"
+= count item 1
+
+## en: a polite sentence asks nothing: "Please delete oat milk and bread now"
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+@item "Bread" Shopping
+> Please delete oat milk and bread now
+= item "Buttermilk"
+= count item 1
+
+## which entry: "Beide"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch die Milch
+> Beide
+< Hafermilch und Buttermilch sind von der Liste gelöscht
+= item "Brot"
+= count item 1
+
+## which entry: "Alle beide bitte"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch die Milch
+> Alle beide bitte
+< Hafermilch und Buttermilch sind von der Liste gelöscht
+= item "Brot"
+= count item 1
+
+## which entry: "Alle"
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch die Milch
+> Alle
+< Hafermilch und Buttermilch sind von der Liste gelöscht
+= item "Brot"
+= count item 1
+
+## en: which entry: "Both"
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+@item "Bread" Shopping
+> Delete the milk from the shopping list
+> Both
+= item "Bread"
+= count item 1
+
+## en: which entry: "Both of them, please"
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+@item "Bread" Shopping
+> Delete the milk from the shopping list
+> Both of them, please
+= item "Bread"
+= count item 1
+
+## which entry: not both
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Nicht beide
+= count item 2
+
+## which entry: a name and more leaves everything
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Hafermilch oder Buttermilch
+< alles bleibt
+
+## which entry: a name and one that is not there
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Hafermilch und Käse
+< alles bleibt
+= count item 2
+
+## "all ingredients" is about the list
+@item "Milch" Einkauf
+> Was steht auf der Einkaufsliste?
+> Lösch alle Zutaten
+< auf der Liste Einkauf löschen?
