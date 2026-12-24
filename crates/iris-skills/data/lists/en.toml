@@ -44,7 +44,7 @@ re = '^.+ (?:from|off) (?:(?:the|my|our) )?(?:\p{L}+ )?list$'
 
 [[pattern]]
 intent = "there"
-re = '^(?:the )?\p{L}+(?: \p{L}+)? on (?:the|my|our) (?:\p{L}+ )?list$'
+re = '^(?:the \p{L}+(?: \p{L}+)?|\p{L}+) on (?:the|my|our) (?:\p{L}+ )?list$'
 
 [[pattern]]
 intent = "add"
@@ -55,6 +55,8 @@ intent = "more"
 re = '^(?:yes )?(?:and also|and|also|plus) (?P<rest>.+)$'
 
 [expressions]
+# the request names its list: what follows behind "and" belongs to another one
+whole = '\blist\b'
 # "Don't add eggs to the list": nothing is added
 not_added = '''(?x)
     ^(?:no\ )?(?:please\ )?(?:you\ should\ not|you\ shouldn't|don't|dont|do\ not|never)\ (?:add|put|write|buy|need\ to\ buy)\b

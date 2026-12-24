@@ -419,12 +419,17 @@ impl Engine {
     }
 
     /// Whether what stands behind the joiner `at`, up to the end or another joiner, only completes the request `first` before it
-    /// ([`Intent::completes`]).
+    /// ([`Intent::completes`]). Not when that one is `whole` already, or may be for another skill: "Lösch den Timer".
     fn completes(&self, tokens: &[Token], at: usize, first: &(usize, String), lang: &LangPack) -> bool {
         let intent = |part: &[Token]| {
             let part: Vec<&str> = part.iter().map(|t| t.orig.as_str()).collect();
             self.intent_of(&Utterance::new(&part.join(" "), lang), lang, false)
         };
+        let before = Utterance::new(&tokens[..at].iter().map(|t| t.orig.as_str()).collect::<Vec<_>>().join(" "), lang);
+        let whole = self.skills[first.0].langs.get(&lang.code).and_then(|l| l.expressions.get("whole")).is_some_and(|re| re.is_match(&before.norm));
+        if whole || self.grammar(&before, lang).iter().any(|(skill, ..)| *skill != first.0) {
+            return false;
+        }
         let completing = |(skill, name): (usize, String)| skill == first.0 && self.skills[skill].manifest.intents.iter().any(|i| i.id == name && i.completes);
         let mut ends = (at + 2..=tokens.len()).filter(|&end| tokens.get(end).is_none_or(|t| lang.dialog.joiners.contains(&t.norm)));
         ends.any(|end| intent(&tokens[at + 1..end]).is_some_and(completing) && intent(&tokens[..end]).as_ref() == Some(first))

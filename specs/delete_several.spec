@@ -157,3 +157,65 @@
 > Cross off oat milk and bread on the shopping list
 < Oat milk and Bread are ticked off
 = count item 0
+
+# what stands behind "und" is a request of its own when the first one is whole, belongs to another skill or the second has a verb
+
+## Lösch den Timer und Milch von der Einkaufsliste
+@item "Milch" Einkauf
+> Stell einen Timer auf 5 Minuten
+> Lösch den Timer und Milch von der Einkaufsliste
+< Soll ich „Milch“
+= count timer 0
+
+## Lösch Milch und notiere Käse auf der Einkaufsliste
+@item "Milch" Einkauf
+> Lösch Milch und notiere Käse auf der Einkaufsliste
+= item "Käse"
+= count item 1
+
+## Lösch Milch und ergänze Käse auf der Einkaufsliste
+@item "Milch" Einkauf
+@item "Brot" Einkauf
+> Lösch Milch und ergänze Käse auf der Einkaufsliste
+= item "Brot"
+= count item 2
+
+## Lösch Milch von der Einkaufsliste und Hemd auf der Packliste
+@item "Milch" Einkauf
+> Lösch Milch von der Einkaufsliste und Hemd auf der Packliste
+= item "Hemd"
+= count item 1
+
+## Setz Käse auf die Einkaufsliste und Hemd auf der Packliste
+> Setz Käse auf die Einkaufsliste und Hemd auf der Packliste
+< Käse steht auf der Liste Einkauf. Hemd steht auf der Liste Pack.
+= count item 2
+
+## Lösch Milch von der Einkaufsliste und Hemd von der Packliste
+@item "Milch" Einkauf
+@item "Hemd" Pack
+> Lösch Milch von der Einkaufsliste und Hemd von der Packliste
+< Soll ich „Hemd“
+= item "Hemd"
+= count item 1
+
+## Hak Hafermilch und das Brot auf der Einkaufsliste ab
+@item "Hafermilch" Einkauf
+@item "Brot" Einkauf
+> Hak Hafermilch und das Brot auf der Einkaufsliste ab
+= count item 0
+
+## Delete milk and note cheese on the shopping list
+@lang en
+@item "Milk" Shopping
+> Delete milk and note cheese on the shopping list
+= item "Cheese"
+= count item 1
+
+## Delete the timer and milk from the shopping list
+@lang en
+@item "Milk" Shopping
+> Set a timer for 5 minutes
+> Delete the timer and milk from the shopping list
+< Should I
+= count timer 0

@@ -53,7 +53,7 @@ re = '^.+ (?:von|vom|aus) (?:(?:der|dem|den|meine[rmn]|unsere[rmn]) )?\p{L}*(?:l
 
 [[pattern]]
 intent = "there"
-re = '^(?:(?:die|das|den|der) )?\p{L}+(?: \p{L}+)? auf (?:der|dem|meine[rm]|unsere[rm]) \p{L}*(?:liste|zettel)$'
+re = '^(?:(?:die|das|den|der) \p{L}+(?: \p{L}+)?|\p{L}+) auf (?:der|dem|meine[rm]|unsere[rm]) \p{L}*(?:liste|zettel)$'
 
 [[pattern]]
 intent = "add"
@@ -64,6 +64,8 @@ intent = "more"
 re = '^(?:ja )?(?:und noch|und|noch|dazu|außerdem) (?P<rest>.+)$'
 
 [expressions]
+# the request names its list: what follows behind "und" belongs to another one
+whole = '\b\p{L}*(?:liste|zettel)\b'
 # "Setz die Eier nicht auf die Liste", "Ich muss keine Eier kaufen": nothing is added
 not_added = '''(?x)
     \bnicht\ (?:mehr\ )?(?:(?:auf|zu|zur|in)\ (?:(?:die|der|den|meine[nr]?|unsere[nr]?)\ )?\p{L}*(?:liste|zettel)|hinzufügen|eintragen|setzen|schreiben|packen|kaufen|leeren|löschen|entfernen|abhaken)\b
