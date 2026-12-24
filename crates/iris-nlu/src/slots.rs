@@ -8,6 +8,7 @@ use crate::normalize::{len_utf16, normalize, trim};
 use crate::place;
 use crate::re::{group, nlu, re, Find};
 use crate::time;
+use crate::words;
 use jiff::civil::Date;
 
 /// The functions that run on typed requests.
@@ -169,7 +170,7 @@ pub fn wants_tomorrow(input: &str) -> bool {
 
 /// A question about the battery that asks for its time ("how long will it last"), not only how full it is.
 pub fn battery_time(input: &str) -> bool {
-    nlu(r"\b(?:wie lange?|reicht|hält|durchhält|durchhalten|\w*laufzeit|wann|how long|lasts?|enough|make it|when|until|battery life)\b").contains(&normalize(input))
+    words::battery_time().contains(&normalize(input))
 }
 
 /// "flashlight_on" / "flashlight_off" need no details.
