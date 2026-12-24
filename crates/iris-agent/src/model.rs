@@ -63,6 +63,13 @@ pub struct Level {
     pub unknown: Option<String>,
 }
 
+impl Level {
+    /// Whether the model thinks before it answers. Not when it cannot, or when nobody told it.
+    pub fn thinks(&self) -> bool {
+        self.name.as_deref().is_some_and(|name| !["off", "none"].contains(&name))
+    }
+}
+
 /// The level for a request of `difficulty`.
 pub fn level(model: &ModelRef, thinking: &Thinking, difficulty: Difficulty) -> Level {
     let is = |reasoning, name: &str| Level { reasoning, name: Some(name.into()), unknown: None };

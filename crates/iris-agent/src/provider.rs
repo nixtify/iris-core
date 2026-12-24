@@ -76,6 +76,11 @@ impl Provider {
     }
 }
 
+/// Most tokens of one answer, when the app does not say.
+const ANSWER_TOKENS: u32 = 2048;
+/// The same with the thoughts before it (Venice: `max_completion_tokens` counts them).
+const THOUGHTS_AND_ANSWER_TOKENS: u32 = 4096;
+
 /// Settings of a request.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
@@ -83,7 +88,9 @@ pub struct Options {
     pub deny_data_collection: bool,
     /// Venice: how much the model thinks before it answers ([`crate::model::level`]). The others are told nothing.
     pub reasoning: Reasoning,
-    /// Most tokens of one answer; 0 for the default.
+    /// The model thinks before it answers. Its thoughts count against the limit, so it gets more room.
+    pub thinks: bool,
+    /// Most tokens of one answer, thoughts included; 0 for the default.
     pub max_tokens: u32,
 }
 
@@ -143,7 +150,11 @@ fn body(provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], 
     if messages.to_string().len() > MAX_REQUEST_BYTES {
         return Err(Error::Limit);
     }
-    let max_tokens = if options.max_tokens == 0 { 2048 } else { options.max_tokens };
+    let max_tokens = match options.max_tokens {
+        0 if options.thinks => THOUGHTS_AND_ANSWER_TOKENS,
+        0 => ANSWER_TOKENS,
+        set => set,
+    };
     let mut body = json!({"model": model, "messages": messages, "stream": stream, "temperature": 0.3});
     if !tools.is_empty() {
         body["tools"] = Value::Array(tools.iter().map(Tool::function).collect());

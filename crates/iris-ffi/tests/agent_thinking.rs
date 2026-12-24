@@ -42,6 +42,28 @@ fn the_result_says_the_level_that_was_sent() {
     }
 }
 
+/// Thoughts count against the limit: without more room a model that thinks for long would never come to its answer.
+#[test]
+fn a_model_that_thinks_gets_room_for_it() {
+    let room = |mut request: Value, set: Option<u32>| {
+        if let Some(tokens) = set {
+            request["options"] = json!({"max_tokens": tokens});
+        }
+        let (core, fake) = setup(vec![(200, text("Nichts Besonderes."))]);
+        core.agent_turn(request.to_string());
+        let sent = fake.0.lock().unwrap().requests[0]["max_completion_tokens"].clone();
+        sent
+    };
+    for (levels, thinking) in [(&["low"][..], "auto"), (&["low"], "low"), (&["low"], "on"), (&[], "auto"), (&[], "on")] {
+        assert_eq!(room(request(true, levels, thinking), None), 4096, "{thinking} of {levels:?}");
+        assert_eq!(room(request(true, levels, thinking), Some(300)), 300, "what the app sets counts");
+    }
+    // switched off, a level it does not have (which is off), the level that means off, and a model that cannot think
+    for request in [request(true, &["low"], "off"), request(true, &["low"], "high"), request(true, &["none"], "none"), request(false, &[], "on")] {
+        assert_eq!(room(request.clone(), None), 2048, "{request}");
+    }
+}
+
 #[test]
 fn a_fixed_level_the_model_does_not_have_is_reported() {
     let (result, reasoning) = turn(&request(true, &["low"], "max"));

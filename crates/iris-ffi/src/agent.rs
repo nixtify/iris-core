@@ -145,7 +145,7 @@ impl AgentSlot {
         let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
         let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[]);
         let Some(mut agent) = self.agent() else { return failed("network") };
-        let options = Options { deny_data_collection: r.options.deny_data_collection, reasoning: level.reasoning, max_tokens: r.options.max_tokens };
+        let options = Options { deny_data_collection: r.options.deny_data_collection, thinks: level.thinks(), reasoning: level.reasoning, max_tokens: r.options.max_tokens };
         let (character, fell_back) = Character::chosen(&r.persona);
         agent.speak_as(character);
         let shown = phone.clone();

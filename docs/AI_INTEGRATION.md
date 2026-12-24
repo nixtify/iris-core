@@ -61,6 +61,9 @@ not have is off, and the result names it in `unknown_level` so that the app can 
 nothing is sent, whatever the setting; the same goes for the providers other than Venice. The result carries the level
 as `reasoning`; it is missing when nothing was said because the model cannot think.
 
+Thoughts count against the most tokens of an answer (Venice: `max_completion_tokens`). When the app sets none
+(`options.max_tokens` 0), an answer gets 2048, and 4096 when the model is to think.
+
 Whether a model's provider keeps prompts is shown by the app from the catalog; it does not change where a request goes.
 Venice end-to-end encrypted models are refused: they have no native tool calls.
 
