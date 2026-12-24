@@ -741,6 +741,44 @@
 < not changed anything
 = count reminder 0
 
+## a second time of day is not dropped, de
+> Erinnere mich jeden Tag um 7 und um 19 Uhr an Tabletten
+< nichts geändert
+> Erinnere mich täglich um 7, 12 und 19 Uhr an Tabletten
+< nichts geändert
+> Erinnere mich jeden Tag morgens und abends an Tabletten
+< nichts geändert
+> Erinnere mich zweimal täglich an Tabletten
+< nichts geändert
+= count reminder 0
+
+## a second time of day is not dropped, en
+@lang en
+> Remind me every day at 7 am and 7 pm to take my pills
+< not changed anything
+= count reminder 0
+
+## by the month, or for some days only, de
+> Erinnere mich am 1. jeden Monats um 9 an die Miete
+< nichts geändert
+> Erinnere mich jeden 1. im Monat um 9 an die Miete
+< nichts geändert
+> Erinnere mich eine Woche lang jeden Tag um 7 an Tabletten
+< nichts geändert
+> Weck mich nächste Woche jeden Tag um 7
+< nichts geändert
+> Weck mich die nächsten drei Tage um 7
+< nichts geändert
+= count reminder 0
+
+## by the month, or for some days only, en
+@lang en
+> Remind me on the first of every month at 9 am to pay the rent
+< not changed anything
+> Wake me for the next three days at 7
+< not changed anything
+= count reminder 0
+
 # ---- moving a reminder ----
 
 ## moving changes the time and not the days

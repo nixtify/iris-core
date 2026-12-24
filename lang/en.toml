@@ -132,6 +132,9 @@ other = '''(?x)\b(?:
  |(?:every|each)\ (?:few|couple\ of|\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty)\ (?:minutes|hours|days|weeks|months|years)
  |(?:every|each)\ (?:month|year|quarter|hour|half\ hour|minute|fortnight|holiday|school\ day)
  |bi-?weekly|fortnightly
+ |at\ [\d:]+(?:\ (?:am|pm|a\.m\.|p\.m\.))?\ and\ (?:at\ )?[\d:]+\ (?:am|pm)
+ |(?:for\ the\ )?next\ \w+\ (?:days|weeks)
+ |of\ (?:every|each)\ month
  |(?:once|twice|(?:two|three|four|five|six)\ times)\ (?:a|per|every|each)\ (?:day|week|month|year)
  |(?:monthly|yearly|annually|hourly|quarterly)(?:\ (?:alarm|reminder|at|on)\b|$)|me\ (?:monthly|yearly|annually|hourly|quarterly)
  |(?:next|this)\ week\b.*\b(?:to|through|until|till)\ (?:mon|tues|wednes|thurs|fri|satur|sun)day

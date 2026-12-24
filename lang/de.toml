@@ -146,7 +146,13 @@ other = '''(?x)\b(?:
  |monatlich|jährlich|stündlich|vierteljährlich|halbjährlich|(?:zwei|drei|vier)wöchentlich|(?:vier|14-?|14\ )(?:zehn)?tägig
  |(?:ein|zwei|drei|vier|fünf|sechs)mal\ (?:die|in\ der|pro|am|im)\ (?:tag|woche|monat|jahr)
  |(?:un)?geraden?\ (?:kalender)?wochen?
- |(?:nächste|diese|kommende)[nr]?\ woche\b.*\bbis
+ |(?:nächste|diese|kommende)[nr]?\ woche\b.*\b(?:bis|jeden\ tag|täglich)
+ |(?:zwei|drei|vier|fünf|sechs|\d+\ ?)mal\ täglich
+ |jede[nrsm]?\ \d+\.?\ (?:im|des)\ monats?|\d+\.?\ (?:jede[ns]|eines\ jeden)\ monats
+ |(?:\w+)\ (?:tage|wochen?|monate?)\ lang
+ |(?:nächsten|kommenden)\ (?:\d+|\w+)\ (?:tage|wochen|monate)
+ |um\ [\d:]+(?:\ uhr)?(?:\ [\d:]+)*\ und\ (?:um\ )?[\d:]+\ uhr
+ |morgens\ und\ abends|morgens\ mittags\ und\ abends
 )\b'''
 # "jeden Morgen", "Montagabend"; a noon hour is not guessed
 [time.repeat.parts]
