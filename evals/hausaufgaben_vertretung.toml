@@ -1,10 +1,7 @@
-# Kombinationsfrage (Paket 1.2), offen bis Paket 1.3: Deutsch fällt aus, und Mathe vertritt in derselben Stunde. Die App
-# liefert heute nur die Vertretung und wirft die Stunde darunter weg. Die Welt zeigt genau das: Deutsch steht nicht im
-# Stundenplan, seine Hausaufgabe schon. Dass Deutsch ausfällt, kann Iris so nicht wissen. Paket 1.3 gibt der Stunde
-# `replaces`; dann kommt es hier in die Welt, und `pending` fällt weg. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18,
-# 14:00; morgen ist der 2026-11-19.
+# Kombinationsfrage: Deutsch fällt aus, und Mathe vertritt in derselben Stunde. Im Stundenplan steht nur die Vertretung;
+# dass Deutsch darunter liegt und ausfällt, sagt ihr `replaces`. Iris nennt die Deutsch-Hausaufgabe mit dem Ausfall. Alle
+# Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
 title = "Hausaufgaben für morgen, die ausfallende Stunde liegt unter einer Vertretung"
-pending = "Der Stundenplan nennt eine Stunde nicht, die unter einer Vertretung ausfällt (Paket 1.3)"
 
 [[world.lessons]]
 date = "2026-11-19"
@@ -13,7 +10,8 @@ end = "09:35"
 subject = "Mathe"
 room = "B3"
 teacher = "Herr Muster"
-state = "changed"
+state = "irregular"
+replaces = [{ subject = "Deutsch", state = "cancelled" }]
 
 [[world.lessons]]
 date = "2026-11-19"

@@ -18,6 +18,7 @@ mod cut;
 mod days;
 pub mod guidance;
 mod history;
+pub mod model;
 pub mod persona;
 pub mod prompt;
 pub mod provider;
@@ -25,7 +26,6 @@ pub mod router;
 pub mod select;
 pub mod stream;
 mod thinking;
-pub mod tier;
 pub mod tokens;
 mod veil;
 
@@ -33,8 +33,8 @@ pub use agent::{Agent, Begun, Closed, Desk, Done, Executor, Outcome, Prepared, R
 pub use confirm::{Question, Refused};
 pub use history::{Earlier, MAX_HISTORY};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
+pub use model::{Level, ModelRef, Thinking};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};
-pub use tier::{ModelRef, Tier};
 pub use veil::Privacy;
 
 /// What went wrong with a request to a model. The codes are stable; the host words them for the user. Deliberately

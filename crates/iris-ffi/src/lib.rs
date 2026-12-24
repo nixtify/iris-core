@@ -401,13 +401,16 @@ impl IrisCore {
 
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
-    /// `{"text","lang","online","settings":{"mode","tier","private_only","models"},"options":{"deny_data_collection",
-    /// "reasoning","max_tokens"},"memory","history":[{"role","content","informed"}],
-    /// "privacy":{"contacts","places"},"persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when
-    /// names are to be hidden from the model); `began_at` (milliseconds since 1970, can be missing) is when the conversation
-    /// began: "undo" does not reach back further. `mode` is `local`,
-    /// `balanced`, `ai_first`, `mostly_ai` or `only_ai`, `tier` `"auto"` or `{"fixed":"blitz"|"standard"|"max"|"private"}`, a model
-    /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","private"}`.
+    /// `{"text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
+    /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
+    /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when names are to be hidden from the
+    /// model); `began_at` (milliseconds since 1970, can be missing) is when the conversation began: "undo" does not reach
+    /// back further. `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
+    /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","thinks","levels"}`, or null while the user
+    /// has none (the request stays local, reason `no_model`). `thinks` (it can think, and that can be switched off) and
+    /// `levels` (`["low","medium"]`) are `reasoning` and `effort_options` of `VeniceConnection::catalog`; missing: it cannot.
+    /// `thinking` is `auto`, `off`, `on` (as the model does it by itself) or a level: docs/AI_INTEGRATION.md, "Thinking".
+    /// A field that `settings`, its `model` or `options` does not know fails the request with `protocol`.
     ///
     /// Answers JSON with `kind`:
     /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached
@@ -428,10 +431,11 @@ impl IrisCore {
     /// gives it back with the answer in `history`; missing there, it counts as true (docs/AI_INTEGRATION.md, "The loop").
     /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (what
     /// the core's skills said, same JSON as `process`, with their cards: one for each of their actions that this call
-    /// carried out with `ok`, in the order of `done`), `tier`, `model`, and always
-    /// `difficulty` and `reason` (a stable code for the log); `persona_fallback` (`[{"what","id"}]`, what of the request's
-    /// `persona` no longer exists and stood on its default: `what` is `persona`, `address`, `dial` or `step`, `id` the pack or
-    /// the dial) and `guidance_left_out` (ids of modules whose guidance had no
+    /// carried out with `ok`, in the order of `done`), `model`, `reasoning` (how much it was told to think: `off`, `on` or a
+    /// level; missing when it cannot), `unknown_level` (only when the fixed level is none of the model's; it did not think
+    /// then), and always `difficulty` and `reason` (a stable code for the log); `persona_fallback` (`[{"what","id"}]`, what
+    /// of the request's `persona` no longer exists and stood on its default: `what` is `persona`, `address`, `dial` or `step`,
+    /// `id` the pack or the dial) and `guidance_left_out` (ids of modules whose guidance had no
     /// room, for the log) only when there are any.
     ///
     /// **Every result has `open`**: all confirmations that wait for the user, in the form of `confirm`, oldest first. A
