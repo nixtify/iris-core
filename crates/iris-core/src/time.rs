@@ -5,6 +5,10 @@
 //! instant against a clock and a time zone. The two are separate so a skill can hold a
 //! half-finished request ("remind me at five" … "about what?") as plain data.
 
+mod recurrence;
+
+pub use recurrence::next_occurrence;
+
 use crate::lang::LangPack;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
@@ -588,36 +592,6 @@ fn first_repeat(z: Zoned, repeat: &Option<Repeat>, tz: &TimeZone) -> Result<Zone
         date = date.checked_add(1.days()).map_err(|_| TimeError::Invalid)?;
     }
     Err(TimeError::Invalid)
-}
-
-/// The next instant after `now` for a repeating entry that was due at `due`. `None` when it does not repeat.
-pub fn next_occurrence(due: Timestamp, repeat_code: &str, zone: &str, now: Timestamp) -> Option<Timestamp> {
-    let days: Vec<i8> = repeat_code.strip_prefix("days:").map(|d| d.split(',').filter_map(|x| x.parse().ok()).filter(|x| (1..=7).contains(x)).collect()).unwrap_or_default();
-    if !matches!(repeat_code, "daily" | "weekdays" | "weekly") && days.is_empty() {
-        return None;
-    }
-    let tz = TimeZone::get(zone).ok()?;
-    let first = due.to_zoned(tz.clone());
-    let (time, weekday) = (first.time(), first.date().weekday());
-    let mut date = first.date().max(now.to_zoned(tz.clone()).date());
-    for _ in 0..370 {
-        let dow = date.weekday().to_monday_one_offset();
-        let fits = match repeat_code {
-            "weekdays" => dow <= 5,
-            "weekly" => date.weekday() == weekday,
-            "daily" => true,
-            _ => days.contains(&dow),
-        };
-        if fits {
-            if let Ok(z) = tz.to_ambiguous_zoned(DateTime::from_parts(date, time)).compatible() {
-                if z.timestamp() > now && z.timestamp() > due {
-                    return Some(z.timestamp());
-                }
-            }
-        }
-        date = date.checked_add(1.days()).ok()?;
-    }
-    None
 }
 
 /// "heute um 17:00 Uhr", "on Friday at 15:00": an instant in the words of `lang`, seen from `now`.
