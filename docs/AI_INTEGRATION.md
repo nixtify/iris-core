@@ -112,6 +112,34 @@ out, and the words around a placeholder can still tell who is meant.
   is never stored. In an answer it stays as the model wrote it.
 - **The stream** holds back an open `[` until it is clear whether a placeholder follows.
 
+### Room for results (`iris_agent`, `budget.rs`, `cut.rs`, `agent/room.rs`)
+
+Tool results go along with every later round of a turn, so they have a budget, by the estimate of one token per three
+bytes: 2,000 tokens for one result and 8,000 for all of a turn. A later result gets what is left, but never less than 200,
+so that `ok`, `error` and the other short values always get through. What fits is sent exactly as it was returned. The
+app (`done`) always gets the whole result.
+
+A result that is too large stays a JSON object, and says beside each field what is missing:
+
+| Field | Meaning |
+|---|---|
+| `events_left_out` | so many entries are missing at the end of `events`. An entry is never cut, unless it alone is larger than 4,000 bytes |
+| `events_total` | how many entries there are, with those a skill left out itself (`more`) |
+| `text_cut: true` | `text` ends early, after a word; or it is missing altogether |
+| `cut: true` | the object has very many values, and some are missing |
+| `load_more` | the id with which the model reads on, such as `calendar_show_1` |
+
+A list without room is missing, with its two numbers in its place; it is never empty, which would mean "nothing found".
+Short values come first, then the other fields from the smallest to the largest.
+
+The core answers `load_more(id)` itself with the next part: `{"ok": true, ...}` with the same fields. The tool is on offer
+only while something is left to read; its description (`lang/agent/<code>.toml`) also says how to speak of a cut
+result, so other requests do not pay for it. A call counts as one of the 8 of its answer, is no action (it is not in
+`done`) and counts as a result the model has read (`informed`). Errors: `no_room` (the turn's budget is used up),
+`not_found` (no such id in this turn), `too_long` (what is left cannot be shown), `invalid`. The rest hides names as its
+beginning did, and a phone number is not cut in two, since its halves would no longer be recognised. What
+`load_module` brings is not cut and does not count.
+
 ### The loop (`Agent`)
 
 1. The model answers with tool calls or text, at most 6 rounds per request. The first 8 calls of an answer are carried

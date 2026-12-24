@@ -22,7 +22,8 @@ const TIMER_END: &str = "ends_at";
 const BEFORE: &str = "was";
 
 /// `result` with the day beside every date in it, seen from `today`. In a list, entries with the same date in the same
-/// field get it once, at the first: a week of homework would otherwise repeat it with every line.
+/// field get it once, at the first: a week of homework would otherwise repeat it with every line. Naming twice changes
+/// nothing, and the end of a list that was cut off gets the days its beginning took with it.
 pub(crate) fn named(result: &Value, today: Date) -> Value {
     match result {
         Value::Array(items) => {
@@ -48,10 +49,13 @@ fn object<'a>(fields: &'a Map<String, Value>, today: Date, said: &mut Vec<(&'a s
         out.insert(name.clone(), named(value, today));
         let Some(date) = date_in(name, value).filter(|d| name != TIMER_END || *d != today) else { continue };
         let beside = if name == "date" { "day".to_string() } else { format!("{name}_day") };
-        if fields.contains_key(NAMED) || fields.contains_key(&beside) || said.contains(&(name.as_str(), date)) {
+        if fields.contains_key(NAMED) || said.contains(&(name.as_str(), date)) {
             continue;
         }
         said.push((name, date));
+        if fields.contains_key(&beside) {
+            continue;
+        }
         out.insert(beside, Value::String(day(date, today)));
     }
     Value::Object(out)
@@ -125,6 +129,15 @@ mod tests {
         // the time of day does not make it another date, another field does
         let changes = seen(json!([{"was": "2026-11-20T18:00", "now": "2026-11-20T19:00"}, {"was": "2026-11-20T20:00", "now": "2026-11-21T20:00"}]));
         assert_eq!(changes, json!([{"was": "2026-11-20T18:00", "was_day": "fri", "now": "2026-11-20T19:00", "now_day": "fri"}, {"was": "2026-11-20T20:00", "now": "2026-11-21T20:00", "now_day": "sat"}]));
+    }
+
+    #[test]
+    fn the_end_of_a_list_gets_the_days_its_beginning_had() {
+        let named = seen(json!([{"due": "2026-11-19", "n": 1}, {"due": "2026-11-19", "n": 2}, {"due": "2026-11-20", "n": 3}, {"due": "2026-11-19", "n": 4}]));
+        assert_eq!(seen(named.clone()), named);
+        let expected = json!([{"due": "2026-11-19", "due_day": "thu tomorrow", "n": 2}, {"due": "2026-11-20", "due_day": "fri", "n": 3}, {"due": "2026-11-19", "n": 4}]);
+        let end = Value::Array(named.as_array().unwrap()[1..].to_vec());
+        assert_eq!(seen(end), json!([{"due": "2026-11-19", "n": 2, "due_day": "thu tomorrow"}, expected[1], expected[2]]));
     }
 
     #[test]
