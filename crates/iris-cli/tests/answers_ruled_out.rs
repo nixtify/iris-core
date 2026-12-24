@@ -4,8 +4,8 @@ use iris_cli::Session;
 
 /// Language, the value the app asked for (empty: a pick, a yes, or nothing), an answer, and answers that rule something out.
 const RULED_OUT: &[(&str, &str, &str, &[&str])] = &[
-    ("de", "", "Die erste", &["Nicht die erste", "Die erste nicht", "Nein, nicht die erste", "Nicht Mobil", "Nicht Mobil, sondern Arbeit", "Keine", "Alle außer der ersten"]),
-    ("en", "", "The first one", &["Not the first one", "No, not the first one", "Not mobile", "Neither", "Anyone except the first one"]),
+    ("de", "", "Die erste", &["Nicht die erste", "Die erste nicht", "Nein, nicht die erste", "Nicht Mobil", "Nicht Mobil, sondern Arbeit", "Keine", "Alle außer der ersten", "Ohne die erste", "Vergiss die erste", "Lass die erste weg", "Die erste ist falsch"]),
+    ("en", "", "The first one", &["Not the first one", "No, not the first one", "Not mobile", "Neither", "Anyone except the first one", "Anything but the first", "Forget the first one"]),
     ("de", "person", "Ben", &["Nicht Ben", "Ben nicht", "Auf keinen Fall Ben", "Ruf Ben nicht an", "Niemanden"]),
     ("en", "person", "Ben", &["Not Ben", "Don't call Ben", "Nobody"]),
     ("de", "place", "Nach Köln", &["Nicht nach Köln", "Nein, nicht nach Köln"]),
@@ -33,10 +33,34 @@ const MEANT: &[(&str, &str, &str)] = &[
     ("", "", "Nicht die erste"),
 ];
 
+/// A request the app carries out itself: the label the network hears, and the same request with a "not".
+const REQUESTS: &[(&str, &str, &str, &[&str])] = &[
+    ("de", "navigation", "Nach Köln", &["Nicht nach Köln", "Bitte nicht nach Köln", "Und bitte nicht nach Köln", "Navigiere mich nicht nach Köln"]),
+    ("en", "navigation", "Take me to Cologne", &["Not to Cologne", "Please not to Cologne"]),
+    ("de", "call", "Ruf Ben an", &["Ruf Ben nicht an", "Ruf alle außer Ben an"]),
+    ("de", "open_app", "Öffne die Kamera", &["Öffne nicht die Kamera"]),
+    ("de", "memory_remember", "Merk dir, Anna mag das nicht", &["Merk dir das nicht"]),
+    ("de", "music_play", "Spiel Kein Schwein ruft mich an", &["Spiel das nicht"]),
+    ("de", "search_web", "Such im Internet, warum mein Drucker nicht druckt", &[]),
+    // it only tells something, whatever the "not" is about
+    ("de", "weather", "Regnet es morgen nicht", &[]),
+];
+
+#[test]
+fn a_request_with_a_not_is_told_from_one_with_a_not_in_its_words() {
+    let session = Session::new(1_794_322_800_000, "Europe/Berlin", "de");
+    let mut wrong = Vec::new();
+    for (lang, label, meant, not) in REQUESTS {
+        wrong.extend(session.engine.rules_out(label, meant, lang, "").then_some(*meant));
+        wrong.extend(not.iter().filter(|said| !session.engine.rules_out(label, said, lang, "")));
+    }
+    assert_eq!(wrong, Vec::<&str>::new());
+}
+
 #[test]
 fn an_answer_that_names_what_is_not_meant_is_told_from_one_that_is() {
     let session = Session::new(1_794_322_800_000, "Europe/Berlin", "de");
-    let ruled_out = |said: &str, lang: &str, slot: &str| session.engine.rules_out(said, lang, slot);
+    let ruled_out = |said: &str, lang: &str, slot: &str| session.engine.rules_out(if slot.is_empty() { "op_pick" } else { "op_answer" }, said, lang, slot);
     let mut wrong = Vec::new();
     for (lang, slot, meant, not) in RULED_OUT {
         wrong.extend(ruled_out(meant, lang, slot).then_some(*meant));

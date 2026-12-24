@@ -358,12 +358,11 @@ impl IrisCore {
 
     /// What the network makes of a sentence in its conversation (JSON of `iris_brain::Context`):
     /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}, "rules_out"}`.
-    /// `rules_out`: the sentence (in the language `lang`) names what is not meant ("nicht die erste"). The network does not
-    /// hear that, so the app asks again instead of acting on an answer to its question or on what points back.
+    /// `rules_out`: the sentence (in the language `lang`), taken for the first act, names what is not meant ("nicht die
+    /// erste", "Bitte nicht nach Köln"). The network does not hear that, so the app never carries out such a sentence.
     /// `None` when the network cannot be loaded or run.
     pub fn understand(&self, text: String, context: String) -> Option<String> {
         let c: ContextJson = serde_json::from_str(&context).unwrap_or_default();
-        let rules_out = self.engine.lock().unwrap().rules_out(&text, &c.lang, &c.slot);
         let ctx = iris_brain::Context { last: c.last, last2: c.last2, shown: c.shown, titles: c.titles, focus: c.focus.unwrap_or(-1), has: c.has, age: c.age, expect: c.expect, slot: c.slot };
         let brain = self.brain.get()?;
         match brain.understand(&ctx, &text) {
@@ -371,7 +370,7 @@ impl IrisCore {
                 let json = UnderstandingJson {
                     acts: u.acts.iter().map(|s| ScoredJson { label: &s.label, p: s.p }).collect(),
                     heads: u.heads.iter().map(|(n, s)| (n.as_str(), ScoredJson { label: &s.label, p: s.p })).collect(),
-                    rules_out,
+                    rules_out: u.acts.first().is_some_and(|act| self.engine.lock().unwrap().rules_out(&act.label, &text, &c.lang, &ctx.slot)),
                 };
                 serde_json::to_string(&json).ok()
             }

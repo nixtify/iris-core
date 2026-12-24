@@ -21,6 +21,15 @@ fn an_answer_that_rules_something_out_is_marked() {
         assert_eq!(answer["acts"][0]["label"], "op_pick", "{said}: {answer}");
         assert_eq!(answer["rules_out"], rules_out, "{said}: {answer}");
     }
+    // a request of its own is judged by what the network takes it for: a fact keeps its "not"
+    for (said, act, rules_out) in [
+        ("Navigiere mich nach Bonn", "navigation", false),
+        ("Navigiere mich nicht nach Bonn", "navigation", true),
+        ("Merk dir, Anna mag das nicht", "memory_remember", false),
+    ] {
+        let answer = understood(said, json!({"lang": "de"}));
+        assert_eq!((&answer["acts"][0]["label"], &answer["rules_out"]), (&json!(act), &json!(rules_out)), "{said}: {answer}");
+    }
     // an app that does not say the language yet gets what it got before
     assert_eq!(understood("nicht die erste", json!({"last": "call", "expect": "choice"}))["rules_out"], false);
 }

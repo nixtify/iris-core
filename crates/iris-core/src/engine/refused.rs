@@ -27,16 +27,23 @@ pub(super) fn answer(label: &str, utt: &Utterance, lang: &LangPack) -> Option<Re
 }
 
 impl Engine {
-    /// Whether a sentence the app carries out itself rules something out: the answer to its question ("Welche Nummer?", "nicht
-    /// die erste"), or what points back at something ("nicht nochmal"). The network hears only that it is an answer or points
-    /// back, and what is ruled out is all that a search for a name, a place or a time finds in it: it would be taken for what
-    /// is meant. `slot`: the value the app asked for, as in [`ConversationContext`](super::ConversationContext).
-    pub fn rules_out(&self, text: &str, code: &str, slot: &str) -> bool {
-        // words of the user's own keep their "not": "Anna mag keine Nüsse"
-        let own_words = matches!(slot, "text" | "title");
-        let Some(lang) = self.langs.get(code).filter(|_| !own_words) else { return false };
+    /// Whether `text`, which the network takes for `label` and the app would carry out itself, names what is not meant. It does
+    /// as the answer to a question of the app ("Welche Nummer?", "nicht die erste"), pointing back ("nicht nochmal") or as a
+    /// request ("Bitte nicht nach Köln"). The network hears only what it is about, and the app would find in it just what is
+    /// ruled out. `slot`: the value the app asked for, as in [`ConversationContext`](super::ConversationContext).
+    pub fn rules_out(&self, label: &str, text: &str, code: &str, slot: &str) -> bool {
+        let Some(lang) = self.langs.get(code) else { return false };
         let utt = Utterance::new(text, lang);
-        denied(&utt, lang) || lang.dialog.has_exception(&utt.norm, &[])
+        let excepts = || lang.dialog.has_exception(&utt.norm, &[]);
+        // the acts of a conversation ("op_pick") and "none" name no feature
+        let request = labels::module(label).is_some_and(|m| m != "dialog");
+        if request {
+            // in a request with words of the user's own only the module knows which "not" is about it
+            let own_words = labels::refused(label, code).is_some();
+            return answer(label, &utt, lang).is_some() || (labels::acts(label) && !own_words && excepts());
+        }
+        // an answer in words of the user's own keeps its "not": "Anna mag keine Nüsse"
+        !matches!(slot, "text" | "title") && (denied(&utt, lang) || excepts() || lang.negation.not_this_one.0.is_match(&utt.norm))
     }
 }
 

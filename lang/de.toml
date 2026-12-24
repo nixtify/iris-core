@@ -220,6 +220,8 @@ before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|meh
 not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$'
 # a whole request for something not to happen ("Ruf Anna nicht an", "Öffne keine App")
 refused = '\b(?:nicht|nie|niemals)(?: (?:mehr|an|aus|ein|ab|auf|weiter|zurück|los|\p{L}+en))?$|^(?:nein )?\p{L}+ (?:(?:mir|mich|dich|jetzt|heute) )*(?:nicht|kein\w*|nichts|niemand\w*|nie|niemals)\b'
+# an answer to "which one?" that names the wrong one
+not_this_one = '^(?:alle[ns]? |jede[nrs]? )?ohne\b|^vergiss (?:die|den|das) \S+$|^lass (?:die|den|das) \S+ weg$|\b(?:ist|war|wäre) (?:falsch|verkehrt|die falsche|der falsche|das falsche)$'
 not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
 
 [format]
