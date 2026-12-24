@@ -21,6 +21,7 @@ modules/<id>/
 id = "timer"                                  # the directory name
 group = "clock"                               # optional: modules whose labels may be offered side by side
 base = false                                  # true: its tools go with every request (memory, entry); keep it rare
+plain_results = false                         # true: its results keep their names when names are hidden from the model
 profiles = ["mobile", "desktop", "server"]    # where the module makes sense; a host gets only its own
 
 [labels]                                      # the local network's labels (acts) of this feature
@@ -35,6 +36,9 @@ need = ["schedule"]
 args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86400 }]
 ```
 
+- `plain_results`: with `privacy` in the request, names and numbers in tool results are hidden from the model
+  (docs/AI_INTEGRATION.md). The user decided that appointments, tasks, lists, reminders and school go out as they are; a
+  new module leaves this out.
 - `exec`: `skill:<id>` is that core skill's `act`; `core` is the engine itself (undo); `host` means the app carries it
   out (`Phone::call` with the action id, return format in docs/AI_INTEGRATION.md).
 - `need`: capabilities the host must have, or the action is neither offered nor accepted.

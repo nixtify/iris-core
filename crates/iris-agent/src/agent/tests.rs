@@ -10,6 +10,7 @@ mod after_results;
 mod confirming;
 mod days;
 mod guidance;
+mod privacy;
 mod rounds;
 mod thinking;
 
@@ -72,7 +73,7 @@ fn model() -> ModelRef {
 pub(super) const NOW: i64 = 1_795_006_800_000;
 
 fn request<'a>(text: &'a str, model: &'a ModelRef, actions: &'a [&'a Action]) -> Request<'a> {
-    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None }
+    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None, privacy: None }
 }
 
 fn new_agent(transport: Arc<dyn Transport>) -> Agent {

@@ -1,6 +1,7 @@
 [module]
 id = "school"
 group = "school"
+plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
