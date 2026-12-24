@@ -1,5 +1,5 @@
-//! Why notes and lists say no, in terms of the request: a code and the field it is about. The workspace speaks of rows
-//! and rules of the schema; this translates, so that a tool can tell the model what to correct.
+//! Why notes, lists and reminders say no, in terms of the request: a code and the field it is about. The workspace speaks
+//! of rows and rules of the schema; this translates, so that a tool can tell the model what to correct.
 
 use crate::text::NameFault;
 use crate::workspace::{self, Edit, Problem, Reader, Reason, Table, Workspace};
@@ -32,6 +32,10 @@ pub enum Refusal {
     NotEmpty { field: String, name: String, content: BTreeMap<Table, usize> },
     /// The text has a line, number `at` counted from 1, that is too long to be sent whole.
     LongLine { field: String, at: usize },
+    /// The item `name` has no time it is due, and a reminder was to count from that.
+    NoDueTime { field: String, name: String },
+    /// The time is over.
+    Past { field: String },
     /// The value breaks a rule. For a name, `fault` may say which.
     Invalid { field: String, fault: Option<NameFault> },
 }
@@ -46,6 +50,8 @@ impl Refusal {
             Refusal::Cycle { .. } => "cycle",
             Refusal::NotEmpty { .. } => "not_empty",
             Refusal::LongLine { .. } => "long_line",
+            Refusal::NoDueTime { .. } => "no_due_time",
+            Refusal::Past { .. } => "past",
             Refusal::Invalid { .. } => "invalid",
         }
     }
@@ -58,6 +64,8 @@ impl Refusal {
             | Refusal::Cycle { field, .. }
             | Refusal::NotEmpty { field, .. }
             | Refusal::LongLine { field, .. }
+            | Refusal::NoDueTime { field, .. }
+            | Refusal::Past { field }
             | Refusal::Invalid { field, .. } => field,
         }
     }
@@ -90,6 +98,8 @@ impl Refusal {
             | Refusal::Cycle { field, .. }
             | Refusal::NotEmpty { field, .. }
             | Refusal::LongLine { field, .. }
+            | Refusal::NoDueTime { field, .. }
+            | Refusal::Past { field }
             | Refusal::Invalid { field, .. } => *field = place.to_string(),
         }
         self
@@ -104,6 +114,7 @@ impl Refusal {
             Reason::NameTaken => Refusal::NameTaken { field: "name".into(), name },
             Reason::Cycle => Refusal::Cycle { field: "parent_id".into(), name },
             Reason::OtherList { column } => Refusal::invalid(column),
+            Reason::NoDueTime => Refusal::NoDueTime { field: "offset_min".into(), name },
             Reason::UsedBy { .. } => {
                 let mut content = BTreeMap::new();
                 for problem in problems.iter().filter(|p| (p.table, &p.id) == (first.table, &first.id)) {

@@ -44,6 +44,13 @@ pub fn reorder(e: &mut Edit, id: &str, slot: Slot) -> Result<()> {
 /// Deletes a folder. One that holds something is refused, with the number of folders and notes at any depth, unless
 /// `with_content` says that they go too. Returns how many of each went besides the folder itself.
 pub fn delete(e: &mut Edit, id: &str, with_content: bool) -> Result<BTreeMap<Table, usize>> {
+    let content = empty(e, id, with_content)?;
+    e.delete(Table::Folder, id)?;
+    Ok(content)
+}
+
+/// Deletes what a folder holds, as [`delete`] does, and leaves the folder.
+pub fn empty(e: &mut Edit, id: &str, with_content: bool) -> Result<BTreeMap<Table, usize>> {
     let name = e.need(Table::Folder, id)?["name"].as_str().unwrap_or_default().to_string();
     let folders = below(e, id)?;
     let notes: Vec<String> = e.rows(&format!("{BELOW} SELECT note.id FROM note JOIN below ON note.folder_id = below.id"), [id], |r| r.get(0))?;
@@ -56,7 +63,7 @@ pub fn delete(e: &mut Edit, id: &str, with_content: bool) -> Result<BTreeMap<Tab
     for note in &notes {
         e.delete(Table::Note, note)?;
     }
-    for folder in folders.iter().rev() {
+    for folder in folders.iter().skip(1).rev() {
         e.delete(Table::Folder, folder)?;
     }
     Ok(content)

@@ -39,7 +39,7 @@ off = '''(?x)
 leave = '''(?x)
   ^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:(?:turn|switch|shut)(?:\ off)?|dismiss|stop|cancel|skip|disable|delete|remove|clear|get\ rid\ of|set|create|make|add)\ 
    (?:(?:the|my|this|next|an|any)\ )*alarms?(?:\ off)?$
- |^(?:please\ )?(?:don't|dont|do\ not|never)\ wake\ me(?:\ up)?$
+ |^(?:please\ )?(?:don't|dont|do\ not|never)\ wake\ me(?:\ up)?(?:\ any\ ?more)?$
  |^(?:please\ )?(?:leave|keep)\ (?:(?:the|my|this|next)\ )*alarm(?:\ for)?(?:\ on)?$
  |^(?:i\ want\ )?(?:(?:the|my|this|next)\ )*alarm(?:\ for)?\ (?:stays|(?:should|must|has\ to|is\ to|to|can)\ (?:stay|remain))\ on$
  |^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove)\b.*\balarms?\b.*\bbut\b
@@ -52,6 +52,7 @@ left_alone = "I have not changed your alarms."
 set = "The alarm is set for {when}."
 handed_over = "Alarm for {when} sent to the clock app. Android has not confirmed it."
 ask_time = "What time should the alarm ring?"
+ask_day = "Without the online AI I cannot be sure which day you mean. On which date should the alarm ring?"
 time_unclear = "I cannot hand over that time unambiguously. What time should the alarm ring?"
 no_clock = "No clock app that accepts alarms is installed. No alarm was requested."
 next = "Your next alarm rings {when}."

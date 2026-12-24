@@ -16,6 +16,9 @@ pub struct RepeatWords {
     pub but: Vec<String>,
     #[serde(default)]
     pub not: Vec<String>,
+    /// What may stand behind the days as well, once `not` is in front of them: "not on Sundays anymore".
+    #[serde(default)]
+    pub not_end: Vec<String>,
     /// Around the days: small words in front ("am"), what a weekday ends in ("sonntags"), and words for Saturday and Sunday.
     #[serde(default)]
     pub day_fillers: Vec<String>,
@@ -28,7 +31,7 @@ pub struct RepeatWords {
     pub weekends: Vec<String>,
     #[serde(default)]
     pub all_endings: Vec<String>,
-    /// Behind a day it is about: "Sonntag ausgenommen". In front of "sonntags nicht": "aber", "nur".
+    /// Behind a day it is about: "Sonntag ausgenommen", "sonntags nicht mehr". In front of "sonntags nicht": "aber", "nur".
     #[serde(default)]
     pub except_behind: Vec<String>,
     #[serde(default)]

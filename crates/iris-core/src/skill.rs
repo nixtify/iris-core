@@ -51,6 +51,9 @@ pub struct Manifest {
     pub priority: i32,
     #[serde(default)]
     pub capabilities: Vec<crate::host::Capability>,
+    /// The time in a request can be corrected as it is said, or right afterwards ("um 7, nein, um 8").
+    #[serde(default)]
+    pub corrections: bool,
     #[serde(default, rename = "intent")]
     pub intents: Vec<Intent>,
 }

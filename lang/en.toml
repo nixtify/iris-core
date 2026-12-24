@@ -41,6 +41,7 @@ in_words = ["in"]
 and_words = ["and"]
 clock_markers = ["at", "around", "by", "for"]
 oclock = ["o'clock", "oclock"]
+moved_to = ["to"]           # from 7 to 8
 half = ["half past"]
 half_means = "after"
 quarter_past = ["quarter past", "a quarter past"]
@@ -49,7 +50,7 @@ past = ["past", "after"]
 to = ["to", "before"]
 am = ["am", "a.m"]
 pm = ["pm", "p.m"]
-date_fillers = ["on", "the"]
+date_fillers = ["on", "the", "this"]
 date_joiners = ["of"]
 next_words = ["next", "this coming"]
 every_words = ["every", "each"]
@@ -107,8 +108,9 @@ weekly = ["weekly", "every week"]
 # "every day except Sunday", "but not on weekends", "not on Sundays"
 except = ["except for", "except", "excluding", "with the exception of", "other than", "apart from", "aside from", "but not"]
 but = ["but", "without"]
-not = ["not"]
-except_behind = ["excluded", "excepted"]
+not = ["not", "no longer", "not anymore", "not any more"]
+not_end = ["anymore", "any more", "any longer"]
+except_behind = ["excluded", "excepted", "not", "no longer", "not anymore", "not any more"]
 except_lead = ["but", "just"]
 day_fillers = ["on", "the", "at"]
 day_endings = ["s"]
@@ -147,6 +149,43 @@ afternoon = "afternoon"
 evening = "evening"
 night = "night"
 
+# a day that is named and not known, so that it is asked about and not read past
+[time.unknown]
+day = '''(?x)(?:^|\ )(?P<day>
+  (?:(?:the|on|in|from|for)\ )?(?:next|following|coming)\ (?:week|month|year|day|weekend|weekday|workday|(?:business|working|work|school)\ day)
+ |after\ next
+ |(?:the\ )?(?:week|weekend|month|year|day)\ after(?:\ (?:next|that|·))?
+ |(?:the\ )?day\ before
+ |(?:on\ )?the\ (?:first|second|third|fourth|last)\ (?:·|day|weekday|school\ day|working\ day|week)(?:\ (?:of|in)\ (?:the\ )?(?:month|year|week|january|february|march|april|may|june|july|august|september|october|november|december))?
+ |(?:(?:on|from|by|until|till)\ )?the\ (?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty|thirty)[\ -]?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth))(?:\ (?:of\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december|the\ month))?
+ |(?:on|from|by|until|till)\ the\ (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth|thirtieth)(?:\ (?:of\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december|the\ month))?
+ |(?:on\ )?\d{1,2}/\d{1,2}(?:/\d{2,4})?
+ |(?:in|from|until|till|early|mid|late)\ (?:early\ |mid\ |late\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december)
+ |(?:(?:at|by)\ )?the\ (?:beginning|start|middle|end)\ of\ (?:the|this|next)\ (?:month|week|year|holidays)
+ |(?:(?:on|at|for|after|before|over)\ )?(?:the\ )?(?:christmas(?:\ (?:eve|day))?|xmas|new\ year'?s(?:\ (?:eve|day))?|easter(?:\ (?:sunday|monday))?|good\ friday|boxing\ day|halloween|thanksgiving(?:\ day)?|valentine'?s\ day|mother'?s\ day|father'?s\ day|pentecost|epiphany|labou?r\ day|memorial\ day|independence\ day|(?:bank|public|national)\ holiday)
+ |(?:after|before|during|over)\ (?:the\ |my\ )?(?:holidays|holiday|vacation)
+ |on\ \S+\ (?:birthday|anniversary)
+ |in\ \S+\ (?:month|months|year|years)
+ |in\ (?:a\ few|few|several|some|(?:a\ )?couple(?:\ of)?)\ (?:days|weeks|months|years)
+ |(?:in\ )?the\ new\ year
+ |(?:the\ )?first\ of\ (?:the|next)\ month
+ |\S+\ (?:day|days|week|weeks|month|months)\ (?:from|after|later|before)
+ |(?:this|next|on\ the|at\ the|over\ the|the)\ weekend
+ |someday|sometime
+)(?:\ |$)'''
+plain = '''(?x)^(?:
+  wak\w*|woken|get|getting|up|me|us|my|i|you|it|we|call
+ |set\w*|create|make|add|new|start|put|schedule|turn|switch|activate|give|an?|the|another|this|\S*alarms?|clock|ring\w*|go|goes|off|on
+ |for|at|to|by|in|around|about|from|until|exactly|sharp|precisely|approximately|roughly|only|just|also|again|early|earlier|already|latest|
+  please|thanks|thank|iris|hey|hello|hi|ok|okay|yes|so|then|and|but|well|now|right|there|time
+ |mov\w*|chang\w*|shift\w*|reschedul\w*|push\w*|later|existing|instead|hours?|minutes?
+ |once|really|urgently|reliably|calmly|latest|home|work|breakfast|lunch|nap
+ |buddy|dude|man|mate|honey|darling|dear|bro|guys|computer|no|nope|oh|hm|sure|can|could|would|will|shall|should|want|need|must|have|like|i'd|i'll|i'm|i've|let|let's|be|is|gently|quietly|loudly|definitely|maybe|rather|o'clock|not|don't|dont|do|never|forget|because|or
+)$'''
+purpose = ["for", "with", "called", "named", "labeled", "as", "because", "since", "if", "otherwise", "so"]
+request = ["remind", "reminded", "reminder", "a", "new", "set", "create", "me", "us", "please", "thanks", "be", "i", "you", "want", "to", "can", "could", "would", "will", "iris", "hey", "hello", "ok", "okay", "and", "at"]
+lead = ["on", "in", "after", "before", "from"]
+
 [dialog]
 fillers = ["please", "um", "uh", "hey", "iris", "just"]
 cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now", "rather not", "not at all", "none", "none of them", "neither"]
@@ -158,6 +197,19 @@ yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "do it", "right", "correct"]
 no = ["no", "nope", "do not", "wrong"]
 done = ["no", "nope", "that is all", "that's all", "that is it", "that's it", "done", "nothing", "nothing else", "thanks", "no thanks", "enough"]
 joiners = ["and"]
+# how the answer to "When?" or "How long?" begins, besides with a time; whatever begins otherwise can be a new request
+time_answer = '''^(?:right (?:after|before|at)|at|on|in|by|until|till|for|from|after|before|around|about|between|next|this|the|an?|just|maybe|perhaps|probably|preferably|roughly|approximately|sometime|some time|as soon as|once|if|whenever|better|rather|make (?:it|that)|do (?:it|that|\d+|\w+ (?:minutes?|hours?|seconds?))|let s say|lets say|say|not|it|that|when (?:i|you|we|he|she|it|they|the|my)|i (?:d|would|think|guess|say)|i'd|(?:can|could) (?:you|we) (?:do|make|say)|is \d+|as (?:usual|always)|like)\b'''
+# the same for what says so only with a time right behind it: "How about 9", but not "What about the weather"
+time_offer = '''^(?:(?:how|what)(?:'?s| is| s)? about(?: (?:at|in|around|on|for))?|why not|what if(?: we| i)?(?: say| do| did| said)?)\b'''
+# words that add nothing to a time: "Put it down for 9" is the time, "Put the dentist down for 9" is a request
+time_words = [
+    "i", "you", "we", "me", "us", "it", "that", "this", "the", "a", "an", "to", "at", "on", "in", "by", "for", "from", "around", "about", "till",
+    "until", "think", "guess", "mean", "suppose", "d", "say", "said", "i'd", "was", "thinking", "how's", "let", "let's", "lets", "s", "make", "does", "did", "would", "will",
+    "could", "can", "work", "works", "working", "fine", "okay", "ok", "good", "great", "best", "better", "maybe", "perhaps", "exactly", "actually",
+    "precisely", "probably", "rather", "just", "like", "please", "put", "down", "set", "move", "change", "schedule", "plan", "with", "take", "give", "tell",
+    "remind", "wake", "then", "so", "right", "sharp", "should", "be", "is", "and", "or", "yes", "no", "not", "o'clock", "again", "every",
+    "each", "always", "latest", "earliest", "thanks", "more", "less", "only", "hm", "well",
+]
 # "everything but milk": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("all timers but pasta", "but not the milk")
 [dialog.exception]
@@ -178,7 +230,7 @@ harmless_making = '''^(?:why don't|why dont|can't|couldn't|won't|wouldn't) you\b
 request = '^(?:(?:and|so|then|but) )?(?:put|write|note|check|tick|set|start|make|create|add|wake|remind|let me know|stop|cancel|end|turn|delete|remove|clear|move|extend|pause|snooze|postpone)\b'
 content = '^(?:that|because|since|if|whether|so)$'
 before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
-not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
+not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$|\b(?:no longer|not any ?more)$'
 # a whole request for something not to happen ("Don't call Anna")
 refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
 # an answer to "which one?" that names the wrong one
@@ -186,6 +238,21 @@ not_this_one = '^(?:any|every)(?:thing|one|body) but\b|^(?:all|any) but\b|^witho
 # a clause that gives the reason for a request beside it ("Turn it up, I can't hear anything")
 reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)'''
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
+
+# "Wake me at 7, no, at 8": what is said last counts
+[correction]
+# says that something before it was wrong: when the correction is not understood, nothing is done
+marker = '\b(?:(?:oh|ah|wait) )*(?:no|nope|scratch that|correction|i mean|i meant)(?: (?:wait|sorry))*\b'
+# may say so, and counts only with a time behind it
+soft = '\b(?:actually|rather|wait|sorry|better|make (?:it|that))\b'
+# the word in front of it when it is a part of what is said ("remind me to say no")
+said = '^(?:to|him|her|them|say|says|said|saying|a|the|with|is|are|there|there\x27s|has|have|called|named|that|what|as|or|by)$'
+# the word behind it that does the same ("no longer on Sundays")
+goes_on = '^(?:longer|more|less|later|earlier|sooner|one|matter|need|problem)$'
+# words of a correction that say nothing themselves ("make that 10")
+fill = '^(?:rather|better|actually|instead|then|sorry|wait|okay|ok|thanks|make|set|it|that|to|be)$'
+# a request that says nothing but a time
+bare = '^(?:(?:can|could) you )?(?:remind me|wake me(?: up)?|(?:(?:set|start|make|create) )?(?:me )?(?:an? |the |my )?(?:timer|alarm|reminder))?$'
 
 [format]
 clock = "{h}:{mm}"
@@ -240,11 +307,19 @@ not_understood = "I did not understand that."
 action_denied = "The permission for that is missing."
 action_unavailable = "That does not work on this device right now."
 action_failed = "That did not work. I changed nothing."
+day_unknown = "Without the online AI I cannot be sure which day you mean. I have not changed anything. Please tell me the date."
 rhythm = "Without the online AI I cannot be sure on which days and how often that should be. I have not changed anything."
 exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."
+nothing_repeats = "I do not know which other days you mean, so I have not changed anything. Say “every day except Sunday”, for example."
 action_unclear = "That is not clear. I changed nothing."
 # a "not" in the request that may mean the opposite of it
 left_alone = "Okay, I will not do that."
+correction_unclear = "I am not sure what you want to change, so I have not changed anything. Please tell me the whole thing again."
+# a correction in a sentence of its own, when what was done before cannot be taken back
+correction_stays = "This stays from before, though: {what}."
+correction_stays_at = "This stays from before, though: {what} at {time}."
+# when the new time cannot be set
+correction_kept = "It stays as it was."
 negation_unclear = "I am not sure what you do not want, so I have not changed anything. What should I do?"
 "when.today" = "today at {time}"
 "when.tomorrow" = "tomorrow at {time}"

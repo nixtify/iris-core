@@ -27,9 +27,10 @@ impl Edit<'_> {
 
 impl OpenDraft {
     /// The rows of the workspace that are gone after a yes. With any, the yes has to name the deletion; without, the
-    /// draft only changes things. Not among them are tags taken from something that stays, and merged notes whose title
-    /// and text, as they were before the step, still stand word for word in the note they went into. That note is held
-    /// to the same: it is named, although it stays, when words of its own are gone.
+    /// draft only changes things. Not among them are tags taken from something that stays, reminders that go with what
+    /// they are about, and merged notes whose title and text, as they were before the step, still stand word for word in
+    /// the note they went into. That note is held to the same: it is named, although it stays, when words of its own are
+    /// gone.
     pub fn deletions(&self) -> Result<Vec<Named>> {
         self.read(|r| {
             let mut gone = Vec::new();
@@ -39,10 +40,13 @@ impl OpenDraft {
                     continue;
                 }
                 let link = matches!(line.table, Table::NoteTag | Table::TaskTag);
+                if line.before.is_none() && goes_along(r, line.table, old)? {
+                    continue;
+                }
                 if !link && home(r, line.table, &line.id, old)?.is_none() {
                     let name = match &line.before {
                         Some(_) => line.table.label_of(&r.need(line.table, &line.id)?),
-                        None => line.table.label_of(old),
+                        None => r.name_of(line.table, old)?,
                     };
                     gone.push(Named { table: line.table, name, id: line.id });
                 }
@@ -50,6 +54,11 @@ impl OpenDraft {
             Ok(gone)
         })
     }
+}
+
+/// Whether this is a deleted reminder about something that is gone too.
+pub(super) fn goes_along(r: &Reader, table: Table, old: &Row) -> Result<bool> {
+    table.about(old).map_or(Ok(false), |(to, id)| Ok(r.get(to, id)?.is_none()))
 }
 
 /// Whether another note went into this one.

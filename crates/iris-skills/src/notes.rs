@@ -4,6 +4,7 @@
 mod delete;
 mod look;
 mod offline;
+mod spoken;
 mod write;
 
 use crate::workspace::{about, Access, Outcome};
@@ -59,7 +60,7 @@ impl Skill for Notes {
     }
 
     fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
-        let done = look::act(&self.0, action, args, cx).or_else(|| write::act(&self.0, action, args, cx)).or_else(|| delete::act(&self.0, action, args, cx))?;
+        let done = look::act(&self.0, action, args, cx).or_else(|| write::act(&self.0, action, args, cx)).or_else(|| delete::act(&self.0, action, cx))?;
         Some(answer(done, cx))
     }
 

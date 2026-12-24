@@ -108,7 +108,7 @@ const TOLD: &[&str] = &[
     // "läuft weiter": leaves the timers alone; a sequence is not started here; Iris writes no new messages
     "timer.keep", "timer.sequence", "device.send_message",
 ];
-const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
+const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "notes.remove.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
 const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];
 /// The question about a "not" itself.
 const ABOUT_NOT: &str = "unsure";

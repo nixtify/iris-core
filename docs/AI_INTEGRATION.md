@@ -82,7 +82,8 @@ what a reading action of the phone returned (a timetable, notifications). That i
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
 
-**Who speaks** is the user's choice. `personas(lang)` gives the app every persona pack with its dials for the menu, and a
+**Who speaks** is the user's choice. `personas(lang)` gives the app every persona pack with its dials for the menu, also
+those the user imported (`persona_check`, `personas_load`; personas/README.md, "Importing"), and a
 request says what was chosen: `"persona":{"id":"iris","address":"formal","dials":{"humor":2}}`, where a step is counted
 from 0. Without the field, and for each part that is missing, the default holds. **A choice never stops a turn:** a pack,
 a dial or a step that does not exist (any more) falls back on its default, and the result says so:
@@ -110,7 +111,7 @@ module without guidance adds nothing, one whose actions the phone cannot carry o
 In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
 those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `list` (290 tokens by
-that count), `note` (248), `school` (178), `reminder` (137) and `day` (68) have guidance. Only a request for which notes,
+that count), `note` (268), `school` (178), `reminder` (137) and `day` (68) have guidance. Only a request for which notes,
 lists and school are all likely leaves the least likely ones out.
 
 ### Names the model does not read (`iris_agent`, `veil.rs`)
@@ -227,7 +228,7 @@ beginning did, and a phone number is not cut in two, since its halves would no l
    | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
    | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
    | `note.delete` | `title`, `folder?`: its path, `text?`: how it begins |
-   | `note.delete_folder` | `folder`: the real path, `notes`: how many are in it at any depth, `folders?`: how many lie below it |
+   | `note.delete_folder` | `folder`: the real path, `notes`: how many are in it at any depth, `folders?`: how many lie below it, `stays?`: it is the inbox, and only what it holds goes |
    | `tag.delete` | `tags`: the real names, `used`: `[{tag, notes?, items?}]`, on how much each one is |
    | `list.delete` | `list`: its real name, `count` with the items that are ticked off, because they go too, `sections?`: how many |
    | `list.delete_section` | `list`, `section`: the real names, `items_stay`: how many items stay on the list without it |
@@ -313,7 +314,9 @@ model judges what the sentence means, the core whether that may count:
 - `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
   word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
   for deleting. The tick needs no words. While an imported character speaks (personas/README.md, "Importing"), this goes
-  for every action: its text may tell the model to take anything for a yes.
+  for every action, and for its questions also after the user has gone on to another character: its text may tell the
+  model to take anything for a yes. An action without words of its own takes the general ones (`any` in
+  `lang/confirm/<code>.toml`), and only as an answer to what was `asked`.
 - A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
 - For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
   now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
@@ -410,7 +413,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `note.sort_folder` | folder, by, descending? | notes | workspace | act |
 | `note.delete_folder` | folder | notes | workspace | delete |
 | `tag.list` | unused?, skip? | tags | workspace | read |
-| `tag.rename` | tag, name, merge? | tags | workspace | act |
+| `tag.rename` | tag, name?, color? (one of them), merge? | tags | workspace | act |
 | `tag.delete` | tags | tags | workspace | delete |
 | `device.volume` | change, percent?, ring? | device | device | act |
 | `device.brightness` | change, percent? | device | device | act |
@@ -617,9 +620,9 @@ part of the request's step, so `entry.undo` takes it back with the rest.
 | `note.create`, `note.append`, `note.edit`, `note.rename`, `note.move`, `note.reorder`, `note.pin`, `note.tag`, `note.delete` | the note as it is then, without its text. `was`: the old title or folder. `new_tags`: tags nobody had before. `sorted_by`: the folder shows its notes in another order than the one just made |
 | `note.create_folder` | `folder`, `also_created?`: folders above it that were missing |
 | `note.rename_folder`, `note.move_folder`, `note.sort_folder` | `folder`, `was?`, `by` and `descending` of a sorting |
-| `note.delete_folder` | `folder`, `notes`, `folders?` |
-| `tag.list` | `tags`: `[{tag, notes?, items?}]`, at most 50, `more?` |
-| `tag.rename` | `tag`, `was`, `merged?`, `notes?`, `items?` |
+| `note.delete_folder` | `folder`, `notes`, `folders?`; `stays: true` for the inbox, which is emptied and never deleted |
+| `tag.list` | `tags`: `[{tag, color?, notes?, items?}]`, at most 50, `more?` |
+| `tag.rename` | `tag`, `color?`, `was?`, `merged?`, `notes?`, `items?` |
 | `tag.delete` | `tags`, as in `tag.list` |
 
 `found` and `text` hold what the person wrote. A refusal has the argument in `at` and the facts the model can go on with:

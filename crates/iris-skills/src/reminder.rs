@@ -9,12 +9,12 @@
 mod act;
 mod spoken;
 
-use crate::denied::{self, about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
+use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ruled_out, unclear, Does, UNSURE};
 use crate::workspace::Access;
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
-use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target};
+use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
 use iris_store::lists::list;
 use iris_store::Workspace;
 use serde_json::{json, Value};
@@ -62,7 +62,7 @@ impl Skill for Reminder {
                 if weak && scan(&cx.utt.norms(), cx.lang).expr.is_empty() {
                     return None;
                 }
-                Some(not_clear(cx, Does::Write).unwrap_or_else(|| create(cx, Draft::default())))
+                Some(nothing_repeats(cx).or_else(|| not_clear(cx, Does::Write)).unwrap_or_else(|| create(cx, Draft::default())))
             }
             UNSURE => answered(cx),
             // "Nicht um 18 Uhr": asked once more
@@ -124,13 +124,22 @@ struct Draft {
     list_hint: Option<String>,
     /// Which answer is awaited: "time" or "title". Empty on the first turn.
     awaiting: String,
+    /// The day that was named is not known, so the time is not complete without another.
+    #[serde(default)]
+    waits_for_day: bool,
 }
 
 fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     let norms = cx.utt.norms();
     let mut found = scan(&norms, cx.lang);
-    if let Some(why) = found.unclear {
-        return unclear(cx, why);
+    match found.unclear {
+        Some(Unclear::Day) if !cx.more_follows() => {
+            draft.waits_for_day = true;
+            found.expr = found.expr.without_day();
+            found.used[found.unknown.clone()].fill(true);
+        }
+        Some(why) => return unclear(cx, why),
+        None => {}
     }
     if let Some(end) = ruled_out(cx) {
         // with the time ruled out it asks; what it is about stands behind the other time
@@ -145,6 +154,10 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
             free[i] = false;
         }
     }
+    if draft.waits_for_day {
+        // "am 24.12. um 8": asked for the day, the answer may change the time as well
+        found.expr.merge(std::mem::take(&mut draft.time));
+    }
     draft.time.merge(found.expr);
     let title_before = draft.title.clone();
     if draft.awaiting != "time" || draft.title.is_empty() {
@@ -154,6 +167,12 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
             draft.title = said;
         }
     }
+    if draft.waits_for_day && !draft.time.has_day() {
+        draft.awaiting = "time".into();
+        cx.ask("create.time", json!(draft));
+        return Reply::question(cx.msg("ask_day", &[]));
+    }
+    draft.waits_for_day = false;
     // time first, then the name
     let resolved = match resolve(&draft.time, &cx.now, HalfDay::Nearest) {
         Ok(r) => r,
@@ -396,7 +415,11 @@ fn delete_all(cx: &mut Cx) -> Reply {
 /// when this utterance answers one of the skill's own questions.
 fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -> Reply {
     let found = scan(&cx.utt.norms(), cx.lang);
-    if let Some(why) = found.unclear {
+    let items = open(cx);
+    // the day may be a part of its title: "Verschiebe die Reise nächste Woche auf 9 Uhr"
+    let unknown = cx.utt.norms()[found.unknown.clone()].join(" ");
+    let in_title = !unknown.is_empty() && items.iter().any(|e| Utterance::new(&e.title, cx.lang).norm.contains(&unknown));
+    if let Some(why) = found.unclear.filter(|why| *why != Unclear::Day || !in_title) {
         return unclear(cx, why);
     }
     let repeat = found.expr.repeat.as_ref().map(Repeat::code);
@@ -406,7 +429,6 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
     if id.is_some() && expr.is_empty() {
         expr.merge(found.expr);
     }
-    let items = open(cx);
     if items.is_empty() {
         return Reply::done(cx.msg("none", &[]));
     }

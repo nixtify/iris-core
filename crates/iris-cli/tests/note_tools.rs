@@ -228,6 +228,28 @@ fn a_note_that_came_into_the_folder_since_then_is_not_deleted() {
     assert_eq!(r.notes().len(), 5);
 }
 
+/// Notes without a folder make the inbox anew, and its name must be free when the deletion is undone.
+#[test]
+fn the_inbox_is_emptied_and_what_was_in_it_comes_back_after_the_next_note() {
+    let mut r = school();
+    let asked = r.asks("note.delete_folder", json!({"folder": "Eingang"})).unwrap();
+    let emptied = json!({"folder": "Eingang", "notes": 1, "stays": true});
+    assert_eq!(Value::Object(asked.target.clone().unwrap().facts), emptied);
+    // in two requests
+    assert_eq!(r.does(&asked)["stays"], true);
+    r.call("note.create", json!({"title": "Neu"}));
+    assert_eq!((r.undo()["ok"].clone(), r.undo()["ok"].clone()), (json!(true), json!(true)));
+    assert_eq!(titles(&r.call("note.tree", json!({"folder": "Eingang"}))["notes"]), ["Milch"]);
+    // and in one
+    let asked = r.asks("note.delete_folder", json!({"folder": "Eingang"})).unwrap();
+    let step = r.step();
+    assert_eq!(r.s.engine.within(step, |engine| engine.execute_checked(&asked, "de", true)).tool_result()["ok"], true);
+    r.act(step, "note.create", json!({"title": "Neu"}));
+    assert!(!r.notes().contains(&"Milch".to_string()));
+    assert_eq!(r.undo()["ok"], true);
+    assert_eq!(titles(&r.call("note.tree", json!({"folder": "Eingang"}))["notes"]), ["Milch"]);
+}
+
 /// A name is no id, and another note under the same name is not the one the question was about.
 #[test]
 fn only_the_note_that_was_asked_about_is_deleted() {
@@ -253,6 +275,22 @@ fn all_notes_are_those_the_question_counted() {
     r.by_hand(|e| note::create(e, None, "Eben erst geschrieben", "").map(drop));
     r.s.say("Ja");
     assert_eq!(r.notes(), ["Eben erst geschrieben"]);
+}
+
+/// The question names only the title, so the text has to be the same as well.
+#[test]
+fn offline_a_yes_spares_a_note_whose_text_was_changed_since_the_question() {
+    for (question, left) in [("Lösche die Notiz Formel", 4), ("Lösche alle Notizen", 1)] {
+        let mut r = school();
+        assert_eq!(r.s.say(question).kind, iris_core::ReplyKind::Question);
+        r.by_hand(|e| {
+            let id = notes::all(e)?.into_iter().find(|(n, _)| n.title == "Formeln").unwrap().0.id;
+            note::append(e, &id, "Kegel")
+        });
+        r.s.say("Ja");
+        assert_eq!(r.notes().len(), left, "{question}");
+        assert!(text_of(&r, "Formeln").ends_with("Kegel"), "{question}");
+    }
 }
 
 #[test]

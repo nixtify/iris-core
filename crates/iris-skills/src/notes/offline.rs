@@ -1,6 +1,8 @@
 //! The sentences about notes that need no language model: write one down, read them out, delete one or all. A note that
 //! is dictated goes into the inbox; the others are found wherever they lie.
 
+use super::delete::state;
+use super::spoken::{self, Spoken};
 use crate::denied::{self, refused, Does};
 use crate::workspace::{Access, Outcome};
 use crate::{join, strip};
@@ -35,6 +37,7 @@ pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Optio
         }
         "read" => read(store, cx)?,
         "remove" | "remove.which" => remove(store, cx, intent == "remove.which")?,
+        "remove.confirm" => return spoken::answered(store, cx),
         "clear.confirm" => clear_confirmed(store, cx)?,
         _ => return Ok(None),
     }))
@@ -50,22 +53,28 @@ fn save(store: &Access, cx: &mut Cx, text: String) -> Outcome<Reply> {
     Ok(Reply::done(cx.msg("added", &[("text", &text)])))
 }
 
-/// Every note as the cards and the matching of names know things, the one written first at the beginning. The title is
-/// what one would read out: a title that was cut goes on.
-fn entries(store: &Access, cx: &Cx) -> Outcome<Vec<Entry>> {
+/// A note as it was when the user was asked about it: what says something else at the yes is not what they said yes to.
+pub(super) fn as_asked(note: &Note, text: &str) -> String {
+    format!("{} {}", note.id, state(&(&note.title, text)))
+}
+
+/// Every note as the cards and the matching of names know things, the one written first at the beginning, each with
+/// [`as_asked`]. The title is what one would read out: a title that was cut goes on.
+fn entries(store: &Access, cx: &Cx) -> Outcome<Vec<(Entry, String)>> {
     let mut notes = store.read(notes::all)?;
     notes.sort_by_key(|(note, _)| note.created_at);
     let zone = cx.host.zone();
     let entry = |(note, text): (Note, String)| {
+        let asked = as_asked(&note, &text);
         let cut = notes::title_of(&text).is_some_and(|title| title == note.title);
         let title = text.lines().map(str::trim).find(|line| cut && !line.is_empty()).map_or(note.title, str::to_string);
-        Entry::new(note.id, EntryKind::Note, title, note.created_at, &zone)
+        (Entry::new(note.id, EntryKind::Note, title, note.created_at, &zone), asked)
     };
     Ok(notes.into_iter().map(entry).collect())
 }
 
 fn read(store: &Access, cx: &mut Cx) -> Outcome<Reply> {
-    let mut items = entries(store, cx)?;
+    let mut items: Vec<Entry> = entries(store, cx)?.into_iter().map(|(note, _)| note).collect();
     if items.is_empty() {
         return Ok(Reply::done(cx.msg("none", &[])));
     }
@@ -76,12 +85,12 @@ fn read(store: &Access, cx: &mut Cx) -> Outcome<Reply> {
     Ok(Reply::done(cx.messages.plural(key, count as i64, &[("items", &titles)])).with_card(card(cx, items)))
 }
 
-fn card(cx: &Cx, items: Vec<Entry>) -> Card {
+pub(super) fn card(cx: &Cx, items: Vec<Entry>) -> Card {
     Card::Entries { title: cx.msg("card_title", &[]), items }
 }
 
 fn remove(store: &Access, cx: &mut Cx, answering: bool) -> Outcome<Reply> {
-    let notes = entries(store, cx)?;
+    let (notes, asked): (Vec<Entry>, Vec<String>) = entries(store, cx)?.into_iter().unzip();
     if notes.is_empty() {
         return Ok(Reply::done(cx.msg("none", &[])));
     }
@@ -92,25 +101,25 @@ fn remove(store: &Access, cx: &mut Cx, answering: bool) -> Outcome<Reply> {
         return Ok(reply);
     }
     if cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm)) {
-        cx.ask("clear.confirm", json!({"notes": notes.iter().map(|n| &n.id).collect::<Vec<_>>()}));
+        cx.ask("clear.confirm", json!({"asked": asked}));
         return Ok(Reply::question(cx.messages.plural("confirm_all", notes.len() as i64, &[])));
     }
-    // the notes that contain every word the user said besides the verb ("Lösche die Notiz Milch")
-    let noise = cx.list("remove_noise");
-    let query: Vec<&str> = cx.utt.tokens.iter().map(|t| t.norm.as_str()).filter(|w| !noise.iter().any(|n| n == w)).collect();
-    let mut matching: Vec<Entry> = notes.iter().filter(|n| !query.is_empty() && query.iter().all(|q| n.title.to_lowercase().contains(q))).cloned().collect();
-    let hit = if matching.len() == 1 { matching.pop() } else { None };
-    Ok(match hit {
-        Some(note) => {
+    let matching = match spoken::find(cx, &notes) {
+        Spoken::Certain(note) => {
             store.write(cx, |e| note::delete(e, &note.id))?;
-            Reply::done(cx.msg("removed", &[("title", &note.title)]))
+            return Ok(Reply::done(cx.msg("removed", &[("title", &note.title)])));
         }
-        None if answering => Reply::failed(cx.msg("not_found", &[])),
-        None => {
-            cx.ask("remove.which", json!({}));
-            Reply::question(cx.msg("ask_which", &[])).with_card(card(cx, if matching.is_empty() { notes } else { matching }))
+        Spoken::Perhaps(note) => {
+            let asked = notes.iter().zip(asked).find(|(n, _)| n.id == note.id).map(|(_, asked)| asked).unwrap_or_default();
+            return Ok(spoken::ask(cx, note, asked));
         }
-    })
+        Spoken::Several(matching) => matching,
+    };
+    if answering {
+        return Ok(Reply::failed(cx.msg("not_found", &[])));
+    }
+    cx.ask("remove.which", json!({}));
+    Ok(Reply::question(cx.msg("ask_which", &[])).with_card(card(cx, if matching.is_empty() { notes } else { matching })))
 }
 
 /// Which words of the sentence are part of a note's name. A "not" is, where it stands beside the same word in the note, so
@@ -126,14 +135,14 @@ fn words_of_names(cx: &Cx, notes: &[Entry]) -> Vec<bool> {
     (0..said.len()).map(of_name).collect()
 }
 
-/// Deletes the notes that were there at the question; one that came since then was not asked about.
+/// Deletes the notes that were there at the question, as they were; one that came or was changed since then stays.
 fn clear_confirmed(store: &Access, cx: &mut Cx) -> Outcome<Reply> {
     if !cx.lang.dialog.is_yes(&cx.utt.norm) {
         return Ok(Reply::done(cx.msg("kept", &[])));
     }
-    let asked: Vec<String> = serde_json::from_value(cx.state["notes"].clone()).unwrap_or_default();
+    let asked: Vec<String> = serde_json::from_value(cx.state["asked"].clone()).unwrap_or_default();
     let count = store.write(cx, |e| {
-        let there: Vec<String> = notes::all(e)?.into_iter().map(|(note, _)| note.id).filter(|id| asked.contains(id)).collect();
+        let there: Vec<String> = notes::all(e)?.into_iter().filter(|(note, text)| asked.contains(&as_asked(note, text))).map(|(note, _)| note.id).collect();
         there.iter().try_for_each(|id| note::delete(e, id))?;
         Ok(there.len())
     })?;
