@@ -37,15 +37,38 @@ last (`Engine::can_repeat`, reason `repeat`): the model knows a private answer o
 the model has answered or asked, or the app has called `answered_elsewhere`, they go the usual way. **Difficulty** (`router::difficulty`) is judged by
 the shape of the request, not its topic: *hard* when it holds several requests, data to look up and combine, a question
 about earlier turns (words in `lang/router/<code>.toml`), or something the network does not read as a local action;
+*talk* when it is small talk (at most 14 words, at least 75 % sure) or a sentence of nothing but a short answer ("ja",
+"ok, danke"; `short` in the same files), which goes where a hard one goes, only without thinking;
 *easy* when it is one action of at most 8 words the network is at least 95 % sure of; *normal* in between (at most 14
 words, at least 75 %). "Zeig mir, wo ich als Nächstes hin muss" is easy; "Zeig mir meinen Stundenplan für die Woche und ob
 ich Hausaufgaben habe" is hard (`specs/router.toml`, tested with the real network).
 
-**Tiers.** The user picks one model per tier (Blitz, Standard, Max, Private). With tier `auto` an easy request goes to
-Blitz, a normal one to Standard, a hard one to Max; a missing tier takes the nearest one that is set. With **only private
-models** every request goes to the Private tier (a model whose provider keeps no prompts, from the provider's catalog,
-never from the name); without one, the request stays local (`no_private_model`). Venice end-to-end encrypted models are
-refused: they have no native tool calls.
+**Thinking.** One model runs the assistant (`settings.model`; null: the request stays local, reason `no_model`). The
+request's difficulty does not pick a model, it picks how much the model thinks (`iris_agent::model::level`). The app
+passes on what the provider's catalog says about the model (`thinks`, `levels`) and the user's setting (`thinking`); the
+core never guesses from a model's name.
+
+| `thinking` | talk, easy, normal | hard |
+|---|---|---|
+| `off` | off | off |
+| `auto` | off | the model's lowest level except `none`; on, when it has no levels |
+| `on` | on | on |
+| a level | this level | this level |
+
+"On" means that the request says nothing about thinking and the model does what it does by itself. "Off" sends
+`reasoning.enabled: false` and Venice's `disable_thinking`, a level sends `reasoning.effort`. A fixed level the model does
+not have is off, and the result names it in `unknown_level` so that the app can say so. For a model that cannot think
+nothing is sent, whatever the setting; the same goes for the providers other than Venice. The result carries the level
+as `reasoning`; it is missing when nothing was said because the model cannot think.
+
+Thoughts count against the most tokens of an answer (Venice: `max_completion_tokens`). When the app sets none
+(`options.max_tokens` 0), an answer gets 2048, and 4096 when the model is to think.
+
+Whether a model's provider keeps prompts is shown by the app from the catalog; it does not change where a request goes.
+Venice end-to-end encrypted models are refused: they have no native tool calls.
+
+Settings of an earlier version (`tier`, `models`, `private_only`, a model's `private`, `options.reasoning`) fail the
+request with `protocol`; they are not ignored.
 
 ### What the model gets
 
@@ -86,8 +109,8 @@ with its id in front; for a module it loads, in the result of that call:
 module without guidance adds nothing, one whose actions the phone cannot carry out now is not on offer and brings none.
 In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
-those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (117 tokens by
-that count) and `reminder` (141) have guidance, so nothing is ever left out.
+those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (181 tokens by
+that count), `reminder` (141) and `day` (70) have guidance, so nothing is ever left out.
 
 ### Names the model does not read (`iris_agent`, `veil.rs`)
 
@@ -284,7 +307,8 @@ model judges what the sentence means, the core whether that may count:
   other open one.
 - `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
   word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
-  for deleting. The tick needs no words.
+  for deleting. The tick needs no words. While an imported character speaks (personas/README.md, "Importing"), this goes
+  for every action: its text may tell the model to take anything for a yes.
 - A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
 - For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
   now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
@@ -462,20 +486,22 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 
 | Action | `ok: true` carries |
 |---|---|
-| `school.next_lesson` | `lesson`: `{date, start, end, subject, room, teacher, state}` or null |
-| `school.timetable` | `days`: `[{date, lessons: [{start, end, subject, room, teacher, state}]}]`; `state`: regular, cancelled, changed, irregular, exam |
-| `school.homework` | `homework`: `[{due, subject, text, done}]` |
-| `school.exams` | `exams`: `[{date, start, end, subject, kind, room}]` |
-| `school.cancelled` | `changes`: `[{date, start, end, subject, state, room, teacher}]` |
-| `school.messages` | `messages`: `[{subject, text, unread}]` |
+| `school.next_lesson` | `lesson`: `{date}` and the fields of a lesson, or null. When it is cancelled, or stands in place of a lesson of the `subject` asked for, `then`: the next one that takes place, as `lesson`, or null when there is none within two weeks |
+| `school.timetable` | `days`: `[{date, lessons}]`, **every** day asked for: an empty list is a day without lessons. A day also has `exams`: `[{subject, kind, room}]` when the school names an exam that day but not its time; it is in no other field |
+| `school.cancelled` | `changes`: `[{date}]` and the fields of a lesson, for five days unless `days` says otherwise. A lesson under another one is in its `replaces`, not on its own |
+| | A lesson: `{start, end, subject, room, teacher, state}`; `state`: regular, cancelled, changed, irregular, exam. Only when there is something to say: `short`, the subject's short name when the school has a long one too (its homework may carry either), `info`, what the school writes about it, and `replaces`: `[{subject, short, state}]`, the lessons it stands in place of; none of them takes place, whatever its own state says |
+| | `missing`: `{exams}` with a code in these three: the exams could not be read, so an exam may be unmarked. It is `denied` when the school does not share them with this account |
+| `school.homework` | `homework`: `[{due, subject, text, done}]`; `due` is null when the school names no day |
+| `school.exams` | `exams`: `[{date, start, end, subject, kind, room}]`; the times are null when the school does not say them |
+| `school.messages` | `messages`: `[{subject, text, unread}]`, with `from` and `sent` (a date) when the school names them |
 | `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
 | `weather.forecast` | `place, unit, days: [{date, condition, low, high, rain_chance}]` |
 | `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]`; `time` with its date (`YYYY-MM-DDTHH:MM`), since the hours can go past midnight |
-| `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins |
+| `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins. `start` and `end` are null for an all-day event. `more`: true when there are more than were read. No visible calendar is `unavailable` with a `message`, never an empty list |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
-| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` as those of one day in `school.timetable`, `events` as in `calendar.show`, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the phone's next alarm, or null when there is none. Android names only the next one, so it may ring on another day than the one asked for. When a timer or reminder of Iris hides it, `alarm` is left out and `hidden_by_timer: true` stands in its place, as in `alarm.next`: whether an alarm is set is not known then |
-| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`). An empty list means that there is nothing that day. A part that is not set up is left out and not named; without any part the answer is `unavailable`. The app has `day` as long as one of the parts except the alarm is set up, so the overview does not wait for the weather |
+| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` and `exams` as those of one day in `school.timetable`, `events` as in `calendar.show`, with `more_events: true` when there are more than were read, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the phone's next alarm, or null when there is none. Android names only the next one, so it may ring on another day than the one asked for. When a timer or reminder of Iris hides it, `alarm` is left out and `hidden_by_timer: true` stands in its place, as in `alarm.next`: whether an alarm is set is not known then |
+| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`), `exams` when only those could not be read. An empty list means that there is nothing that day. A part that is not set up is left out and not named; without any part the answer is `unavailable`. The app has `day` as long as one of the parts except the alarm is set up, so the overview does not wait for the weather |
 | `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |
@@ -622,9 +648,9 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
 | `note.remove` | (a sentence until 2.1d) | `not_found` with `notes`: `[{text}]`, at most 10, `more`; `ambiguous` with `choices` (notes). A long text is cut after 199 characters and still names its note |
-| `note.clear` | `deleted`: how many | |
+| `note.clear` | `deleted`: how many; `left`: how many stay, because they came or were changed after the question | `not_found` with `notes` when none is as it was at the question |
 | `list.remove` | (a sentence until 2.4b) | `not_found` with `items`: `[{item, list}]`, those of `list` when given, or with `lists`: `[{list}]` when there is no such list; `ambiguous` with `choices` (entries, or lists). At most 10, `more` |
-| `list.clear` | `list`, `deleted`: how many | `not_found` with `lists`: a list without entries does not exist; `ambiguous` with `choices` (lists) |
+| `list.clear` | `list`, `deleted`, `left?` as for notes | `not_found` with `lists`: a list without entries does not exist, or nothing on it is as it was at the question; `ambiguous` with `choices` (lists) |
 | `task.create` | `title, date?, list` | |
 | `calendar.event` | `title, at, minutes, calendar` | |
 | `stopwatch.*` | `seconds, running` | |
@@ -636,7 +662,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
 | `notification.reply` | `to`, `confirmed: false` | `not_found`, after an `id` with the `choices` there are; `ambiguous` with `choices`: `[{id, from, app, text?}]`, at most 20, `more` |
-| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true`; `not_undone`: `[{did, …}]`, what stays | `nothing_to_undo`, `cannot_undo` with `not_undone`, `setting_not_restored`, `moved_on` or `changed_since` with `kind, title` |
+| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true`; `not_undone`: what stays | `nothing_to_undo`, `cannot_undo` with `not_undone`, `setting_not_restored`, `moved_on` or `changed_since` with `kind, title` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
@@ -710,27 +736,70 @@ what it saved ("undo" still works). If the AI fails, the entry stays as it was s
 
 `entry.undo` and "mach das rückgängig" take back everything the last request changed, or nothing of it: all halves of a
 sentence, all tool calls of a turn, entries and settings of the phone alike. Said again, the request before that one goes
-back. What a request changed can be taken back for ten minutes after its last change (`Engine::undo_ttl_ms`).
+back. Entries and settings can be taken back for ten minutes after the last change of the request
+(`Engine::undo_ttl_ms`), what it wrote in the workspace for as long as the conversation goes on.
 
 - **Never the request that asks.** A turn that has written something and then calls `entry.undo` takes back the request
   before it, and what it does itself stays its own step. Without another step the error is `nothing_to_undo`. When it has
   changed the same entry as the request it wants to take back, nothing happens and the error is `changed_since`.
 - **Across a confirmation.** What is done after the yes, ticked or said in a later turn, belongs to the request that
   asked, and so does what the model still does after a no. If a later request has changed or taken back something by then,
-  the yes begins a step of its own.
+  or the user has taken the step back on the screen, the yes begins a step of its own.
 - **All or nothing.** An entry that cannot go back keeps the whole step from going back: a timer sequence that went on
   (`moved_on`), or an entry that is no longer as the step left it, because the user changed or deleted it in the app or
-  because it rang (`changed_since`). Nothing of the user's own is ever deleted along.
+  because it rang (`changed_since`). Nothing of the user's own is ever deleted along. What the user changed between two
+  changes of the same request stays: a name or a list by itself, everything about the time together. An entry that the
+  request made itself then does not go back (`changed_since`). The workspace refuses in the same
+  way: `changed_since` with `rows` (`{"kind","title","reason"}`), `draft_open`, `busy` or `failed`.
 - **Always the last request.** What has no way back is a part of the step too: an alarm in the clock app, a message, an
   event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
-  its risk is `read`. A step of nothing else changes nothing: the error is `cannot_undo`, and `not_undone` names what
-  stays (`[{did, …}]`: the action, with what tells it from others). When the request did other things as well, those go back and
-  `not_undone` stands beside `undone`.
+  its risk is `read`. Entries and settings have none after their ten minutes. A step of nothing else changes nothing: the
+  error is `cannot_undo`, and `not_undone` names what stays. When the request did other things as well, those go back and
+  `not_undone` stands beside `undone`. It names ten entries and ten actions at most, one of each sort first; a last
+  `{"more": n}` counts the others.
 - **An older request is never taken in its place.** A step that cannot go back, or of which nothing is left
-  (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant until its ten minutes are over.
-- What the app does without the core, such as an answer of its own local mode, is not known here.
+  (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant for the rest of the conversation.
+- **What the app does without the core**, such as an answer of its own local mode, it reports with
+  `IrisCore.acted_elsewhere(action, args)`. That is a request of its own like any other.
+- **The conversation is the limit.** Nothing from before it began is taken back: `began_at` of `agent_turn`, or
+  `IrisCore.conversation_began` before a `process`, else the moment `set_workspace` was called. After a restart the workspace still knows the steps of the conversation, also those
+  that wrote nothing there: each gets a step in the workspace that says what it did elsewhere. It says so from each change
+  on, not only at the end, because the app may end in the middle of a request.
 
 A skill that does something for which the host gives no way back says so with `Cx::lasting`.
+
+The result, as the model reads it:
+
+- `undone`: `{"kind","title","was"}`, at most ten; `more` counts the rest. `kind` is `reminder`, `timer`, `note`, `folder`,
+  `list`, `section`, `list_item`, `tag` or `place`; `was` is `created`, `deleted` or `changed`.
+- `lost`: what is not as it was, because the person has deleted a tag since. `{"kind","title","tag"}` came back without
+  `tag`; `{"kind":"tag","title"}` is a tag that was renamed or recoloured in the step and stays deleted. When there is
+  nothing else to take back, the undo is refused (`changed_since`) and the step can go back once the tag is there again.
+- `changed: false`: nothing was left to do, because all the step did was to add a tag that is deleted since. The step
+  counts as taken back.
+- `not_undone`: what stays as it is. `{"did", …}` is an action without a way back, with what tells it from others. The
+  others are entries as in `undone` and settings (`{"kind":"phone_settings"}`), when they were changed more than ten
+  minutes ago or before a restart.
+
+## The workspace across the boundary (`iris-ffi`, `Workspace`)
+
+The core's own notes and lists (docs/adr/0009) live in `workspace.db`, which only the core opens. The app holds a
+`Workspace` for its screens and hands it to the assistant with `IrisCore.set_workspace`. The JSON of `query`, `apply`, `undo`
+and `import_legacy` is documented on these functions in `crates/iris-ffi/src/workspace.rs`.
+
+- **No workspace, no tools.** `Capability::Workspace` is answered by the engine and not by the phone: an action that needs
+  it is on offer once the workspace is set. There is no second place notes could go to instead.
+- **Steps.** A request of the agent gets a step in the workspace with its first change there (`Cx::workspace_step`). It ends
+  with the turn, or stays open while the turn waits for a yes. A request that changes nothing there but something
+  elsewhere gets its step at the end of the turn. The engine knows the store only through
+  `iris_core::steps::StepStore`. What the last run of the app left open is ended by `set_workspace`, once per process, so a
+  second `Workspace` on the same file (a broadcast receiver) ends no step of a running turn.
+- **Who changed it.** `apply` makes steps of the person, `import_legacy` one of its own that is never taken back. No caller
+  can say otherwise. `entry.undo` only takes back steps of the agent.
+- **News.** `WorkspaceListener.changed(tables)` comes after a change is kept, on the thread that made it, without a lock on
+  the workspace. It must not call `IrisCore`.
+- **Busy.** A write takes the lock on the file at once and waits five seconds for another connection. The boundary and the
+  steps of the agent try once more; then the answer is `busy`, and nothing was changed.
 
 ## Memory (`iris-cloud::memory`)
 

@@ -3,6 +3,7 @@
 use crate::host::Host;
 use crate::lang::{LangPack, Messages};
 use crate::reply::Reply;
+use crate::steps::{Refused, StepStore};
 use crate::store::Store;
 use crate::text::Utterance;
 use jiff::Zoned;
@@ -23,6 +24,12 @@ pub trait Skill: Send + Sync {
     fn language(&self, code: &str) -> Option<&'static str>;
     /// Carries out `intent`. `None` means "not mine after all": the engine tries the next candidate.
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply>;
+
+    /// A sentence that matches a pattern of `intent` and that no skill took: what it may mean all the same, as a question.
+    /// "Lösch die Milch" may mean the "Hafermilch" on a list, but "Lösch den Timer" is for the timers first.
+    fn guess(&self, _intent: &str, _cx: &mut Cx) -> Option<Reply> {
+        None
+    }
     /// Carries out an action of a module (`modules/<id>/module.toml`) with its checked arguments. The values arrive as
     /// the plan checked them, not as a sentence: nothing is read again. `None`: this skill does not know the action.
     fn act(&self, _action: &str, _args: &crate::actions::Args, _cx: &mut Cx) -> Option<Reply> {
@@ -163,6 +170,26 @@ pub struct Cx<'a> {
     pub(crate) confirmed: bool,
     pub(crate) first_half: bool,
     pub(crate) target: Option<&'a [String]>,
+    pub(crate) workspace: Option<StepInUse<'a>>,
+}
+
+/// The step of the workspace that belongs to the running request. It begins with the first change.
+pub(crate) struct StepInUse<'a> {
+    store: &'a dyn StepStore,
+    id: Option<String>,
+    used: bool,
+}
+
+impl<'a> StepInUse<'a> {
+    /// `open`: the request has begun one before.
+    pub fn new(store: &'a dyn StepStore, open: Option<&str>) -> Self {
+        Self { store, id: open.map(str::to_string), used: false }
+    }
+
+    /// The step, when this skill asked for it. Whether it wrote anything is for [`StepStore::has_changed`] to say.
+    pub fn written(self) -> Option<String> {
+        self.id.filter(|_| self.used)
+    }
 }
 
 /// A question a skill asked: who gets the next utterance, and with what.
@@ -216,6 +243,17 @@ impl Cx<'_> {
     /// action that does this, `facts` (an object) tells this one from others.
     pub fn lasting(&mut self, action: &str, facts: serde_json::Value) {
         self.lasting.push(crate::undo::lasting(action, facts));
+    }
+
+    /// The step of the workspace that everything this request writes there belongs to, so that "undo" takes it back with
+    /// the rest. Ask for it right before writing. `unavailable`: the host has opened no workspace.
+    pub fn workspace_step(&mut self) -> Result<String, Refused> {
+        let step = self.workspace.as_mut().ok_or_else(|| Refused::new("unavailable"))?;
+        step.used = true;
+        if step.id.is_none() {
+            step.id = Some(step.store.begin_step()?);
+        }
+        Ok(step.id.clone().expect("just set"))
     }
 
     /// A word list from the skill's language file; empty when the file has none of that name.

@@ -10,6 +10,7 @@ pub mod check;
 mod cli;
 pub mod price;
 pub mod report;
+pub mod school;
 #[cfg(feature = "record")]
 mod venice;
 pub mod world;
@@ -42,14 +43,17 @@ pub struct Recording {
     pub upstream: Arc<dyn Upstream>,
     pub key: String,
     pub model: String,
-    /// The model's price from the catalog ([`price::fetch`]); `None`: no cost is shown.
-    pub price: Option<price::Price>,
+    /// What the catalog says about it ([`price::fetch`]). Without a price no cost is shown.
+    pub listed: price::Listed,
 }
 
 pub struct Settings {
     pub mode: Mode,
-    /// The reasoning level ("", "off" or a Venice effort level). Playing back, `None` takes the cassette's.
+    /// The setting for thinking: `auto`, `off`, `on` or a level. `None`: `off` when recording, as in the app; playing
+    /// back, the cassette's.
     pub level: Option<String>,
+    /// The cassettes of this level have a folder of their own ([`cassette_path`]), because the run compares levels.
+    pub apart: bool,
     /// The local network that picks the likely modules, as in the app: its directory and ONNX Runtime.
     pub brain: PathBuf,
     pub library: PathBuf,
@@ -83,19 +87,22 @@ pub struct CaseResult {
     pub first_text: Vec<Option<Duration>>,
     pub model: String,
     pub level: String,
+    /// What each request said about thinking ([`cassette::sent_level`]).
+    pub sent: Vec<Option<String>>,
     pub source: Option<Source>,
 }
 
 impl CaseResult {
     fn error(name: &str, message: String) -> Self {
-        Self { name: name.into(), status: Status::Error(message), checks: 0, met: 0, failures: Vec::new(), rounds: 0, tokens: None, cost: None, first_text: Vec::new(), model: String::new(), level: String::new(), source: None }
+        Self { name: name.into(), status: Status::Error(message), checks: 0, met: 0, failures: Vec::new(), rounds: 0, tokens: None, cost: None, first_text: Vec::new(), model: String::new(), level: String::new(), sent: Vec::new(), source: None }
     }
 }
 
-/// The cassette of a case: `cassettes/<name>.json` beside it.
-pub fn cassette_path(case: &Path) -> PathBuf {
+/// The cassette of a case: `cassettes/<name>.json` beside it, or `cassettes/<level>/<name>.json` for a run that compares
+/// levels.
+pub fn cassette_path(case: &Path, level: Option<&str>) -> PathBuf {
     let stem = case.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    case.parent().unwrap_or(Path::new(".")).join("cassettes").join(format!("{stem}.json"))
+    case.parent().unwrap_or(Path::new(".")).join("cassettes").join(level.unwrap_or_default()).join(format!("{stem}.json"))
 }
 
 /// Who answers for the model in one case.
@@ -119,7 +126,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         Ok(c) => c,
         Err(e) => return CaseResult::error(name, e),
     };
-    let cassette = cassette_path(case_path);
+    let cassette = cassette_path(case_path, settings.level.as_deref().filter(|_| settings.apart));
     let host = match &settings.mode {
         Mode::Replay => match Cassette::load(&cassette) {
             Ok(c) => Host::Replay(Replay::new(c)),
@@ -132,16 +139,16 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         },
         Mode::Record(rec) => Host::Record(Recorder::new(rec.upstream.clone(), rec.key.clone(), VENICE_HOST), rec),
     };
-    let (model, level, source, price) = match &host {
+    let (model, level, source, price, (thinks, levels)) = match &host {
         Host::Replay(r) => {
             let c = r.cassette();
             if let Some(level) = settings.level.as_ref().filter(|l| **l != c.level) {
-                let shown = |l: &str| if l.is_empty() { "default".to_string() } else { l.to_string() };
-                return CaseResult::error(name, format!("the cassette holds answers at level {}, not {}: record it at that level", shown(&c.level), shown(level)));
+                let stored = if c.level.is_empty() { "none" } else { &c.level };
+                return CaseResult::error(name, format!("the cassette holds answers at level {stored}, not {level}: record it at that level"));
             }
-            (c.model.clone(), c.level.clone(), c.source, c.price)
+            (c.model.clone(), c.level.clone(), c.source, c.price, (c.thinks, c.levels.clone()))
         }
-        Host::Record(_, rec) => (rec.model.clone(), settings.level.clone().unwrap_or_default(), Source::Recorded, rec.price),
+        Host::Record(_, rec) => (rec.model.clone(), settings.level.clone().unwrap_or_else(|| "off".into()), Source::Recorded, rec.listed.price, (rec.listed.thinks, rec.listed.levels.clone())),
     };
     let persona = match case.world.persona.choice() {
         Ok(c) => c,
@@ -164,7 +171,11 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         return CaseResult::error(name, format!("the network could not be loaded from {}: {why} (ONNX Runtime 1.28 on LD_LIBRARY_PATH, CLAUDE.md)", settings.brain.display()));
     }
     let problem = || host.problem().or_else(|| phone.0.lock().unwrap().problems.first().cloned());
-    let turns = match drive(&core, &phone, &case.turns, &Every { lang: &lang, persona: &persona, model: &model, level: &level }, &problem) {
+    let asked = json!({
+        "mode": "only_ai", "model": {"provider": {"kind": "venice"}, "model": model, "thinks": thinks, "levels": levels},
+        "thinking": if level.is_empty() { "off" } else { &level },
+    });
+    let turns = match drive(&core, &phone, &case.turns, &Every { lang: &lang, persona: &persona, settings: &asked }, &problem) {
         Ok(t) => t,
         Err(e) => return CaseResult::error(name, e),
     };
@@ -185,7 +196,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
             if let Some(why) = turns.broken.clone().or_else(provider).or_else(|| interactions.is_empty().then(|| "the model was never asked".to_string())) {
                 return CaseResult::error(name, format!("nothing recorded, the cassette stays as it was: {why}"));
             }
-            let recorded = Cassette { source: Source::Recorded, note: String::new(), model: model.clone(), level: level.clone(), price, recorded: Some(jiff::Timestamp::now().to_string()), interactions: interactions.clone() };
+            let recorded = Cassette { source: Source::Recorded, note: String::new(), model: model.clone(), level: level.clone(), thinks, levels: levels.clone(), price, recorded: Some(jiff::Timestamp::now().to_string()), interactions: interactions.clone() };
             if let Err(e) = recorded.save(&cassette, &rec.key) {
                 return CaseResult::error(name, e);
             }
@@ -210,7 +221,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     let tokens = interactions.iter().map(|i| i.usage()).collect::<Option<Vec<_>>>().filter(|u| !u.is_empty()).map(|u| u.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)));
     let cost = tokens.zip(price).map(|(t, p)| p.cost(t));
     let first_text = if matches!(host, Host::Record(..)) { turns.first_text } else { Vec::new() };
-    CaseResult { name: name.into(), status, checks: checked.total, met, failures, rounds: interactions.len(), tokens, cost, first_text, model, level, source: Some(source) }
+    CaseResult { name: name.into(), status, checks: checked.total, met, failures, rounds: interactions.len(), tokens, cost, first_text, model, level, sent: interactions.into_iter().map(|i| i.level).collect(), source: Some(source) }
 }
 
 /// What the turns of a case came to.
@@ -240,8 +251,7 @@ fn model_failure(code: &str) -> bool {
 struct Every<'a> {
     lang: &'a str,
     persona: &'a Value,
-    model: &'a str,
-    level: &'a str,
+    settings: &'a Value,
 }
 
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
@@ -255,8 +265,7 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
         let memory = phone.0.lock().unwrap().memory();
         let request = json!({
             "text": turn.say, "lang": every.lang, "online": true,
-            "settings": {"mode": "only_ai", "tier": {"fixed": "standard"}, "models": {"standard": {"provider": {"kind": "venice"}, "model": every.model, "private": false}}},
-            "options": {"reasoning": every.level}, "memory": memory, "history": history, "persona": every.persona,
+            "settings": every.settings, "memory": memory, "history": history, "persona": every.persona,
         });
         phone.start_turn();
         let mut r = parse(core.agent_turn(request.to_string()))?;

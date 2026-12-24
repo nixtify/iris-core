@@ -23,6 +23,7 @@ pub(super) use fault::in_file;
 #[cfg(test)]
 pub(super) use land::bring_back;
 pub(super) use land::outdated;
+pub(super) use notice::named;
 pub(super) use record::{forbid, waits};
 pub(super) use scope::is_outside;
 

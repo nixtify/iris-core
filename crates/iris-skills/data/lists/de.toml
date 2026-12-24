@@ -72,6 +72,9 @@ list_name = '\bliste (?P<b>\p{L}+)\b|\b(?P<a>\p{L}+?)s?(?:liste|zettel)\b'
 # the whole phrase that names it, to take it out of the entry
 list_phrase = '\b(?:(?:auf|zu|zur|in|von|aus|an) )?(?:(?:meine[rnm]?|die|der|den|dem|unsere[rnm]?) )?(?:liste \p{L}+|\p{L}*liste|\p{L}*zettel)\b'
 
+# "Lösch alle Timer": what stands behind the "alle"
+all_of = '\b(?:alle|sämtliche) (?:(?:meine|die|diese|deine|unsere|anderen|aktiven|laufenden|offenen|gestellten|gespeicherten) )*(?P<what>\p{L}+)'
+
 [tables.list_alias]
 einkauf = "Einkauf"
 einkaufs = "Einkauf"
@@ -93,8 +96,14 @@ placeholder = ["danke", "dankeschön", "vielen dank", "bitte", "die", "das", "de
 entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
 all = ["alle", "alles", "komplett", "sämtliche"]
 today = ["heute", "von heute", "heutigen"]
-# removed from a sentence before entry names are looked for in it
-verbs = ["lösche", "lösch", "streich", "streiche", "entferne", "entfern", "nimm", "hake", "hak", "hacke", "hack", "ab", "abhaken", "ist erledigt", "sind erledigt", "von", "der", "die", "das", "den"]
+
+# the answer to "which entry do you mean?" that means every entry in it
+both = ["beide", "beiden", "beides", "alle", "alles"]
+# behind "alle": still about the list
+all_noise = ["posten", "zutaten", "getränke", "sachen", "dinge", "davon", "drauf", "darauf", "draufstehen", "jetzt", "einfach", "sofort", "heute", "heutigen", "einträge", "punkte", "artikel", "produkte", "lebensmittel", "einkäufe"]
+
+# in a sentence that deletes an entry: no part of its name
+remove_noise = ["kannst", "könntest", "kann", "würdest", "du", "ich", "auch", "noch", "sofort", "jetzt", "gleich", "einfach", "mir", "dann", "leere", "leer", "leeren", "lösche", "lösch", "löschen", "streich", "streiche", "streichen", "entferne", "entfern", "entfernen", "nimm", "von", "vom", "aus", "ab", "runter", "raus", "weg", "der", "die", "das", "den", "dem", "meine", "meinen", "meiner", "bitte", "mal", "eintrag", "punkt", "liste"]
 
 [messages]
 moved = "{item} steht jetzt auf der Liste {list} statt {from}."
@@ -119,6 +128,10 @@ no_lists = "Du hast noch keine Liste."
 "removed.other" = "{items} sind von der Liste gelöscht."
 nothing_in_common = "Auf der Liste {list} steht nichts, was auch auf der Liste {other} steht."
 not_found = "Das habe ich auf keiner Liste gefunden."
+ask_which = "Welchen Eintrag meinst du: {items}?"
+confirm_one = "Soll ich „{item}“ von der Liste {list} löschen?"
+kept_one = "Okay, der Eintrag bleibt."
+which_clear = "Welche Liste soll ich leeren? Es gibt {lists}."
 "confirm_clear.one" = "Wirklich den Eintrag auf der Liste {list} löschen?"
 "confirm_clear.other" = "Wirklich alle {n} Einträge auf der Liste {list} löschen?"
 "confirm_clear_today.one" = "Wirklich den Eintrag von heute löschen?"

@@ -16,8 +16,7 @@ const LANGS: [&str; 2] = ["de", "en"];
 
 /// Where the core sends the sentence in the balanced mode, or what the model answered.
 fn balanced(core: &IrisCore, words: &str, lang: &str, online: bool) -> Value {
-    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
-    let settings = json!({"mode": "balanced", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}});
+    let settings = json!({"mode": "balanced", "model": {"provider": {"kind": "open_router"}, "model": "m"}, "thinking": "off"});
     serde_json::from_str(&core.agent_turn(json!({"text": words, "lang": lang, "online": online, "settings": settings}).to_string())).unwrap()
 }
 

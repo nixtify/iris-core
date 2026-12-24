@@ -5,7 +5,7 @@ use super::listing::Sort;
 use crate::refusal::Result;
 use crate::rows::columns;
 use crate::text::repair_name;
-use crate::workspace::{Edit, Table};
+use crate::workspace::{Edit, Reader, Table};
 use iris_core::{Entry, EntryKind};
 
 /// Where the workspace remembers the id of the inbox.
@@ -18,10 +18,8 @@ const TITLE_CUT: usize = 60;
 /// renames or moves it, or changes the language. When there is none (any more), the folder called `name` at the top level
 /// becomes it, or a new one.
 pub fn inbox(e: &mut Edit, name: &str) -> Result<String> {
-    if let Some(id) = e.meta(INBOX)? {
-        if e.get(Table::Folder, &id)?.is_some() {
-            return Ok(id);
-        }
+    if let Some(id) = known_inbox(e)? {
+        return Ok(id);
     }
     let id = match folder::child(e, None, name)? {
         Some(id) => id,
@@ -29,6 +27,15 @@ pub fn inbox(e: &mut Edit, name: &str) -> Result<String> {
     };
     e.set_meta(INBOX, &id)?;
     Ok(id)
+}
+
+/// The id of the inbox, when there is one.
+pub fn known_inbox(r: &Reader) -> Result<Option<String>> {
+    let id = r.meta(INBOX)?;
+    Ok(match id {
+        Some(id) if r.get(Table::Folder, &id)?.is_some() => Some(id),
+        _ => None,
+    })
 }
 
 /// A title for a text that has none: its first line with something in it, cut like a name that is too long.

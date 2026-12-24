@@ -90,14 +90,19 @@ pub fn path_of(r: &Reader, id: &str) -> Result<String> {
 }
 
 /// The names of the folders from the top level down to this one, its own included.
-pub(super) fn names_to(r: &Reader, id: &str) -> Result<Vec<String>> {
+pub fn names_to(r: &Reader, id: &str) -> Result<Vec<String>> {
+    Ok(way_to(r, id)?.into_iter().map(|(_, name)| name).collect())
+}
+
+/// The same with the id of each folder before its name.
+pub fn way_to(r: &Reader, id: &str) -> Result<Vec<(String, String)>> {
     r.need(Table::Folder, id)?;
-    let sql = "WITH RECURSIVE up(parent_id, name, height) AS (
-            SELECT parent_id, name, 0 FROM folder WHERE id = ?1
-            UNION ALL SELECT folder.parent_id, folder.name, height + 1 FROM folder JOIN up ON folder.id = up.parent_id
+    let sql = "WITH RECURSIVE up(id, parent_id, name, height) AS (
+            SELECT id, parent_id, name, 0 FROM folder WHERE id = ?1
+            UNION ALL SELECT folder.id, folder.parent_id, folder.name, height + 1 FROM folder JOIN up ON folder.id = up.parent_id
             WHERE height < (SELECT count(*) FROM folder))
-        SELECT name FROM up ORDER BY height DESC";
-    Ok(r.rows(sql, [id], |r| r.get(0))?)
+        SELECT id, name FROM up ORDER BY height DESC";
+    Ok(r.rows(sql, [id], |r| Ok((r.get(0)?, r.get(1)?)))?)
 }
 
 /// How many notes each folder directly in `parent` holds at any depth, by its id. Those without notes are left out.

@@ -117,9 +117,10 @@ milliseconds. Flags are 0/1. Every row has `created_at` and `modified_at`.
 - **Search**: an FTS5 table `note_fts` over `title` and `body`, external content, kept in step by triggers, so undo
   and import update it too. Tokenizer `trigram` with `remove_diacritics 1`. Tasks.org uses the same tokenizer and
   option for its task search (`SearchIndexEntities.kt`). Trigram finds parts of words, which German compounds need
-  ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation). Those
-  are matched in Rust against titles only, after the same folding as the index (case and diacritics), not with SQL
-  `LIKE`, which folds only ASCII letters and would miss "Ä" for "ä". The trigram index is larger than a word index; by
+  ("milch" finds "Hafermilch"). Its limit: search terms under 3 characters match nothing (FTS5 documentation). They
+  are matched in Rust, after the same folding as the index (case and diacritics), not with SQL `LIKE`, which folds only
+  ASCII letters and would miss "Ä" for "ä": beside a longer term in titles and, at the start of a word, in texts (package
+  2.13); alone against titles only. The trigram index is larger than a word index; by
   how much on our data is not measured. The index gets the texts without characters nobody sees (soft hyphens and the
   like), which text from web pages has within words; the notes themselves keep them.
 

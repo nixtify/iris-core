@@ -22,7 +22,8 @@ pub(crate) use http::HttpBridge;
 pub use http::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
 use run::Run;
 
-/// What the app sends with a request (`agent_turn`).
+/// What the app sends with a request (`agent_turn`). Its settings and options refuse a field they do not know: one that
+/// an earlier version had would otherwise seem to count.
 #[derive(Deserialize)]
 pub(crate) struct TurnJson {
     text: String,
@@ -45,21 +46,17 @@ pub(crate) struct TurnJson {
     /// Who speaks: `{"id","address","dials":{"<id>":<step>}}` ([`Character::chosen`]).
     #[serde(default)]
     persona: Value,
+    /// When the conversation began, in milliseconds since 1970: "undo" does not reach back further. Without it the engine
+    /// goes on with what it knows.
+    #[serde(default)]
+    began_at: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 struct OptionsJson {
     deny_data_collection: bool,
-    /// "" (the model's default), "off", or a Venice effort level.
-    reasoning: String,
     max_tokens: u32,
-}
-
-impl OptionsJson {
-    fn options(&self) -> Option<Options> {
-        Some(Options { deny_data_collection: self.deny_data_collection, reasoning: iris_cloud::plain::Reasoning::parse(&self.reasoning).ok()?, max_tokens: self.max_tokens })
-    }
 }
 
 /// The answer of `agent_turn`, `agent_confirm`: the router's decision, the outcome of the tool loop and the replies
@@ -71,9 +68,13 @@ struct TurnResult<'a> {
     difficulty: router::Difficulty,
     reason: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    tier: Option<iris_agent::Tier>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
+    /// How much the model thought: `off`, `on` or a level. Missing: it cannot, or nobody told it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<&'a str>,
+    /// The level the user fixed and this model does not have; `reasoning` is `off` then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unknown_level: Option<&'a str>,
     /// What the app does after a failure: `local` (the local brain answers), `local_with_notice` (and the user is told
     /// the model could not be reached), `error` (the user is told; nothing is answered locally).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -123,6 +124,9 @@ impl AgentSlot {
     fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, r: &TurnJson, begun: Begun, now: i64) -> Value {
         let (decision, zone, actions, likely, step) = {
             let mut engine = engine.lock().unwrap();
+            if let Some(at) = r.began_at {
+                engine.conversation_began(at);
+            }
             let ranking = engine.ranking(&r.text, &r.lang);
             let signals = Signals {
                 text: &r.text,
@@ -141,14 +145,14 @@ impl AgentSlot {
             let likely = select::likely(&ranking, previous.as_deref().unwrap_or_default());
             (router::route(&r.settings, &signals), engine.turn_clock().1, engine.available_actions(), likely, engine.begin_step())
         };
-        let model = match &decision.route {
-            Route::Agent { model, .. } => model.clone(),
+        let (model, level) = match &decision.route {
+            Route::Agent { model, level } => (model.clone(), level.clone()),
             Route::Local { offline } => return json!({"kind": "local", "offline": offline, "reason": decision.reason, "difficulty": decision.difficulty}),
         };
         let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
         let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[]);
         let Some(mut agent) = self.agent() else { return failed("network") };
-        let Some(options) = r.options.options() else { return failed("protocol") };
+        let options = Options { deny_data_collection: r.options.deny_data_collection, thinks: level.thinks(), reasoning: level.reasoning, max_tokens: r.options.max_tokens };
         let (character, fell_back) = Character::chosen(&r.persona);
         agent.speak_as(character);
         let shown = phone.clone();
@@ -248,7 +252,7 @@ impl AgentSlot {
             run.engine.lock().unwrap().answered_elsewhere();
         }
         let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out());
-        let engine = run.engine.lock().unwrap();
+        let mut engine = run.engine.lock().unwrap();
         let mut turns = self.turns();
         turns.retain(|id, _| self.desk.holds(id));
         if let Outcome::Confirm { question, .. } = outcome {
@@ -256,6 +260,9 @@ impl AgentSlot {
             turn.step = turns.get(&question.id).map_or(turn.step, |first| engine.go_on(first.step, turn.step));
             turns.insert(question.id, turn);
         }
+        // no other turn runs, so what does not wait here is over
+        let waiting: Vec<StepId> = turns.values().map(|turn| turn.step).collect();
+        engine.settle(&waiting);
         result
     }
 
@@ -274,11 +281,11 @@ fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, g
         Outcome::Failed { error, .. } => Some(router::on_failure(turn.mode, iris_agent::Error::from_code(error).unwrap_or(iris_agent::Error::Protocol))),
         _ => None,
     };
-    let (tier, model) = match &turn.decision.route {
-        Route::Agent { tier, model } => (Some(*tier), Some(model.model.as_str())),
-        Route::Local { .. } => (None, None),
+    let (model, reasoning, unknown_level) = match &turn.decision.route {
+        Route::Agent { model, level } => (Some(model.model.as_str()), level.name.as_deref(), level.unknown.as_deref()),
+        Route::Local { .. } => (None, None, None),
     };
-    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, tier, model, fallback, replies, informed, guidance_left_out })
+    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, informed, guidance_left_out })
 }
 
 #[cfg(test)]

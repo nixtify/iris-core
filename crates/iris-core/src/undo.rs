@@ -6,11 +6,15 @@ use crate::ring::Ring;
 use crate::sequence::Moved;
 use crate::store::Store;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 mod steps;
 
 pub use steps::StepId;
 pub(crate) use steps::Steps;
+
+/// An entry as it is to be put back, by its id. `None`: there was none.
+pub(crate) type Earlier = (String, Option<Entry>);
 
 /// The entries a step changed.
 pub(crate) type Journal = Vec<Trace>;
@@ -27,6 +31,8 @@ pub(crate) struct Trace {
     last: u64,
     /// A timer sequence that went on by itself between two of the changes: no moment is left to go back to.
     moved: bool,
+    /// The step made it, and somebody else changed it before the step did again. Taking it back would delete that along.
+    others: bool,
 }
 
 /// How many entries are named, and how much of each title: emptying a long list is one change.
@@ -67,6 +73,27 @@ pub(crate) fn lasting(action: &str, facts: Value) -> Value {
     fact
 }
 
+/// What a step has changed outside of the workspace, for when it cannot be taken back any more: the entries, the settings
+/// of the phone, and what never had a way back. A last `{"more": n}` counts those that are not named.
+pub(crate) fn outside(changes: Vec<Change>, phone_settings: bool, lasting: &[Value]) -> Vec<Value> {
+    let (entries, others) = one_of_each_first(changes.into_iter().map(|change| change.fact).collect());
+    let (actions, further) = one_of_each_first(lasting.to_vec());
+    let settings = phone_settings.then(|| json!({"kind": "phone_settings"}));
+    let more = (others + further > 0).then(|| json!({"more": others + further}));
+    entries.into_iter().chain(settings).chain(actions).chain(more).collect()
+}
+
+/// The facts to name, and how many are left out. One of each sort comes first, so that a long list hides none.
+fn one_of_each_first(facts: Vec<Value>) -> (Vec<Value>, usize) {
+    let sort = |fact: &Value| ["did", "kind", "was"].map(|name| fact[name].as_str().map(str::to_string));
+    let mut seen = BTreeSet::new();
+    let (mut named, others): (Vec<Value>, Vec<Value>) = facts.into_iter().partition(|fact| seen.insert(sort(fact)));
+    named.extend(others);
+    let more = named.len().saturating_sub(NAMED_MAX);
+    named.truncate(NAMED_MAX);
+    (named, more)
+}
+
 /// Why an entry cannot go back.
 pub(crate) enum Blocked {
     /// Somebody else has changed or deleted it since: the person in the app, or the phone when it rang.
@@ -77,7 +104,7 @@ pub(crate) enum Blocked {
 
 /// The entries of `journal` as they are to be put back at `now_ms`; `None`: there was none. When one of them cannot go
 /// back, nothing is put back.
-pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Blocked> {
+pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<Earlier>, Blocked> {
     let back = |t: &Trace| match &t.before {
         Some(before) if before.sequence.is_some() => {
             let entry = if t.moved { None } else { sequence_back(before.clone(), t.after.as_ref(), store.get(&t.id), t.since_ms, now_ms) };
@@ -95,6 +122,9 @@ pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Resu
 /// The entry, when it is no longer as the step has left it. Putting it back would take that change along. One that the
 /// step made and that is gone by now needs nothing.
 fn changed_by_others(t: &Trace, now: Option<Entry>) -> Option<Entry> {
+    if t.others && now.is_some() {
+        return now;
+    }
     // a sequence that the step made goes on by itself
     let runs_on = t.after.as_ref().is_some_and(|after| after.sequence.is_some());
     if runs_on || now == t.after || now.is_none() && t.before.is_none() {
@@ -146,8 +176,8 @@ fn cut(text: &str) -> String {
 
 /// `undone` names the entries of `changes`, `more` counts those not named. `rings`: what became of the alerts of those
 /// that are back, by id. An entry that will not ring is named before the others, so a long list does not hide it.
-/// `phone_settings`: a setting of the phone was part of the change.
-pub(crate) fn data(changes: Vec<Change>, rings: &[(String, Ring)], phone_settings: bool) -> Value {
+/// `elsewhere` is what the workspace has taken back. `phone_settings`: a setting of the phone was part of the change.
+pub(crate) fn data(changes: Vec<Change>, elsewhere: Vec<Value>, rings: &[(String, Ring)], phone_settings: bool) -> Value {
     let (mut undone, mut audible) = (Vec::new(), Vec::new());
     for Change { id, mut fact } in changes {
         let ring = rings.iter().find(|(i, _)| *i == id).map(|(_, ring)| ring);
@@ -157,6 +187,7 @@ pub(crate) fn data(changes: Vec<Change>, rings: &[(String, Ring)], phone_setting
         if matches!(ring, Some(Ring::Silent(_))) { undone.push(fact) } else { audible.push(fact) }
     }
     undone.append(&mut audible);
+    undone.extend(elsewhere);
     let more = undone.len().saturating_sub(NAMED_MAX);
     undone.truncate(NAMED_MAX);
     let mut data = json!({"undone": undone});
@@ -197,11 +228,11 @@ mod tests {
     #[test]
     fn an_entry_that_stays_silent_is_named_even_in_a_long_list() {
         let entry = |i: usize| Entry::new(format!("e{i}"), EntryKind::Reminder, format!("Ding {i}"), 0, "Europe/Berlin");
-        let journal: Journal = (1..=12).map(|i| Trace { id: format!("e{i}"), before: Some(entry(i)), after: None, since_ms: 0, last: 1, moved: false }).collect();
+        let journal: Journal = (1..=12).map(|i| Trace { id: format!("e{i}"), before: Some(entry(i)), after: None, since_ms: 0, last: 1, moved: false, others: false }).collect();
         let changes = changes(&journal, &MemoryStore::new());
         let rings = [("e3".to_string(), Ring::MayBeLate), ("e12".to_string(), Ring::Silent(HostError::Denied))];
         assert_eq!(worst(&rings), &rings[1].1);
-        let data = data(changes, &rings, false);
+        let data = data(changes, Vec::new(), &rings, false);
         let named = data["undone"].as_array().unwrap();
         assert_eq!((named.len(), &data["more"]), (NAMED_MAX, &json!(2)));
         assert_eq!(named[0], json!({"kind": "reminder", "title": "Ding 12", "was": "deleted", "will_ring": false, "permission": "own_notifications"}));

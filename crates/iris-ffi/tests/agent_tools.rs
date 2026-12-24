@@ -54,12 +54,11 @@ fn spec() -> Vec<Case> {
 }
 
 fn request(text: &str, lang: &str) -> String {
-    let model = |m: &str| json!({"provider": {"kind": "open_router"}, "model": m, "private": false});
     json!({
         "text": text,
         "lang": lang,
         "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model("fast"), "standard": model("std"), "max": model("big")}},
+        "settings": {"mode": "only_ai", "model": {"provider": {"kind": "open_router"}, "model": "std"}, "thinking": "off"},
         "options": {"deny_data_collection": true},
     })
     .to_string()

@@ -19,8 +19,8 @@ pub mod note;
 mod preview;
 mod search;
 
-pub use import::{import, inbox, title_of};
-pub use listing::{contents, names, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
+pub use import::{import, inbox, known_inbox, title_of};
+pub use listing::{all, contents, folders, get, names, sort_of, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
 pub use merge::merge;
 pub use search::{hits, search, tagged};
 

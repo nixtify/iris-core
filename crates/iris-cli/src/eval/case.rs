@@ -81,6 +81,8 @@ pub struct World {
     pub entries: Vec<EntrySpec>,
     pub lessons: Vec<Lesson>,
     pub homework: Vec<Homework>,
+    /// The school's exams cannot be read, and this is the code (`failed`, `denied`).
+    pub exams_unread: Option<String>,
     pub events: Vec<Event>,
     pub weather: Weather,
     /// The lists of the task app.
@@ -88,7 +90,8 @@ pub struct World {
     pub tasks: Vec<Task>,
     /// Notifications of other apps, read by `notification.read`.
     pub notifications: Vec<Notification>,
-    /// Fixed answers of other host actions, by action id (`"music.control" = { ok = true, confirmed = false }`).
+    /// Fixed answers of host actions, by action id (`"music.control" = { ok = true, confirmed = false }`); they go before
+    /// what the world says.
     /// A host action that is neither simulated nor listed here answers `{"ok": false, "error": "unavailable"}`.
     pub answers: BTreeMap<String, Value>,
 }
@@ -106,6 +109,7 @@ impl Default for World {
             entries: Vec::new(),
             lessons: Vec::new(),
             homework: Vec::new(),
+            exams_unread: None,
             events: Vec::new(),
             weather: Weather::default(),
             task_lists: Vec::new(),
@@ -166,6 +170,26 @@ pub struct Lesson {
     pub teacher: String,
     #[serde(default = "regular")]
     pub state: String,
+    /// The short name of the subject, when it differs.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub short: String,
+    /// What the school says about it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub info: String,
+    /// The lessons it takes the place of. The app has it only with `irregular` and `exam`: a `changed` lesson hides none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<Replaced>,
+}
+
+/// A lesson another one stands in for.
+#[derive(Debug, Clone, Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Replaced {
+    pub subject: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub short: String,
+    #[serde(default = "regular")]
+    pub state: String,
 }
 
 fn regular() -> String {
@@ -175,7 +199,9 @@ fn regular() -> String {
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Homework {
-    pub due: String,
+    /// Null when the school names no day.
+    #[serde(default)]
+    pub due: Option<String>,
     pub subject: String,
     pub text: String,
     #[serde(default)]
@@ -186,13 +212,25 @@ pub struct Homework {
 #[serde(deny_unknown_fields)]
 pub struct Event {
     pub date: String,
-    #[serde(default)]
+    #[serde(default, serialize_with = "time_or_null")]
     pub start: String,
-    #[serde(default)]
+    #[serde(default, serialize_with = "time_or_null")]
     pub end: String,
     pub title: String,
     #[serde(default)]
     pub all_day: bool,
+    /// Only when it ends on another day than `date`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_date: Option<String>,
+}
+
+/// The phone gives no time for an all-day event.
+fn time_or_null<S: serde::Serializer>(time: &str, s: S) -> Result<S::Ok, S::Error> {
+    if time.is_empty() {
+        s.serialize_none()
+    } else {
+        s.serialize_str(time)
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -324,12 +362,16 @@ impl Case {
             date("world.lessons.date", &l.date)?;
             time("world.lessons.start", &l.start)?;
             time("world.lessons.end", &l.end)?;
+            if !l.replaces.is_empty() && !["irregular", "exam"].contains(&l.state.as_str()) {
+                return Err(format!("world.lessons: only an irregular lesson or an exam replaces others, not a {} one", l.state));
+            }
         }
         for h in &w.homework {
-            date("world.homework.due", &h.due)?;
+            h.due.as_deref().map(|d| date("world.homework.due", d)).transpose()?;
         }
         for e in &w.events {
             date("world.events.date", &e.date)?;
+            e.end_date.as_deref().map(|d| date("world.events.end_date", d)).transpose()?;
             if !e.all_day {
                 time("world.events.start", &e.start)?;
                 time("world.events.end", &e.end)?;
@@ -389,6 +431,8 @@ mod tests {
         assert!(err("title = \"x\"").contains("turn"), "no turn");
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\nnow = \"morgen\"").contains("world.now"));
         assert!(err("[[turn]]\nsay = \"x\"\n[[world.lessons]]\ndate = \"2026-11-19\"\nstart = \"8\"\nend = \"08:45\"\nsubject = \"Mathe\"").contains("world.lessons.start"));
+        let changed = "date = \"2026-11-19\"\nstart = \"08:00\"\nend = \"08:45\"\nsubject = \"Mathe\"\nstate = \"changed\"\nreplaces = [{ subject = \"Deutsch\" }]";
+        assert!(err(&format!("[[turn]]\nsay = \"x\"\n[[world.lessons]]\n{changed}")).contains("changed"), "the app never says so");
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\ncolour = 1").contains("colour"), "unknown fields are refused");
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nmax_rounds = 0").contains("max_rounds"));
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[]]").contains("answer_one_of"));

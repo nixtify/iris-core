@@ -17,6 +17,7 @@ pub mod notes;
 pub mod refusal;
 mod rows;
 pub mod search;
+pub mod steps;
 pub mod tags;
 pub mod text;
 pub mod workspace;
@@ -28,6 +29,11 @@ use iris_core::{Entry, EntryKind, Sequence, Store};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use std::path::Path;
 use std::sync::Mutex;
+
+/// The version of the SQLite library this crate brings along.
+pub fn sqlite_version() -> &'static str {
+    rusqlite::version()
+}
 
 pub struct SqliteStore(Mutex<Connection>);
 

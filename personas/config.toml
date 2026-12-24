@@ -6,6 +6,9 @@ standard = "iris"
 # as one token per three bytes of UTF-8, an upper bound of o200k_base and Qwen2.5 for German and English text
 # (personas/README.md, Budget).
 max_tokens = 800
+# Most characters of a name, and of the id of a pack or a dial.
+max_name = 24
+max_id = 40
 
 # The bounds of the dials a pack may bring (personas/README.md, Dials).
 [dials]
@@ -16,3 +19,11 @@ max_steps = 5
 max_label = 24
 max_about = 100
 max_example = 120
+
+# What a user may import (personas/README.md, Importing).
+[import]
+# Bytes of one file.
+max_bytes = 65536
+max_packs = 20
+# Most mistakes that are named at once.
+max_faults = 20

@@ -29,6 +29,11 @@ const REFUSED: &[(&str, &str, &str, &str, &str)] = &[
     ("lists.check_all", "en", "Add milk to the shopping list", "Tick everything off", "Don't tick everything off"),
     ("lists.clear", "de", "Setz Milch auf die Einkaufsliste", "Leer die Einkaufsliste", "Leer die Einkaufsliste nicht"),
     ("lists.clear", "en", "Add milk to the shopping list", "Clear the shopping list", "Don't clear the shopping list"),
+    ("lists.remove.which", "de", "Setz Hafermilch und Buttermilch auf die Einkaufsliste|Lösch die Milch", "Buttermilch", "Nicht Buttermilch"),
+    ("lists.remove.which", "de", "Setz Hafermilch und Buttermilch auf die Einkaufsliste|Lösch die Milch", "Butter", "Nicht Butter"),
+    ("lists.remove.which", "en", "Add oat milk and buttermilk to the shopping list|Delete milk", "Buttermilk", "Not buttermilk"),
+    ("lists.clear.which", "de", "Setz Äpfel auf die Obstgartenliste|Setz Kekse auf die Kindergartenliste|Leer die Gartenliste", "Obstgarten", "Nicht Obstgarten"),
+    ("lists.clear.which", "en", "Add bread to the hardware list|Add cups to the software list|Clear the ware list", "Hardware", "Not hardware"),
     ("notes.add", "de", "", "Notier das Rezept", "Notier das nicht"),
     ("notes.add", "en", "", "Note that Anna called", "Don't note that Anna called"),
     ("notes.remove", "de", "Notiere Garage", "Lösch die Notiz Garage", "Lösch die Notiz Garage nicht"),
@@ -103,7 +108,7 @@ const TOLD: &[&str] = &[
     // "läuft weiter": leaves the timers alone; a sequence is not started here; Iris writes no new messages
     "timer.keep", "timer.sequence", "device.send_message",
 ];
-const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "notes.clear.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
+const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "notes.remove.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
 const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];
 /// The question about a "not" itself.
 const ABOUT_NOT: &str = "unsure";

@@ -16,9 +16,11 @@ mod cloud;
 mod nlu;
 mod persona;
 mod understanding;
+mod workspace;
 
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
 pub use persona::personas;
+pub use workspace::{Workspace, WorkspaceError, WorkspaceListener};
 
 /// What the device offers the core. Implemented by the app.
 #[uniffi::export(callback_interface)]
@@ -301,6 +303,14 @@ pub struct IrisCore {
     agent: agent::AgentSlot,
 }
 
+/// Not part of the app's interface: for tests in Rust.
+impl IrisCore {
+    /// Adds a skill, or one in place of a built-in one when it has the same id and a higher priority.
+    pub fn add_skill(&self, skill: Box<dyn iris_core::Skill>) -> Result<(), iris_core::SkillError> {
+        self.engine.lock().unwrap().register(skill)
+    }
+}
+
 #[uniffi::export]
 impl IrisCore {
     #[uniffi::constructor]
@@ -317,6 +327,24 @@ impl IrisCore {
     pub fn set_brain(&self, dir: String, library: String) {
         *self.brain.place.lock().unwrap() = Some((PathBuf::from(dir), PathBuf::from(library)));
         *self.brain.brain.lock().unwrap() = None;
+    }
+
+    /// The notes and lists of this workspace are the assistant's from now on: the actions that need one are on offer, and
+    /// "undo" takes back what they change there too. Call it once, before the first request.
+    ///
+    /// Steps that the last run of the app left open are ended here, once per process; they can still be taken back.
+    pub fn set_workspace(&self, workspace: Arc<Workspace>) {
+        // an open step is in nobody's way: whatever keeps it from being ended, the next start tries again
+        let _ = workspace.store.end_orphans();
+        let now = self.phone.now_ms();
+        self.engine.lock().unwrap().set_workspace(workspace.store.clone(), now);
+    }
+
+    /// The running conversation began at `at_ms` (milliseconds since 1970): "undo" does not reach back further. For whatever
+    /// answers without the model; a turn of the agent brings the same as `began_at`. Call it before each
+    /// `process`, and not before [`Self::set_workspace`], which begins anew. It waits for the engine.
+    pub fn conversation_began(&self, at_ms: i64) {
+        self.engine.lock().unwrap().conversation_began(at_ms);
     }
 
     /// Loads the network now (when the assistant opens), so the first sentence does not wait. False when it cannot be loaded.
@@ -374,11 +402,16 @@ impl IrisCore {
 
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
-    /// `{"text","lang","online","settings":{"mode","tier","private_only","models"},"options":{"deny_data_collection",
-    /// "reasoning","max_tokens"},"memory","history":[{"role","content","informed"}],
-    /// "privacy":{"contacts","places"},"persona":{"id","address","dials":{"<id>":<step>}}}` (`privacy` only when names are to be
-    /// hidden from the model); `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`, `tier` `"auto"` or `{"fixed":"blitz"|"standard"|"max"|"private"}`, a model
-    /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","private"}`.
+    /// `{"text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
+    /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
+    /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when names are to be hidden from the
+    /// model); `began_at` (milliseconds since 1970, can be missing) is when the conversation began: "undo" does not reach
+    /// back further. `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
+    /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","thinks","levels"}`, or null while the user
+    /// has none (the request stays local, reason `no_model`). `thinks` (it can think, and that can be switched off) and
+    /// `levels` (`["low","medium"]`) are `reasoning` and `effort_options` of `VeniceConnection::catalog`; missing: it cannot.
+    /// `thinking` is `auto`, `off`, `on` (as the model does it by itself) or a level: docs/AI_INTEGRATION.md, "Thinking".
+    /// A field that `settings`, its `model` or `options` does not know fails the request with `protocol`.
     ///
     /// Answers JSON with `kind`:
     /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached
@@ -399,10 +432,11 @@ impl IrisCore {
     /// gives it back with the answer in `history`; missing there, it counts as true (docs/AI_INTEGRATION.md, "The loop").
     /// It also carries `done` (the actions carried out, `[{"id","risk","args","result"}]`), `replies` (what
     /// the core's skills said, same JSON as `process`, with their cards: one for each of their actions that this call
-    /// carried out with `ok`, in the order of `done`), `tier`, `model`, and always
-    /// `difficulty` and `reason` (a stable code for the log); `persona_fallback` (`[{"what","id"}]`, what of the request's
-    /// `persona` no longer exists and stood on its default: `what` is `persona`, `address`, `dial` or `step`, `id` the pack or
-    /// the dial) and `guidance_left_out` (ids of modules whose guidance had no
+    /// carried out with `ok`, in the order of `done`), `model`, `reasoning` (how much it was told to think: `off`, `on` or a
+    /// level; missing when it cannot), `unknown_level` (only when the fixed level is none of the model's; it did not think
+    /// then), and always `difficulty` and `reason` (a stable code for the log); `persona_fallback` (`[{"what","id"}]`, what
+    /// of the request's `persona` no longer exists and stood on its default: `what` is `persona`, `address`, `dial` or `step`,
+    /// `id` the pack or the dial) and `guidance_left_out` (ids of modules whose guidance had no
     /// room, for the log) only when there are any.
     ///
     /// **Every result has `open`**: all confirmations that wait for the user, in the form of `confirm`, oldest first. A
@@ -461,6 +495,17 @@ impl IrisCore {
     /// answer or a question of the model the core knows that itself.
     pub fn answered_elsewhere(&self) {
         self.engine.lock().unwrap().answered_elsewhere();
+    }
+
+    /// The app carried out an action itself, without the core: "undo" means this from now on and names it, instead of
+    /// taking back what came before. Only for what changed something, or may have when the app cannot tell. `action` is the
+    /// action's id, such as `call.start`; `args`, a JSON object, are the arguments that tell it from others, as in a tool
+    /// call. False when they are no object; the action counts all the same.
+    /// Not for the main thread: it waits for a running answer, and for the file when something else keeps it locked.
+    pub fn acted_elsewhere(&self, action: String, args: String) -> bool {
+        let args = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&args);
+        self.engine.lock().unwrap().did_alone(&action, args.as_ref().unwrap_or(&Default::default()));
+        args.is_ok()
     }
 
     pub fn languages(&self) -> Vec<String> {
