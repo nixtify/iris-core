@@ -69,6 +69,11 @@ pub struct Intent {
     /// ("Einkaufsliste mitnehmen" as the title of a reminder is not a list request).
     #[serde(default = "yes")]
     pub interrupts: bool,
+    /// Behind "und", such a part is the end of a request of the same skill and none of its own: "Brot von der Einkaufsliste"
+    /// in "Lösch Milch und Brot von der Einkaufsliste". A request that the language file's expression `whole` fits needs no
+    /// such end: "Lösch Milch von der Einkaufsliste und …".
+    #[serde(default)]
+    pub completes: bool,
 }
 
 fn yes() -> bool {
