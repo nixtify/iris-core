@@ -1,6 +1,7 @@
 //! "Ruf Anna nicht an": what the app would carry out itself, had the core not understood the "not". The network hears
 //! only that it is about a call.
 
+use super::Engine;
 use crate::labels;
 use crate::lang::LangPack;
 use crate::reply::Reply;
@@ -23,6 +24,20 @@ pub(super) fn answer(label: &str, utt: &Utterance, lang: &LangPack) -> Option<Re
     reply.skill = "core".into();
     reply.intent = "refused".into();
     Some(reply)
+}
+
+impl Engine {
+    /// Whether the answer to a question the app asked itself rules something out ("Welche Nummer?", "nicht die erste"). The
+    /// network hears only that it is an answer, and what is ruled out is all that a search for a name, a place or a time
+    /// finds in it: it would be taken for what is meant. `expect` and `slot`: what was asked for, as in
+    /// [`ConversationContext`](super::ConversationContext).
+    pub fn rules_out(&self, answer: &str, code: &str, expect: &str, slot: &str) -> bool {
+        // words of the user's own keep their "not": "Anna mag keine Nüsse"
+        let own_words = matches!(slot, "text" | "title");
+        let Some(lang) = self.langs.get(code).filter(|_| !expect.is_empty() && !own_words) else { return false };
+        let utt = Utterance::new(answer, lang);
+        denied(&utt, lang) || lang.dialog.has_exception(&utt.norm, &[])
+    }
 }
 
 /// Whether a "not" stands in the sentence that is not harmless ("vergiss nicht").

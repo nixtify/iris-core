@@ -273,7 +273,7 @@ impl Classifier for BrainClassifier {
     }
 }
 
-/// The conversation as the app tells the network about it (the fields of `iris_brain::Context`).
+/// The conversation as the app tells the network about it (the fields of `iris_brain::Context`), and its language.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct ContextJson {
@@ -286,6 +286,7 @@ struct ContextJson {
     age: i32,
     expect: String,
     slot: String,
+    lang: String,
 }
 
 #[derive(serde::Serialize)]
@@ -298,6 +299,7 @@ struct ScoredJson<'a> {
 struct UnderstandingJson<'a> {
     acts: Vec<ScoredJson<'a>>,
     heads: std::collections::BTreeMap<&'a str, ScoredJson<'a>>,
+    rules_out: bool,
 }
 
 /// The assistant. One per app.
@@ -355,10 +357,13 @@ impl IrisCore {
     }
 
     /// What the network makes of a sentence in its conversation (JSON of `iris_brain::Context`):
-    /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}}`.
+    /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}, "rules_out"}`.
+    /// `rules_out`: the answer to what the app asked (`expect`, with the user's language in `lang`) names what is not
+    /// meant ("nicht die erste"). The network does not hear that, so the app asks again instead of acting on it.
     /// `None` when the network cannot be loaded or run.
     pub fn understand(&self, text: String, context: String) -> Option<String> {
         let c: ContextJson = serde_json::from_str(&context).unwrap_or_default();
+        let rules_out = self.engine.lock().unwrap().rules_out(&text, &c.lang, &c.expect, &c.slot);
         let ctx = iris_brain::Context { last: c.last, last2: c.last2, shown: c.shown, titles: c.titles, focus: c.focus.unwrap_or(-1), has: c.has, age: c.age, expect: c.expect, slot: c.slot };
         let brain = self.brain.get()?;
         match brain.understand(&ctx, &text) {
@@ -366,6 +371,7 @@ impl IrisCore {
                 let json = UnderstandingJson {
                     acts: u.acts.iter().map(|s| ScoredJson { label: &s.label, p: s.p }).collect(),
                     heads: u.heads.iter().map(|(n, s)| (n.as_str(), ScoredJson { label: &s.label, p: s.p })).collect(),
+                    rules_out,
                 };
                 serde_json::to_string(&json).ok()
             }
