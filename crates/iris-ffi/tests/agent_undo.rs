@@ -239,3 +239,19 @@ fn what_the_phone_may_have_done_is_the_last_change() {
         assert_eq!(titles(&fake), ["Milch"]);
     }
 }
+
+#[test]
+fn an_event_the_phone_cannot_confirm_is_the_last_change() {
+    // an answer nobody can read says as little
+    let sure = r#"{"ok":false,"error":"unavailable"}"#;
+    for (answer, may_be_there) in [(r#"{"ok":false,"error":"failed"}"#, true), ("?", true), (r#"{"ok":true,"name":"Privat"}"#, true), (sure, false)] {
+        let (core, fake) = setup_with(Vec::new(), true);
+        request(&core, &fake, &[item("Milch")]);
+        fake.0.lock().unwrap().places = Some(answer);
+        request(&core, &fake, &[("calendar_event", json!({"title": "Zahnarzt", "date": "2026-11-30", "time": "15:00"}))]);
+        yes(&core);
+        let result = undo(&core, &fake);
+        assert_eq!(result["error"] == "cannot_undo", may_be_there, "{answer}: {result}");
+        assert_eq!(titles(&fake).is_empty(), !may_be_there, "{answer}");
+    }
+}

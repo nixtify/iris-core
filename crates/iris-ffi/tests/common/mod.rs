@@ -39,6 +39,8 @@ pub struct World {
     pub ringing: bool,
     /// Answers `Phone::alarm_state` in place of the three fields above.
     pub alarm_state: Option<&'static str>,
+    /// Answers `Phone::create_task` and `Phone::create_event`.
+    pub places: Option<&'static str>,
     /// How long after `NOW` it is, in milliseconds.
     pub later: i64,
     /// What `device` was asked to do.
@@ -120,6 +122,12 @@ impl Fake {
     fn can(&self) -> bool {
         self.0.lock().unwrap().every_capability
     }
+
+    fn placed(&self) -> String {
+        let w = self.0.lock().unwrap();
+        let answer = if w.every_capability { json!({"ok": true, "name": "Privat"}) } else { json!({"ok": false, "error": "unavailable"}) };
+        w.places.map_or_else(|| answer.to_string(), str::to_string)
+    }
 }
 
 impl Phone for Fake {
@@ -175,11 +183,11 @@ impl Phone for Fake {
     fn task_lists(&self) -> Option<String> {
         None
     }
-    fn create_task(&self, _task: String) -> Option<String> {
-        self.can().then(|| "Privat".into())
+    fn create_task(&self, _task: String) -> String {
+        self.placed()
     }
-    fn create_event(&self, _event: String) -> Option<String> {
-        self.can().then(|| "Privat".into())
+    fn create_event(&self, _event: String) -> String {
+        self.placed()
     }
     fn set_alarm(&self, _alarm: String) -> Option<bool> {
         self.can().then_some(true)

@@ -161,6 +161,30 @@ fn a_reminder_kept_elsewhere_says_where_it_went() {
 }
 
 #[test]
+fn what_another_app_did_not_confirm_is_said_so() {
+    let unsure = || {
+        let s = session();
+        let mut host = s.host.0.lock().unwrap();
+        host.lists = vec![ExternalList { id: "1".into(), name: "Privat".into() }];
+        (host.tasks_unconfirmed, host.calendar_unconfirmed) = (true, true);
+        drop(host);
+        s
+    };
+    for (action, args, app) in [
+        ("task.create", json!({"title": "Referat"}), "tasks"),
+        ("calendar.event", json!({"title": "Oma", "date": "2026-11-19", "time": "16:00"}), "calendar"),
+    ] {
+        assert_eq!(call(&mut unsure(), action, args), json!({"ok": false, "error": "failed", "unconfirmed": app}), "{action}");
+    }
+    for (destination, app) in [("tasks", "tasks"), ("calendar", "calendar"), ("both", "tasks")] {
+        let mut s = unsure();
+        s.host.0.lock().unwrap().settings.insert("reminder.destination".into(), destination.into());
+        let r = call(&mut s, "reminder.create", json!({"title": "Oma", "date": "2026-11-19", "time": "16:00"}));
+        assert_eq!(r, json!({"ok": true, "title": "Oma", "at": "2026-11-19T16:00", "unconfirmed": app, "saved_in": "iris"}), "{destination}");
+    }
+}
+
+#[test]
 fn a_task_and_a_calendar_entry_report_what_was_written() {
     let mut s = session();
     s.host.0.lock().unwrap().lists = vec![ExternalList { id: "1".into(), name: "Schule".into() }];

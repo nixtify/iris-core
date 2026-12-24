@@ -236,11 +236,11 @@ pub trait Host: Send + Sync {
     fn task_lists(&self) -> Result<Vec<ExternalList>, HostError> {
         Err(HostError::Unavailable)
     }
-    /// Returns the name of the list the task went to.
+    /// Returns the name of the list the task went to. [`HostError::Failed`]: nobody knows whether it did.
     fn create_task(&self, _task: &ExternalTask) -> Result<String, HostError> {
         Err(HostError::Unavailable)
     }
-    /// Returns the name of the calendar the event went to.
+    /// Returns the name of the calendar the event went to. [`HostError::Failed`]: nobody knows whether it did.
     fn create_event(&self, _event: &ExternalEvent) -> Result<String, HostError> {
         Err(HostError::Unavailable)
     }
