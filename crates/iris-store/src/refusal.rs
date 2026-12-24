@@ -169,6 +169,11 @@ impl Workspace {
         carry(|aside| self.edit_directly(step, |e| f(e).map_err(aside)))
     }
 
+    /// [`Workspace::edit_at_once`] for functions that refuse with a [`Refusal`].
+    pub fn try_edit_at_once<T>(&self, step: &str, mut f: impl FnMut(&mut Edit) -> Result<T>) -> Result<T> {
+        carry(|aside| self.edit_at_once(step, |e| f(e).map_err(&mut *aside)))
+    }
+
     /// [`Workspace::read`] for functions that refuse with a [`Refusal`].
     pub fn try_read<T>(&self, f: impl FnOnce(&Reader) -> Result<T>) -> Result<T> {
         carry(|aside| self.read(|r| f(r).map_err(aside)))

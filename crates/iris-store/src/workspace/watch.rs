@@ -11,8 +11,8 @@ type Listener = Arc<dyn Fn(&[Table]) + Send + Sync>;
 pub(super) struct Watcher(Mutex<Option<Listener>>);
 
 thread_local! {
-    /// The tables written by the transaction that runs on this thread. Writes are deep inside of undo and drafts, a
-    /// transaction never leaves its thread, and none runs inside another.
+    /// The tables written by the transaction that runs on this thread. Writes are deep inside of undo and drafts, and a
+    /// transaction never leaves its thread. One of the workspace may run inside one of a draft, which nobody listens to.
     static WRITTEN: RefCell<BTreeSet<Table>> = const { RefCell::new(BTreeSet::new()) };
 }
 
