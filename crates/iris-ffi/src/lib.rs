@@ -14,8 +14,11 @@ uniffi::setup_scaffolding!();
 mod agent;
 mod cloud;
 mod nlu;
+mod persona;
+mod understanding;
 
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
+pub use persona::personas;
 
 /// What the device offers the core. Implemented by the app.
 #[uniffi::export(callback_interface)]
@@ -288,18 +291,6 @@ struct ContextJson {
     slot: String,
 }
 
-#[derive(serde::Serialize)]
-struct ScoredJson<'a> {
-    label: &'a str,
-    p: f32,
-}
-
-#[derive(serde::Serialize)]
-struct UnderstandingJson<'a> {
-    acts: Vec<ScoredJson<'a>>,
-    heads: std::collections::BTreeMap<&'a str, ScoredJson<'a>>,
-}
-
 /// The assistant. One per app.
 #[derive(uniffi::Object)]
 pub struct IrisCore {
@@ -307,14 +298,6 @@ pub struct IrisCore {
     brain: Arc<BrainSlot>,
     phone: Arc<dyn Phone>,
     agent: agent::AgentSlot,
-}
-
-/// Not part of the app's interface: for callers in Rust, the evals.
-impl IrisCore {
-    /// Who speaks from the next turn on. The app cannot choose yet (roadmap C6).
-    pub fn speak_as(&self, character: iris_agent::persona::Character<'static>) {
-        *self.agent.character.lock().unwrap() = Some(character);
-    }
 }
 
 #[uniffi::export]
@@ -356,19 +339,14 @@ impl IrisCore {
 
     /// What the network makes of a sentence in its conversation (JSON of `iris_brain::Context`):
     /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}}`.
+    /// A battery question has `attr` from the sentence: `length` when it asks for the time, else `none`.
     /// `None` when the network cannot be loaded or run.
     pub fn understand(&self, text: String, context: String) -> Option<String> {
         let c: ContextJson = serde_json::from_str(&context).unwrap_or_default();
         let ctx = iris_brain::Context { last: c.last, last2: c.last2, shown: c.shown, titles: c.titles, focus: c.focus.unwrap_or(-1), has: c.has, age: c.age, expect: c.expect, slot: c.slot };
         let brain = self.brain.get()?;
         match brain.understand(&ctx, &text) {
-            Ok(u) => {
-                let json = UnderstandingJson {
-                    acts: u.acts.iter().map(|s| ScoredJson { label: &s.label, p: s.p }).collect(),
-                    heads: u.heads.iter().map(|(n, s)| (n.as_str(), ScoredJson { label: &s.label, p: s.p })).collect(),
-                };
-                serde_json::to_string(&json).ok()
-            }
+            Ok(u) => understanding::json(u, &text),
             Err(e) => {
                 *self.brain.error.lock().unwrap() = Some(e.0);
                 None
@@ -391,8 +369,9 @@ impl IrisCore {
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
     /// `{"text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
-    /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"}}` (`privacy` only when names are
-    /// to be hidden from the model); `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
+    /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
+    /// "persona":{"id","address","dials":{"<id>":<step>}}}` (`privacy` only when names are to be hidden from the model);
+    /// `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
     /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","thinks","levels"}`, or null while the user
     /// has none (the request stays local, reason `no_model`). `thinks` (it can think, and that can be switched off) and
     /// `levels` (`["low","medium"]`) are `reasoning` and `effort_options` of `VeniceConnection::catalog`; missing: it cannot.
@@ -420,7 +399,9 @@ impl IrisCore {
     /// the core's skills said, same JSON as `process`, with their cards: one for each of their actions that this call
     /// carried out with `ok`, in the order of `done`), `model`, `reasoning` (how much it was told to think: `off`, `on` or a
     /// level; missing when it cannot), `unknown_level` (only when the fixed level is none of the model's; it did not think
-    /// then), and always `difficulty` and `reason` (a stable code for the log); `guidance_left_out` (ids of modules whose guidance had no
+    /// then), and always `difficulty` and `reason` (a stable code for the log); `persona_fallback` (`[{"what","id"}]`, what
+    /// of the request's `persona` no longer exists and stood on its default: `what` is `persona`, `address`, `dial` or `step`,
+    /// `id` the pack or the dial) and `guidance_left_out` (ids of modules whose guidance had no
     /// room, for the log) only when there are any.
     ///
     /// **Every result has `open`**: all confirmations that wait for the user, in the form of `confirm`, oldest first. A

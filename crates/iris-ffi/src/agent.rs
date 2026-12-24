@@ -43,6 +43,9 @@ pub(crate) struct TurnJson {
     /// The names of the phone the model must not read: `{"contacts":[…],"places":[…]}`. Missing: nothing is hidden.
     #[serde(default)]
     privacy: Option<Privacy>,
+    /// Who speaks: `{"id","address","dials":{"<id>":<step>}}` ([`Character::chosen`]).
+    #[serde(default)]
+    persona: Value,
 }
 
 #[derive(Deserialize, Default)]
@@ -84,8 +87,6 @@ struct TurnResult<'a> {
 #[derive(Default)]
 pub(crate) struct AgentSlot {
     pub(crate) http: Mutex<Option<Arc<dyn iris_agent::Transport>>>,
-    /// Who speaks when it is not the standard pack with its standard dials.
-    pub(crate) character: Mutex<Option<Character<'static>>>,
     desk: Arc<Desk>,
     gate: Gate,
     /// The turn behind each open confirmation, by its id.
@@ -145,6 +146,8 @@ impl AgentSlot {
         let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[]);
         let Some(mut agent) = self.agent() else { return failed("network") };
         let options = Options { deny_data_collection: r.options.deny_data_collection, reasoning: level.reasoning, max_tokens: r.options.max_tokens };
+        let (character, fell_back) = Character::chosen(&r.persona);
+        agent.speak_as(character);
         let shown = phone.clone();
         let request = iris_agent::Request {
             begun,
@@ -162,7 +165,11 @@ impl AgentSlot {
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, step, slot: self, replies: RefCell::default() };
         let outcome = agent.start(request, &run);
-        self.ended(outcome, turn, &agent, run)
+        let mut result = self.ended(outcome, turn, &agent, run);
+        if !fell_back.is_empty() {
+            result["persona_fallback"] = json!(fell_back);
+        }
+        result
     }
 
     /// The user's direct answer to an open confirmation, by its id.
@@ -220,11 +227,7 @@ impl AgentSlot {
     /// `None`: the app has not said who carries the requests.
     fn agent(&self) -> Option<Agent> {
         let transport = self.http.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
-        let mut agent = Agent::new(transport, self.desk.clone());
-        if let Some(character) = self.character.lock().unwrap_or_else(PoisonError::into_inner).clone() {
-            agent.speak_as(character);
-        }
-        Some(agent)
+        Some(Agent::new(transport, self.desk.clone()))
     }
 
     fn turns(&self) -> MutexGuard<'_, HashMap<String, Turn>> {

@@ -1,13 +1,14 @@
 //! A persona pack with the position of each of its dials: what one turn speaks as.
 
-use super::{Persona, Step};
+use super::{Address, Persona, Step};
 
-/// A pack and the chosen step of every dial. Without a choice each dial stands on its default.
+/// A pack, the chosen step of every dial and how the user is addressed. Without a choice each stands on the pack's default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Character<'a> {
     persona: &'a Persona,
     /// One position per dial, in the order of the pack.
     positions: Vec<usize>,
+    address: Address,
 }
 
 /// A choice the pack does not have.
@@ -20,9 +21,9 @@ pub enum NoSuchChoice {
 }
 
 impl<'a> Character<'a> {
-    /// `persona` with every dial on its default.
+    /// `persona` with every dial on its default and its own form of address.
     pub fn new(persona: &'a Persona) -> Self {
-        Self { persona, positions: persona.dials().iter().map(|d| d.default_step()).collect() }
+        Self { persona, positions: persona.dials().iter().map(|d| d.default_step()).collect(), address: persona.address() }
     }
 
     /// The same character with the dial `id` on `step`, counted from 0.
@@ -37,6 +38,15 @@ impl<'a> Character<'a> {
         }
         self.positions[n] = step;
         Ok(self)
+    }
+
+    /// The same character with another form of address.
+    pub fn addressing(self, address: Address) -> Self {
+        Self { address, ..self }
+    }
+
+    pub fn address(&self) -> Address {
+        self.address
     }
 
     pub fn persona(&self) -> &'a Persona {

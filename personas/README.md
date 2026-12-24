@@ -71,8 +71,21 @@ of 100, an `example` of 120. `label`, `about`, `text` and, where there is one, `
 in the steps, not in `persona.<code>.md` too: a text that asks for jokes contradicts a slider that turns them off.
 
 `iris` has self-will, humor and level of detail, `tilvar` formality. No tool sets a dial ("be serious for a moment"
-holds for the conversation). Until the app has its menu (package 1.13b and c), every dial stands on its default; an eval
-case can set them (`[world] persona`, evals/README.md).
+holds for the conversation).
+
+## The choice of the user
+
+The app builds its menu from `personas(lang)` (`crates/iris-ffi/src/persona.rs`): every pack with its name, its text, its
+dials and `tokens_max`, and the sentence for each form of address. With a request it sends what the user chose, `persona`
+in `agent_turn`: `{"id", "address", "dials": {"humor": 2}}`. What is missing stands on its default, and so does what an
+update has taken away: the turn runs, and its result names it in `persona_fallback` (`Character::chosen`). A tick
+or a no to an open confirmation is answered by the character that asked; a yes in words is a new message, so whoever is
+chosen by then answers it. An eval case makes its choice the same way (`[world] persona`, evals/README.md).
+
+**A step never changes its number.** The app keeps a step as a number, so after an update that inserts a step or changes
+their order, another one would hold without anybody noticing. New steps therefore come only at the end. Whoever inserts
+one, changes the order or gives a step another meaning gives the dial a new `id`: then the default holds, and the user is
+told. This also goes for packs that are imported.
 
 ## persona.\<code\>.md
 

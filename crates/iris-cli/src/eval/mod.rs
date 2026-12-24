@@ -149,7 +149,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         }
         Host::Record(_, rec) => (rec.model.clone(), settings.level.clone().unwrap_or_else(|| "off".into()), Source::Recorded, rec.listed.price, (rec.listed.thinks, rec.listed.levels.clone())),
     };
-    let character = match case.world.persona.character() {
+    let persona = match case.world.persona.choice() {
         Ok(c) => c,
         Err(e) => return CaseResult::error(name, e),
     };
@@ -160,7 +160,6 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     let lang = state.world.lang.clone();
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
-    core.speak_as(character);
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),
@@ -175,7 +174,7 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         "mode": "only_ai", "model": {"provider": {"kind": "venice"}, "model": model, "thinks": thinks, "levels": levels},
         "thinking": if level.is_empty() { "off" } else { &level },
     });
-    let turns = match drive(&core, &phone, &case.turns, &lang, &asked, &problem) {
+    let turns = match drive(&core, &phone, &case.turns, &Every { lang: &lang, persona: &persona, settings: &asked }, &problem) {
         Ok(t) => t,
         Err(e) => return CaseResult::error(name, e),
     };
@@ -247,8 +246,15 @@ fn model_failure(code: &str) -> bool {
     matches!(Error::from_code(code), Some(Error::Steps | Error::Protocol | Error::Limit))
 }
 
+/// What is the same in every request of a case.
+struct Every<'a> {
+    lang: &'a str,
+    persona: &'a Value,
+    settings: &'a Value,
+}
+
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
-fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, settings: &Value, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
+fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
     let mut out = Turns { answer: String::new(), answers: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
     // each answer goes back with the `informed` the core gave it, as in the app
     let mut history: Vec<Value> = Vec::new();
@@ -257,8 +263,8 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], lang: &str, s
         let n = i + 1;
         let memory = phone.0.lock().unwrap().memory();
         let request = json!({
-            "text": turn.say, "lang": lang, "online": true,
-            "settings": settings, "memory": memory, "history": history,
+            "text": turn.say, "lang": every.lang, "online": true,
+            "settings": every.settings, "memory": memory, "history": history, "persona": every.persona,
         });
         phone.start_turn();
         let mut r = parse(core.agent_turn(request.to_string()))?;
