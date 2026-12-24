@@ -205,7 +205,11 @@ fn note(journal: &mut Journal, t: Touched, now_ms: i64, change: u64) {
     };
     let known = &mut journal[at];
     match (&mut known.before, &known.after, &t.before) {
-        (Some(before), Some(left), Some(found)) => keep_theirs(before, left, found),
+        (Some(before), Some(left), Some(found)) => {
+            if keep_theirs(before, left, found) {
+                known.since_ms = now_ms;
+            }
+        }
         // a sequence that the step made goes on by itself
         (None, Some(left), Some(found)) => known.others |= left.title != found.title || left.sequence.is_none() && left != found,
         _ => {}
@@ -218,8 +222,9 @@ fn note(journal: &mut Journal, t: Touched, now_ms: i64, change: u64) {
     }
 }
 
-/// Takes over into `before` what is not as the step had `left` it when it `found` the entry again.
-fn keep_theirs(before: &mut Entry, left: &Entry, found: &Entry) {
+/// Takes over into `before` what is not as the step had `left` it when it `found` the entry again. True when that is the
+/// time.
+fn keep_theirs(before: &mut Entry, left: &Entry, found: &Entry) -> bool {
     if left.title != found.title {
         before.title.clone_from(&found.title);
     }
@@ -227,9 +232,11 @@ fn keep_theirs(before: &mut Entry, left: &Entry, found: &Entry) {
         before.collection.clone_from(&found.collection);
     }
     let time = |e: &Entry| (e.due_at, e.zone.clone(), e.repeat.clone(), e.remaining_ms, e.duration_ms, e.pending);
-    if time(left) != time(found) {
+    let theirs = time(left) != time(found);
+    if theirs {
         (before.due_at, before.zone, before.repeat, before.remaining_ms, before.duration_ms, before.pending) = time(found);
     }
+    theirs
 }
 
 /// Whether a timer sequence went on by itself between two changes of one step: `left` as the first left it, `found` as

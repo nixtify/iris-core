@@ -116,3 +116,24 @@ fn the_name_of_a_timer_sequence_stays_too() {
     r.undo();
     assert_eq!((only(&r).title.as_str(), only(&r).due_at), ("Suppe", extended.due_at.map(|at| at - 2 * MINUTE)));
 }
+
+/// Stopped for a while by the person: what is left counts from when the request found it again.
+#[test]
+fn a_timer_sequence_that_the_person_stopped_for_a_while_comes_back_with_what_was_left() {
+    let mut r = room();
+    let first = r.step();
+    r.act(first, "timer.sequence", json!({"label": "Kochen", "steps": [{"seconds": 1200}, {"seconds": 600}]}));
+    let step = r.step();
+    r.act(step, "timer.extend", json!({"seconds": 60, "label": "Kochen"}));
+    r.later(MINUTE);
+    let by_hand = r.step();
+    r.act(by_hand, "timer.pause", json!({"label": "Kochen"}));
+    r.later(MINUTE);
+    r.act(by_hand, "timer.resume", json!({"label": "Kochen"}));
+    r.later(5 * MINUTE);
+    let there = only(&r);
+    r.act(step, "timer.cancel", json!({"label": "Kochen"}));
+    assert!(r.timers().is_empty());
+    assert_eq!(names(&r.undo()), [("timer", "Kochen", "deleted")]);
+    assert_eq!(only(&r).due_at, there.due_at);
+}
