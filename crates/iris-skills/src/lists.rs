@@ -4,11 +4,13 @@
 //! the list "Einkauf". The list talked about last is remembered for ten minutes, so "und noch
 //! Käse" and "lösche Milch" need no name.
 
+mod target;
+
 use crate::{join, strip};
 use crate::denied::{self, exception, refused, Does};
 use iris_core::actions::Args;
 use iris_core::text::capitalise;
-use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill};
+use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill, Target};
 use serde_json::json;
 
 pub struct Lists;
@@ -35,8 +37,8 @@ impl Skill for Lists {
             "list.check_all" => check_all(cx, &list?),
             "list.check_common" => check_common(cx, &list?, &canonical(cx, &args.text("other")?.to_lowercase())),
             "list.show" => show(cx, list.or_else(|| cx.recall("list", RECENT_MS)).or_else(|| collections(cx).into_iter().next())),
-            "list.check" => mark_item(cx, list, args.text("item")?, true),
-            "list.remove" => mark_item(cx, list, args.text("item")?, false),
+            "list.check" => check_item(cx, list, args.text("item")?),
+            "list.remove" => target::remove(cx, args),
             "list.move" => {
                 let to = canonical(cx, &args.text("to")?.to_lowercase());
                 edit_item(cx, list, args.text("item")?, |e| Entry { collection: to.clone(), ..e })
@@ -46,19 +48,13 @@ impl Skill for Lists {
                 edit_item(cx, list, args.text("item")?, |e| Entry { title: text.clone(), ..e })
             }
             // the agent only gets here after the user confirmed
-            "list.clear" => {
-                let list = list?;
-                let items: Vec<Entry> = cx.store.all(Some(EntryKind::ListItem)).into_iter().filter(|e| e.collection == list).collect();
-                if items.is_empty() {
-                    return Some(Reply::done(cx.msg("empty", &[("list", &list)])));
-                }
-                for e in &items {
-                    cx.store.delete(&e.id);
-                }
-                Reply::done(cx.msg("cleared", &[("list", &list)]))
-            }
+            "list.clear" => target::clear(cx, args.text("list")?),
             _ => return None,
         })
+    }
+
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        target::resolve(action, args, cx)
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -412,21 +408,17 @@ fn check_common(cx: &mut Cx, list: &str, other: &str) -> Reply {
     Reply::done(cx.messages.plural("checked", titles.len() as i64, &[("items", &spoken(cx, &titles))]))
 }
 
-/// Ticks off (`done`) or removes the one open entry named `item` (on `list` when given). Several that fit: nothing happens.
-fn mark_item(cx: &mut Cx, list: Option<String>, item: &str, done: bool) -> Reply {
+/// Ticks off the one open entry named `item` (on `list` when given). Several that fit: nothing happens.
+fn check_item(cx: &mut Cx, list: Option<String>, item: &str) -> Reply {
     let items: Vec<Entry> = open(cx).into_iter().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).collect();
     let entry = match crate::by_title(&items, item) {
         Ok(entry) => entry.clone(),
         Err(crate::Miss::None) => return Reply::failed(cx.msg("not_found", &[])),
         Err(crate::Miss::Several(_)) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
     };
-    if done {
-        cx.store.put(Entry { pending: false, ..entry.clone() });
-    } else {
-        cx.store.delete(&entry.id);
-    }
+    cx.store.put(Entry { pending: false, ..entry.clone() });
     cx.remember("list", &entry.collection);
-    Reply::done(cx.messages.plural(if done { "checked" } else { "removed" }, 1, &[("items", &entry.title)]))
+    Reply::done(cx.messages.plural("checked", 1, &[("items", &entry.title)]))
 }
 
 /// Changes one open entry (another list, another text): found by its text, on `list` if one is named.
