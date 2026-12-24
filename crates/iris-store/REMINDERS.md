@@ -66,8 +66,8 @@ and it stays when something else about the reminder is taken back. So:
 
 - **Nothing happened since:** the course is exactly as it was before the step, also when that time has passed by now.
   Then the reminder rings at once: late is better than never.
-- **It has rung or was put off since** (`gone_on`): its course stays. Only when the step had changed when it rings, it
-  is planned anew from now on.
+- **It has rung or was put off since** (`gone_on`): its course stays. Only when it is to ring at another moment again, or
+  repeats in another way (`is_moved`), it is planned anew from now on.
 - **Its item has changed since:** what comes back follows it (`catch_up`): the due time as it is now, silent if the item was
   done after the step. A reminder made for an item that was done already goes on ringing.
 - **Its item has no due time any more:** the undo or the yes is refused, and the reminder is named (`no_due_time`).
@@ -75,8 +75,9 @@ and it stays when something else about the reminder is taken back. So:
 What an undo names (`TakenBack::changes`) leaves out the reminders that only followed: the item is there already.
 
 While a preview waits, the reminders of the workspace go on ringing: `rang` always writes there, never into the draft. What
-the step had set before the draft, and what is set in it, rings only after the yes. In a preview, a reminder stands under
-what it is about; its course is not shown, and neither is one that only goes along with something deleted.
+the step has set is among them, whether before the draft or beside it (`edit_at_once`); `DRAFTS.md`, "Reminders do not
+wait", has the rules. In a preview, a reminder stands under what it is about; one that only goes along with something
+deleted is not shown.
 
 Reminders do not count for the limit of `edit_directly`, except deleted ones whose item, list or note is not deleted too.
 They are for a certain time and cannot wait for a preview.

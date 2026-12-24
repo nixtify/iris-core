@@ -220,10 +220,12 @@ impl<'a> Replay<'a> {
         row.extend(before.clone());
         if let Some(current) = current.as_ref().filter(|_| *table == Table::Reminder && self.gone_on.contains(id)) {
             row.extend(current.iter().filter(|(c, _)| table.is_course(c)).map(|(c, v)| (c.clone(), v.clone())));
-            if before.iter().any(|(c, v)| reminder::says_when(c) && !same(v, &current[c])) {
+            if reminder::is_moved(&reader, current, &row, &self.now)? {
                 self.moved.insert(id.clone());
+            } else if before.keys().any(|c| reminder::says_when(c)) {
+                self.settled.insert(id.clone());
             }
-        } else if before.keys().any(|c| table.is_course(c)) {
+        } else if *table == Table::Reminder && before.keys().any(|c| table.is_course(c) || reminder::says_when(c)) {
             self.settled.insert(id.clone());
         }
         if let Some(time) = self.modified(line, before, current.as_ref())? {
