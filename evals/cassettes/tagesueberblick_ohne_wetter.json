@@ -90,7 +90,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"tools\":[\"day_overview\"]}"
+            "content": "{\"ok\":true,\"tools\":[\"day_overview\"],\"guidance\":{\"day\":\"A lesson that is cancelled or stands in the replaces of another one does not take place.\\nA part named in missing could not be read: say so, and never that there is nothing. Only an empty list means that.\"}}"
           }
         ]
       },
@@ -157,7 +157,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"tools\":[\"day_overview\"]}"
+            "content": "{\"ok\":true,\"tools\":[\"day_overview\"],\"guidance\":{\"day\":\"A lesson that is cancelled or stands in the replaces of another one does not take place.\\nA part named in missing could not be read: say so, and never that there is nothing. Only an empty list means that.\"}}"
           },
           {
             "role": "assistant",
@@ -176,7 +176,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_1",
-            "content": "{\"ok\":true,\"date\":\"2026-11-19\",\"day\":\"thu tomorrow\",\"alarm\":null,\"lessons\":[{\"date\":\"2026-11-19\",\"day\":\"thu tomorrow\",\"start\":\"08:00\",\"end\":\"08:45\",\"subject\":\"Mathe\",\"room\":\"A12\",\"teacher\":\"\",\"state\":\"regular\"},{\"date\":\"2026-11-19\",\"start\":\"08:50\",\"end\":\"09:35\",\"subject\":\"Englisch\",\"room\":\"C7\",\"teacher\":\"\",\"state\":\"regular\"}],\"events\":[{\"date\":\"2026-11-19\",\"day\":\"thu tomorrow\",\"start\":\"16:00\",\"end\":\"17:00\",\"title\":\"Zahnarzt Dr. Beispiel\",\"all_day\":false}],\"tasks\":[]}"
+            "content": "{\"ok\":true,\"date\":\"2026-11-19\",\"day\":\"thu tomorrow\",\"alarm\":null,\"lessons\":[{\"state\":\"regular\",\"start\":\"08:00\",\"end\":\"08:45\",\"subject\":\"Mathe\",\"room\":\"A12\",\"teacher\":\"\"},{\"state\":\"regular\",\"start\":\"08:50\",\"end\":\"09:35\",\"subject\":\"Englisch\",\"room\":\"C7\",\"teacher\":\"\"}],\"events\":[{\"date\":\"2026-11-19\",\"day\":\"thu tomorrow\",\"start\":\"16:00\",\"end\":\"17:00\",\"title\":\"Zahnarzt Dr. Beispiel\",\"all_day\":false}],\"tasks\":[]}"
           }
         ]
       },

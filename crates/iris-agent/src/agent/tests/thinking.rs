@@ -5,7 +5,7 @@ use super::*;
 const THOUGHT: &str = "Der Nutzer will wissen, wie das Wetter wird.";
 
 fn own_server(name: &str) -> ModelRef {
-    ModelRef { provider: Provider::Custom { base_url: format!("https://{name}.example.org/v1") }, model: "own-model".into(), private: false }
+    ModelRef { provider: Provider::Custom { base_url: format!("https://{name}.example.org/v1") }, model: "own-model".into(), thinks: false, levels: Vec::new() }
 }
 
 /// One turn for each of `turns`, each with a new agent as the host makes them: what was shown while it was written, and the answer.

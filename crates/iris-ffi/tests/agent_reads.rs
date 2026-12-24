@@ -17,7 +17,7 @@ fn turn(core: &IrisCore) -> Value {
         "text": "Was steht morgen in der Schule an?",
         "lang": "de",
         "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"standard": {"provider": {"kind": "open_router"}, "model": "std", "private": false}}},
+        "settings": {"mode": "only_ai", "model": {"provider": {"kind": "open_router"}, "model": "std"}, "thinking": "off"},
     });
     serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
 }

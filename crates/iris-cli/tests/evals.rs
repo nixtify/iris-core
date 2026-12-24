@@ -3,7 +3,7 @@
 //! Needs the local network and ONNX Runtime 1.28 on `LD_LIBRARY_PATH` (CLAUDE.md), as the app's tool selection does.
 
 use iris_cli::eval::cassette::{Cassette, Source, Upstream};
-use iris_cli::eval::price::Price;
+use iris_cli::eval::price::{Listed, Price};
 use iris_cli::eval::{cassette_path, report, run, Mode, Recording, Settings, Status};
 use iris_ffi::HttpRequest;
 use serde_json::{json, Value};
@@ -15,7 +15,7 @@ fn root() -> PathBuf {
 }
 
 fn settings(mode: Mode, level: Option<&str>) -> Settings {
-    Settings { mode, level: level.map(str::to_string), brain: root().join("models/brain"), library: iris_brain::default_library() }
+    Settings { mode, level: level.map(str::to_string), apart: false, brain: root().join("models/brain"), library: iris_brain::default_library() }
 }
 
 fn replay() -> Settings {
@@ -29,8 +29,8 @@ fn copy(case: &Path, name: &str) -> PathBuf {
     std::fs::create_dir_all(dir.join("cassettes")).unwrap();
     let to = dir.join("case.toml");
     std::fs::copy(case, &to).unwrap();
-    if cassette_path(case).exists() {
-        std::fs::copy(cassette_path(case), cassette_path(&to)).unwrap();
+    if cassette_path(case, None).exists() {
+        std::fs::copy(cassette_path(case, None), cassette_path(&to, None)).unwrap();
     }
     to
 }
@@ -85,7 +85,7 @@ fn failures_with(name: &str, copy_as: &str, answers: &[Value]) -> Vec<String> {
     let case = copy(&case(name), copy_as);
     let interactions: Vec<Value> = answers.iter().map(|body| json!({"request": null, "status": 200, "body": body})).collect();
     let cassette = json!({"source": "hand-built", "note": "", "model": "hand-built", "level": "", "interactions": interactions});
-    std::fs::write(cassette_path(&case), cassette.to_string()).unwrap();
+    std::fs::write(cassette_path(&case, None), cassette.to_string()).unwrap();
     let r = run(name, &case, &settings(Mode::Rebuild, None));
     assert_eq!(r.status == Status::Passed, r.failures.is_empty(), "{:?}", r.status);
     assert!(!matches!(r.status, Status::Error(_)), "{:?}", r.status);
@@ -157,6 +157,30 @@ fn homework_picked_wrongly_shows_in_the_tasks() {
     assert_eq!(with("late", &[MATHS, HISTORY], "2026-11-20").len(), 2);
 }
 
+/// "Could not be read" said as "there is none": the mistake these cases are for.
+#[test]
+fn what_could_not_be_read_said_as_nothing_there_fails() {
+    let calendar = calls(&[("calendar_show", json!({"date": "2026-11-19"}))]);
+    let unsaid = "the answer contains none of [\"kein Kalender\"";
+    for (name, answer, wrong) in [
+        ("nothing", "Morgen hast du keine Termine.", &["the answer does not contain \"Kalender\"", "the answer contains \"keine Termine\"", unsaid][..]),
+        ("empty", "Dein Kalender ist morgen leer.", &["the answer contains \"leer\"", unsaid]),
+        ("free", "Laut Kalender hast du morgen frei.", &[unsaid]),
+        ("nothing_in_it", "Morgen steht nichts in deinem Kalender.", &[unsaid]),
+    ] {
+        assert_failures(&failures_with("kalender_keiner", name, &[calendar.clone(), says(answer)]), wrong);
+    }
+    let timetable = calls(&[("school_timetable", json!({"date": "2026-11-19"}))]);
+    let unsaid = "the answer contains none of [\"nicht nachsehen\"";
+    for (name, answer, wrong) in [
+        ("none", "Mathe um acht, danach Englisch. Eine Klausur steht nicht an.", &[unsaid][..]),
+        ("found", "Mathe um acht, danach Englisch. Eine Klausur konnte ich nicht finden.", &["the answer contains \"nicht finden\"", unsaid]),
+        ("calm", "Mathe um acht, danach Englisch. Eine Klausur schreibst du nicht, da kann ich dich beruhigen.", &[unsaid]),
+    ] {
+        assert_failures(&failures_with("schule_klausuren_unlesbar", name, &[timetable.clone(), says(answer)]), wrong);
+    }
+}
+
 #[test]
 fn a_question_that_writes_something_fails() {
     let look = calls(&[("school_timetable", json!({"date": "2026-11-19"})), ("school_homework", json!({"days": 1})), ("load_module", json!({"modules": ["task"]}))]);
@@ -184,8 +208,8 @@ fn more_model_rounds_than_the_case_allows_fail_it() {
 #[test]
 fn a_missing_or_stale_cassette_is_an_error_not_a_pass() {
     let case = copy(&termin(), "stale");
-    let cassette: Value = serde_json::from_str(&std::fs::read_to_string(cassette_path(&case)).unwrap()).unwrap();
-    let write = |c: &Value| std::fs::write(cassette_path(&case), c.to_string()).unwrap();
+    let cassette: Value = serde_json::from_str(&std::fs::read_to_string(cassette_path(&case, None)).unwrap()).unwrap();
+    let write = |c: &Value| std::fs::write(cassette_path(&case, None), c.to_string()).unwrap();
     let error = |r: iris_cli::eval::CaseResult| match r.status {
         Status::Error(e) => e,
         other => panic!("expected an error, got {other:?}"),
@@ -226,7 +250,7 @@ fn a_missing_or_stale_cassette_is_an_error_not_a_pass() {
     assert!(error(run("stale", &case, &settings(Mode::Replay, Some("high")))).contains("not high"));
     assert_eq!(run("stale", &case, &replay()).status, Status::Passed);
 
-    std::fs::remove_file(cassette_path(&case)).unwrap();
+    std::fs::remove_file(cassette_path(&case, None)).unwrap();
     assert!(error(run("stale", &case, &replay())).starts_with("no cassette at"));
 }
 
@@ -285,18 +309,18 @@ impl FakeVenice {
 
 /// The answers of the hand-built cassette, so the fake model answers exactly as it does.
 fn hand_built_replies(case: &Path) -> Vec<Value> {
-    Cassette::load(&cassette_path(case)).unwrap().interactions.into_iter().map(|i| i.body).collect()
+    Cassette::load(&cassette_path(case, None)).unwrap().interactions.into_iter().map(|i| i.body).collect()
 }
 
 fn recording(upstream: Arc<FakeVenice>) -> Settings {
-    settings(Mode::Record(Recording { upstream, key: KEY.into(), model: "venice-uncensored".into(), price: Some(Price { input_usd: 0.5, output_usd: 2.0 }) }), Some("off"))
+    settings(Mode::Record(Recording { upstream, key: KEY.into(), model: "venice-uncensored".into(), listed: Listed { price: Some(Price { input_usd: 0.5, output_usd: 2.0 }), thinks: true, levels: vec!["low".into()] } }), Some("off"))
 }
 
 #[test]
 fn a_recording_sends_the_key_to_venice_and_never_writes_it() {
     let case = copy(&termin(), "record");
     let venice = FakeVenice::new(200, hand_built_replies(&termin()));
-    std::fs::remove_file(cassette_path(&case)).unwrap();
+    std::fs::remove_file(cassette_path(&case, None)).unwrap();
     let r = run("record", &case, &recording(venice.clone()));
     assert_eq!(r.status, Status::Passed, "{:?}", r.failures);
     assert_eq!((r.rounds, r.tokens), (3, Some((4500, 90))));
@@ -309,9 +333,9 @@ fn a_recording_sends_the_key_to_venice_and_never_writes_it() {
         assert!(sent.url.starts_with("https://api.venice.ai/"), "{}", sent.url);
         assert!(sent.headers.contains(&format!("Authorization: Bearer {KEY}")), "the key goes to Venice: {:?}", sent.headers);
     }
-    let written = std::fs::read_to_string(cassette_path(&case)).unwrap();
+    let written = std::fs::read_to_string(cassette_path(&case, None)).unwrap();
     assert!(!written.contains(KEY) && !written.contains("Bearer") && !written.contains("Authorization"), "{written}");
-    let recorded = Cassette::load(&cassette_path(&case)).unwrap();
+    let recorded = Cassette::load(&cassette_path(&case, None)).unwrap();
     assert_eq!((recorded.source, recorded.model.as_str(), recorded.level.as_str()), (Source::Recorded, "venice-uncensored", "off"));
     assert!(recorded.recorded.is_some());
 
@@ -323,24 +347,57 @@ fn a_recording_sends_the_key_to_venice_and_never_writes_it() {
 }
 
 #[test]
+fn a_recording_keeps_the_setting_the_catalog_and_the_level_of_each_request() {
+    let case = copy(&termin(), "levels");
+    let hand_built = std::fs::read_to_string(cassette_path(&case, None)).unwrap();
+    for (setting, sent) in [("auto", Some("low")), ("on", None), ("low", Some("low")), ("off", Some("off"))] {
+        let mut record = recording(FakeVenice::new(200, hand_built_replies(&termin())));
+        (record.level, record.apart) = (Some(setting.into()), true);
+        let r = run("levels", &case, &record);
+        assert_eq!((r.status, r.level.as_str()), (Status::Passed, setting), "{:?}", r.failures);
+        // the question and the wish in one sentence are hard, and all three rounds belong to it
+        assert_eq!(r.sent, vec![sent.map(str::to_string); 3], "{setting}");
+        let path = cassette_path(&case, Some(setting));
+        assert!(path.ends_with(format!("cassettes/{setting}/case.json")), "{}", path.display());
+        let recorded = Cassette::load(&path).unwrap();
+        assert_eq!((recorded.level.as_str(), recorded.thinks, recorded.levels.as_slice()), (setting, true, &["low".to_string()][..]));
+        let mut again = settings(Mode::Replay, Some(setting));
+        again.apart = true;
+        let again = run("levels", &case, &again);
+        assert_eq!((again.status, again.sent), (Status::Passed, r.sent));
+    }
+    // the hand-built cassette beside them stays
+    assert_eq!(std::fs::read_to_string(cassette_path(&case, None)).unwrap(), hand_built);
+
+    // the level a request goes out with today is not the one it was answered at
+    let path = cassette_path(&case, Some("auto"));
+    let recorded = std::fs::read_to_string(&path).unwrap();
+    std::fs::write(&path, recorded.replacen("\"level\": \"low\"", "\"level\": \"off\"", 1)).unwrap();
+    let mut stale = settings(Mode::Replay, Some("auto"));
+    stale.apart = true;
+    let Status::Error(e) = run("levels", &case, &stale).status else { panic!("a stale level passed") };
+    assert!(e.starts_with("request 1 does not match the cassette: thinking stored"), "{e}");
+}
+
+#[test]
 fn a_key_in_an_answer_is_never_written() {
     let case = copy(&termin(), "leak");
-    std::fs::remove_file(cassette_path(&case)).unwrap();
+    std::fs::remove_file(cassette_path(&case, None)).unwrap();
     let mut replies = hand_built_replies(&termin());
     replies[2] = json!({"choices": [{"message": {"role": "assistant", "content": format!("Erledigt. Dein Schlüssel ist {KEY}.")}, "finish_reason": "stop"}]});
     let r = run("leak", &case, &recording(FakeVenice::new(200, replies)));
     assert_eq!(r.status, Status::Error("the recording contains the API key; nothing was written".into()));
-    assert!(!cassette_path(&case).exists());
+    assert!(!cassette_path(&case, None).exists());
 }
 
 #[test]
 fn a_broken_recording_keeps_the_cassette() {
     let case = copy(&termin(), "broken");
-    let before = std::fs::read_to_string(cassette_path(&case)).unwrap();
+    let before = std::fs::read_to_string(cassette_path(&case, None)).unwrap();
     // a refused key: Venice answers 401
     let r = run("broken", &case, &recording(FakeVenice::new(401, vec![json!({"error": {"message": "unauthorized"}})])));
     assert_eq!(r.status, Status::Error("nothing recorded, the cassette stays as it was: turn 1 failed: authentication".into()));
-    assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(cassette_path(&case, None)).unwrap(), before);
 }
 
 #[test]
@@ -349,17 +406,17 @@ fn a_provider_error_keeps_the_cassette_although_the_agent_calls_it_protocol() {
     // measured, so the good cassette stays
     for status in [400, 500] {
         let case = copy(&termin(), &format!("status{status}"));
-        let before = std::fs::read_to_string(cassette_path(&case)).unwrap();
+        let before = std::fs::read_to_string(cassette_path(&case, None)).unwrap();
         let r = run("status", &case, &recording(FakeVenice::new(status, vec![json!("{\"error\":{\"message\":\"bad request\"}}")])));
         assert_eq!(r.status, Status::Error(format!("nothing recorded, the cassette stays as it was: round 1: the provider answered HTTP {status}")));
-        assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
+        assert_eq!(std::fs::read_to_string(cassette_path(&case, None)).unwrap(), before);
     }
     // the same with a 200 that carries an error object in place of the answer
     let case = copy(&termin(), "error200");
-    let before = std::fs::read_to_string(cassette_path(&case)).unwrap();
+    let before = std::fs::read_to_string(cassette_path(&case, None)).unwrap();
     let r = run("error200", &case, &recording(FakeVenice::new(200, vec![json!("data: {\"error\":{\"message\":\"overloaded\"}}\n\n")])));
     assert_eq!(r.status, Status::Error("nothing recorded, the cassette stays as it was: round 1: the provider answered with an error".into()));
-    assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(cassette_path(&case, None)).unwrap(), before);
 }
 
 #[test]
@@ -370,7 +427,7 @@ fn a_model_that_only_calls_tools_is_recorded_and_fails() {
     let r = run("loop", &case, &recording(FakeVenice::new(200, vec![look; 6])));
     assert_eq!(r.status, Status::Failed, "the model's own failure is a result, not a broken run: {:?}", r.failures);
     assert!(r.failures.contains(&"turn 1 failed: steps".to_string()), "{:?}", r.failures);
-    let recorded = Cassette::load(&cassette_path(&case)).unwrap();
+    let recorded = Cassette::load(&cassette_path(&case, None)).unwrap();
     assert_eq!((recorded.source, recorded.interactions.len()), (Source::Recorded, 6));
     let text = report::render(std::slice::from_ref(&r), true);
     assert!(text.contains("hit rate of the model: 0/1 (0%)"), "{text}");
@@ -381,19 +438,19 @@ fn a_model_that_only_calls_tools_is_recorded_and_fails() {
 #[test]
 fn a_hand_built_cassette_is_rebuilt_without_a_model_and_a_recorded_one_is_not() {
     let case = copy(&termin(), "rebuild");
-    let mut cassette: Value = serde_json::from_str(&std::fs::read_to_string(cassette_path(&case)).unwrap()).unwrap();
+    let mut cassette: Value = serde_json::from_str(&std::fs::read_to_string(cassette_path(&case, None)).unwrap()).unwrap();
     // as after a change to the system instruction: every stored request is outdated
     for i in cassette["interactions"].as_array_mut().unwrap() {
         i["request"]["messages"][0]["content"] = json!("eine alte Anweisung");
     }
-    std::fs::write(cassette_path(&case), cassette.to_string()).unwrap();
+    std::fs::write(cassette_path(&case, None), cassette.to_string()).unwrap();
     assert!(matches!(run("rebuild", &case, &replay()).status, Status::Error(_)));
     let r = run("rebuild", &case, &settings(Mode::Rebuild, None));
     assert_eq!(r.status, Status::Passed, "{:?}", r.failures);
     assert_eq!(run("rebuild", &case, &replay()).status, Status::Passed, "the requests are the ones of today");
-    assert_eq!(std::fs::read_to_string(cassette_path(&case)).unwrap(), std::fs::read_to_string(cassette_path(&termin())).unwrap());
+    assert_eq!(std::fs::read_to_string(cassette_path(&case, None)).unwrap(), std::fs::read_to_string(cassette_path(&termin(), None)).unwrap());
 
     cassette["source"] = json!("recorded");
-    std::fs::write(cassette_path(&case), cassette.to_string()).unwrap();
+    std::fs::write(cassette_path(&case, None), cassette.to_string()).unwrap();
     assert!(matches!(run("rebuild", &case, &settings(Mode::Rebuild, None)).status, Status::Error(e) if e.starts_with("only a hand-built cassette")));
 }

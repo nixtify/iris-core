@@ -1,4 +1,4 @@
-//! The pipeline's tiers, with a stand-in for the trained network.
+//! The pipeline's stages, with a stand-in for the trained network.
 
 use iris_cli::Session;
 use iris_core::{Classifier, EntryKind, Prediction, ReplyKind};

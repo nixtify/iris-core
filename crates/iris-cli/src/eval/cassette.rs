@@ -31,9 +31,14 @@ pub struct Cassette {
     pub note: String,
     /// The model the answers came from (a hand-built cassette names a model that does not exist).
     pub model: String,
-    /// The reasoning level of the requests: "" (the model's default), "off", or a Venice effort level.
+    /// The setting for thinking (`auto`, `off`, `on` or a level). "": none, as in hand-built cassettes; it plays as `off`.
     #[serde(default)]
     pub level: String,
+    /// What the catalog said about the model's thinking when it was recorded.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub thinks: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub levels: Vec<String>,
     /// The model's price from the catalog when it was recorded; none when the catalog gave none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub price: Option<super::price::Price>,
@@ -48,6 +53,9 @@ pub struct Cassette {
 pub struct Interaction {
     /// `{"tools": [names], "messages": [...]}` of the request this answers ([`request_key`]).
     pub request: Value,
+    /// What the request said about thinking ([`sent_level`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
     pub status: u16,
     /// The response body: a JSON value as it was, or the text of an event stream.
     pub body: Value,
@@ -116,6 +124,15 @@ pub fn request_key(body: &[u8]) -> Result<Value, String> {
     Ok(json!({"tools": tools, "messages": messages}))
 }
 
+/// What a request to Venice says about thinking: `off` or a level. `None`: nothing, the model does as it likes.
+pub fn sent_level(body: &[u8]) -> Option<String> {
+    let body: Value = serde_json::from_slice(body).ok()?;
+    if body.pointer("/reasoning/enabled") == Some(&Value::Bool(false)) {
+        return Some("off".into());
+    }
+    body.pointer("/reasoning/effort")?.as_str().map(str::to_string)
+}
+
 /// Says how `now` differs from the stored request `then`.
 fn difference(then: &Value, now: &Value) -> String {
     if then["tools"] != now["tools"] {
@@ -139,8 +156,8 @@ pub struct Replay {
 struct ReplayState {
     next: usize,
     problem: Option<String>,
-    /// Rebuilding: the requests as they are now, in order, instead of comparing them.
-    rebuild: Option<Vec<Value>>,
+    /// Rebuilding: the requests as they are now with their level, in order, instead of comparing them.
+    rebuild: Option<Vec<(Value, Option<String>)>>,
 }
 
 impl Replay {
@@ -161,8 +178,8 @@ impl Replay {
         self.finish()?;
         let requests = self.state.lock().unwrap().rebuild.clone().ok_or("this replay did not rebuild")?;
         let mut cassette = (*self.cassette).clone();
-        for (interaction, request) in cassette.interactions.iter_mut().zip(requests) {
-            interaction.request = request;
+        for (interaction, now) in cassette.interactions.iter_mut().zip(requests) {
+            (interaction.request, interaction.level) = now;
         }
         Ok(cassette)
     }
@@ -199,10 +216,13 @@ impl Replay {
         let found = request_key(&request.body).and_then(|key| match self.cassette.interactions.get(i) {
             None => Err(format!("request {} is not in the cassette, which has {i} answers; the request is {key}", i + 1)),
             Some(stored) if rebuild => {
-                s.rebuild.get_or_insert_with(Vec::new).push(key);
+                s.rebuild.get_or_insert_with(Vec::new).push((key, sent_level(&request.body)));
                 Ok(stored)
             }
             Some(stored) if stored.request != key => Err(format!("request {} does not match the cassette: {}; the request is {key}", i + 1, difference(&stored.request, &key))),
+            Some(stored) if stored.level != sent_level(&request.body) => {
+                Err(format!("request {} does not match the cassette: thinking stored {:?}, now {:?}", i + 1, stored.level, sent_level(&request.body)))
+            }
             Some(stored) => Ok(stored),
         });
         match found {
@@ -281,6 +301,7 @@ impl Recorder {
                 return None;
             }
         };
+        let level = sent_level(&request.body);
         let own_host = url::Url::parse(&request.url).is_ok_and(|u| u.scheme() == "https" && u.host_str() == Some(self.host.as_str()));
         if own_host {
             request.headers.push(HttpHeader { name: "Authorization".into(), value: format!("Bearer {}", self.key) });
@@ -294,7 +315,7 @@ impl Recorder {
             Ok(status) => {
                 let text = String::from_utf8_lossy(&body).into_owned();
                 let stored = serde_json::from_str::<Value>(&text).unwrap_or(Value::String(text));
-                self.state.lock().unwrap().0.push(Interaction { request: key, status, body: stored });
+                self.state.lock().unwrap().0.push(Interaction { request: key, level, status, body: stored });
                 Some((status, body))
             }
             Err(e) => {
@@ -364,7 +385,7 @@ mod tests {
 
     #[test]
     fn usage_is_read_from_a_body_or_a_stream() {
-        let i = |body: Value| Interaction { request: Value::Null, status: 200, body };
+        let i = |body: Value| Interaction { request: Value::Null, level: None, status: 200, body };
         assert_eq!(i(json!({"choices": [], "usage": {"prompt_tokens": 1200, "completion_tokens": 40}})).usage(), Some((1200, 40)));
         let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":7,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n";
         assert_eq!(i(Value::String(sse.into())).usage(), Some((7, 2)));
@@ -373,7 +394,7 @@ mod tests {
 
     #[test]
     fn a_provider_failure_is_told_from_an_answer_of_the_model() {
-        let i = |status: u16, body: Value| Interaction { request: Value::Null, status, body };
+        let i = |status: u16, body: Value| Interaction { request: Value::Null, level: None, status, body };
         assert_eq!(i(400, json!({"error": {"message": "unknown reasoning level"}})).provider_failure(), Some("the provider answered HTTP 400".into()));
         assert_eq!(i(500, Value::Null).provider_failure(), Some("the provider answered HTTP 500".into()));
         let failed = Some("the provider answered with an error".to_string());
