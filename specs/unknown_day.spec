@@ -80,6 +80,26 @@
 > am 24.12.
 = reminder "Müll" 2026-12-24T07:00
 
+## reminder, de: the answer may change the time as well
+> Erinnere mich an Heiligabend um 7 an den Müll
+< An welchem Datum
+> am 24.12. um 8
+= reminder "Müll" 2026-12-24T08:00
+
+## alarm, de: the answer may change the time as well
+> Weck mich nächste Woche um 7
+< An welchem Datum
+> morgen um 8
+= alarm 2026-11-11T08:00
+
+## reminder, de: without a title it asks for that after the day
+> Erinnere mich nächste Woche um 7
+< An welchem Datum
+> am 18.11.
+= count reminder 0
+> Müll
+= reminder "Müll" 2026-11-18T07:00
+
 ## reminder, de: an answer without a day asks again
 > Erinnere mich nächste Woche Mittwoch an den Müll
 < An welchem Datum

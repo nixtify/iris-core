@@ -129,6 +129,10 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
             free[i] = false;
         }
     }
+    if draft.waits_for_day {
+        // "am 24.12. um 8": asked for the day, the answer may change the time as well
+        found.expr.merge(std::mem::take(&mut draft.time));
+    }
     draft.time.merge(found.expr);
     let title_before = draft.title.clone();
     if draft.awaiting != "time" || draft.title.is_empty() {
@@ -143,6 +147,7 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
         cx.ask("create.time", json!(draft));
         return Reply::question(cx.msg("ask_day", &[]));
     }
+    draft.waits_for_day = false;
     // time first, then the name
     let resolved = match resolve(&draft.time, &cx.now, HalfDay::Nearest) {
         Ok(r) => r,
