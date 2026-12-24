@@ -293,6 +293,24 @@ fn offline_a_yes_spares_a_note_whose_text_was_changed_since_the_question() {
     }
 }
 
+/// Nothing in the sentence tells them apart, so none is deleted. When they say the same, either will do.
+#[test]
+fn offline_two_notes_of_one_name_are_only_deleted_at_once_when_they_say_the_same() {
+    for (second, left) in [("Montag Physik", 2), ("Montag Mathe", 1)] {
+        let mut r = room();
+        for (folder, text) in [("Schule", "Montag Mathe"), ("Arbeit", second)] {
+            r.call("note.create_folder", json!({"folder": folder}));
+            r.call("note.create", json!({"title": "Termine", "folder": folder, "text": text}));
+        }
+        let said = r.s.say("Lösche die Notiz Termine");
+        assert_eq!((said.kind == iris_core::ReplyKind::Question, r.notes().len()), (left == 2, left), "{}", said.text);
+        if left == 2 {
+            assert_eq!(r.s.say("Termine").kind, iris_core::ReplyKind::Failed);
+            assert_eq!(r.notes().len(), 2);
+        }
+    }
+}
+
 #[test]
 fn without_a_workspace_every_tool_says_so() {
     let mut r = room();

@@ -58,6 +58,11 @@ pub(super) fn as_asked(note: &Note, text: &str) -> String {
     format!("{} {}", note.id, state(&(&note.title, text)))
 }
 
+/// What stands behind the id in [`as_asked`]: the same for two notes that say the same.
+fn says(asked: &str) -> &str {
+    asked.split_once(' ').map_or(asked, |(_, says)| says)
+}
+
 /// Every note as the cards and the matching of names know things, the one written first at the beginning, each with
 /// [`as_asked`]. The title is what one would read out: a title that was cut goes on.
 fn entries(store: &Access, cx: &Cx) -> Outcome<Vec<(Entry, String)>> {
@@ -91,6 +96,7 @@ pub(super) fn card(cx: &Cx, items: Vec<Entry>) -> Card {
 
 fn remove(store: &Access, cx: &mut Cx, answering: bool) -> Outcome<Reply> {
     let (notes, asked): (Vec<Entry>, Vec<String>) = entries(store, cx)?.into_iter().unzip();
+    let as_now = |note: &Entry| notes.iter().zip(&asked).find(|(n, _)| n.id == note.id).map(|(_, asked)| asked.as_str()).unwrap_or_default();
     if notes.is_empty() {
         return Ok(Reply::done(cx.msg("none", &[])));
     }
@@ -104,19 +110,20 @@ fn remove(store: &Access, cx: &mut Cx, answering: bool) -> Outcome<Reply> {
         cx.ask("clear.confirm", json!({"asked": asked}));
         return Ok(Reply::question(cx.messages.plural("confirm_all", notes.len() as i64, &[])));
     }
-    let matching = match spoken::find(cx, &notes) {
+    let matching = match spoken::find(cx, &notes, |a, b| says(as_now(a)) == says(as_now(b))) {
         Spoken::Certain(note) => {
             store.write(cx, |e| note::delete(e, &note.id))?;
             return Ok(Reply::done(cx.msg("removed", &[("title", &note.title)])));
         }
         Spoken::Perhaps(note) => {
-            let asked = notes.iter().zip(asked).find(|(n, _)| n.id == note.id).map(|(_, asked)| asked).unwrap_or_default();
+            let asked = as_now(&note).to_string();
             return Ok(spoken::ask(cx, note, asked));
         }
         Spoken::Several(matching) => matching,
     };
     if answering {
-        return Ok(Reply::failed(cx.msg("not_found", &[])));
+        let none = matching.is_empty();
+        return Ok(Reply::failed(if none { cx.msg("not_found", &[]) } else { cx.lang.messages.get("action_unclear", &[]) }));
     }
     cx.ask("remove.which", json!({}));
     Ok(Reply::question(cx.msg("ask_which", &[])).with_card(card(cx, if matching.is_empty() { notes } else { matching })))
