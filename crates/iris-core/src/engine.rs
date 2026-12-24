@@ -7,6 +7,7 @@
 //!
 //! A skill can decline at every step by returning `None`; the next candidate is then tried.
 
+mod again;
 mod target;
 
 use crate::entry::{Entry, EntryKind};
@@ -181,13 +182,6 @@ impl Engine {
         Ok(())
     }
 
-    /// Answers one utterance said or typed in the language `code`.
-    pub fn process(&mut self, text: &str, code: &str) -> Reply {
-        let reply = self.answer(text, code);
-        self.remember_turn(text, code, &reply);
-        reply
-    }
-
     /// The actions the host can carry out now (`actions::registry`, intersected with `Host::has`): the tools on offer.
     pub fn available_actions(&self) -> Vec<&'static crate::actions::Action> {
         crate::actions::registry().available(self.host.as_ref())
@@ -246,21 +240,17 @@ impl Engine {
             None => None,
         };
         let Some(reply) = reply else { return nothing() };
-        self.remember_turn(action, code, &reply);
+        // the act counts as context; the reply is data for the model, so it is not what was said last
+        if reply.kind != ReplyKind::Unhandled && reply.skill != "core" {
+            self.remember_act(&reply);
+        }
         reply
     }
 
-    fn remember_turn(&mut self, text: &str, code: &str, reply: &Reply) {
-        if reply.kind == ReplyKind::Unhandled || reply.skill == "core" {
-            return;
-        }
+    fn remember_act(&mut self, reply: &Reply) {
         let act = self.skills.iter().find(|r| r.manifest.id == reply.skill).and_then(|r| r.manifest.intents.iter().find(|i| i.id == reply.intent)).and_then(|i| i.acts.first().cloned()).unwrap_or_default();
         self.history.insert(0, act);
         self.history.truncate(2);
-        self.last_reply = Some(reply.text.clone());
-        if reply.kind != ReplyKind::Question {
-            self.last_request = Some((text.to_string(), code.to_string()));
-        }
         self.last_turn_ms = self.host.now_ms();
     }
 
@@ -302,21 +292,6 @@ impl Engine {
             r.skill = "core".into();
             r.intent = "undo".into();
             return r;
-        }
-        // "say that again" and "do that again" work on what the core did last
-        if lang.dialog.is_say_again(&raw_words) {
-            if let Some(last) = self.last_reply.clone() {
-                let mut r = Reply::done(last);
-                r.skill = "core".into();
-                r.intent = "say_again".into();
-                return r;
-            }
-        }
-        if lang.dialog.is_repeat(&raw_words) {
-            if let Some((again, again_code)) = self.last_request.clone() {
-                self.pending = None;
-                return self.answer(&again, &again_code);
-            }
         }
         // 1. an open question
         let matches = self.grammar(&utt, &lang);
@@ -568,12 +543,6 @@ impl Engine {
     }
 
     /// Languages the engine can be spoken to in.
-    /// Another part of the app answered the last sentence: what the core said or was asked before is no longer "the last".
-    pub fn answered_elsewhere(&mut self) {
-        self.last_reply = None;
-        self.last_request = None;
-    }
-
     pub fn languages(&self) -> Vec<String> {
         let mut codes: Vec<String> = self.langs.keys().cloned().collect();
         codes.sort();

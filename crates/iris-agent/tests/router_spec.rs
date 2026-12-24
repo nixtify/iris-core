@@ -37,7 +37,7 @@ fn the_example_sentences_go_where_the_spec_says() {
     let mut failures = Vec::new();
     for case in &spec.case {
         let predictions = brain.classify(&case.text, &case.lang);
-        let signals = Signals { text: &case.text, lang: &case.lang, top: predictions.first(), open_question: false, open_confirmation: false, online: true };
+        let signals = Signals { text: &case.text, lang: &case.lang, top: predictions.first(), open_question: false, open_confirmation: false, repeat: false, online: true };
         let got = router::difficulty(&signals);
         if got != case.difficulty {
             failures.push(format!("{}: difficulty {got:?}, expected {:?} (network: {:?})", case.text, case.difficulty, predictions.first()));
