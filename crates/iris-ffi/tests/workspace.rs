@@ -222,6 +222,17 @@ fn a_request_is_made_whole_or_not_at_all_and_names_the_field() {
 }
 
 #[test]
+fn a_name_that_is_taken_is_told() {
+    let ws = room();
+    let made = apply(&ws, json!([{"do": "folder.create", "parent_id": null, "name": "Schule"}, {"do": "folder.create", "parent_id": null, "name": "Haushalt"}]));
+    let within = apply(&ws, json!([{"do": "folder.create", "parent_id": id(&made, 1), "name": "Schule"}]));
+    for change in [json!({"do": "folder.create", "parent_id": null, "name": "Schule"}), json!({"do": "folder.place", "id": id(&within, 0), "parent_id": null})] {
+        let refused = try_apply(&ws, json!({"changes": [change]}));
+        assert_eq!((error(&refused), &refused["name"]), ("name_taken", &json!("Schule")));
+    }
+}
+
+#[test]
 fn what_is_not_as_documented_is_no_request() {
     let ws = room();
     for request in [

@@ -48,7 +48,7 @@ impl From<Error> for WorkspaceError {
 /// Every answer is a JSON object with `ok`. `{"ok": false, "error": "<code>"}` means that nothing was changed; the codes are
 /// `protocol` (the request is not as documented; `at` may say where), `busy` (another connection kept the file for too
 /// long), `failed` (the store), and those of the functions. A request that does not fit names the `field` it is about:
-/// `not_found`, `name_taken`, `cycle`, `not_empty` (with `content`, rows by table), `invalid` (with `fault`: `empty`,
+/// `not_found`, `name_taken` (with `name`), `cycle`, `not_empty` (with `content`, rows by table), `invalid` (with `fault`: `empty`,
 /// `too_long`, `control_character` or `reverses_text`, when it is a name).
 #[derive(uniffi::Object)]
 pub struct Workspace {
@@ -114,7 +114,7 @@ impl Workspace {
     /// when nothing is different. With `keep_open` the step stays open, and the next request goes on with it when it
     /// names it as `step`: everything typed into one note is taken back together. The request without `keep_open` ends the
     /// step; its `changes` may be empty. After an error a step from before stays open. The first problem is told, its
-    /// `field` as `changes[1].name`. Only a step of the person can be named (`not_yours`); one that has ended is
+    /// `field` as `changes[1].name`; only `name_taken`, found once all changes are made, has no number. Only a step of the person can be named (`not_yours`); one that has ended is
     /// `step_closed`, an unknown one `gone`.
     pub fn apply(&self, request: String) -> String {
         answered(apply::run(&self.store, &request))
