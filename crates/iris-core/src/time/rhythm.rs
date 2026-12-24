@@ -21,6 +21,8 @@ pub enum Unclear {
 pub(super) struct Heard {
     /// The sentence is about nothing but a time.
     pub(super) whole: bool,
+    /// An alarm should move by some time.
+    pub(super) moved_by: bool,
     /// Where a single day was named.
     day_at: Option<usize>,
     /// Several weekdays without "jeden": every week or once each, which only the rest of the sentence tells.
@@ -67,7 +69,7 @@ fn plain(tokens: &[&str], lang: &LangPack, whole: bool, out: &[bool]) -> Scan {
         (_, true) => Some(if s.expr.repeat.is_some() { Unclear::Rhythm } else { Unclear::Day }),
         _ => None,
     };
-    Scan { expr: s.expr, used: s.used, unclear, unknown }
+    Scan { expr: s.expr, used: s.used, unclear, unknown, moved_by: s.heard.moved_by }
 }
 
 pub(super) fn scanner<'a>(t: &'a [&'a str], lang: &'a LangPack) -> Scanner<'a> {

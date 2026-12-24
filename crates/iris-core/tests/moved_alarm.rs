@@ -27,6 +27,10 @@ fn the_new_time_counts() {
         ("en", "Change my alarm from 7 am to 8 am", 8, 0),
         ("en", "Reschedule my 7 o'clock alarm to 8", 8, 0),
         ("en", "Set my 7 am alarm to 9 pm", 21, 0),
+        ("en", "Move the alarm from 7 to 10 to 8", 7, 50),
+        ("en", "Move the alarm from ten to seven to eight", 8, 0),
+        ("en", "Move the alarm from 10 to 8", 8, 0),
+        ("de", "Verschiebe den Wecker von 7 auf zehn vor acht", 7, 50),
     ] {
         assert_eq!(clock(code, sentence), Some((hour, minute)), "{sentence}");
     }
@@ -34,7 +38,7 @@ fn the_new_time_counts() {
 
 #[test]
 fn minutes_to_the_hour_are_one_time() {
-    for (code, sentence, hour, minute) in [("en", "Wake me at 10 to 8", 7, 50), ("en", "Set an alarm for 5 to 7", 6, 55), ("de", "Weck mich um 5 vor 7", 6, 55)] {
+    for (code, sentence, hour, minute) in [("en", "Wake me at 10 to 8", 7, 50), ("en", "Set an alarm for 5 to 7", 6, 55), ("en", "Set my alarm to ten to eight", 7, 50), ("en", "Set the alarm to 5 to 7", 6, 55), ("en", "Set the alarm to twenty to nine", 8, 40), ("en", "Set an alarm to 10 to 8 tomorrow", 7, 50), ("de", "Weck mich um 5 vor 7", 6, 55)] {
         assert_eq!(clock(code, sentence), Some((hour, minute)), "{sentence}");
     }
 }

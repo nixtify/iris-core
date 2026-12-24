@@ -83,7 +83,7 @@ impl Scanner<'_> {
             let day = w.weekdays.contains_key(*word) || w.day_offsets.contains_key(*word);
             let led = i > 0 && self.word(i - 1, &w.unknown.lead);
             // "auf 8 Stunden": the time is what is missing
-            let number = self.expr.clock.is_none() && self.num(i).is_some();
+            let number = self.expr.clock.is_none() && self.expr.day.is_none() && self.num(i).is_some();
             if !purpose && !day && !number && !plain.is_match(word) && (led || !timed) {
                 return i..i + 1;
             }

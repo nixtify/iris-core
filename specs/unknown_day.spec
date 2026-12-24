@@ -295,3 +295,16 @@
 @lang en
 > Wake me at 10 to 8
 = alarm 2026-11-11T07:50
+
+## an alarm moved by an hour asks for the time, de
+> Verschieb den Wecker um 7 um eine Stunde
+< Für wann soll der Wecker klingeln?
+= alarms 0
+> um 8
+= alarm 2026-11-11T08:00
+
+## an alarm moved by an hour asks for the time, en
+@lang en
+> Set the alarm at 7 by an hour later
+< What time should the alarm ring?
+= alarms 0

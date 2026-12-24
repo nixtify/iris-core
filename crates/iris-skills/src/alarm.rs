@@ -189,7 +189,8 @@ fn set(cx: &mut Cx) -> Reply {
         Some(why) => return unclear(cx, why),
         None => false,
     };
-    let mut expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { found.expr };
+    // "um 7 um eine Stunde": earlier or later, and from when, only the user knows
+    let mut expr: TimeExpr = if ruled_out(cx).is_some() || found.moved_by { TimeExpr::default() } else { found.expr };
     expr.merge(before.unwrap_or_default());
     if day_unknown || (waits_for_day && !expr.has_day()) {
         // a question would drop the other request in the sentence

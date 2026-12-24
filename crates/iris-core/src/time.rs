@@ -15,10 +15,12 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
 
+mod clock;
 mod moved;
 mod repeat;
 mod rhythm;
 mod unknown;
+use clock::split_clock;
 pub use repeat::Repeat;
 pub use rhythm::Unclear;
 
@@ -83,6 +85,8 @@ pub struct Scan {
     pub unclear: Option<Unclear>,
     /// The words of the day that is not understood ([`Unclear::Day`]), otherwise empty.
     pub unknown: std::ops::Range<usize>,
+    /// It says by how much an alarm should move ("um eine Stunde"), so the new time is open.
+    pub moved_by: bool,
 }
 
 /// Finds everything about time in `tokens`.
@@ -188,7 +192,7 @@ impl Scanner<'_> {
                 return self.mark(i, j - i);
             }
         }
-        if let Some(n) = self.moved_clock(i) {
+        if let Some(n) = self.moved_clock(i).or_else(|| self.moved_by(i)) {
             return self.mark(i, n);
         }
         if self.expr.clock.is_none() {
@@ -420,14 +424,6 @@ fn period_of(name: &str) -> Option<Period> {
         "night" => Some(Period::Night),
         _ => None,
     }
-}
-
-fn split_clock(token: &str, sep: char) -> Option<(i64, i64)> {
-    let (h, m) = token.split_once(sep)?;
-    if h.is_empty() || h.len() > 2 || m.len() != 2 || !h.chars().chain(m.chars()).all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some((h.parse().ok()?, m.parse().ok()?))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
