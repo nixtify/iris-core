@@ -31,8 +31,9 @@ fn the_note_changed_last_comes_first() {
     assert_eq!(found(&f, "milch"), ["a", "b"]);
 }
 
+/// Alone they would be in too many texts.
 #[test]
-fn short_words_are_found_in_titles() {
+fn short_words_alone_are_found_in_titles() {
     let f = fixture();
     f.note(None, "Ölwechsel", "TÜV");
     f.note(None, "Käse", "Öl");
@@ -40,6 +41,35 @@ fn short_words_are_found_in_titles() {
     assert_eq!(found(&f, "Ä"), ["Käse"]);
     assert_eq!(found(&f, "a\u{308}"), ["Käse"]);
     assert_eq!(found(&f, "öl tüv"), ["Ölwechsel"]);
+}
+
+#[test]
+fn short_words_beside_a_longer_one_are_found_in_texts() {
+    let f = fixture();
+    f.note(None, "Termine", "Arzt am Montag um 9, 2 kg Mehl mitnehmen");
+    f.note(None, "Praxis", "Kamera im Wartezimmer. Der Arzt hat montags zu, 20 Plätze, Programm mit Mehl");
+    for query in ["arzt am montag", "2 kg mehl", "2 KG Mehl", "um 9 arzt", "termine 9", "mehl 2 arzt am"] {
+        assert_eq!(found(&f, query), ["Termine"], "{query}");
+    }
+    // as it is typed there is always a hit
+    for end in 4.."arzt am montag".len() {
+        assert!(found(&f, &"arzt am montag"[..=end]).contains(&"Termine".to_string()), "{end}");
+    }
+}
+
+#[test]
+fn a_short_word_nothing_has_does_not_empty_the_search() {
+    let f = fixture();
+    f.note(None, "Zahnarzt", "Montag");
+    f.note(None, "Termine", "Arzt, Montag");
+    assert_eq!(found(&f, "arzt am montag"), ["Termine", "Zahnarzt"]);
+    // the one with the longer words in the title comes first here too
+    assert_eq!(found(&f, "arzt 8"), ["Zahnarzt", "Termine"]);
+    // as soon as one note has it, it counts
+    f.note(None, "Plan", "Arzt am Montag");
+    assert_eq!(found(&f, "arzt am montag"), ["Plan"]);
+    // a longer word still does
+    assert!(found(&f, "arzt am dienstag").is_empty());
 }
 
 #[test]

@@ -20,11 +20,56 @@ const LENGTH: usize = 120;
 /// How much of it stands before the word, when there is enough on both sides.
 const BEFORE: usize = 40;
 
-/// `line` in pieces. `words` are folded for a search.
-pub(crate) fn marked(line: &str, words: &[String]) -> Vec<Piece> {
+/// A word to look for, folded for a search.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Sought<'a> {
+    pub word: &'a str,
+    /// It counts only where a word or a number begins.
+    beginning: bool,
+}
+
+impl<'a> Sought<'a> {
+    pub fn anywhere(word: &'a str) -> Self {
+        Self { word, beginning: false }
+    }
+
+    pub fn beginning(word: &'a str) -> Self {
+        Self { word, beginning: true }
+    }
+
+    pub fn is_in(self, text: &str) -> bool {
+        first(text, self).is_some()
+    }
+
+    /// Its first place in a folded text, from `from` on.
+    fn find(self, folded: &str, mut from: usize) -> Option<usize> {
+        loop {
+            let at = from + folded[from..].find(self.word)?;
+            if !self.beginning || begins(folded, at) {
+                return Some(at);
+            }
+            from = behind_first(folded, at);
+        }
+    }
+}
+
+/// Whether a word or a number begins at `at`: "kg" does in "2kg", "am" does not in "Kamera".
+fn begins(folded: &str, at: usize) -> bool {
+    let (before, first) = (folded[..at].chars().next_back(), folded[at..].chars().next());
+    let within = |kind: fn(char) -> bool| before.is_some_and(kind) && first.is_some_and(kind);
+    !within(char::is_alphabetic) && !within(char::is_numeric)
+}
+
+/// The place behind the character at `at`.
+fn behind_first(text: &str, at: usize) -> usize {
+    at + text[at..].chars().next().map_or(1, char::len_utf8)
+}
+
+/// `line` in pieces.
+pub(crate) fn marked(line: &str, words: &[Sought]) -> Vec<Piece> {
     let mut folded = Folded::new(line);
     folded.read(usize::MAX);
-    let mut hits: Vec<Range<usize>> = words.iter().flat_map(|word| folded.all(word)).collect();
+    let mut hits: Vec<Range<usize>> = words.iter().flat_map(|word| folded.all(*word)).collect();
     hits.sort_by_key(|hit| hit.start);
     let mut pieces: Vec<Piece> = Vec::new();
     let mut end = 0;
@@ -45,9 +90,9 @@ pub(crate) fn marked(line: &str, words: &[String]) -> Vec<Piece> {
     pieces
 }
 
-/// One line of `text` around the first place where `word` stands, which is folded for a search. It begins and ends
-/// between words where it can, with "…" where something is left out.
-pub(crate) fn excerpt(text: &str, word: &str) -> Option<String> {
+/// One line of `text` around the first place where `word` stands. It begins and ends between words where it can, with "…"
+/// where something is left out.
+pub(crate) fn excerpt(text: &str, word: Sought) -> Option<String> {
     let hit = first(text, word)?;
     // two for the "…"
     let room = LENGTH.saturating_sub(2 + text[hit.clone()].chars().count());
@@ -88,15 +133,18 @@ fn back(text: &str, at: usize, count: usize) -> usize {
     }
 }
 
-/// The first place of a folded word. The text is folded only up to there, because it may be a long one.
-fn first(text: &str, word: &str) -> Option<Range<usize>> {
-    const STEP: usize = 4096;
+/// The first place of a word. The text is folded in steps and not much further than that, because it may be
+/// a long one.
+fn first(text: &str, sought: Sought) -> Option<Range<usize>> {
+    let word = sought.word;
+    let mut step = 256;
     let mut folded = Folded::new(text);
     let mut searched = 0;
     loop {
-        folded.read(searched + word.len() + STEP);
-        if let Some(at) = folded.text[searched..].find(word) {
-            return Some(folded.origin(searched + at, word.len()));
+        folded.read(searched + word.len() + step);
+        step = (2 * step).min(4096);
+        if let Some(at) = sought.find(&folded.text, searched) {
+            return Some(folded.origin(at, word.len()));
         }
         if folded.rest.is_empty() {
             return None;
@@ -154,12 +202,12 @@ impl<'a> Folded<'a> {
     }
 
     /// Every place of a word, also where two of them overlap.
-    fn all(&self, word: &str) -> Vec<Range<usize>> {
+    fn all(&self, sought: Sought) -> Vec<Range<usize>> {
         let mut places = Vec::new();
         let mut from = 0;
-        while let Some(at) = self.text[from..].find(word).map(|at| from + at) {
-            places.push(self.origin(at, word.len()));
-            from = at + self.text[at..].chars().next().map_or(1, char::len_utf8);
+        while let Some(at) = sought.find(&self.text, from) {
+            places.push(self.origin(at, sought.word.len()));
+            from = behind_first(&self.text, at);
         }
         places
     }
