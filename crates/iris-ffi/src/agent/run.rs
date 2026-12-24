@@ -2,11 +2,12 @@
 //! A skill that asks a question cannot be answered inside the turn: the question goes back to the model, which can ask
 //! the user in its answer.
 
-use super::reads;
+use super::{reads, AgentSlot};
 use crate::Phone;
 use iris_agent::{Executor, Prepared};
 use iris_core::actions::{registry, Action, Checked};
-use iris_core::{Engine, Reply, ReplyKind, Target};
+use iris_core::tool::Risk;
+use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
@@ -16,6 +17,10 @@ pub(super) struct Run<'a> {
     pub engine: &'a Mutex<Engine>,
     pub phone: &'a dyn Phone,
     pub lang: &'a str,
+    /// What "undo" takes back together: everything this turn changes.
+    pub step: StepId,
+    /// Knows which turn asked for a confirmation.
+    pub slot: &'a AgentSlot,
     /// What the core's skills said to what worked, with their cards.
     pub replies: RefCell<Vec<Reply>>,
 }
@@ -62,22 +67,26 @@ fn prepare(phone: &dyn Phone, def: &Action, mut action: Checked, ask: bool) -> R
     Ok(Prepared { action, ask, consent })
 }
 
-impl Executor for Run<'_> {
-    fn now_ms(&self) -> i64 {
-        self.phone.now_ms()
-    }
-
-    fn execute(&self, action: &Checked, consent: Option<&str>) -> Value {
+impl Run<'_> {
+    /// Carries out `action`; what it changes belongs to the step that `step` picks.
+    fn carry_out(&self, action: &Checked, consent: Option<&str>, step: impl FnOnce(&Engine) -> StepId) -> Value {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
         if def.exec == "host" {
-            return call(self.phone, action, consent);
+            let result = call(self.phone, action, consent);
+            if result["ok"] == json!(true) && def.risk != Risk::Read {
+                let mut engine = self.engine.lock().unwrap();
+                let step = step(&engine);
+                engine.did(step, &action.id, &action.args);
+            }
+            return result;
         }
         // the tool loop carries out an action that needs confirmation only after the user said yes: the skill does
         // not ask a second time
         let confirmed = def.confirm || def.risk.needs_confirmation();
         let reply = {
             let mut engine = self.engine.lock().unwrap();
-            let reply = engine.execute_checked(action, self.lang, confirmed);
+            let step = step(&engine);
+            let reply = engine.within(step, |engine| engine.execute_checked(action, self.lang, confirmed));
             if reply.kind == ReplyKind::Question {
                 engine.cancel_question();
             }
@@ -89,6 +98,22 @@ impl Executor for Run<'_> {
             self.replies.borrow_mut().push(reply);
         }
         result
+    }
+}
+
+impl Executor for Run<'_> {
+    fn now_ms(&self) -> i64 {
+        self.phone.now_ms()
+    }
+
+    fn execute(&self, action: &Checked, consent: Option<&str>) -> Value {
+        self.carry_out(action, consent, |_| self.step)
+    }
+
+    /// It belongs to what the request that asked has changed, also when the yes came in the words of a later turn.
+    fn execute_confirmed(&self, id: &str, action: &Checked, consent: Option<&str>) -> Value {
+        let asked = self.slot.turn_of(id);
+        self.carry_out(action, consent, |engine| asked.map_or(self.step, |turn| engine.go_on(turn.step, self.step)))
     }
 
     fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {

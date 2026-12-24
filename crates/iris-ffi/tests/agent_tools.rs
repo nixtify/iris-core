@@ -8,7 +8,7 @@ mod common;
 
 use common::*;
 use iris_core::actions::registry;
-use iris_core::tool::{name_of, tool};
+use iris_core::tool::{name_of, tool, Risk};
 use iris_core::{Entry, EntryKind};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -127,6 +127,74 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
             assert!(w.calls.is_empty() && done.is_empty(), "{}", case.text);
         }
     }
+}
+
+/// "Undo" means the last request, whatever it was: what came before is as the last request found it, for every action
+/// that changes something. An action that cannot be taken back says so (docs/AI_INTEGRATION.md, "Undo").
+#[test]
+fn undo_after_any_action_never_takes_back_what_came_before_it() {
+    let mut cannot = std::collections::BTreeSet::new();
+    let mut tried = std::collections::BTreeSet::new();
+    for case in spec() {
+        for call in &case.calls {
+            let action = registry().by_name(&call.tool).unwrap();
+            if action.risk == Risk::Read || action.id == "entry.undo" {
+                continue;
+            }
+            let (core, fake) = setup_with(Vec::new(), true);
+            let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
+            dentist.due_at = Some(NOW + 86_400_000);
+            fake.0.lock().unwrap().entries = vec![serde_json::to_value(dentist).unwrap()];
+            fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
+            let ask = |tool: &str, args: Value| {
+                fake.replies(vec![calls(&[(tool, args)]), text("Gut."), text("Gut.")]);
+                let r = say(&core, "Bitte", &[]);
+                if r["kind"] == "confirm" { yes(&core) } else { r }
+            };
+            // what the examples change is there, each from a request of its own
+            ask("timer_set", json!({"seconds": 600, "label": "pasta"}));
+            match action.id.as_str() {
+                "timer.resume" => drop(ask("timer_pause", json!({}))),
+                "timer.skip" => drop(ask("timer_sequence", json!({"label": "workout", "steps": [{"seconds": 60}, {"seconds": 60}]}))),
+                "stopwatch.stop" | "stopwatch.reset" => drop(ask("stopwatch_start", json!({}))),
+                "list.check_common" => drop(ask("list_add", json!({"list": "Vorrat", "items": ["Milch"]}))),
+                _ => {}
+            }
+            ask("reminder_create", json!({"title": "Oma", "date": "2026-11-19", "time": "16:00"}));
+            ask("note_add", json!({"text": "Fahrradlampe"}));
+            for (list, items) in [("Shopping", json!(["Milk"])), ("Einkauf", json!(["Milch", "Brot", "Zahnpasta"]))] {
+                ask("list_add", json!({"list": list, "items": items}));
+            }
+            let there = |fake: &Fake| {
+                let mut entries = fake.0.lock().unwrap().entries.clone();
+                entries.sort_by_key(|e| e["id"].to_string());
+                entries
+            };
+            let before = there(&fake);
+            let r = ask(&call.tool, serde_json::to_value(&call.args).unwrap());
+            if r["done"][0]["result"]["ok"] != true {
+                continue;
+            }
+            // only entries, and none of them is different: like a question, it did nothing that could be meant
+            if there(&fake) == before && matches!(action.exec.as_str(), "skill:lists" | "skill:notes" | "skill:timer") {
+                continue;
+            }
+            tried.insert(action.id.clone());
+            let undone = ask("entry_undo", json!({}))["done"][0]["result"].clone();
+            assert_eq!(there(&fake), before, "{}: {undone}", action.id);
+            if undone["error"] == "cannot_undo" {
+                assert_eq!(undone["not_undone"][0]["did"], json!(action.id), "{undone}");
+                cannot.insert(action.id.clone());
+            } else {
+                assert_eq!(undone["ok"], true, "{}: {undone}", action.id);
+            }
+        }
+    }
+    let changing = registry().all().iter().filter(|a| a.risk != Risk::Read && a.id != "entry.undo").map(|a| a.id.clone());
+    assert_eq!(tried, changing.collect(), "an example of each action does something here");
+    // spot checks: with a way back or without
+    assert!(["alarm.set", "call.start", "music.control", "notification.reply", "task.create"].iter().all(|id| cannot.contains(*id)), "{cannot:?}");
+    assert!(cannot.iter().all(|id| !["list.", "note.", "timer.", "reminder."].iter().any(|own| id.starts_with(own))), "{cannot:?}");
 }
 
 /// The values the registry passes on: weekdays in order, a message with single spaces.

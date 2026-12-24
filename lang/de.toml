@@ -209,6 +209,17 @@ to = 'füge'
 re = '^setzt$'
 to = 'setze'
 
+[negation]
+word = '^(?:nicht|kein(?:e[nmrs]?)?|nie|niemals|niemand|weder|nein|nee|nö)$'
+harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:gerade|grad|grade|jetzt) nicht$'
+harmless_ending = '\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
+harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
+request = '^(?:(?:und|also|dann|sondern) )?(?:stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
+content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
+before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
+not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$'
+not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
+
 [format]
 clock = "{h}:{mm} Uhr"
 date = "{d}.{m}."
@@ -218,6 +229,25 @@ list_and = "und"
 
 [messages]
 undone = "Okay, rückgängig gemacht."
+cannot_undo = "Das kann ich nicht zurücknehmen: {what}. Ich habe nichts geändert."
+undone_except = "Das bleibt aber: {what}."
+undo_changed_since = "Das hat sich seitdem geändert, deshalb lasse ich es, wie es ist."
+# what cannot be taken back, by the family of its action; what takes something away has a line of its own, because
+# "the alarm stays" would be wrong after it was turned off
+"lasting.alarm" = "der Wecker"
+"lasting.alarm.dismiss" = "das Ausschalten des Weckers"
+"lasting.calendar" = "der Termin"
+"lasting.task" = "die Aufgabe"
+"lasting.notification" = "die Nachricht"
+"lasting.call" = "der Anruf"
+"lasting.search" = "die Websuche"
+"lasting.stopwatch" = "die Stoppuhr"
+"lasting.stopwatch.stop" = "das Anhalten der Stoppuhr"
+"lasting.stopwatch.reset" = "das Zurücksetzen der Stoppuhr"
+"lasting.device" = "die Einstellung am Handy"
+"lasting.memory" = "was ich mir gemerkt habe"
+"lasting.memory.forget" = "das Löschen aus meinem Gedächtnis"
+"lasting.other" = "was dabei am Handy passiert ist"
 undo_failed = "Das Rückgängigmachen ist fehlgeschlagen."
 undo_moved_on = "Das kann ich nicht mehr zurücknehmen: Der Schritt ist inzwischen vorbei."
 # added when a timer or reminder is back, but the phone will not ring for it, or not on time
@@ -232,6 +262,8 @@ action_unavailable = "Das geht auf diesem Gerät gerade nicht."
 rhythm = "An welchen Tagen und wie oft das sein soll, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
+# a "not" in the request that may mean the opposite of it
+negation_unclear = "Ich bin nicht sicher, was ich nicht tun soll, und habe nichts geändert. Was soll ich machen?"
 "when.today" = "heute um {time}"
 "when.tomorrow" = "morgen um {time}"
 "when.weekday" = "am {weekday} um {time}"

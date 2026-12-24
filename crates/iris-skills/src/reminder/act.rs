@@ -110,6 +110,7 @@ fn create_task(cx: &mut Cx, title: &str, date: Option<jiff::civil::Date>) -> Rep
     let task = ExternalTask { title: title.into(), due_at: due.map(|t| t.as_millisecond()), date_only: date.is_some(), list_id: None, repeat: String::new() };
     match cx.host.create_task(&task) {
         Ok(list) => {
+            cx.lasting("task.create", json!({"title": title}));
             let when = due.map(|t| describe(t, &cx.now, cx.lang, true)).unwrap_or_default();
             let text = cx.msg(if due.is_some() { "created_tasks" } else { "created_tasks_undated" }, &[("title", title), ("when", &when), ("list", &list)]);
             Reply::done(text).with_data(data::known(json!({"title": title, "date": date.map(|d| d.to_string()), "list": list})))

@@ -9,7 +9,7 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, exception, ruled_out, unclear};
+use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
@@ -50,13 +50,14 @@ impl Skill for Reminder {
                 if weak && scan(&cx.utt.norms(), cx.lang).expr.is_empty() {
                     return None;
                 }
-                Some(create(cx, Draft::default()))
+                Some(not_clear(cx, Does::Write).unwrap_or_else(|| create(cx, Draft::default())))
             }
+            UNSURE => answered(cx),
             "create.time" | "create.title" => {
                 let draft: Draft = serde_json::from_value(cx.state.clone()).unwrap_or_default();
                 Some(create(cx, draft))
             }
-            "move" => Some(shift(cx, None, TimeExpr::default(), false)),
+            "move" => Some(not_clear(cx, Does::Write).unwrap_or_else(|| shift(cx, None, TimeExpr::default(), false))),
             "move.which" => {
                 let expr: TimeExpr = serde_json::from_value(cx.state["time"].clone()).unwrap_or_default();
                 Some(shift(cx, None, expr, true))
@@ -65,10 +66,10 @@ impl Skill for Reminder {
                 let id = cx.state["id"].as_str().map(str::to_string);
                 Some(shift(cx, id, TimeExpr::default(), true))
             }
-            "snooze" => snooze(cx),
+            "snooze" => not_clear(cx, Does::Write).or_else(|| snooze(cx)),
             "today" => Some(today(cx)),
             "list" => Some(list(cx)),
-            "delete" => Some(delete(cx, false)),
+            "delete" => Some(not_clear(cx, Does::Delete).unwrap_or_else(|| delete(cx, false))),
             "delete.which" => Some(delete(cx, true)),
             "delete.confirm" => Some(delete_all(cx)),
             "delete.one.confirm" => delete_asked(cx),
@@ -78,6 +79,15 @@ impl Skill for Reminder {
             _ => None,
         }
     }
+}
+
+/// The question what a "not" in the sentence means, unless it only rules out one time of two: then the time is asked for.
+fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
+    if ruled_out(cx).is_some() {
+        return None;
+    }
+    let used = scan(&cx.utt.norms(), cx.lang).used;
+    doubt(cx, does, &used)
 }
 
 /// A reminder being put together over several turns.
@@ -168,6 +178,11 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         _ => None,
     };
     let (list, calendar) = (list.and_then(Result::ok), calendar.and_then(Result::ok));
+    for (action, place) in [("task.create", &list), ("calendar.event", &calendar)] {
+        if place.is_some() {
+            cx.lasting(action, json!({"title": title}));
+        }
+    }
     let places = json!({"list": list, "calendar": calendar, "unreachable": unreachable, "saved_in": unreachable.map(|_| "iris")});
     let data = data::with(data::scheduled(cx, title, Some(due), &repeat), places);
     let outside = match (&list, &calendar) {
@@ -304,6 +319,7 @@ fn write_event(cx: &mut Cx) -> Reply {
     let when = jiff::Timestamp::from_millisecond(start_at).map(|t| describe(t, &cx.now, cx.lang, false)).unwrap_or_default();
     match cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() }) {
         Ok(calendar) => {
+            cx.lasting("calendar.event", json!({"title": title}));
             let data = data::with(data::scheduled(cx, &title, Some(start_at), ""), json!({"minutes": minutes, "calendar": calendar}));
             Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)])).with_data(data)
         }

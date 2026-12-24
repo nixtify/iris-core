@@ -37,3 +37,4 @@ pub use skill::{Cx, Skill, SkillError, Slots};
 pub use store::{MemoryStore, RecordingStore, Store};
 pub use target::Target;
 pub use text::Utterance;
+pub use undo::StepId;

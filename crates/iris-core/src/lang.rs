@@ -12,6 +12,7 @@ pub struct LangPack {
     pub numbers: Numbers,
     pub time: TimeWords,
     pub dialog: DialogWords,
+    pub negation: Negation,
     pub format: Format,
     #[serde(default)]
     pub messages: Messages,
@@ -239,6 +240,41 @@ impl DialogWords {
     }
 }
 
+/// How the language says "not", as regular expressions over the normalised sentence (`Utterance::norm`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Negation {
+    /// One negation word.
+    pub word: Pattern,
+    /// Phrases with such a word that deny nothing of the request ("vergiss nicht", "not only").
+    pub harmless: Pattern,
+    /// The same for a request that starts or makes something ("kannst du nicht einen Timer stellen").
+    pub harmless_making: Pattern,
+    /// The same for a request that ends or deletes something ("ich brauche ihn nicht mehr").
+    pub harmless_ending: Pattern,
+    /// How a clause begins that is a request itself. A "not" in the clause before it is not about that request.
+    pub request: Pattern,
+    /// Words that begin what a request is about or for ("dass", "damit"). A "not" behind them belongs there.
+    pub content: Pattern,
+    /// Words that may stand between "not" and the time it denies ("nicht schon um 7").
+    pub before_time: Pattern,
+    /// The end of a sentence that says not to start or make something ("den Timer nicht stellen").
+    pub not_made: Pattern,
+    /// The end of a sentence that says the thing is not wanted ("eine Erinnerung ist nicht nötig").
+    pub not_wanted: Pattern,
+}
+
+/// A regular expression in a language file, compiled when the file is read.
+#[derive(Debug, Clone)]
+pub struct Pattern(pub regex::Regex);
+
+impl<'de> Deserialize<'de> for Pattern {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let source = String::deserialize(from)?;
+        regex::Regex::new(&source).map(Self).map_err(|e| serde::de::Error::custom(format!("{source:?}: {e}")))
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Format {
     pub clock: String,
@@ -255,6 +291,11 @@ pub struct Messages(pub HashMap<String, String>);
 
 impl Messages {
     /// The text for `key` with its placeholders filled. A missing key yields the key itself, so a gap is visible, not silent.
+    /// The message as it stands, `None` when the language has none of that name.
+    pub fn find(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+
     pub fn get(&self, key: &str, args: &[(&str, &str)]) -> String {
         let mut out = self.0.get(key).cloned().unwrap_or_else(|| format!("⟨{key}⟩"));
         for (name, value) in args {

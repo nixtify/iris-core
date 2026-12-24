@@ -1,2 +1,2 @@
 [tools]
-"entry.undo" = "Take back Iris' last change to reminders, lists, notes, timers or settings."
+"entry.undo" = "Take back everything Iris changed for the request before this one: reminders, lists, notes, timers, settings."

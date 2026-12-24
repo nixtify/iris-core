@@ -61,3 +61,7 @@ id = "one.confirm"
 
 [[intent]]
 id = "set.name"
+
+# the answer to what a "not" in the request means
+[[intent]]
+id = "unsure"

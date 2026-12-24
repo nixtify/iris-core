@@ -392,3 +392,275 @@
 = count timer 2
 > Cancel all timers but the pasta one
 = count timer 2
+
+# ---- a name that is also a word of a command, or a number ----
+
+## no other one is ended: Lösche den Timer Pause
+> Timer 10 Minuten Eier
+> Lösche den Timer Pause
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## no other one is ended: Lösche den Timer Moment
+> Timer 10 Minuten Eier
+> Lösche den Timer Moment
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## no other one is ended: Stopp den Timer namens Pause
+> Timer 10 Minuten Eier
+> Stopp den Timer namens Pause
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## no other one is ended: Beende den Timer für die Pause
+> Timer 10 Minuten Eier
+> Beende den Timer für die Pause
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## no other one is ended: Lösche den Pause Timer
+> Timer 10 Minuten Eier
+> Lösche den Pause Timer
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## no other one is ended: Stopp den Timer Ende
+> Timer 10 Minuten Eier
+> Stopp den Timer Ende
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## no other one is ended: Lösche den Timer 2
+> Timer 10 Minuten Eier
+> Lösche den Timer 2
+= kind question
+< Meinst du den Timer „Eier“?
+= timer "Eier" 600s
+
+## nor extended
+> Timer 10 Minuten Eier
+> Verlängere den Timer Pause um 5 Minuten
+= kind question
+< Meinst du den Timer „Eier“?
+
+## a number behind "um" is none
+> Timer 10 Minuten Eier
+> Verlängere den Timer um 5
+< Um wie viel soll ich ihn verlängern?
+
+## with several, it is asked which
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Reis
+> Lösche den Timer Pause
+= kind question
+= count timer 2
+
+## the one of that name is ended
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Pause
+> Lösche den Timer Pause
+= count timer 1
+= timer "Eier" 600s
+
+## the one of that name is ended, name first
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Pause
+> Lösche den Pause Timer
+= count timer 1
+= timer "Eier" 600s
+
+## no name: Pausiere den Timer für den Moment
+> Timer 10 Minuten Eier
+> Pausiere den Timer für den Moment
+= kind done
+< Eier angehalten
+
+## no name: Pause den Timer
+> Timer 10 Minuten Eier
+> Pause den Timer
+= kind done
+< Eier angehalten
+
+## no name: Pausiere den Timer einen Moment
+> Timer 10 Minuten Eier
+> Pausiere den Timer einen Moment
+= kind done
+< Eier angehalten
+
+## no name: Moment, pausiere den Timer
+> Timer 10 Minuten Eier
+> Moment, pausiere den Timer
+= kind done
+< Eier angehalten
+
+## no name: Pausiere den Timer, Moment
+> Timer 10 Minuten Eier
+> Pausiere den Timer, Moment
+= kind done
+< Eier angehalten
+
+## no name: Stopp den Timer jetzt bitte
+> Timer 10 Minuten Eier
+> Stopp den Timer jetzt bitte
+= count timer 0
+
+## no other one is ended: Cancel the pause timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Cancel the pause timer
+= kind question
+< Do you mean the timer “Eggs”?
+= timer "Eggs" 600s
+
+## no other one is ended: Delete the timer pause
+@lang en
+> Set a timer for 10 minutes for eggs
+> Delete the timer pause
+= kind question
+< Do you mean the timer “Eggs”?
+= timer "Eggs" 600s
+
+## no other one is ended: Stop the timer called step
+@lang en
+> Set a timer for 10 minutes for eggs
+> Stop the timer called step
+= kind question
+< Do you mean the timer “Eggs”?
+= timer "Eggs" 600s
+
+## no other one is ended: Cancel the timer 2
+@lang en
+> Set a timer for 10 minutes for eggs
+> Cancel the timer 2
+= kind question
+< Do you mean the timer “Eggs”?
+= timer "Eggs" 600s
+
+## no other one is ended: Cancel the run timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Cancel the run timer
+= kind question
+< Do you mean the timer “Eggs”?
+= timer "Eggs" 600s
+
+## the one of that name is ended
+@lang en
+> Set a timer for 10 minutes for eggs
+> Set a timer for 12 minutes called pause
+> Cancel the pause timer
+= count timer 1
+= timer "Eggs" 600s
+
+## no name: Pause the timer for the moment
+@lang en
+> Set a timer for 10 minutes for eggs
+> Pause the timer for the moment
+= kind done
+< Eggs paused
+
+## no name: Pause timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Pause timer
+= kind done
+< Eggs paused
+
+## no name: Please pause the timer
+@lang en
+> Set a timer for 10 minutes for eggs
+> Please pause the timer
+= kind done
+< Eggs paused
+
+# ---- a clause beside the request, that says why ----
+
+## it names the only timer
+> Stell einen Nudeltimer auf 10 Minuten
+> Die Nudeln sind noch nicht fertig, verlängere den Timer um 5 Minuten
+= kind done
+< noch 15 Minuten
+
+## it names another one
+> Timer 10 Minuten Eier
+> Die Nudeln sind noch nicht fertig, verlängere den Timer um 5 Minuten
+= kind question
+< Meinst du den Timer „Eier“?
+
+## it names one of two
+> Stell einen Nudeltimer auf 10 Minuten
+> Timer 12 Minuten Reis
+> Die Nudeln sind noch nicht fertig, verlängere den Timer um 5 Minuten
+= kind question
+< Meinst du den Timer „Nudel“?
+
+## the request names another one than the clause
+> Stell einen Nudeltimer auf 10 Minuten
+> Timer 12 Minuten Reis
+> Stopp den Timer Reis, die Nudeln sind noch nicht fertig
+= kind done
+= count timer 1
+= timer "Nudel" 600s
+
+## the one of two that is not to be forgotten is not ended
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Nudeln
+> Stopp den Timer, vergiss nicht die Nudeln
+= kind question
+< Meinst du den Timer „Nudeln“?
+= count timer 2
+
+## nor is it, said first
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Nudeln
+> Vergiss nicht die Nudeln, lösche den Timer
+= kind question
+= count timer 2
+
+## nor are both
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Nudeln
+> Stopp den Timer, vergiss nicht die Eier und die Nudeln
+= kind question
+= count timer 2
+
+## a reason without a comma is in the request, and so is the wrong name
+> Timer 10 Minuten
+> Lösche den Timer Reis der noch nicht fertig ist
+= kind question
+= count timer 1
+
+## the clause does not hide a wrong name
+> Timer 10 Minuten Eier
+> Stopp den Timer Reis, die Eier sind noch nicht fertig
+= kind question
+= count timer 1
+
+## the clause names none of two
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Reis
+> Ich kann gerade nicht, pausiere den Timer
+= kind question
+= count timer 2
+
+## it names the only timer
+@lang en
+> Set a timer for 10 minutes for pasta
+> The pasta isn't done yet, extend the timer by 5 minutes
+= kind done
+< 15 minutes left
+
+## the request names another one than the clause
+@lang en
+> Set a timer for 10 minutes for eggs
+> Set a timer for 12 minutes for rice
+> Stop the rice timer, the eggs aren't done yet
+= count timer 1
+= timer "Eggs" 600s
