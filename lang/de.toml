@@ -334,3 +334,5 @@ weekdays = "Wochentage als mon, tue, wed, thu, fri, sat, sun."
 question = ['wer', 'was', 'wann', 'wo', 'wie', 'warum', 'wieso', 'weshalb', 'welche[rsnm]?', 'wieviel\w*']
 explain = ['erzähl\w*', 'nenn\w*', 'erklär\w*', 'beschreib\w*', 'sag mir', 'übersetz\w*', 'fass\w* .* zusammen']
 polite = ['bitte']
+# a time too much disturbs nobody, a missing one leaves the question open: when in doubt, a word belongs here
+battery_time = ['(?:wie)?lang\w*', 'wann', '\w*zeit\w*', '\w*stunden?', '\w*minuten?', 'uhr', 'mitternacht', 'bis', 'vor', 'durch\w*', 'schnell', '\w*reich\w*', '\w*h(?:ä|ae|a)lt\w*', 'schaff\w*', 'über(?:steh|leb)\w*', 'ausgeh\w*', 'geht .+ aus', 'bald', 'weile', 'wie weit', 'schlapp', 'stirb\w*']

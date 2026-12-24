@@ -97,6 +97,8 @@ pub struct Engine {
     pending: Option<Pending>,
     /// The action being carried out was already confirmed by the user (`execute` with `confirmed`).
     confirmed: bool,
+    /// The first of two requests in one sentence is being answered (see [`Cx::more_follows`]).
+    first_half: bool,
     /// The full keys of what it was confirmed for (`execute_checked`).
     target: Option<Vec<String>>,
     /// What the last requests changed: "rückgängig" takes the latest one back.
@@ -125,7 +127,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
         let langs = LangPack::builtin().into_iter().map(|p| (p.code.clone(), Arc::new(p))).collect();
-        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -415,7 +417,9 @@ impl Engine {
             }
             let _ = text;
             // the first half alone is not a whole request ("Let me know in an hour" … "and a half"): the sentence is one
+            let outer = std::mem::replace(&mut self.first_half, true);
             let a = self.answer(&left, code);
+            self.first_half = outer;
             if a.kind == ReplyKind::Question || a.kind == ReplyKind::Unhandled {
                 self.pending = None;
                 return None;
@@ -446,7 +450,7 @@ impl Engine {
         let step = self.step.unwrap_or_else(|| self.steps.begin());
         let workspace = self.workspace.clone();
         let in_use = workspace.as_deref().map(|store| StepInUse::new(store, self.steps.open(step)));
-        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref(), workspace: in_use };
+        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, first_half: self.first_half, target: self.target.as_deref(), workspace: in_use };
         let handled = call(reg.skill.as_ref(), &mut cx);
         let asked = cx.ask.take();
         let restore = std::mem::take(&mut cx.restore);
@@ -471,9 +475,10 @@ impl Engine {
         let mut reply = handled?;
         reply.skill = skill_id;
         reply.intent = intent.to_string();
-        if let Some((next, state)) = asked {
+        if let Some(question) = asked {
             reply.kind = ReplyKind::Question;
-            self.pending = Some(Pending { skill: index, intent: next, state, at_ms: now_ms });
+            let skill = self.skills.iter().position(|r| r.manifest.id == question.skill).unwrap_or(index);
+            self.pending = Some(Pending { skill, intent: question.intent, state: question.state, at_ms: now_ms });
         }
         Some(reply)
     }

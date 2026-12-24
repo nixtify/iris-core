@@ -2,32 +2,119 @@
 
 pub use crate::excerpt::Piece;
 
-use crate::excerpt::{excerpt, marked};
+use crate::excerpt::{excerpt, marked, Sought};
 use crate::refusal::{Refusal, Result};
-use crate::text::fold_search;
+use crate::text::{fold_search, is_accent};
 use crate::workspace::{Reader, Table};
 use std::collections::BTreeSet;
 
+/// The rows a search found.
+pub(crate) struct Found<T> {
+    pub rows: Vec<T>,
+    left_out: Vec<String>,
+}
+
 /// Those of `rows` that contain every word of `query`, whatever the case and the accents. Rows with all the words in the
-/// title come first; otherwise they keep their order. A word of one or two characters is only found in titles, because
-/// the index of the texts holds groups of three. `keys` gives the id and the title of a row of `table`.
-pub(crate) fn matching<T>(r: &Reader, table: Table, query: &str, rows: Vec<T>, keys: impl Fn(&T) -> (&str, &str)) -> Result<Vec<T>> {
-    let words = words(query).map(|(word, folded)| Ok((folded, indexed(r, table, word)?))).collect::<Result<Vec<_>>>()?;
-    if words.is_empty() {
+/// title come first; otherwise they keep their order. `keys` gives the id and the title of a row of `table`, `texts` what
+/// the search looks at besides the title.
+///
+/// The index of the texts holds groups of three characters, so for a short word the texts themselves are read. Therefore
+/// a longer word has to narrow the rows down first; a query of short words alone looks at titles only. And a short word
+/// counts in a text only where a word or a number begins, because "am" is somewhere in nearly every text. When no row has
+/// the short words as well, they are left out, and the result says so.
+///
+/// "aß" is a longer word, because it is also written "ass", but the index knows only that spelling. So beside a word it
+/// knows for certain, the texts are read for the other one.
+pub(crate) fn matching<T>(
+    r: &Reader,
+    table: Table,
+    query: &str,
+    rows: Vec<T>,
+    keys: impl Fn(&T) -> (&str, &str),
+    texts: impl Fn(&T) -> Result<Vec<String>>,
+) -> Result<Found<T>> {
+    let (short, long): (Vec<_>, Vec<_>) = words(query).partition(|(word, _)| is_short(word));
+    if short.is_empty() && long.is_empty() {
         return Err(Refusal::invalid("query").into());
     }
-    let (mut by_title, mut by_text) = (Vec::new(), Vec::new());
+    let long = long.into_iter().map(|(word, folded)| Long::look_up(r, table, word, folded)).collect::<Result<Vec<_>>>()?;
+    let narrowed = long.iter().any(|word| !word.partly);
+    let (mut with_all, mut without_short) = (Ranked::default(), Ranked::default());
     for row in rows {
         let (id, title) = keys(&row);
         let title = fold_search(title);
-        if words.iter().all(|(word, _)| title.contains(word)) {
-            by_title.push(row);
-        } else if words.iter().all(|(word, ids)| title.contains(word) || ids.contains(id)) {
-            by_text.push(row);
+        let unknown: Vec<&Long> = long.iter().filter(|word| !title.contains(&word.folded) && !word.ids.contains(id)).collect();
+        if unknown.iter().any(|word| !word.partly || !narrowed) {
+            continue;
+        }
+        let long_in_title = long.iter().all(|word| title.contains(&word.folded));
+        let missing: Vec<Sought> = short.iter().filter(|(_, word)| !title.contains(word)).map(|(_, word)| Sought::beginning(word)).collect();
+        let reads = !unknown.is_empty() || !missing.is_empty() && !long.is_empty();
+        let texts = if reads { texts(&row)? } else { Vec::new() };
+        let has = |word: Sought| texts.iter().any(|text| word.is_in(text));
+        if !unknown.iter().all(|word| has(Sought::anywhere(&word.folded))) {
+            continue;
+        }
+        if missing.is_empty() {
+            with_all.add(row, long_in_title);
+        } else if !long.is_empty() {
+            if missing.into_iter().all(has) { with_all.add(row, false) } else { without_short.add(row, long_in_title) }
         }
     }
-    by_title.append(&mut by_text);
-    Ok(by_title)
+    let rows = with_all.rows();
+    if !rows.is_empty() || without_short.is_empty() {
+        return Ok(Found { rows, left_out: Vec::new() });
+    }
+    Ok(Found { rows: without_short.rows(), left_out: short.into_iter().map(|(word, _)| word.to_string()).collect() })
+}
+
+/// A word the index is asked for.
+struct Long {
+    folded: String,
+    /// The rows the index has it in.
+    ids: BTreeSet<String>,
+    /// One of its spellings is too short for the index.
+    partly: bool,
+}
+
+impl Long {
+    fn look_up(r: &Reader, table: Table, word: &str, folded: String) -> Result<Self> {
+        Ok(Self { folded, ids: indexed(r, table, word)?, partly: spellings(word).iter().any(|spelling| is_too_short(spelling)) })
+    }
+}
+
+/// Rows that have the words in the title, and those that have some of them only in the text.
+struct Ranked<T>(Vec<T>, Vec<T>);
+
+impl<T> Default for Ranked<T> {
+    fn default() -> Self {
+        Self(Vec::new(), Vec::new())
+    }
+}
+
+impl<T> Ranked<T> {
+    fn add(&mut self, row: T, by_title: bool) {
+        if by_title { &mut self.0 } else { &mut self.1 }.push(row);
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty() && self.1.is_empty()
+    }
+
+    fn rows(mut self) -> Vec<T> {
+        self.0.append(&mut self.1);
+        self.0
+    }
+}
+
+/// Whether the index does not know the word, because no spelling of it has three characters.
+fn is_short(word: &str) -> bool {
+    spellings(word).iter().all(|spelling| is_too_short(spelling))
+}
+
+/// An accent is no character of its own in the index, however it is typed.
+fn is_too_short(spelling: &str) -> bool {
+    spelling.chars().filter(|c| !is_accent(*c)).count() < 3
 }
 
 /// The words of a query as they were typed and as they are compared.
@@ -42,6 +129,9 @@ pub struct Hits<T> {
     pub first: Vec<Hit<T>>,
     /// How many there are.
     pub total: usize,
+    /// The words of one or two characters, as they were typed, when nothing has them besides the longer ones: these rows
+    /// were found without them, which whoever shows them has to say.
+    pub left_out: Vec<String>,
 }
 
 /// One of them and where the words are in it.
@@ -51,36 +141,38 @@ pub struct Hit<T> {
     /// The names of what it lies in, from the top down.
     pub path: Vec<String>,
     pub title: Vec<Piece>,
-    /// One line around the first word that is not in the title, about 120 characters. Empty when all of them are.
+    /// One line around the first word that is not in the title, a longer one before a short one, about 120 characters. Empty when all of them are.
     pub found: Vec<Piece>,
 }
 
 /// How many hits are shown.
 const SHOWN: usize = 50;
 
-/// `rows`, which a search for `query` found, with the words marked. `title` gives the title of a row, `path` the names of
-/// what it lies in, and `texts` what the search looks at besides the title; that is read only for a row that needs it.
+/// What a search for `query` found, with the words marked. `title` gives the title of a row, `path` the names of what it
+/// lies in, and `texts` what the search looks at besides the title; that is read only for a row that needs it.
 pub(crate) fn show<T>(
     query: &str,
-    rows: Vec<T>,
+    found: Found<T>,
     title: impl Fn(&T) -> &str,
     path: impl Fn(&T) -> Result<Vec<String>>,
     texts: impl Fn(&T) -> Result<Vec<String>>,
 ) -> Result<Hits<T>> {
-    // the index holds groups of three, so in a text nothing shorter was found
-    let in_index = |word: &str| spellings(word).iter().any(|spelling| spelling.chars().count() >= 3);
-    let long: Vec<String> = words(query).filter(|(word, _)| in_index(word)).map(|(_, folded)| folded).collect();
-    let words: Vec<String> = words(query).map(|(_, folded)| folded).collect();
+    let Found { rows, left_out } = found;
+    let (short, long): (Vec<_>, Vec<_>) = words(query).partition(|(word, _)| is_short(word));
+    let short = if left_out.is_empty() { short } else { Vec::new() };
+    // the longer words come first: a line around the first "am" says little
+    let in_text: Vec<Sought> = long.iter().map(|(_, word)| Sought::anywhere(word)).chain(short.iter().map(|(_, word)| Sought::beginning(word))).collect();
+    let in_title: Vec<Sought> = long.iter().chain(&short).map(|(_, word)| Sought::anywhere(word)).collect();
     let total = rows.len();
     let show = |row| {
         let folded = fold_search(title(&row));
-        let found = match words.iter().find(|word| !folded.contains(*word)) {
-            Some(word) => texts(&row)?.iter().find_map(|text| excerpt(text, word)).map(|line| marked(&line, &long)).unwrap_or_default(),
+        let found = match in_text.iter().find(|sought| !folded.contains(sought.word)) {
+            Some(sought) => texts(&row)?.iter().find_map(|text| excerpt(text, *sought)).map(|line| marked(&line, &in_text)).unwrap_or_default(),
             None => Vec::new(),
         };
-        Ok(Hit { path: path(&row)?, title: marked(title(&row), &words), found, row })
+        Ok(Hit { path: path(&row)?, title: marked(title(&row), &in_title), found, row })
     };
-    Ok(Hits { first: rows.into_iter().take(SHOWN).map(show).collect::<Result<_>>()?, total })
+    Ok(Hits { first: rows.into_iter().take(SHOWN).map(show).collect::<Result<_>>()?, total, left_out })
 }
 
 /// The ids of the rows the index finds for a word, in title or text.
