@@ -9,7 +9,7 @@ use crate::data;
 use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr};
+use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr, Unclear};
 use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
 use jiff::ToSpan;
 use serde_json::{json, Value};
@@ -176,10 +176,24 @@ fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
     // with the time ruled out there is none left to set, and it asks
     let found = scan_whole(&norms, cx.lang);
-    if let Some(why) = found.unclear {
-        return unclear(cx, why);
+    // the answer to "An welchem Datum?" goes with the time that was said before it
+    let before: Option<TimeExpr> = serde_json::from_value(cx.state["without_day"].clone()).ok();
+    let waits_for_day = before.is_some();
+    let day_unknown = match found.unclear {
+        Some(Unclear::Day) => true,
+        Some(why) => return unclear(cx, why),
+        None => false,
+    };
+    let mut expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { found.expr };
+    expr.merge(before.unwrap_or_default());
+    if day_unknown || (waits_for_day && !expr.has_day()) {
+        // a question would drop the other request in the sentence
+        if cx.more_follows() {
+            return unclear(cx, Unclear::Day);
+        }
+        cx.ask("set.time", json!({"without_day": expr.without_day()}));
+        return Reply::question(cx.msg("ask_day", &[]));
     }
-    let expr: TimeExpr = if ruled_out(cx).is_some() { TimeExpr::default() } else { found.expr };
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {

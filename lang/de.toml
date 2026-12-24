@@ -55,7 +55,7 @@ past = ["nach"]
 to = ["vor"]
 am = []
 pm = []
-date_fillers = ["am", "den", "dem", "vom"]
+date_fillers = ["am", "den", "dem", "vom", "diesen"]
 date_joiners = []
 next_words = ["nächsten", "nächste", "nächster", "kommenden", "kommende"]
 every_words = ["jeden", "jede", "jedes", "jedem", "jeder"]
@@ -79,6 +79,7 @@ week = ["woche", "wochen"]
 heute = 0
 morgen = 1
 "übermorgen" = 2
+"überübermorgen" = 3
 [time.period_after_day]
 morgen = "morning"        # "heute morgen" is this morning, not tomorrow
 [time.weekdays]
@@ -163,6 +164,37 @@ mittag = "noon"
 nachmittag = "afternoon"
 abend = "evening"
 nacht = "night"
+
+# a day that is named and not known, so that it is asked about and not read past
+[time.unknown]
+day = '''(?x)(?:^|\ )(?P<day>
+  (?:(?:in\ der|im|am|ab|für|auf|erst)\ )?(?:über)*(?:nächste|kommende|folgende)[nrsm]?\ (?:woche|monat|jahr|tag|wochenende)s?
+ |(?:(?:am|den|ab)\ )?(?:über)+nächste[nrsm]?
+ |(?:am\ )?(?:erste|zweite|dritte|vierte|vorletzte|letzte)[nrsm]?\ (?:·|tag|werktag|schultag|arbeitstag|ferientag|feiertag|weihnachtstag|weihnachtsfeiertag|advent|woche)(?:\ (?:im|des|in\ der|der)\ (?:monats?|jahre?s?|ferien|woche|januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember))?
+ |(?:(?:am|den|ab|zum|bis)\ )(?:\d{1,2}|(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und)?(?:zwanzig|dreißig)sten|ersten|zweiten|dritten|vierten|fünften|sechsten|siebten|siebenten|achten|neunten|zehnten|elften|zwölften|(?:drei|vier|fünf|sech|sieb|acht|neun)zehnten)(?:\ (?:januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|des\ monats))?
+ |(?:(?:im|ab|seit|bis|anfang|mitte|ende)\ )+(?:nächsten\ )?(?:januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)
+ |(?:am\ )?(?:anfang|mitte|ende|beginn)\ (?:des|der|dieses|dieser|nächster|nächsten)\ (?:monats|woche|jahres|ferien)
+ |(?:monatsende|monatsanfang|jahresende|wochenanfang|wochenmitte)
+ |(?:(?:an|zu|ab|am|für|nach|vor|über|bis)\ )?(?:heiligabend|heilig\ abend|heiligen\ abend|weihnachten|silvester|neujahr|ostern|ostersonntag|ostermontag|pfingsten|pfingstsonntag|pfingstmontag|karfreitag|gründonnerstag|nikolaus|nikolaustag|halloween|fasching|karneval|rosenmontag|aschermittwoch|muttertag|vatertag|valentinstag|allerheiligen|fronleichnam|himmelfahrt|christi\ himmelfahrt|reformationstag|feiertag)
+ |(?:nach|vor|in|ab|seit)\ (?:den\ |meinen\ |dem\ |meinem\ )?(?:\w*ferien|urlaub)
+ |(?:an|zu)\ \w+\ geburtstag
+ |in\ \S+\ (?:monat|monaten|jahr|jahren)
+ |(?:am\ )?tag\ (?:danach|darauf|davor|vorher|drauf)
+ |\S+\ (?:tage|wochen|tag|woche)\ (?:nach|später|vor|vorher|danach|drauf)
+ |(?:am|dieses|kommendes|nächstes|übernächstes|übers)\ (?:nächsten\ |kommenden\ )?wochenende
+ |irgendwann|demnächst
+)(?:\ |$)'''
+plain = '''(?x)^(?:
+  ge?weckt?\w*|weck\w*|aufgeweckt|aufwecken|aufwachen|aufstehen|mich|mir|uns|sie|dich|du|ich|wir|es|er
+ |stell\w*|gestellt|einstellen|setz\w*|erstell\w*|mach\w*|richt\w*|programmier\w*|leg\w*|schalt\w*|aktivier\w*|gib|füg\w*|hinzu|plan\w*
+ |neue?[nrms]?|ein|eine[nrms]?|kein\w*|einfach|de[nrms]|die|das|mein\w*|\S*wecker\w*|\S*alarm\w*|weckruf|klingel\w*|läute\w*|klingeln
+ |für|auf|um|ab|an|am|zu|gegen|von|bis|in|so|circa|ca|zirka|etwa|ungefähr|rund|punkt|pünktlich|genau|exakt|spätestens|frühestens|schon|erst|bereits|nur|auch|noch|nochmal|wieder|immer|extra
+ |bitte|danke|iris|hey|hallo|hi|ok|okay|ja|also|dann|und|aber|mal|eben|gleich|kurz|vor|nach
+ |kannst|könntest|würdest|kann|könnte|möchte|will|wollte|muss|müsste|soll\w*|brauch\w*|hätte|habe|bin|gern\w*|werden|werde|wird|sein|ist|lass|lassen
+ |alter|schatz|schatzi|liebling|digga|bro|kumpel|leute|computer|nee|nein|ne|nö|ach|oh|ähm|hm|na|jo|klar|unbedingt|lieber|vielleicht|besten|sanft|leise|laut|uhr|früh|raus|los|hoch|fit|wach|damit|diese[nrms]?|zeit|jetzt|nicht|sondern|oder|weil
+)$'''
+purpose = ["zum", "zur", "für", "wegen", "mit", "namens", "als", "damit", "weil", "denn", "wenn", "falls", "sonst"]
+lead = ["an", "am", "zu", "im", "nach", "vor", "ab"]
 
 [dialog]
 fillers = ["bitte", "mal", "ähm", "äh", "hm", "doch", "eben", "halt", "iris", "hey", "hallo", "hi"]
@@ -259,6 +291,7 @@ cancelled = "Okay, abgebrochen."
 not_understood = "Das habe ich nicht verstanden."
 action_denied = "Dafür fehlt die Erlaubnis."
 action_unavailable = "Das geht auf diesem Gerät gerade nicht."
+day_unknown = "Welchen Tag du meinst, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert. Nenn mir bitte das Datum."
 rhythm = "An welchen Tagen und wie oft das sein soll, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."

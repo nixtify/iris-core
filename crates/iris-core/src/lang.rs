@@ -93,6 +93,24 @@ pub struct TimeWords {
     pub named: HashMap<String, String>,
     pub periods: Periods,
     pub repeat: RepeatWords,
+    pub unknown: UnknownDay,
+}
+
+/// Days the language has words for but Iris cannot tell without a model. They are asked about.
+#[derive(Debug, Clone, Deserialize)]
+pub struct UnknownDay {
+    /// A regular expression over the words that are not understood; its group `day` is the day.
+    pub day: String,
+    #[serde(skip)]
+    pub day_rx: Option<regex::Regex>,
+    /// A regular expression for a word that a request for an alarm may hold beside its time.
+    pub plain: String,
+    #[serde(skip)]
+    pub plain_rx: Option<regex::Regex>,
+    /// What the alarm is for begins with one of these ("zum Training", "damit …") and ends at the next word about time.
+    pub purpose: Vec<String>,
+    /// The words in front of a day: behind the time, only what follows one of them is taken for one.
+    pub lead: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -340,6 +358,9 @@ impl LangPack {
             let re = regex::Regex::new(other).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("time.repeat.other: {e}")))?;
             pack.time.repeat.other_rx = Some(re);
         }
+        let compile = |name: &str, re: &str| regex::Regex::new(re).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("time.unknown.{name}: {e}")));
+        pack.time.unknown.day_rx = Some(compile("day", &pack.time.unknown.day)?);
+        pack.time.unknown.plain_rx = Some(compile("plain", &pack.time.unknown.plain)?);
         Ok(pack)
     }
 

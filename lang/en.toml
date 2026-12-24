@@ -49,7 +49,7 @@ past = ["past", "after"]
 to = ["to", "before"]
 am = ["am", "a.m"]
 pm = ["pm", "p.m"]
-date_fillers = ["on", "the"]
+date_fillers = ["on", "the", "this"]
 date_joiners = ["of"]
 next_words = ["next", "this coming"]
 every_words = ["every", "each"]
@@ -147,6 +147,37 @@ afternoon = "afternoon"
 evening = "evening"
 night = "night"
 
+# a day that is named and not known, so that it is asked about and not read past
+[time.unknown]
+day = '''(?x)(?:^|\ )(?P<day>
+  (?:(?:the|on|in|from|for)\ )?(?:next|following|coming)\ (?:week|month|year|day|weekend)
+ |after\ next
+ |(?:the\ )?(?:week|weekend|month|year|day)\ after(?:\ (?:next|that|·))?
+ |(?:the\ )?day\ before
+ |(?:on\ )?the\ (?:first|second|third|fourth|last)\ (?:·|day|weekday|school\ day|working\ day|week)(?:\ (?:of|in)\ (?:the\ )?(?:month|year|week|january|february|march|april|may|june|july|august|september|october|november|december))?
+ |(?:(?:on|from|by|until|till)\ )?the\ (?:\d{1,2}(?:st|nd|rd|th)?|(?:twenty|thirty)[\ -]?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth))(?:\ (?:of\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december|the\ month))?
+ |(?:on|from|by|until|till)\ the\ (?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth|thirtieth)(?:\ (?:of\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december|the\ month))?
+ |(?:on\ )?\d{1,2}/\d{1,2}(?:/\d{2,4})?
+ |(?:in|from|until|till|early|mid|late)\ (?:early\ |mid\ |late\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december)
+ |(?:(?:at|by)\ )?the\ (?:beginning|start|middle|end)\ of\ (?:the|this|next)\ (?:month|week|year|holidays)
+ |(?:(?:on|at|for|after|before|over)\ )?(?:christmas\ eve|christmas\ day|christmas|xmas|new\ year'?s\ eve|new\ year'?s\ day|new\ year'?s|easter\ sunday|easter\ monday|easter|good\ friday|boxing\ day|halloween|thanksgiving|valentine's\ day|mother's\ day|father's\ day|pentecost)
+ |(?:after|before|during|over)\ (?:the\ |my\ )?(?:holidays|holiday|vacation)
+ |on\ \S+\ (?:birthday|anniversary)
+ |in\ \S+\ (?:month|months|year|years)
+ |\S+\ (?:day|days|week|weeks|month|months)\ (?:from|after|later|before)
+ |(?:this|next|on\ the|at\ the|over\ the|the)\ weekend
+ |someday|sometime
+)(?:\ |$)'''
+plain = '''(?x)^(?:
+  wak\w*|woken|get|getting|up|me|us|my|i|you|it|we|call
+ |set\w*|create|make|add|new|start|put|schedule|turn|switch|activate|give|an?|the|another|this|\S*alarms?|clock|ring\w*|go|goes|off|on
+ |for|at|to|by|in|around|about|from|until|exactly|sharp|precisely|approximately|roughly|only|just|also|again|early|earlier|already|latest|
+  please|thanks|thank|iris|hey|hello|hi|ok|okay|yes|so|then|and|but|well|now|right|there|time
+ |buddy|dude|man|mate|honey|darling|dear|bro|guys|computer|no|nope|oh|hm|sure|can|could|would|will|shall|should|want|need|must|have|like|i'd|i'll|i'm|i've|let|let's|be|is|gently|quietly|loudly|definitely|maybe|rather|o'clock|not|don't|dont|do|never|forget|because|or
+)$'''
+purpose = ["for", "with", "called", "named", "labeled", "as", "because", "since", "if", "otherwise", "so"]
+lead = ["on", "in", "after", "before", "from"]
+
 [dialog]
 fillers = ["please", "um", "uh", "hey", "iris", "just"]
 cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now"]
@@ -220,6 +251,7 @@ cancelled = "Okay, cancelled."
 not_understood = "I did not understand that."
 action_denied = "The permission for that is missing."
 action_unavailable = "That does not work on this device right now."
+day_unknown = "Without the online AI I cannot be sure which day you mean. I have not changed anything. Please tell me the date."
 rhythm = "Without the online AI I cannot be sure on which days and how often that should be. I have not changed anything."
 exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."
 action_unclear = "That is not clear. I changed nothing."
