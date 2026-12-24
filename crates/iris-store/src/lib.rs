@@ -1,8 +1,9 @@
 //! The core's own data in SQLite. [`Workspace`] holds notes, task lists and reminders, with undo; [`notes`], [`lists`]
 //! and [`reminders`] are what one does with them, [`tags`] what notes and items share, [`search`] what a search shows,
-//! [`export`] what turns them into files, [`refusal`] how they say no, and [`text`] what names have in common.
-//! [`History`] holds the conversations, in a file of its own.
-//! [`SqliteStore`] is the older store of entries for the desktop: its table is the one of the Android app (`entries`,
+//! [`short`] how a model names a row, [`export`] what turns them into files, [`refusal`] how they say no, and [`text`]
+//! what names have in common. [`History`] holds the conversations, in a file of its own.
+//! [`SqliteStore`] is the older store of entries for the desktop, which keeps its notes in a workspace now ([`moving`]):
+//! its table is the one of the Android app (`entries`,
 //! version 3), so a database written by either side can be read by the other. `sequence` (the steps of a timer sequence as
 //! JSON, empty for everything else) came later: [`SqliteStore::open`] adds it to a table without it.
 
@@ -13,11 +14,13 @@ mod excerpt;
 pub mod export;
 pub mod history;
 pub mod lists;
+pub mod moving;
 pub mod notes;
 pub mod refusal;
 pub mod reminders;
 mod rows;
 pub mod search;
+pub mod short;
 pub mod steps;
 pub mod tags;
 pub mod text;
@@ -27,7 +30,7 @@ pub use history::History;
 pub use workspace::Workspace;
 
 use iris_core::{Entry, EntryKind, Sequence, Store};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -92,14 +95,34 @@ impl SqliteStore {
         Ok(Self(Mutex::new(conn)))
     }
 
-    /// The entries of one kind in the order they were stored, for [`notes::import`]. Unlike [`Store::all`] it fails when
-    /// a row cannot be read: whoever deletes the old rows after an import must know that none is missing.
+    /// The entries of one kind in the order they were stored. Unlike [`Store::all`] it fails when a row cannot be read:
+    /// whoever deletes the old rows after an import must know that none is missing.
     pub fn export(&self, kind: EntryKind) -> rusqlite::Result<Vec<Entry>> {
-        let conn = self.0.lock().unwrap();
-        let mut stmt = conn.prepare("SELECT * FROM entries WHERE kind = ?1 ORDER BY rowid")?;
-        let rows = stmt.query_map(params![kind_name(kind)], row)?;
-        rows.filter_map(Result::transpose).collect()
+        export(&self.0.lock().unwrap(), kind)
     }
+
+    /// Gives all entries of one kind to `keep` and deletes them once it has them; returns how many there were. Nobody else
+    /// writes into the table meanwhile, and when something fails, every row stays.
+    pub fn hand_over<E: From<rusqlite::Error>>(&self, kind: EntryKind, keep: impl FnOnce(&[Entry]) -> Result<(), E>) -> Result<usize, E> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let entries = export(&tx, kind)?;
+        if entries.is_empty() {
+            return Ok(0);
+        }
+        keep(&entries)?;
+        for entry in &entries {
+            tx.execute("DELETE FROM entries WHERE id = ?1", params![entry.id])?;
+        }
+        tx.commit()?;
+        Ok(entries.len())
+    }
+}
+
+fn export(conn: &Connection, kind: EntryKind) -> rusqlite::Result<Vec<Entry>> {
+    let mut stmt = conn.prepare("SELECT * FROM entries WHERE kind = ?1 ORDER BY rowid")?;
+    let rows = stmt.query_map(params![kind_name(kind)], row)?;
+    rows.filter_map(Result::transpose).collect()
 }
 
 impl Store for SqliteStore {

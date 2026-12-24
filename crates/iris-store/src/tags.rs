@@ -5,7 +5,7 @@
 
 use crate::color;
 use crate::refusal::{Refusal, Result};
-use crate::rows::columns;
+use crate::rows::{columns, known};
 use crate::text::{clean_name, fold_name, natural_key};
 use crate::workspace::{link, Edit, Reader, Table};
 use rusqlite::Params;
@@ -67,6 +67,26 @@ pub fn find(r: &Reader, name: &str) -> Result<Option<Tag>> {
     Ok(all(r)?.into_iter().find(|tag| fold_name(&tag.name) == name))
 }
 
+/// A tag and how many carry it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Usage {
+    pub tag: Tag,
+    pub notes: usize,
+    /// Items of lists.
+    pub tasks: usize,
+}
+
+/// Every tag with how many notes and items carry it, by name.
+pub fn usage(r: &Reader) -> Result<Vec<Usage>> {
+    let counts = |owner: Owner| -> Result<BTreeMap<String, usize>> {
+        let sql = format!("SELECT tag_id, count(*) FROM {} GROUP BY tag_id", owner.links().0.name());
+        Ok(r.rows(&sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?.into_iter().collect())
+    };
+    let (notes, tasks) = (counts(Owner::Note)?, counts(Owner::Task)?);
+    let of = |counts: &BTreeMap<String, usize>, tag: &Tag| counts.get(&tag.id).copied().unwrap_or_default();
+    Ok(all(r)?.into_iter().map(|tag| Usage { notes: of(&notes, &tag), tasks: of(&tasks, &tag), tag }).collect())
+}
+
 /// Every tag with how many of `notes` carry it, by name. A note that stands there twice counts once.
 pub fn usage_among(r: &Reader, notes: &[String]) -> Result<Vec<(Tag, usize)>> {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
@@ -98,6 +118,22 @@ pub fn set_color(e: &mut Edit, id: &str, color: &str) -> Result<()> {
 /// Deletes a tag. The notes and items that carry it stay and lose it.
 pub fn delete(e: &mut Edit, id: &str) -> Result<()> {
     Ok(e.delete(Table::Tag, id)?)
+}
+
+/// Gives everything that carries the tag `id` the tag `into` instead and deletes `id`: two spellings become one.
+pub fn merge(e: &mut Edit, id: &str, into: &str) -> Result<()> {
+    let into = known(e, Table::Tag, into, "into")?;
+    let into = into["name"].as_str().unwrap_or_default();
+    e.need(Table::Tag, id)?;
+    if find(e, into)?.is_some_and(|tag| tag.id == id) {
+        return Err(Refusal::invalid("into").into());
+    }
+    for owner in [Owner::Note, Owner::Task] {
+        for holder in holders(e, owner, id)? {
+            add(e, owner, &holder, into)?;
+        }
+    }
+    delete(e, id)
 }
 
 /// The tags of a note or an item, by name.

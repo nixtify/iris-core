@@ -1,0 +1,5 @@
+# Was die App zeigt, wenn das Modell danach nicht mehr antwortet. Sätze ohne Online-KI gibt es für Schlagworte nicht.
+[messages]
+renamed = "Das Schlagwort heißt jetzt „{title}“."
+merged = "Die Schlagworte sind jetzt eins: „{title}“."
+removed = "Gelöschte Schlagworte: {title}."

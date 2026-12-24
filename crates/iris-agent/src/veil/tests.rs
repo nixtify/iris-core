@@ -151,7 +151,7 @@ fn call(id: &str, function: &str, arguments: &str) -> ToolCall {
 fn results_of_plain_modules_go_out_as_they_are_and_ids_count_within_one_reply() {
     let result = |id: &str| Message::Tool { tool_call_id: id.into(), content: r#"{"Anna":"Anna","n":[1,"Anna"]}"#.into() };
     let round = |function: &str| [Message::Assistant { content: None, tool_calls: vec![call("c0", function, r#"{"a": "x"}"#)] }, result("c0")];
-    let messages = [round("note_show"), round("calendar_show"), round("note_show"), round("load_module"), round("made_up")].concat();
+    let messages = [round("note_tree"), round("calendar_show"), round("note_tree"), round("load_module"), round("made_up")].concat();
     let out = veil(&["Anna"], &[]).outgoing(&messages);
     let contents: Vec<bool> = out.iter().filter_map(|m| match m {
         Message::Tool { content, .. } => Some(content == r#"{"Anna":"[Kontakt 1]","n":[1,"[Kontakt 1]"]}"#),
@@ -175,7 +175,7 @@ fn a_reply_comes_back_in_clear_text_also_inside_json() {
     let name = v.hide("Anna \"Anni\" Groß");
     assert_eq!(name, "[Kontakt 1]");
     let arguments = json!({"[Kontakt 1]": 1, "text": "Für [Kontakt 1]", "items": [{"to": "[Kontakt 1]"}]}).to_string();
-    let reply = Reply { text: Some("[Kontakt 1] und [Kontakt 7]".into()), tool_calls: vec![call("a", "note_add", &arguments), call("b", "note_add", "{\"text\": [Kontakt 1]")], truncated: true };
+    let reply = Reply { text: Some("[Kontakt 1] und [Kontakt 7]".into()), tool_calls: vec![call("a", "note_create", &arguments), call("b", "note_create", "{\"text\": [Kontakt 1]")], truncated: true };
     let shown = v.reader().reply(reply);
     assert_eq!(shown.text.as_deref(), Some("Anna \"Anni\" Groß und [Kontakt 7]"));
     let read: Value = serde_json::from_str(&shown.tool_calls[0].function.arguments).unwrap();

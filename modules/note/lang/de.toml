@@ -1,15 +1,37 @@
 [tools]
-"note.add" = "Eine Notiz schreiben."
-"note.show" = "Die Notizen vorlesen."
-"note.remove" = "Eine Notiz löschen. Iris fragt vorher nach."
-"note.edit" = "Eine vorhandene Notiz durch einen neuen Text ersetzen."
-"note.clear" = "Alle Notizen löschen. Iris fragt vorher nach."
+"note.tree" = "Ordner und Titel der Notizen zeigen, ohne die Texte. Mehr als passt, nennt more."
+"note.search" = "Notizen nach Wörtern in Titel und Text oder nach einem Schlagwort finden, höchstens 20."
+"note.read" = "Eine Notiz lesen."
+"note.create" = "Eine Notiz anlegen. Längeren Text in Teilen: anlegen, dann mit note_append fortsetzen."
+"note.append" = "Text ans Ende einer Notiz setzen, längeren in Teilen."
+"note.edit" = "Eine Stelle im Text einer Notiz ersetzen."
+"note.rename" = "Einer Notiz einen neuen Titel geben."
+"note.move" = "Eine Notiz in einen Ordner legen."
+"note.reorder" = "Eine Notiz in ihrem Ordner an eine andere Stelle setzen."
+"note.pin" = "Eine Notiz oben anheften oder lösen."
+"note.tag" = "Einer Notiz Schlagworte geben oder nehmen. Neue legt Iris an."
+"note.delete" = "Eine Notiz löschen. Iris fragt vorher nach."
+"note.create_folder" = "Einen Ordner anlegen, auch die darüber, wenn sie fehlen."
+"note.rename_folder" = "Einen Ordner umbenennen."
+"note.move_folder" = "Einen Ordner mit Inhalt in einen anderen legen."
+"note.sort_folder" = "Festlegen, wie ein Ordner sortiert ist."
+"note.delete_folder" = "Einen Ordner mit allem darin löschen. Iris fragt vorher nach."
 
 [args]
-"note.remove.text" = "Teil der vorhandenen Notiz."
-"note.edit.text" = "Teil der vorhandenen Notiz."
-"note.edit.new_text" = "Der neue Text der Notiz."
+"note.tree.folder" = "Nur dieser Ordner; ohne alles."
+"note.tree.depth" = "Wie viele Ebenen; Standard 3."
+"note.tree.skip" = "So viele Einträge der obersten Ebene überspringen."
+"note.search.query" = "Wörter oder Wortteile, die alle vorkommen."
+"note.read.first" = "Ab dieser Zeile."
+"note.create.title" = "Kurzer Titel."
+"note.create.folder" = "Pfad wie Schule/Mathe; ohne in den Eingang."
+"note.edit.old" = "Die Stelle, genau wie sie dasteht. Sie darf nur einmal vorkommen."
+"note.edit.new" = "Was dort stehen soll; leer löscht die Stelle."
+"note.move.folder" = "Pfad wie Schule/Mathe; ohne auf die oberste Ebene."
+"note.reorder.after" = "Hinter diese Notiz; ohne ganz nach vorn."
+"note.create_folder.folder" = "Pfad wie Schule/Mathe."
+"note.move_folder.into" = "Pfad des neuen Ordners darüber; ohne auf die oberste Ebene."
 
 [confirm]
-"note.remove" = { words = ["lösch", "entfern"], yes = "Ja, löschen" }
-"note.clear" = { words = ["lösch", "entfern"], yes = "Ja, alle löschen" }
+"note.delete" = { words = ["lösch", "entfern"], yes = "Ja, Notiz löschen" }
+"note.delete_folder" = { words = ["lösch", "entfern"], yes = "Ja, Ordner löschen" }

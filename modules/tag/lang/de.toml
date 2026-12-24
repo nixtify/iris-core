@@ -1,0 +1,12 @@
+[tools]
+"tag.list" = "Die Schlagworte von Notizen und Listen zeigen und wie viele Notizen und Einträge sie tragen, höchstens 50."
+"tag.rename" = "Ein Schlagwort überall umbenennen oder mit einem anderen zusammenführen."
+"tag.delete" = "Schlagworte überall entfernen. Iris fragt vorher nach. Notizen und Einträge bleiben."
+
+[args]
+"tag.list.unused" = "Nur die, die nirgends hängen."
+"tag.list.skip" = "So viele überspringen."
+"tag.rename.merge" = "Nur nach name_taken: beide werden eins, unter dem neuen Namen."
+
+[confirm]
+"tag.delete" = { words = ["lösch", "entfern"], yes = "Ja, Schlagworte löschen" }

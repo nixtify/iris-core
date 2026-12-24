@@ -159,8 +159,10 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         Err(e) => return CaseResult::error(name, e),
     };
     let lang = state.world.lang.clone();
+    let workspace = state.workspace.clone();
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
+    core.set_workspace(workspace);
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),

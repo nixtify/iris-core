@@ -148,7 +148,7 @@ impl Workspace {
     pub fn open_draft(&self, id: &str) -> Result<OpenDraft> {
         let draft = record::need(&self.lock(), id)?;
         let mut copy = file::open(self.home()?, &draft, self.limits)?;
-        (copy.clock, copy.zone) = (self.clock.clone(), self.zone.clone());
+        (copy.clock, copy.zone, copy.new_id) = (self.clock.clone(), self.zone.clone(), self.new_id.clone());
         Ok(OpenDraft { copy, step: draft.step_id, scope: draft.scope })
     }
 

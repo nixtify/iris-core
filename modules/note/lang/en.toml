@@ -1,15 +1,37 @@
 [tools]
-"note.add" = "Write a note."
-"note.show" = "Read the notes out."
-"note.remove" = "Delete a note. The user is asked first."
-"note.edit" = "Replace an existing note with a new text."
-"note.clear" = "Delete every note. The user is asked first."
+"note.tree" = "Show folders and titles of notes, without their text. What does not fit is counted in more."
+"note.search" = "Find notes by words in title and text, or by a tag, at most 20."
+"note.read" = "Read a note."
+"note.create" = "Write a new note. Send a longer text in parts: create it, then go on with note_append."
+"note.append" = "Add text at the end of a note, a longer one in parts."
+"note.edit" = "Replace a passage in the text of a note."
+"note.rename" = "Give a note a new title."
+"note.move" = "Put a note into a folder."
+"note.reorder" = "Put a note at another place in its folder."
+"note.pin" = "Pin a note to the top, or unpin it."
+"note.tag" = "Give a note tags or take them away. New ones are made."
+"note.delete" = "Delete a note. The user is asked first."
+"note.create_folder" = "Make a folder, and those above it when they are missing."
+"note.rename_folder" = "Rename a folder."
+"note.move_folder" = "Put a folder with its content into another one."
+"note.sort_folder" = "Set how a folder is sorted."
+"note.delete_folder" = "Delete a folder with everything in it. The user is asked first."
 
 [args]
-"note.remove.text" = "Part of the existing note."
-"note.edit.text" = "Part of the existing note."
-"note.edit.new_text" = "The new text of the note."
+"note.tree.folder" = "Only this folder; everything without it."
+"note.tree.depth" = "How many levels; 3 by default."
+"note.tree.skip" = "Pass over this many entries of the top level shown."
+"note.search.query" = "Words or parts of words that all occur."
+"note.read.first" = "From this line on."
+"note.create.title" = "A short title."
+"note.create.folder" = "A path such as School/Maths; without it the inbox."
+"note.edit.old" = "The passage, exactly as it stands there. It must occur only once."
+"note.edit.new" = "What is to stand there; empty removes the passage."
+"note.move.folder" = "A path such as School/Maths; without it the top level."
+"note.reorder.after" = "Behind this note; first without it."
+"note.create_folder.folder" = "A path such as School/Maths."
+"note.move_folder.into" = "Path of the new folder above; without it the top level."
 
 [confirm]
-"note.remove" = { words = ["delet", "remov"], yes = "Yes, delete it" }
-"note.clear" = { words = ["delet", "remov", "clear"], yes = "Yes, delete them all" }
+"note.delete" = { words = ["delet", "remov"], yes = "Yes, delete the note" }
+"note.delete_folder" = { words = ["delet", "remov"], yes = "Yes, delete the folder" }

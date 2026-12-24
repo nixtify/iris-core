@@ -17,7 +17,7 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
     let mut out = Checked { total: 0, failures: Vec::new() };
     out.words("the answer", answer, &expect.answer, &expect.answer_lacks);
     out.one_of("the answer", answer, &expect.answer_one_of);
-    let entries: Vec<Value> = state
+    let mut entries: Vec<Value> = state
         .entries
         .iter()
         .map(|e| {
@@ -29,6 +29,8 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
             entry
         })
         .collect();
+    let notes = crate::notes::all(state.workspace.store()).into_iter();
+    entries.extend(notes.map(|(note, body, folder)| json!({"kind": "note", "title": note.title, "folder": folder, "body": body, "tags": note.tags, "pinned": note.pinned})));
     let calls: Vec<Value> = state.calls.iter().map(|(action, args)| json!({"action": action, "args": args})).collect();
     let tools: Vec<Value> = done.iter().map(|d| json!({"id": d["id"], "args": d["args"], "ok": d["result"]["ok"]})).collect();
     let events: Vec<Value> = state.events.iter().map(|e| json!({"title": e.title, "start": state.local(e.start_at), "minutes": e.minutes, "repeat": e.repeat})).collect();

@@ -33,7 +33,8 @@
 //! = event "Title" 2026-11-11T08:00
 //! = alarm 2026-11-11T07:00
 //! = item "Milch" list=Einkauf done      (or: open)
-//! = count reminder 1
+//! = note "Title" folder=Schule/Mathe   a note in the workspace; the folder is optional
+//! = count reminder 1             (or: timer, item, note)
 //! = planned 1                    how many entries the phone will ring for
 //! = card none                    the reply draws nothing
 //! = kind question                done, question, failed or unhandled
@@ -44,9 +45,12 @@
 //! = kept stopwatch.started       the host keeps a value under this key (or: = kept !key, it keeps none)
 //! ```
 
+mod desktop;
 pub mod eval;
+pub mod notes;
 
 use iris_core::{AlarmApp, AlarmRequest, AlarmState, Capability, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, LevelChange, MemoryStore, Notice, NowPlaying, Reply, ReplyKind};
+use iris_store::Workspace;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use std::collections::HashMap;
@@ -220,6 +224,8 @@ impl Host for FakeHost {
 pub struct Session {
     pub host: Arc<FakeHost>,
     pub store: Arc<dyn iris_core::Store>,
+    /// The core's own notes.
+    pub workspace: Arc<Workspace>,
     pub engine: Engine,
     pub lang: String,
 }
@@ -230,9 +236,17 @@ impl Session {
     }
 
     pub fn with_store(now_ms: i64, zone: &str, lang: &str, store: Arc<dyn iris_core::Store>) -> Self {
+        Self::over(now_ms, zone, lang, store, Workspace::in_memory().expect("SQLite works in memory"))
+    }
+
+    /// The workspace takes its time from the host of the session.
+    pub fn over(now_ms: i64, zone: &str, lang: &str, store: Arc<dyn iris_core::Store>, workspace: Workspace) -> Self {
         let host = Arc::new(FakeHost::new(now_ms, zone));
-        let engine = iris_skills::engine(host.clone(), store.clone()).expect("built-in skills are valid");
-        Self { host, store, engine, lang: lang.to_string() }
+        let clock = host.clone();
+        let workspace = Arc::new(workspace.with_clock(move || clock.now_ms()));
+        let mut engine = iris_skills::engine(host.clone(), store.clone()).expect("built-in skills are valid");
+        iris_skills::open_workspace(&mut engine, workspace.clone(), now_ms).expect("built-in skills are valid");
+        Self { host, store, workspace, engine, lang: lang.to_string() }
     }
 
     pub fn say(&mut self, text: &str) -> Reply {
@@ -415,7 +429,6 @@ fn kind_of(word: &str) -> Option<EntryKind> {
     match word {
         "reminder" => Some(EntryKind::Reminder),
         "timer" => Some(EntryKind::Timer),
-        "note" => Some(EntryKind::Note),
         "item" => Some(EntryKind::ListItem),
         _ => None,
     }
@@ -474,13 +487,20 @@ fn verify(check: &str, session: &Session, last: Option<&Reply>) -> Result<(), St
         }
         "count" => {
             let (kind, n) = rest.split_once(' ').ok_or("count needs a kind and a number")?;
+            if kind == "note" {
+                return notes::check_count(&session.workspace, n.trim());
+            }
             let kind = kind_of(kind).ok_or(format!("unknown kind {kind:?}"))?;
             let have = session.store.all(Some(kind)).iter().filter(|e| e.pending).count();
             let have = if let Some((_, list)) = n.split_once(" list=") { session.store.all(Some(kind)).iter().filter(|e| e.pending && e.collection == list).count() } else { have };
             let n = n.split(' ').next().unwrap_or(n);
             (have.to_string() == n).then_some(()).ok_or(format!("expected {n} {kind:?}, found {have}: {}", everything()))
         }
-        "reminder" | "timer" | "note" | "item" => {
+        "note" => {
+            let (title, rest) = quoted(rest).ok_or("a title in quotes is needed")?;
+            notes::check(&session.workspace, &title, rest)
+        }
+        "reminder" | "timer" | "item" => {
             let kind = kind_of(word).unwrap();
             let (title, rest) = quoted(rest).ok_or("a title in quotes is needed")?;
             let found: Vec<Entry> = session.store.all(Some(kind)).into_iter().filter(|e| e.title == title).collect();

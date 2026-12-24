@@ -13,6 +13,7 @@ pub struct Edit<'a> {
     reader: Reader<'a>,
     pub(super) writer: Writer<'a>,
     pub(super) at: Now,
+    new_id: &'a dyn Fn() -> String,
     /// Set in a draft.
     copy: Option<Copy>,
     /// See [`super::Workspace::edit_directly`].
@@ -28,9 +29,9 @@ impl<'a> Deref for Edit<'a> {
 }
 
 impl<'a> Edit<'a> {
-    pub(super) fn new(conn: &'a Connection, step: &'a str, at: Now, copy: Option<Copy>, directly: bool) -> Self {
+    pub(super) fn new(conn: &'a Connection, step: &'a str, at: Now, new_id: &'a dyn Fn() -> String, copy: Option<Copy>, directly: bool) -> Self {
         let reader = Reader::of(conn, copy.is_some_and(|copy| copy.partial));
-        Self { conn, reader, writer: Writer::new(conn, step), at, copy, directly }
+        Self { conn, reader, writer: Writer::new(conn, step), at, new_id, copy, directly }
     }
 
     /// The last thing before a commit: what follows from the changes, and whether they fit the rest.
@@ -51,7 +52,7 @@ impl<'a> Edit<'a> {
     /// [`Edit::insert`] for a row that may say how far it has come. A reminder that does not is planned.
     pub(super) fn add(&mut self, table: Table, mut row: Row) -> Result<String> {
         if table.has("id") && !row.contains_key("id") {
-            row.insert("id".into(), uuid::Uuid::new_v4().to_string().into());
+            row.insert("id".into(), (self.new_id)().into());
         }
         for column in ["created_at", "modified_at"] {
             if table.has(column) && !row.contains_key(column) {

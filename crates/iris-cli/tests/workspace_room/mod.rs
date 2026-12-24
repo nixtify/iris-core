@@ -1,68 +1,20 @@
-//! A session with a workspace, for the tests of "undo". The notes skill here is a stand-in that writes there; everything
-//! else is the real thing. Invented examples; now is Wednesday, 2026-11-18, 14:00 in Berlin.
+//! A session with a workspace, for the tests of "undo", with the real tools. Invented examples; now is Wednesday,
+//! 2026-11-18, 14:00 in Berlin.
 #![allow(dead_code)]
 
 use iris_cli::{FakeHost, Session};
-use iris_core::actions::{registry, Args};
-use iris_core::{Cx, Host, Reply, Skill, StepId};
-use iris_store::notes::{self, note};
-use iris_store::tags::{self, Owner};
-use iris_store::workspace::Origin;
+use iris_core::actions::{registry, Checked};
+use iris_core::{Host, StepId};
+use iris_store::notes;
+use iris_store::short::Ids;
+use iris_store::tags;
+use iris_store::workspace::{Origin, Table};
 use iris_store::Workspace;
 use jiff::Zoned;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 pub const MINUTE: i64 = 60_000;
-
-/// `note.add` writes a note, with the tag after a `#`; `note.edit` tags one or renames a tag, and fails after having
-/// written when it is told to.
-pub struct Notes(pub Arc<Workspace>);
-
-impl Skill for Notes {
-    fn manifest(&self) -> &'static str {
-        "id = \"notes\"\npriority = 1000\n[[intent]]\nid = \"write\""
-    }
-
-    fn language(&self, _code: &str) -> Option<&'static str> {
-        Some("[[pattern]]\nintent = \"write\"\nre = \"^notiere milch$\"")
-    }
-
-    fn handle(&self, _intent: &str, cx: &mut Cx) -> Option<Reply> {
-        let step = cx.workspace_step().unwrap();
-        self.0.try_edit(&step, |e| note::create(e, None, "Milch", "")).unwrap();
-        Some(Reply::done("Notiert."))
-    }
-
-    fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
-        let (text, new_text) = (args.text("text").unwrap_or_default(), args.text("new_text").unwrap_or_default());
-        let step = match cx.workspace_step() {
-            Ok(step) => step,
-            Err(refused) => return Some(Reply::failed("").with_error(refused.code, refused.data)),
-        };
-        let done = self.0.try_edit(&step, |e| match action {
-            "note.add" => {
-                let (title, tag) = text.split_once(" #").unwrap_or((text, ""));
-                let id = note::create(e, None, title, "")?;
-                if !tag.is_empty() {
-                    tags::add(e, Owner::Note, &id, tag)?;
-                }
-                Ok(())
-            }
-            "note.show" => Ok(()),
-            _ if text.starts_with('#') => {
-                let tag = tags::find(e, &text[1..])?.expect("the tag is there");
-                tags::rename(e, &tag.id, new_text)
-            }
-            _ => {
-                let id = notes::all(e)?.into_iter().find(|(n, _)| n.title == text).expect("the note is there").0.id;
-                tags::add(e, Owner::Note, &id, new_text).map(drop)
-            }
-        });
-        done.expect("the stand-in writes what fits");
-        Some(if text == "kaputt" { Reply::failed("") } else { Reply::done("") })
-    }
-}
 
 pub struct Room {
     pub s: Session,
@@ -71,9 +23,9 @@ pub struct Room {
 
 pub fn room_over(s: Session, ws: Arc<Workspace>) -> Room {
     let mut s = s;
-    s.engine.register(Box::new(Notes(ws.clone()))).unwrap();
     let began = s.host.now_ms();
-    s.engine.set_workspace(ws.clone(), began);
+    iris_skills::open_workspace(&mut s.engine, ws.clone(), began).unwrap();
+    s.workspace = ws.clone();
     Room { s, ws }
 }
 
@@ -90,16 +42,59 @@ impl Room {
         self.s.engine.begin_step()
     }
 
-    pub fn act(&mut self, step: StepId, action: &str, mut args: Value) -> Value {
+    fn checked(&self, action: &str, mut args: Value) -> Checked {
         args["type"] = json!(action);
         let all: Vec<String> = registry().all().iter().map(|a| a.id.clone()).collect();
         let now = jiff::Timestamp::from_millisecond(self.s.host.now_ms()).unwrap().in_tz("Europe/Berlin").unwrap();
-        let checked = registry().check(&args, &all, &now).unwrap_or_else(|e| panic!("not valid: {args}: {e:?}"));
+        registry().check(&args, &all, &now).unwrap_or_else(|e| panic!("not valid: {args}: {e:?}"))
+    }
+
+    pub fn act(&mut self, step: StepId, action: &str, args: Value) -> Value {
+        let checked = self.checked(action, args);
         self.s.engine.within(step, |engine| engine.execute_checked(&checked, "de", true)).tool_result()
     }
 
-    pub fn note(&mut self, step: StepId, text: &str) -> Value {
-        self.act(step, "note.add", json!({"text": text}))
+    /// One request that makes one call, which nobody is asked about.
+    pub fn call(&mut self, action: &str, args: Value) -> Value {
+        let checked = self.checked(action, args);
+        self.does(&checked)
+    }
+
+    /// Looks up what a call is about, before the question; what the model gets when there is nothing to ask.
+    pub fn asks(&mut self, action: &str, args: Value) -> Result<Checked, Value> {
+        let checked = self.checked(action, args);
+        self.s.engine.resolve(checked, "de").map_err(|reply| reply.tool_result())
+    }
+
+    /// The same after a yes, in a step of its own.
+    pub fn does(&mut self, action: &Checked) -> Value {
+        let step = self.step();
+        let result = self.s.engine.within(step, |engine| engine.execute_checked(action, "de", true)).tool_result();
+        self.s.engine.settle(&[]);
+        result
+    }
+
+    pub fn note(&mut self, step: StepId, title: &str) -> Value {
+        self.act(step, "note.create", json!({"title": title}))
+    }
+
+    /// Puts a tag on the note called `title`.
+    pub fn tag(&mut self, step: StepId, title: &str, tag: &str) {
+        let id = self.id(title);
+        assert_eq!(self.act(step, "note.tag", json!({"id": id, "add": [tag]}))["ok"], true);
+    }
+
+    /// What the model calls the note.
+    pub fn id(&self, title: &str) -> String {
+        let id = |r: &iris_store::workspace::Reader| {
+            let note = notes::all(r)?.into_iter().find(|(n, _)| n.title == title).expect("the note is there").0;
+            Ok(Ids::of(r, Table::Note)?.short(&note.id).to_string())
+        };
+        self.ws.try_read(id).unwrap()
+    }
+
+    pub fn rename_tag(&mut self, step: StepId, tag: &str, name: &str) {
+        assert_eq!(self.act(step, "tag.rename", json!({"tag": tag, "name": name}))["ok"], true);
     }
 
     pub fn timer(&mut self, step: StepId, label: &str) {

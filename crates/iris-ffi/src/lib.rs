@@ -337,7 +337,7 @@ impl IrisCore {
         // an open step is in nobody's way: whatever keeps it from being ended, the next start tries again
         let _ = workspace.store.end_orphans();
         let now = self.phone.now_ms();
-        self.engine.lock().unwrap().set_workspace(workspace.store.clone(), now);
+        iris_skills::open_workspace(&mut self.engine.lock().unwrap(), workspace.store.clone(), now).expect("built-in skills are valid");
     }
 
     /// The running conversation began at `at_ms` (milliseconds since 1970): "undo" does not reach back further. For whatever

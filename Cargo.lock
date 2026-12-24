@@ -1743,6 +1743,7 @@ dependencies = [
  "jiff",
  "serde",
  "serde_json",
+ "tempfile",
  "toml 0.8.23",
  "ureq",
  "url",
@@ -1820,6 +1821,7 @@ name = "iris-skills"
 version = "0.1.0"
 dependencies = [
  "iris-core",
+ "iris-store",
  "jiff",
  "regex",
  "serde",

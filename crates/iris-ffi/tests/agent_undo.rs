@@ -43,13 +43,13 @@ fn undone(core: &IrisCore, fake: &Fake) -> Vec<String> {
     titles
 }
 
-/// A note is there. The user asks for a timer and for the notes to be emptied: the timer is set, the rest waits.
+/// An idea is there. The user asks for a timer and for the list of ideas to be emptied: the timer is set, the rest waits.
 fn waiting() -> (Arc<IrisCore>, Fake, Value) {
     let (core, fake) = setup(Vec::new());
-    request(&core, &fake, &[("note_add", json!({"text": "Idee"}))]);
-    fake.replies(vec![calls(&[timer("Tee"), ("note_clear", json!({}))])]);
-    let asked = say(&core, "Stell einen Teetimer und leere die Notizen", &[]);
-    assert_eq!((&asked["kind"], &asked["action"]), (&json!("confirm"), &json!("note.clear")), "{asked}");
+    request(&core, &fake, &[("list_add", json!({"list": "Ideen", "items": ["Idee"]}))]);
+    fake.replies(vec![calls(&[timer("Tee"), ("list_clear", json!({"list": "Ideen"}))])]);
+    let asked = say(&core, "Stell einen Teetimer und leere die Ideen", &[]);
+    assert_eq!((&asked["kind"], &asked["action"]), (&json!("confirm"), &json!("list.clear")), "{asked}");
     assert_eq!(titles(&fake), ["Idee", "Tee"]);
     (core, fake, asked["id"].clone())
 }
@@ -88,7 +88,7 @@ fn a_tick_lands_in_the_step_of_the_request_that_asked() {
 #[test]
 fn a_spoken_yes_lands_there_too_and_what_else_the_user_asks_for_does_not() {
     let (core, fake, id) = waiting();
-    let mut made = agrees(&id, "note_clear");
+    let mut made = agrees(&id, "list_clear");
     let more = calls(&[item("Milch"), item("Milch")])["choices"][0]["message"]["tool_calls"][1].clone();
     made["choices"][0]["message"]["tool_calls"].as_array_mut().unwrap().push(more);
     fake.replies(vec![made, text("Gut.")]);

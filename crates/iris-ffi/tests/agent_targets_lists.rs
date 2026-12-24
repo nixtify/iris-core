@@ -1,6 +1,7 @@
-//! Deleting notes and list entries through the whole tool loop: the question names the real one, several that fit are
-//! asked back about, and the yes counts for what was there at the question and nothing else. As `agent_targets.rs` has
-//! it for messages and reminders; the note and list tools of the new stores (roadmap 2.1d, 2.4b) must keep these cases.
+//! Deleting list entries through the whole tool loop: the question names the real one, several that fit are asked back
+//! about, and the yes counts for what was there at the question and nothing else. As `agent_targets.rs` has it for
+//! messages and reminders, and `iris-cli`'s `note_tools.rs` for notes; the list tools of the new store (roadmap 2.4b)
+//! must keep these cases.
 //! Invented examples.
 
 mod common;
@@ -10,10 +11,6 @@ use iris_core::{Entry, EntryKind};
 use iris_ffi::IrisCore;
 use serde_json::{json, Value};
 use std::sync::Arc;
-
-fn note(id: &str, text: &str) -> Value {
-    serde_json::to_value(Entry::new(id.into(), EntryKind::Note, text, NOW, "Europe/Berlin")).unwrap()
-}
 
 fn item(id: &str, list: &str, title: &str) -> Value {
     let mut entry = Entry::new(id.into(), EntryKind::ListItem, title, NOW, "Europe/Berlin");
@@ -55,94 +52,7 @@ fn tells(core: &IrisCore, fake: &Fake, r: &Value, result: Value) {
 }
 
 #[test]
-fn a_part_of_a_note_is_asked_about_as_the_whole_note() {
-    let notes = [note("n1", "Zahlencode Fahrradschloss"), note("n2", "Milch kaufen")];
-    let (core, fake, r) = call("note_remove", json!({"text": "zahl"}), &notes);
-    asks(&r, json!({"text": "Zahlencode Fahrradschloss"}));
-    yes(&core);
-    assert_eq!((ids(&fake), &told(&fake)["ok"]), (vec!["n2".to_string()], &json!(true)));
-}
-
-#[test]
-fn the_yes_deletes_the_note_of_the_question_or_none() {
-    let asked_about = || note("n1", "Zahlencode Fahrradschloss");
-    // what the phone keeps when the yes comes, and what is left after it
-    for (then, left) in [
-        (vec![asked_about()], vec![]),
-        // one that fits the model's word better came in the meantime
-        (vec![asked_about(), note("n2", "Zahl")], vec!["n2"]),
-        // the same text again, written down after the question
-        (vec![note("n3", "Zahlencode Fahrradschloss"), asked_about()], vec!["n3"]),
-        (vec![note("n2", "Zahl")], vec!["n2"]),
-        // it says something else now: that is not what the user said yes to
-        (vec![note("n1", "Zahlencode Fahrradschloss 4711")], vec!["n1"]),
-    ] {
-        let (core, fake, _) = call("note_remove", json!({"text": "zahl"}), &[asked_about()]);
-        keep(&fake, &then);
-        yes(&core);
-        assert_eq!(ids(&fake), left, "{then:?}");
-        if left.len() == then.len() {
-            assert_eq!(told(&fake)["error"], "not_found", "{then:?}");
-        }
-    }
-}
-
-#[test]
-fn when_no_note_or_several_fit_the_model_gets_the_ones_there_are() {
-    let notes = [note("n1", "Milch kaufen"), note("n2", "Hafermilch testen"), note("n3", "Oma anrufen")];
-    let (core, fake, r) = call("note_remove", json!({"text": "Milch"}), &notes);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "ambiguous", "choices": [{"text": "Milch kaufen"}, {"text": "Hafermilch testen"}]}));
-    let (core, fake, r) = call("note_remove", json!({"text": "Steuer"}), &notes);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "not_found", "notes": [{"text": "Milch kaufen"}, {"text": "Hafermilch testen"}, {"text": "Oma anrufen"}]}));
-    let (core, fake, r) = call("note_remove", json!({"text": "Steuer"}), &[]);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "not_found", "notes": []}));
-    // no more than ten, and how many are left out
-    let many: Vec<Value> = (0..13).map(|i| note(&format!("n{i}"), &format!("Idee {i}"))).collect();
-    let (_, fake, _) = call("note_remove", json!({"text": "Idee"}), &many);
-    assert_eq!((told(&fake)["choices"].as_array().unwrap().len(), &told(&fake)["more"]), (10, &json!(3)));
-}
-
-#[test]
-fn every_choice_leads_to_its_note() {
-    let long = format!("Reiseplan {}", "Packliste und Zugzeiten, ".repeat(15));
-    // two that read the same are one choice; "Müll" and "müll" are two
-    let notes = [note("n1", "Müll"), note("n2", "müll"), note("n3", "müll"), note("n4", &long), note("n5", "Reiseplan Rom")];
-    for (said, choices) in [("MÜLL", vec![("Müll", "n1"), ("müll", "n2")]), ("Reiseplan", vec![(long.as_str(), "n4"), ("Reiseplan Rom", "n5")])] {
-        for (i, (text, id)) in choices.iter().enumerate() {
-            let (_, fake, _) = call("note_remove", json!({"text": said}), &notes);
-            let offered = told(&fake)["choices"].clone();
-            assert_eq!(offered.as_array().unwrap().len(), choices.len(), "{offered}");
-            let (core, fake, r) = call("note_remove", offered[i].clone(), &notes);
-            asks(&r, json!({"text": text}));
-            yes(&core);
-            assert!(!ids(&fake).contains(&id.to_string()), "{text}");
-            assert_eq!(ids(&fake).len(), notes.len() - 1);
-        }
-    }
-}
-
-#[test]
-fn deleting_all_notes_says_how_many_and_spares_a_later_one() {
-    let (core, fake, r) = call("note_clear", json!({}), &[note("n1", "Milch kaufen"), note("n2", "Oma anrufen"), item("l1", "Einkauf", "Brot")]);
-    asks(&r, json!({"count": 2}));
-    fake.0.lock().unwrap().entries.push(note("n3", "Steuer"));
-    yes(&core);
-    assert_eq!(ids(&fake), ["l1", "n3"]);
-    assert_eq!(told(&fake), json!({"ok": true, "deleted": 2, "left": 1}));
-    let (_, fake, r) = call("note_clear", json!({}), &[item("l1", "Einkauf", "Brot")]);
-    assert_eq!((&r["kind"], told(&fake)), (&json!("answer"), json!({"ok": true, "deleted": 0})));
-}
-
-#[test]
 fn what_was_changed_after_the_question_about_all_stays() {
-    let (core, fake, _) = call("note_clear", json!({}), &[note("n1", "Milch"), note("n2", "Oma anrufen")]);
-    keep(&fake, &[note("n1", "Tresorcode 4711"), note("n2", "Oma anrufen")]);
-    yes(&core);
-    assert_eq!((ids(&fake), told(&fake)), (vec!["n1".to_string()], json!({"ok": true, "deleted": 1, "left": 1})));
-    let (core, fake, _) = call("note_clear", json!({}), &[note("n1", "Milch")]);
-    keep(&fake, &[note("n1", "Tresorcode 4711")]);
-    yes(&core);
-    assert_eq!((ids(&fake).len(), &told(&fake)["error"]), (1, &json!("not_found")));
     let (core, fake, _) = call("list_clear", json!({"list": "Einkauf"}), &[item("l1", "Einkauf", "Milch"), item("l2", "Einkauf", "Brot")]);
     keep(&fake, &[item("l1", "Einkauf", "Milch 2 Liter"), item("l2", "Einkauf", "Brot")]);
     yes(&core);

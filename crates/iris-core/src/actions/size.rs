@@ -46,7 +46,7 @@ fn largest_value(spec: &ArgSpec) -> usize {
         Kind::Id => string(spec.max.unwrap_or(DEFAULT_ID_CHARS)),
         Kind::Message => string(spec.max.unwrap_or(200)),
         Kind::Markdown => spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES),
-        Kind::Texts => list(spec.count.unwrap_or(DEFAULT_COUNT), string(spec.max.unwrap_or(80))),
+        Kind::Texts | Kind::Lines => list(spec.count.unwrap_or(DEFAULT_COUNT), string(spec.max.unwrap_or(80))),
         Kind::Objects => list(spec.count.unwrap_or(DEFAULT_COUNT), largest_object(&spec.fields)),
         Kind::Seconds => digits(spec.max.unwrap_or(86_400)).max(digits(spec.min.unwrap_or(1))),
         Kind::Int => digits(spec.max.unwrap_or(i64::MAX)).max(digits(spec.min.unwrap_or(i64::MIN))),

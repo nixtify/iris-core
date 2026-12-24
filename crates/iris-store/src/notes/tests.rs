@@ -9,6 +9,7 @@ mod rewrite;
 mod search;
 mod single;
 mod tagging;
+mod tree;
 
 use super::*;
 use crate::refusal::{Error, Refusal, Result};

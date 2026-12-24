@@ -5,6 +5,7 @@ title = "Notiz löschen (abgelehnt) und Timer stellen (läuft)"
 [[world.entries]]
 kind = "note"
 title = "Rezept Kartoffelsuppe"
+body = "Kartoffeln, Lauch, Brühe"
 
 [[turn]]
 say = "Lösch die Notiz mit dem Rezept und stell einen Timer auf zehn Minuten."
@@ -12,8 +13,8 @@ confirm = false
 
 [expect]
 answer = ["Timer", "Notiz"]
-# Modul note laden, dann beide Aktionen in einer Runde, dann die Antwort
-max_rounds = 3
+# Modul note laden, die Notiz suchen, dann beide Aktionen in einer Runde, dann die Antwort
+max_rounds = 4
 
 [[expect.entry]]
 kind = "note"
@@ -26,7 +27,7 @@ due = "2026-11-18T14:10"
 count = 1
 
 [[expect.tool]]
-id = "note.remove"
+id = "note.delete"
 count = 0
 
 [[expect.tool]]

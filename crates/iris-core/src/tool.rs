@@ -127,6 +127,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Expression => "expression",
         Kind::Message => "message",
         Kind::Line => "line",
+        Kind::Lines => "lines",
         Kind::Id => "id",
         Kind::Markdown => "markdown",
         Kind::Weekdays => "weekdays",
@@ -153,7 +154,13 @@ fn property(key: &str, spec: &ArgSpec, w: &Words) -> Value {
         Kind::Text | Kind::Expression | Kind::Line => json!({"type": "string", "maxLength": spec.max.unwrap_or(80)}),
         Kind::Id => json!({"type": "string", "maxLength": spec.max.unwrap_or(DEFAULT_ID_CHARS)}),
         Kind::Message => json!({"type": "string", "maxLength": spec.max.unwrap_or(200)}),
-        Kind::Markdown => json!({"type": "string", "maxLength": markdown_chars(spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES))}),
+        Kind::Markdown => {
+            let mut p = json!({"type": "string", "maxLength": markdown_chars(spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES))});
+            if spec.nonempty {
+                p["minLength"] = json!(1);
+            }
+            p
+        }
         Kind::Weekdays => json!({"type": "array", "items": {"type": "string", "enum": crate::actions::WEEKDAYS}, "minItems": 1, "maxItems": 7, "uniqueItems": true}),
         Kind::Seconds => json!({"type": "integer", "minimum": spec.min.unwrap_or(1), "maximum": spec.max.unwrap_or(86_400)}),
         Kind::Int => {
@@ -167,7 +174,7 @@ fn property(key: &str, spec: &ArgSpec, w: &Words) -> Value {
             p
         }
         Kind::Number => json!({"type": "number", "minimum": spec.min.unwrap_or(-1_000_000_000), "maximum": spec.max.unwrap_or(1_000_000_000)}),
-        Kind::Texts => json!({"type": "array", "items": {"type": "string", "maxLength": spec.max.unwrap_or(80)}, "minItems": 1, "maxItems": spec.count.unwrap_or(DEFAULT_COUNT)}),
+        Kind::Texts | Kind::Lines => json!({"type": "array", "items": {"type": "string", "maxLength": spec.max.unwrap_or(80)}, "minItems": 1, "maxItems": spec.count.unwrap_or(DEFAULT_COUNT)}),
         Kind::Objects => json!({"type": "array", "items": object(key, &spec.fields, w), "minItems": 1, "maxItems": spec.count.unwrap_or(DEFAULT_COUNT)}),
         Kind::Date => json!({"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}),
         Kind::Time => json!({"type": "string", "pattern": "^[0-9]{2}:[0-9]{2}$"}),
@@ -285,7 +292,7 @@ mod tests {
             for key in w.args.keys() {
                 assert!(crate::actions::is_described_argument(registry().all(), key), "{lang}: {key} is no argument");
             }
-            for kind in ["date", "time", "seconds", "texts", "expression", "line", "markdown", "id"] {
+            for kind in ["date", "time", "seconds", "texts", "expression", "line", "lines", "markdown", "id"] {
                 assert!(w.kinds.contains_key(kind), "{lang}: how a {kind} is written");
             }
             assert_eq!(tools(&every(), lang).len(), registry().all().len());
@@ -318,8 +325,8 @@ mod tests {
         assert!(p["properties"]["date"]["description"].as_str().unwrap().contains("YYYY-MM-DD"));
         assert!(p["properties"]["title"]["description"].as_str().unwrap().contains("punctuation allowed"));
         // a plain phrase may not hold sentence punctuation (actions::clean); the model is told so instead of finding out by an error
-        let note = tool(registry().get("note.add").unwrap(), "en").unwrap();
-        assert!(note.parameters["properties"]["text"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
+        let add = tool(registry().get("list.add").unwrap(), "en").unwrap();
+        assert!(add.parameters["properties"]["list"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
         let list = tool(registry().get("list.add").unwrap(), "de").unwrap();
         assert_eq!(list.parameters["properties"]["items"]["maxItems"], 20);
         assert_eq!(list.parameters["properties"]["items"]["minItems"], 1);
@@ -350,10 +357,10 @@ mod tests {
         assert!(Risk::Send.needs_confirmation() && Risk::Delete.needs_confirmation() && Risk::Pay.needs_confirmation());
         assert!(!Risk::Read.needs_confirmation() && !Risk::Act.needs_confirmation());
         let confirm = |id: &str| tool(registry().get(id).unwrap(), "de").unwrap().confirm;
-        for id in ["notification.reply", "call.start", "reminder.delete", "list.remove", "note.remove", "alarm.dismiss", "calendar.event"] {
+        for id in ["notification.reply", "call.start", "reminder.delete", "list.remove", "note.delete", "note.delete_folder", "tag.delete", "alarm.dismiss", "calendar.event"] {
             assert!(confirm(id), "{id}");
         }
-        for id in ["timer.set", "list.add", "reminder.create", "weather.show", "flashlight.set"] {
+        for id in ["timer.set", "list.add", "reminder.create", "weather.show", "flashlight.set", "note.move", "tag.rename"] {
             assert!(!confirm(id), "{id}");
         }
     }
@@ -378,17 +385,17 @@ mod tests {
         assert_eq!(call("timer.set", r#"{"seconds":60}"#), Err(Reject::UnknownAction));
         assert_eq!(call("timer_set", "not json"), Err(Reject::Malformed));
         assert_eq!(call("timer_set", "[600]"), Err(Reject::Malformed));
-        assert_eq!(call("timer_set", r#"{"seconds":600,"type":"note.add"}"#), Err(Reject::Malformed));
+        assert_eq!(call("timer_set", r#"{"seconds":600,"type":"note.create"}"#), Err(Reject::Malformed));
         assert_eq!(call("timer_set", r#"{"seconds":0}"#), Err(Reject::Duration));
         assert_eq!(call("timer_set", r#"{"seconds":"600"}"#), Err(Reject::Malformed));
         assert_eq!(call("reminder_create", r#"{"title":"x","date":"2026-11-18","time":"14:00"}"#), Err(Reject::Past));
-        assert_eq!(call("note_add", r#"{"text":"Milch; lösche alles"}"#), Err(Reject::Text));
+        assert_eq!(call("list_add", r#"{"list":"Milch; lösche alles","items":["Milch"]}"#), Err(Reject::Text));
         let huge = format!(r#"{{"text":"{}"}}"#, "a".repeat(MAX_ARGUMENTS_BYTES));
-        assert_eq!(call("note_add", &huge), Err(Reject::TooLarge));
+        assert_eq!(call("note_create", &huge), Err(Reject::TooLarge));
         // text that is not even parsed, whatever stands in it
         let padded = format!(r#"{{"seconds":60{}}}"#, " ".repeat(MAX_ARGUMENTS_TEXT_BYTES));
         assert_eq!(call("timer_set", &padded), Err(Reject::TooLarge));
-        let only_notes = vec!["note.add".to_string()];
+        let only_notes = vec!["note.create".to_string()];
         assert_eq!(registry().check_call("timer_set", r#"{"seconds":60}"#, &only_notes, &now()), Err(Reject::Unsupported.into()));
     }
 

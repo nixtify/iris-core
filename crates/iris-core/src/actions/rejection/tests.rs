@@ -47,3 +47,9 @@ fn a_rejection_of_the_whole_call_has_no_place() {
     assert_eq!(rejected(json!({"type":"teleport"})), (Reject::UnknownAction, None));
     assert_eq!(rejected(json!([])), (Reject::Malformed, None));
 }
+
+#[test]
+fn the_name_of_an_unknown_field_is_cut() {
+    let (reason, at) = rejected(json!({"type":"timer.set","seconds":600,"# Einkauf für das große Fest am Samstag, bitte alles vom Markt holen\nMilch, Eier":""}));
+    assert_eq!((reason, at.unwrap().as_str()), (Reject::UnknownField, "# Einkauf für das große Fest am Samstag, bitte alles vom Markt h"));
+}
