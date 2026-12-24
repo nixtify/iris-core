@@ -18,16 +18,18 @@ pub(super) enum Spoken {
     Several(Vec<Entry>),
 }
 
-/// The words that are part of the request are none of the note (`remove_noise` of the language file).
-pub(super) fn find(cx: &Cx, notes: &[Entry]) -> Spoken {
+/// The words that are part of the request are none of the note (`remove_noise` of the language file). `same`: two
+/// notes say the same, in their text too.
+pub(super) fn find(cx: &Cx, notes: &[Entry], same: impl Fn(&Entry, &Entry) -> bool) -> Spoken {
     let noise = cx.list("remove_noise");
     let names = |words: Vec<String>| words.into_iter().filter(|w| !noise.contains(w)).collect::<Vec<_>>();
     let said = names(cx.utt.tokens.iter().map(|t| t.norm.clone()).collect());
     let fitting = |fits: &dyn Fn(&Entry) -> bool| notes.iter().filter(|n| !said.is_empty() && fits(n)).cloned().collect::<Vec<_>>();
     let whole = fitting(&|n| names(Utterance::words(&n.title)) == said);
-    // two that read the same are the same to the user
-    if let Some(first) = whole.first().filter(|first| whole.iter().all(|n| n.title == first.title)) {
-        return Spoken::Certain(first.clone());
+    // two that say the same are the same to the user; under one title may stand two texts
+    if let Some(first) = whole.first() {
+        let all_same = whole.iter().all(|n| same(n, first));
+        return if all_same { Spoken::Certain(first.clone()) } else { Spoken::Several(whole) };
     }
     let words = fitting(&|n| {
         let title = Utterance::words(&n.title);
