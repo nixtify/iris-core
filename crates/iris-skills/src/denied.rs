@@ -18,6 +18,7 @@ pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
     let key = match why {
         Unclear::Exception => "exception",
         Unclear::Rhythm => "rhythm",
+        Unclear::Day => "day_unknown",
     };
     Reply::failed(cx.lang.messages.get(key, &[]))
 }

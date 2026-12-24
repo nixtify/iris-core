@@ -15,8 +15,12 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
 
+mod clock;
+mod moved;
 mod repeat;
 mod rhythm;
+mod unknown;
+use clock::split_clock;
 pub use repeat::Repeat;
 pub use rhythm::Unclear;
 
@@ -69,6 +73,7 @@ impl TimeExpr {
         self.clock = self.clock.or(other.clock);
         self.period = self.period.or(other.period);
         self.repeat = self.repeat.take().or(other.repeat);
+        self.count_days();
     }
 }
 
@@ -76,8 +81,12 @@ pub struct Scan {
     pub expr: TimeExpr,
     /// One flag per token: true where the token was part of the time expression.
     pub used: Vec<bool>,
-    /// When it repeats is not understood: nothing may be set.
+    /// When it comes or how it repeats is not understood: nothing may be set.
     pub unclear: Option<Unclear>,
+    /// The words of the day that is not understood ([`Unclear::Day`]), otherwise empty.
+    pub unknown: std::ops::Range<usize>,
+    /// It says by how much an alarm should move ("um eine Stunde"), so the new time is open.
+    pub moved_by: bool,
 }
 
 /// Finds everything about time in `tokens`.
@@ -183,11 +192,23 @@ impl Scanner<'_> {
                 return self.mark(i, j - i);
             }
         }
+        if let Some(n) = self.moved_clock(i).or_else(|| self.moved_by(i)) {
+            return self.mark(i, n);
+        }
         if self.expr.clock.is_none() {
             let n = self.clock(i);
             if n > 0 {
                 return self.mark(i, n);
             }
+        }
+        // "am Montag, den 16. November"
+        if matches!(self.expr.day, Some(DayRef::Weekday { .. })) && self.just_used(i) {
+            let weekday = self.expr.day.take();
+            let n = self.day(i);
+            if n > 0 && matches!(self.expr.day, Some(DayRef::Date { .. })) {
+                return self.mark(i, n);
+            }
+            self.expr.day = weekday;
         }
         if self.expr.day.is_none() && !self.beside_repeat(i) {
             let n = self.day(i);
@@ -369,8 +390,10 @@ impl Scanner<'_> {
             let joiner = usize::from(self.word(j + n, &w.date_joiners));
             if let Some(m) = self.t.get(j + n + joiner).and_then(|x| w.months.get(*x)) {
                 if (1..=31).contains(&d) {
-                    self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year: None });
-                    return j + n + joiner + 1 - i;
+                    let end = j + n + joiner + 1;
+                    let year = self.year(end);
+                    self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year });
+                    return end + usize::from(year.is_some()) - i;
                 }
             }
         }
@@ -378,12 +401,18 @@ impl Scanner<'_> {
         if let Some(m) = w.months.get(tok) {
             if let Some((d, n)) = self.num(j + 1) {
                 if (1..=31).contains(&d) {
-                    self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year: None });
-                    return j + 1 + n - i;
+                    let year = self.year(j + 1 + n);
+                    self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year });
+                    return j + 1 + n + usize::from(year.is_some()) - i;
                 }
             }
         }
         0
+    }
+
+    /// The year behind a day and its month: "24 Dezember 2026".
+    fn year(&self, i: usize) -> Option<i16> {
+        self.t.get(i).filter(|y| y.len() == 4 && y.starts_with("20")).and_then(|y| y.parse().ok())
     }
 }
 
@@ -395,14 +424,6 @@ fn period_of(name: &str) -> Option<Period> {
         "night" => Some(Period::Night),
         _ => None,
     }
-}
-
-fn split_clock(token: &str, sep: char) -> Option<(i64, i64)> {
-    let (h, m) = token.split_once(sep)?;
-    if h.is_empty() || h.len() > 2 || m.len() != 2 || !h.chars().chain(m.chars()).all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some((h.parse().ok()?, m.parse().ok()?))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -445,6 +466,10 @@ pub fn resolve(expr: &TimeExpr, now: &Zoned, policy: HalfDay) -> Result<Resolved
     if let (Some(secs), None, None) = (expr.relative_secs, &expr.day, expr.clock) {
         let at = now.timestamp().checked_add(secs.seconds()).map_err(|_| TimeError::Invalid)?;
         return Ok(Resolved { at, date_only: false, assumed_half_day: false, repeat });
+    }
+    // "morgen in 20 Minuten": one of them would be left out
+    if expr.relative_secs.is_some() {
+        return Err(TimeError::Invalid);
     }
     let tz = now.time_zone().clone();
     let today = now.date();
@@ -543,10 +568,7 @@ pub fn resolve(expr: &TimeExpr, now: &Zoned, policy: HalfDay) -> Result<Resolved
         found = candidates(next_day).into_iter().min();
     }
     let z = found.ok_or(TimeError::Invalid)?;
-    let at = match expr.relative_secs {
-        Some(_) => return Err(TimeError::Invalid),
-        None => first_repeat(z, &repeat, &tz)?.timestamp(),
-    };
+    let at = first_repeat(z, &repeat, &tz)?.timestamp();
     Ok(Resolved { at, date_only: false, assumed_half_day: assumed, repeat })
 }
 

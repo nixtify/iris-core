@@ -12,13 +12,17 @@ pub enum Unclear {
     Exception,
     /// Another rhythm than by weekdays, several days without one, or several times: "jeden zweiten Montag".
     Rhythm,
+    /// A day that is not known: "an Heiligabend", "Mittwoch nächster Woche".
+    Day,
 }
 
 /// What a [`Scanner`] noticed beside the time itself.
 #[derive(Default)]
 pub(super) struct Heard {
     /// The sentence is about nothing but a time.
-    whole: bool,
+    pub(super) whole: bool,
+    /// An alarm should move by some time.
+    pub(super) moved_by: bool,
     /// Where a single day was named.
     day_at: Option<usize>,
     /// Several weekdays without "jeden": every week or once each, which only the rest of the sentence tells.
@@ -55,12 +59,20 @@ fn plain(tokens: &[&str], lang: &LangPack, whole: bool, out: &[bool]) -> Scan {
     s.heard.whole = whole;
     s.heard.behind_clock = out.contains(&true);
     s.run(out);
+    let day_open = s.expr.count_days();
     s.settle();
-    let unclear = s.heard.unclear || s.other_rhythm() || s.second_time(out) || (whole && s.left_over(out));
-    Scan { expr: s.expr, used: s.used, unclear: unclear.then_some(Unclear::Rhythm) }
+    let rhythm = s.heard.unclear || s.other_rhythm() || s.second_time(out) || (whole && s.left_over(out));
+    let unknown = s.unknown_day(out);
+    let unclear = match (rhythm, day_open || !unknown.is_empty()) {
+        (true, _) => Some(Unclear::Rhythm),
+        // from which day on something repeats is a matter of its rhythm
+        (_, true) => Some(if s.expr.repeat.is_some() { Unclear::Rhythm } else { Unclear::Day }),
+        _ => None,
+    };
+    Scan { expr: s.expr, used: s.used, unclear, unknown, moved_by: s.heard.moved_by }
 }
 
-fn scanner<'a>(t: &'a [&'a str], lang: &'a LangPack) -> Scanner<'a> {
+pub(super) fn scanner<'a>(t: &'a [&'a str], lang: &'a LangPack) -> Scanner<'a> {
     Scanner { t, lang, expr: TimeExpr::default(), used: vec![false; t.len()], heard: Heard::default() }
 }
 
@@ -76,7 +88,7 @@ impl Scanner<'_> {
         i > 0 && self.word(i - 1, list)
     }
 
-    fn just_used(&self, i: usize) -> bool {
+    pub(super) fn just_used(&self, i: usize) -> bool {
         i > 0 && self.used[i - 1]
     }
 
@@ -277,7 +289,7 @@ impl Scanner<'_> {
     }
 
     /// The tokens that are not understood, the others empty.
-    fn rest(&self, out: &[bool]) -> Vec<&str> {
+    pub(super) fn rest(&self, out: &[bool]) -> Vec<&str> {
         self.t.iter().enumerate().map(|(i, t)| if self.used[i] || out[i] { "" } else { t }).collect()
     }
 
