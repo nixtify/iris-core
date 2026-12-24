@@ -96,6 +96,10 @@ fn an_alarm_reports_when_it_rings_and_whether_the_clock_app_confirmed_it() {
         call(&mut s, "alarm.set", json!({"time": "07:00", "date": "2026-12-07", "days": ["mon"]})),
         json!({"ok": false, "error": "no_start_day", "would_ring": "2026-11-23T07:00"})
     );
+    assert_eq!(
+        call(&mut s, "alarm.set", json!({"time": "15:40", "date": "2026-11-19"})),
+        json!({"ok": false, "error": "only_next_time", "at": "2026-11-19T15:40", "would_ring": "2026-11-18T15:40"})
+    );
     assert_eq!(call(&mut s, "alarm.dismiss", json!({"time": "07:05"})), json!({"ok": true, "time": "07:05", "confirmed": false}));
     assert_eq!(call(&mut s, "alarm.dismiss", json!({})), json!({"ok": true, "confirmed": false}));
     assert_eq!(result(&mut s, "alarm.dismiss", json!({"time": "07:05"}), false), json!({"ok": false, "error": "needs_confirmation", "time": "07:05"}));

@@ -77,6 +77,9 @@ dismissed_at = "I asked the clock app to turn off that alarm. Please check it th
 dismissed = "I asked the clock app to turn off the alarm. Please check it there."
 repeating_when = "{repeat} at {time}"
 no_start_day = "The clock app knows no later start for a repeating alarm, it would ring {when} already. I have not set one. A reminder could start later."
+only_next_time = "The clock app takes no date, the alarm would ring {when}. I have not set one."
+offer_reminder = "Should I remind you {when} instead?"
+reminder_title = "Alarm"
 list_opened = "I opened the alarm list in the clock app. Android only shares the next alarm with me."
 
 [words]

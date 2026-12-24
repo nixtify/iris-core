@@ -283,3 +283,5 @@ weekdays = "Days of the week as mon, tue, wed, thu, fri, sat, sun."
 [nlu]
 question = ['who', 'what', 'when', 'where', 'why', 'how', 'which', 'whose', 'is', 'are', 'does', 'do', 'did', 'can', 'could']
 explain = ['tell me', 'explain', 'describe', 'name', 'list', 'give me', 'summari[sz]e', 'translate']
+# a time too much disturbs nobody, a missing one leaves the question open: when in doubt, a word belongs here
+battery_time = ['longer', 'long', 'lasts?', 'enough', 'when', 'until', 'till', 'before', 'through', 'time', 'hours?', 'minutes?', 'soon', 'how (?:fast|quick\w*)', 'surviv\w*', 'tonight', 'battery life', 'estimat\w*', 'run(?:ning)? (?:out|down)', 'make it', 'hold', '(?:battery|phone|it) (?:die|dies|go dead)', 'about to', 'how far']
