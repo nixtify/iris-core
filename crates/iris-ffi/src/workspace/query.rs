@@ -66,7 +66,8 @@ fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
             let listing = notes::contents(r, id.as_deref(), Sort { by: sort.by(), desc })?;
             let folders: Vec<Value> = listing.folders.iter().map(|line| with(folder_json(&line.folder), "notes", json!(line.notes))).collect();
             let lines: Vec<Value> = listing.notes.iter().map(|line| with(note_json(&line.note), "preview", json!(line.preview))).collect();
-            json!({"path": path(r, id.as_deref())?, "folders": folders, "notes": lines})
+            let sort = id.as_deref().map_or(Ok(Sort { by: sort.by(), desc }), |id| notes::sort_of(r, id))?;
+            json!({"path": path(r, id.as_deref())?, "sort": sort.by.name(), "desc": sort.desc, "folders": folders, "notes": lines})
         }
         Query::Folders { sort, desc } => {
             let all: Vec<Value> = notes::folders(r, Sort { by: sort.by(), desc })?.iter().map(|(folder, depth)| json!({"id": folder.id, "name": folder.name, "depth": depth})).collect();

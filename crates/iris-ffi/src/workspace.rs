@@ -80,7 +80,7 @@ impl Workspace {
     /// Reads. `request` is one of:
     /// - `{"get":"folder","id":"..."|null,"sort":"manual"|"name"|"created"|"modified","desc":false}`: what lies directly in
     ///   a folder, `null` for the top level. A folder has its own order; `sort` and `desc` are that of the top level and
-    ///   can be missing. Answers `path` (`{"id","name"}` from the top level to the folder), `folders` (`{"id","parent_id","name",
+    ///   can be missing. Answers `path` (`{"id","name"}` from the top level to the folder), `sort` and `desc` (the order it is in), `folders` (`{"id","parent_id","name",
     ///   "sort","desc","notes","created_at","modified_at"}`, `notes` counts those at any depth) and `notes` (`{"id",
     ///   "folder_id","title","pinned","tags","created_at","modified_at","preview"}`).
     /// - `{"get":"folders","sort":...,"desc":...}`: every folder, each right before those in it: `folders` (`{"id","name",

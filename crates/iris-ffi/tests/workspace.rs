@@ -112,6 +112,7 @@ fn a_folder_is_listed_with_counts_previews_and_its_path() {
     let deep = query(&ws, json!({"get": "folder", "id": id(&maths, 0)}));
     assert_eq!((&deep["path"], &deep["notes"][0]["preview"]), (&way, &json!("a und b")));
     assert!(deep["notes"][0].get("body").is_none());
+    assert_eq!([&inside, &deep].map(|folder| (&folder["sort"], &folder["desc"])), [(&json!("name"), &json!(false)), (&json!("manual"), &json!(false))]);
     let folders = query(&ws, json!({"get": "folders", "sort": "name"}));
     assert_eq!(folders["folders"], json!([{"id": id(&school, 0), "name": "Schule", "depth": 0}, {"id": id(&maths, 0), "name": "Mathe", "depth": 1}]));
     let note = query(&ws, json!({"get": "note", "id": deep["notes"][0]["id"]}));
@@ -125,7 +126,10 @@ fn the_top_level_takes_the_order_of_the_request() {
     let listed = |request: Value| column(&query(&ws, request)["notes"], "title");
     assert_eq!(listed(json!({"get": "folder", "id": null})), ["b", "a"]);
     assert_eq!(listed(json!({"get": "folder", "id": null, "sort": "name"})), ["a", "b"]);
-    assert_eq!(listed(json!({"get": "folder", "id": null, "sort": "name", "desc": true})), ["b", "a"]);
+    let backwards = json!({"get": "folder", "id": null, "sort": "name", "desc": true});
+    assert_eq!(listed(backwards.clone()), ["b", "a"]);
+    let all = query(&ws, backwards);
+    assert_eq!((&all["sort"], &all["desc"]), (&json!("name"), &json!(true)));
 }
 
 #[test]
