@@ -1,10 +1,10 @@
 //! The format of an eval case, `evals/<name>.toml` (evals/README.md): the world at the start, what the user says,
 //! and the state the world must be in at the end.
 
-use iris_agent::persona::{self, Character};
+use iris_agent::persona::Character;
 use jiff::civil::{Date, DateTime, Time};
-use serde::Deserialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 /// The clock of every case that names none: Wednesday, 2026-11-18, 14:00 in Berlin, as in the tests.
@@ -116,23 +116,23 @@ impl Default for World {
     }
 }
 
-/// The persona pack (`personas/<id>/`) and the positions of its dials, counted from 0; a dial not named stands on its
-/// default.
-#[derive(Debug, Default, Deserialize)]
+/// Who speaks, as the app sends it with a request: the persona pack (`personas/<id>/`), the form of address and the
+/// positions of the dials, counted from 0. What is not named stands on its default.
+#[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Persona {
     pub id: Option<String>,
+    pub address: Option<String>,
     pub dials: BTreeMap<String, usize>,
 }
 
 impl Persona {
-    /// The character it names. An unknown pack, dial or step is an error: the case would measure something else.
-    pub fn character(&self) -> Result<Character<'static>, String> {
-        let pack = match &self.id {
-            Some(id) => persona::get(id).ok_or_else(|| format!("world.persona: no pack `{id}` in personas/"))?,
-            None => persona::standard(),
-        };
-        self.dials.iter().try_fold(Character::new(pack), |c, (dial, step)| c.with(dial, *step)).map_err(|e| format!("world.persona: {e}"))
+    /// The `persona` of `agent_turn`. For the app a part that no longer exists falls back on its default; here it is an
+    /// error, since the case would measure something else.
+    pub fn choice(&self) -> Result<Value, String> {
+        let choice = json!(self);
+        let (_, fell_back) = Character::chosen(&choice);
+        if fell_back.is_empty() { Ok(choice) } else { Err(format!("world.persona: the packs in personas/ lack {}", json!(fell_back))) }
     }
 }
 
@@ -313,7 +313,7 @@ impl Case {
         }
         jiff::tz::TimeZone::get(&w.zone).map_err(|e| format!("world.zone {:?}: {e}", w.zone))?;
         datetime("world.now", &w.now)?;
-        w.persona.character()?;
+        w.persona.choice()?;
         for e in &w.entries {
             if !["reminder", "note", "list_item", "timer"].contains(&e.kind.as_str()) {
                 return Err(format!("world.entries: unknown kind {:?}", e.kind));
@@ -394,9 +394,10 @@ mod tests {
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[]]").contains("answer_one_of"));
         assert!(err("[[turn]]\nsay = \"x\"\n[expect]\nanswer_one_of = [[\"zehn\", \"\"]]").contains("answer_one_of"), "an empty word is in every answer");
         assert!(err("[[turn]]\nsay = \"x\"\nanswer_one_of = [[]]").contains("answer_one_of"));
-        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"nobody\" }").contains("`nobody`"));
-        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { dials = { humour = 1 } }").contains("`humour`"));
-        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"iris\", dials = { humor = 9 } }").contains("no step 9"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"nobody\" }").contains("nobody"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { dials = { humour = 1 } }").contains("humour"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"iris\", dials = { humor = 9 } }").contains("\"what\":\"step\""));
+        assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { address = \"royal\" }").contains("address"));
         assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
     }

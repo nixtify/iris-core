@@ -15,6 +15,13 @@ pub(crate) fn probe() -> Persona {
     parse(PROBE, &[("en", PROBE_EN)]).unwrap()
 }
 
+/// `persona` with its dials in every combination of their steps.
+pub(crate) fn combinations(persona: &Persona) -> Vec<Character<'_>> {
+    persona.dials().iter().fold(vec![Character::new(persona)], |all, dial| {
+        all.iter().flat_map(|c| (0..dial.steps().len()).map(|step| c.clone().with(dial.id(), step).unwrap())).collect()
+    })
+}
+
 /// The probe pack's toml with the line that starts with `key` taken out.
 fn without(key: &str) -> String {
     PROBE.lines().filter(|l| !l.starts_with(key)).collect::<Vec<_>>().join("\n")
@@ -105,4 +112,17 @@ fn a_language_without_its_own_text_gets_the_english_one() {
     let iris = standard();
     assert_eq!(iris.text("fr"), iris.text(FALLBACK));
     assert_ne!(iris.text("de"), iris.text(FALLBACK));
+}
+
+/// `tokens_max` is the number the loader checked the budget with: no position of the dials takes more, one takes as much.
+#[test]
+fn the_most_tokens_of_a_pack_hold_for_every_position_of_its_dials() {
+    let probe = probe();
+    for p in all().iter().chain([&probe]) {
+        for lang in ["de", "en", "fr"] {
+            let taken = combinations(p).iter().map(|c| tokens::estimate(&c.text(lang))).max();
+            assert_eq!(taken, Some(p.tokens_max(lang)), "{} in {lang}", p.id());
+            assert!(p.tokens_max(lang) <= config().max_tokens);
+        }
+    }
 }
