@@ -107,8 +107,11 @@ impl Engine {
 fn lasting_words(lang: &LangPack, lasting: &[Value]) -> String {
     let mut words: Vec<String> = Vec::new();
     for fact in lasting {
-        let family = fact["did"].as_str().and_then(|action| action.split('.').next()).unwrap_or_default();
-        let word = lang.messages.find(&format!("lasting.{family}")).unwrap_or_else(|| lang.messages.get("lasting.other", &[]));
+        let action = fact["did"].as_str().unwrap_or_default();
+        let family = action.split('.').next().unwrap_or_default();
+        // what an action takes away has words of its own: "der Wecker" stays when it was set, not when it was turned off
+        let word = [action, family].iter().find_map(|key| lang.messages.find(&format!("lasting.{key}")));
+        let word = word.unwrap_or_else(|| lang.messages.get("lasting.other", &[]));
         if !words.contains(&word) {
             words.push(word);
         }

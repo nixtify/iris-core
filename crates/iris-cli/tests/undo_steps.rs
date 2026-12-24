@@ -3,6 +3,7 @@
 
 use iris_cli::Session;
 use iris_core::actions::registry;
+use iris_core::tool::Risk;
 use iris_core::{Entry, EntryKind, ReplyKind, StepId};
 use jiff::Zoned;
 use serde_json::{json, Value};
@@ -424,4 +425,46 @@ fn a_sequence_that_a_request_made_goes_back_although_it_has_gone_on() {
     assert_ne!(s.store.all(None), [timer], "the second step runs");
     assert_eq!(names(&undo(&mut s)), [("Kochen", "created")]);
     assert_eq!(titles(&s), [""; 0]);
+}
+
+#[test]
+fn what_was_turned_off_or_deleted_is_not_said_to_stay() {
+    for (code, action, args, says) in [
+        ("de", "alarm.dismiss", json!({"time": "07:00"}), "Okay, rückgängig gemacht. Das bleibt aber: das Ausschalten des Weckers."),
+        ("en", "alarm.dismiss", json!({"time": "07:00"}), "Okay, undone. This stays, though: turning off the alarm."),
+        ("de", "alarm.set", json!({"time": "07:00"}), "Okay, rückgängig gemacht. Das bleibt aber: der Wecker."),
+        ("de", "stopwatch.stop", json!({}), "Okay, rückgängig gemacht. Das bleibt aber: das Anhalten der Stoppuhr."),
+        ("de", "stopwatch.reset", json!({}), "Okay, rückgängig gemacht. Das bleibt aber: das Zurücksetzen der Stoppuhr."),
+    ] {
+        let mut s = session();
+        s.lang = code.into();
+        let tomorrow: Zoned = "2026-11-19T07:00[Europe/Berlin]".parse().unwrap();
+        s.host.0.lock().unwrap().next_alarm = Some(tomorrow.timestamp().as_millisecond());
+        let before = s.engine.begin_step();
+        act(&mut s, before, "stopwatch.start", json!({}));
+        let step = s.engine.begin_step();
+        add(&mut s, step, "Milch");
+        assert_eq!(act(&mut s, step, action, args)["ok"], true, "{action}");
+        assert_eq!(s.say(if code == "de" { "Rückgängig" } else { "Undo that" }).text, says);
+    }
+}
+
+/// An action that takes something away needs words of its own, or the sentence would claim the opposite.
+#[test]
+fn every_action_that_deletes_without_a_way_back_has_its_own_words() {
+    let own_store = ["reminder.", "note.", "list.", "timer."];
+    for action in registry().all().iter().filter(|a| a.risk == Risk::Delete && !own_store.iter().any(|own| a.id.starts_with(own))) {
+        for (code, undo, neutral) in [("de", "Rückgängig", "was dabei am Handy"), ("en", "Undo that", "what happened on the phone")] {
+            let mut s = session();
+            s.lang = code.into();
+            let mut said = |id: &str| {
+                let step = s.engine.begin_step();
+                s.engine.did(step, id, &Default::default());
+                s.say(undo).text
+            };
+            let family = said(&format!("{}.other", action.id.split('.').next().unwrap()));
+            let own = said(&action.id);
+            assert!(own != family && !own.contains(neutral), "{}: {own}", action.id);
+        }
+    }
 }
