@@ -87,6 +87,21 @@ fn a_fifth_sentence_is_not_shown_whichever_way_the_others_came() {
 }
 
 #[test]
+fn a_sentence_already_said_is_not_said_again() {
+    let (story, _, sent) = turn(vec![beside("Ich sehe nach.", &[say("Ich sehe nach."), homework()]), calls(&[say("Ich sehe nach."), homework()]), text("Mathe.")]);
+    assert_eq!(story.iter().filter(|e| e.contains("interim")).count(), 1, "{story:?}");
+    assert_eq!(result(&sent[2], "c0"), json!({"ok": true}), "the model has nothing to repair");
+}
+
+#[test]
+fn a_thought_in_a_sentence_is_not_said() {
+    let (story, _, sent) = turn(vec![calls(&[say("<think>geheim</think>Ich sehe nach."), say("<think>geheim ohne Ende"), homework()]), text("Mathe.")]);
+    assert_eq!(story[0], "say 1 interim Ich sehe nach.");
+    assert!(!story.iter().any(|e| e.contains("geheim")), "{story:?}");
+    assert_eq!(result(&sent[1], "c1")["error"], "missing_field");
+}
+
+#[test]
 fn a_sentence_takes_nothing_from_the_calls_a_reply_may_make() {
     let mut made = vec![say("Ich stelle acht Timer.")];
     made.extend((1..=8).map(|i| ("timer_set", json!({"seconds": i * 60}))));
@@ -105,20 +120,26 @@ fn what_is_not_carried_out_is_no_step() {
 #[test]
 fn a_failure_in_the_middle_of_a_text_leaves_nothing_open() {
     // the connection breaks after two words
-    struct Breaks;
+    struct Breaks(Arc<Mutex<Option<iris_cloud::Chunks>>>);
     impl Transport for Breaks {
         fn execute(&self, _: HttpRequest) -> iris_cloud::Result<HttpResponse> {
             Err(iris_cloud::Error::Network)
         }
         fn stream(&self, _: HttpRequest, sink: iris_cloud::Chunks) -> iris_cloud::Result<HttpResponse> {
             sink(sse(&[json!({"content": "Morgen hast"})]).trim_end_matches("data: [DONE]\n\n").as_bytes());
+            *self.0.lock().unwrap() = Some(sink);
             Err(iris_cloud::Error::Network)
         }
     }
-    let (mut agent, heard) = heard_agent(Arc::new(Breaks));
+    let late = Arc::default();
+    let (mut agent, heard) = heard_agent(Arc::new(Breaks(Arc::clone(&late))));
     let (m, actions) = (model(), every());
     assert!(matches!(agent.start(request("Was ist morgen?", &m, &actions), &Phone::default()), Outcome::Failed { .. }));
     assert_eq!(story(&heard), ["say 1 open Morgen hast", "say 1 dropped Morgen hast"]);
+    // a host that still had bytes on their way
+    let late = late.lock().unwrap().take().unwrap();
+    assert!(!late(sse(&[json!({"content": "Morgen hast du"})]).as_bytes()));
+    assert_eq!(heard.lock().unwrap().len(), 2, "nothing begins after the end");
 }
 
 #[test]

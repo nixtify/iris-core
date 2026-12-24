@@ -17,4 +17,4 @@ memory_remember = { title = "Remember this", name = "remembering something", ref
 
 [confirm]
 "memory.forget" = { words = ["forget", "delet", "remov"], yes = "Yes, forget it" }
-"memory.remember" = { words = ["remember", "keep"] }
+"memory.remember" = { words = ["remember", "keep"], yes = "Yes, remember it" }

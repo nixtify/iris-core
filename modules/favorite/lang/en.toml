@@ -9,4 +9,4 @@
 favorite = "Favorites"
 
 [confirm]
-"favorite.run" = { words = ["open", "start", "run", "launch"] }
+"favorite.run" = { words = ["open", "start", "run", "launch"], yes = "Yes, open it" }

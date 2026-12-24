@@ -1,6 +1,7 @@
 //! The workspace across the boundary, as a screen uses it. Invented examples.
 
 use iris_ffi::{Workspace, WorkspaceError, WorkspaceListener};
+use iris_store::tags;
 use iris_store::workspace::{Origin, State};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -107,12 +108,16 @@ fn a_folder_is_listed_with_counts_previews_and_its_path() {
     let all = top(&ws);
     assert_eq!((&all["path"], column(&all["folders"], "name"), column(&all["folders"], "notes")), (&json!([]), vec![json!("Schule")], vec![json!(3)]));
     let inside = query(&ws, json!({"get": "folder", "id": id(&school, 0)}));
-    assert_eq!((&inside["path"], column(&inside["folders"], "name"), column(&inside["notes"], "title")), (&json!(["Schule"]), vec![json!("Mathe")], vec![json!("Bücher"), json!("Termine")]));
+    assert_eq!((&inside["path"], column(&inside["folders"], "name"), column(&inside["notes"], "title")), (&json!([{"id": id(&school, 0), "name": "Schule"}]), vec![json!("Mathe")], vec![json!("Bücher"), json!("Termine")]));
+    let way = json!([{"id": id(&school, 0), "name": "Schule"}, {"id": id(&maths, 0), "name": "Mathe"}]);
     let deep = query(&ws, json!({"get": "folder", "id": id(&maths, 0)}));
-    assert_eq!((&deep["path"], &deep["notes"][0]["preview"]), (&json!(["Schule", "Mathe"]), &json!("a und b")));
+    assert_eq!((&deep["path"], &deep["notes"][0]["preview"]), (&way, &json!("a und b")));
     assert!(deep["notes"][0].get("body").is_none());
+    assert_eq!([&inside, &deep].map(|folder| (&folder["sort"], &folder["desc"])), [(&json!("name"), &json!(false)), (&json!("manual"), &json!(false))]);
+    let folders = query(&ws, json!({"get": "folders", "sort": "name"}));
+    assert_eq!(folders["folders"], json!([{"id": id(&school, 0), "name": "Schule", "depth": 0}, {"id": id(&maths, 0), "name": "Mathe", "depth": 1}]));
     let note = query(&ws, json!({"get": "note", "id": deep["notes"][0]["id"]}));
-    assert_eq!((&note["path"], &note["note"]["body"]), (&json!(["Schule", "Mathe"]), &json!("# Formeln\n**a** und b")));
+    assert_eq!((&note["path"], &note["note"]["body"]), (&way, &json!("# Formeln\n**a** und b")));
 }
 
 #[test]
@@ -122,7 +127,10 @@ fn the_top_level_takes_the_order_of_the_request() {
     let listed = |request: Value| column(&query(&ws, request)["notes"], "title");
     assert_eq!(listed(json!({"get": "folder", "id": null})), ["b", "a"]);
     assert_eq!(listed(json!({"get": "folder", "id": null, "sort": "name"})), ["a", "b"]);
-    assert_eq!(listed(json!({"get": "folder", "id": null, "sort": "name", "desc": true})), ["b", "a"]);
+    let backwards = json!({"get": "folder", "id": null, "sort": "name", "desc": true});
+    assert_eq!(listed(backwards.clone()), ["b", "a"]);
+    let all = query(&ws, backwards);
+    assert_eq!((&all["sort"], &all["desc"]), (&json!("name"), &json!(true)));
 }
 
 #[test]
@@ -133,6 +141,28 @@ fn a_search_shows_where_it_found_the_words() {
     let found = query(&ws, json!({"get": "search", "text": "ausflug"}));
     assert_eq!((&found["total"], &found["hits"][0]["path"], &found["hits"][0]["note"]["title"]), (&json!(1), &json!(["Schule"]), &json!("Termine")));
     assert_eq!(found["hits"][0]["found"], json!([{"text": "Am Montag ", "hit": false}, {"text": "Ausflug", "hit": true}]));
+    assert_eq!((&found["left_out"], &query(&ws, json!({"get": "search", "text": "ausflug 8"}))["left_out"]), (&json!([]), &json!(["8"])));
+}
+
+#[test]
+fn tags_come_with_how_many_notes_carry_them() {
+    let ws = room();
+    let made = apply(&ws, json!([{"do": "note.create", "folder_id": null, "title": "a"}, {"do": "note.create", "folder_id": null, "title": "b"}]));
+    let [a, b] = [0, 1].map(|at| id(&made, at));
+    apply(&ws, json!([{"do": "note.tag", "id": a, "add": ["Schule", "Bio"]}, {"do": "note.tag", "id": b, "add": ["Schule"]}]));
+    let counted = |request: Value| column(&query(&ws, request)["tags"], "notes");
+    assert_eq!(column(&query(&ws, json!({"get": "tags", "notes": []}))["tags"], "name"), ["Bio", "Schule"]);
+    assert_eq!(counted(json!({"get": "tags", "notes": [a, b]})), [1, 2]);
+    let colors = |ws: &Workspace| column(&query(ws, json!({"get": "tags", "notes": []}))["tags"], "color");
+    assert_eq!(colors(&ws), ["", ""]);
+    let store = ws.store();
+    let school = store.try_read(|r| tags::find(r, "Schule")).unwrap().unwrap();
+    let step = store.begin_step(Origin::User, None, "").unwrap();
+    store.try_edit(&step, |e| tags::set_color(e, &school.id, "blue")).unwrap();
+    assert_eq!(colors(&ws), ["", "blue"]);
+    assert_eq!(counted(json!({"get": "tags", "notes": [b]})), [0, 1]);
+    assert_eq!(counted(json!({"get": "tags", "notes": []})), [0, 0]);
+    assert_eq!(error(&read(ws.query(json!({"get": "tags", "notes": ["weg"]}).to_string()))), "not_found");
 }
 
 #[test]
@@ -197,6 +227,17 @@ fn a_request_is_made_whole_or_not_at_all_and_names_the_field() {
     assert_eq!((error(&gone), &gone["field"]), ("not_found", &json!("changes[0].remove[0]")));
     assert_eq!(titles(&ws), ["bleibt nicht"]);
     assert!(ws.store().open_steps().unwrap().is_empty(), "a request that failed leaves no step");
+}
+
+#[test]
+fn a_name_that_is_taken_is_told() {
+    let ws = room();
+    let made = apply(&ws, json!([{"do": "folder.create", "parent_id": null, "name": "Schule"}, {"do": "folder.create", "parent_id": null, "name": "Haushalt"}]));
+    let within = apply(&ws, json!([{"do": "folder.create", "parent_id": id(&made, 1), "name": "Schule"}]));
+    for change in [json!({"do": "folder.create", "parent_id": null, "name": "Schule"}), json!({"do": "folder.place", "id": id(&within, 0), "parent_id": null})] {
+        let refused = try_apply(&ws, json!({"changes": [change]}));
+        assert_eq!((error(&refused), &refused["name"]), ("name_taken", &json!("Schule")));
+    }
 }
 
 #[test]
@@ -281,7 +322,7 @@ fn the_old_notes_and_items_come_in_once_and_stay() {
     assert_eq!(import(), json!({"ok": true, "notes": 0, "list_items": 0}));
     assert_eq!(titles(&ws), ["Idee", "Unbenannt"]);
     let inbox = query(&ws, json!({"get": "about"}))["inbox"].clone();
-    assert_eq!(query(&ws, json!({"get": "folder", "id": inbox}))["path"], json!(["Eingang"]));
+    assert_eq!(query(&ws, json!({"get": "folder", "id": inbox}))["path"], json!([{"id": inbox, "name": "Eingang"}]));
     let step = ws.store().latest_step(Origin::Import, 0, None).unwrap().unwrap();
     assert_eq!(step.state, State::Kept);
     assert_eq!(error(&read(ws.undo(step.id))), "imported");

@@ -32,6 +32,7 @@ pub(super) fn refused(error: Error) -> Value {
         Refusal::NotEmpty { content, .. } => {
             problem["content"] = content.into_iter().map(|(table, rows)| (table.name().to_string(), json!(rows))).collect::<serde_json::Map<_, _>>().into();
         }
+        Refusal::NameTaken { name, .. } => problem["name"] = json!(name),
         Refusal::Invalid { fault: Some(fault), .. } => problem["fault"] = json!(code_of(fault)),
         _ => {}
     }

@@ -15,4 +15,4 @@ calendar_create = { title = "Create an appointment …", name = "creating an app
 calendar_query = { title = "Appointments", name = "your appointments" }
 
 [confirm]
-"calendar.event" = { words = ["add", "creat", "event", "appointment", "sav"] }
+"calendar.event" = { words = ["add", "creat", "event", "appointment", "sav"], yes = "Yes, add it" }

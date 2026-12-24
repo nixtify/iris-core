@@ -331,7 +331,8 @@ model judges what the sentence means, the core whether that may count:
   other open one.
 - `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
   word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
-  for deleting. The tick needs no words.
+  for deleting. The tick needs no words. While an imported character speaks (personas/README.md, "Importing"), this goes
+  for every action: its text may tell the model to take anything for a yes.
 - A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
 - For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
   now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
@@ -784,8 +785,8 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant for the rest of the conversation.
 - **What the app does without the core**, such as an answer of its own local mode, it reports with
   `IrisCore.acted_elsewhere(action, args)`. That is a request of its own like any other.
-- **The conversation is the limit.** Nothing from before it began is taken back: `began_at` of `agent_turn`, else the
-  moment `set_workspace` was called. After a restart the workspace still knows the steps of the conversation, also those
+- **The conversation is the limit.** Nothing from before it began is taken back: `began_at` of `agent_turn`, or
+  `IrisCore.conversation_began` before a `process`, else the moment `set_workspace` was called. After a restart the workspace still knows the steps of the conversation, also those
   that wrote nothing there: each gets a step in the workspace that says what it did elsewhere. It says so from each change
   on, not only at the end, because the app may end in the middle of a request.
 

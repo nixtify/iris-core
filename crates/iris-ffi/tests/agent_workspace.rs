@@ -227,3 +227,21 @@ fn what_the_app_did_itself_is_the_last_request() {
     assert_eq!(titles(&ws), ["Milch"]);
     assert!(ws.store().open_steps().unwrap().is_empty());
 }
+
+#[test]
+fn without_the_model_undo_reaches_back_to_the_beginning_of_the_conversation_too() {
+    // the app was started again since: only the workspace still knows the step
+    let restarted = |began: Option<i64>| {
+        let (core, fake, ws) = room();
+        request(&core, &fake, &[write("Milch")]);
+        let (after, _) = setup(Vec::new());
+        after.set_workspace(ws.clone());
+        if let Some(at) = began {
+            after.conversation_began(at);
+        }
+        after.process("rückgängig".into(), "de".into());
+        titles(&ws)
+    };
+    assert_eq!(restarted(Some(NOW - 1)), [""; 0]);
+    assert_eq!(restarted(Some(NOW + 1)), ["Milch"], "a conversation that began later does not mean it");
+}

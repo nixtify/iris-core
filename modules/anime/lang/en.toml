@@ -31,6 +31,6 @@ anime_status = { title = "Change an anime status", name = "changing an anime sta
 anime_title = { title = "Look up an anime", name = "an anime" }
 
 [confirm]
-"anime.progress" = { words = ["set", "updat", "progress"] }
-"anime.status" = { words = ["set", "updat", "chang", "status"] }
-"anime.refresh" = { words = ["refresh", "updat"] }
+"anime.progress" = { words = ["set", "updat", "progress"], yes = "Yes, set it" }
+"anime.status" = { words = ["set", "updat", "chang", "status"], yes = "Yes, set it" }
+"anime.refresh" = { words = ["refresh", "updat"], yes = "Yes, refresh" }

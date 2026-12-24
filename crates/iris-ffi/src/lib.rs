@@ -347,6 +347,13 @@ impl IrisCore {
         self.engine.lock().unwrap().set_workspace(workspace.store.clone(), now);
     }
 
+    /// The running conversation began at `at_ms` (milliseconds since 1970): "undo" does not reach back further. For whatever
+    /// answers without the model; a turn of the agent brings the same as `began_at`. Call it before each
+    /// `process`, and not before [`Self::set_workspace`], which begins anew. It waits for the engine.
+    pub fn conversation_began(&self, at_ms: i64) {
+        self.engine.lock().unwrap().conversation_began(at_ms);
+    }
+
     /// Loads the network now (when the assistant opens), so the first sentence does not wait. False when it cannot be loaded.
     pub fn warm_up(&self) -> bool {
         self.brain.get().is_some()

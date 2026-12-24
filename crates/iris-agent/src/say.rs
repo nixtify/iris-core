@@ -1,6 +1,7 @@
 //! The `say` tool: a sentence for the user in the middle of the work. The core handles it itself, as it does
 //! `load_module`. Models differ: some write such a sentence beside their tool calls, which counts the same.
 
+use iris_cloud::plain::strip_thinking;
 use iris_core::tool::{Risk, Tool};
 use serde::Deserialize;
 use serde_json::json;
@@ -44,18 +45,18 @@ pub(crate) fn tool(lang: &str) -> Tool {
     }
 }
 
-/// The sentence of a call, or the code of what is wrong with it.
+/// The sentence of a call, without what the model thought in it, or the code of what is wrong with it.
 pub(crate) fn sentence(arguments: &str) -> Result<String, &'static str> {
     #[derive(Deserialize)]
     struct Args {
         text: String,
     }
     let Args { text } = serde_json::from_str(arguments).map_err(|_| "malformed")?;
-    let text = text.trim();
+    let text = strip_thinking(&text);
     match text.chars().count() {
         0 => Err("missing_field"),
         n if n > MAX_CHARS => Err("too_large"),
-        _ => Ok(text.to_string()),
+        _ => Ok(text),
     }
 }
 
@@ -69,6 +70,9 @@ mod tests {
         assert_eq!(sentence(&json!({"text": "ä".repeat(300)}).to_string()), Ok("ä".repeat(300)));
         assert_eq!(sentence(&json!({"text": "ä".repeat(301)}).to_string()), Err("too_large"));
         assert_eq!(sentence(r#"{"text": " "}"#), Err("missing_field"));
+        assert_eq!(sentence(r#"{"text": "<think>geheim</think>Ich sehe nach."}"#), Ok("Ich sehe nach.".into()));
+        assert_eq!(sentence(r#"{"text": "geheim</think> Ich sehe nach."}"#), Ok("Ich sehe nach.".into()));
+        assert_eq!(sentence(r#"{"text": "<think>geheim ohne Ende"}"#), Err("missing_field"));
         assert_eq!(sentence(r#"{"say": "Hallo"}"#), Err("malformed"));
         assert_eq!(sentence("Hallo"), Err("malformed"));
     }

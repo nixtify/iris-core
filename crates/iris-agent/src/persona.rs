@@ -5,22 +5,28 @@
 //! ([`crate::prompt`]). A language without its own text gets the English one. A turn speaks as a [`Character`]: a pack
 //! with the position of each dial.
 //!
-//! The core is fixed (docs/adr/0008, decision 17): this module only reads. The packs are compiled in by build.rs and
-//! handed out as `&'static` values without setters; no file path to them exists at run time, and no tool or module
-//! reaches them (`tests/persona_read_only.rs`). An imported pack (roadmap C6) goes through the same [`Persona::parse`].
+//! The core is fixed (docs/adr/0008, decision 17): this module only reads. The shipped packs are compiled in by build.rs and
+//! handed out without setters; no file path to them exists at run time, and no tool or module reaches them
+//! (`tests/persona_read_only.rs`). The packs the user imported are in [`imported`]; both go through one check ([`read`]).
 
-use crate::tokens;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
+use toml::Value;
 
 mod character;
 mod choice;
 mod dial;
+mod fault;
+mod fields;
+pub mod imported;
+mod letters;
+mod read;
 
 pub use character::{Character, NoSuchChoice};
 pub use choice::{Fallback, Part};
-pub use dial::{Bounds, Dial, Problem, Step};
+pub use dial::{Bounds, Dial, Step};
+pub use fault::{Fault, Place, Problem};
 
 /// The language every pack must have and every other language falls back to.
 pub const FALLBACK: &str = "en";
@@ -48,7 +54,11 @@ pub struct Config {
     pub standard: String,
     /// Most estimated tokens ([`tokens::estimate`]) of one `persona.<code>.md` with the longest text of every dial.
     pub max_tokens: usize,
+    /// Most characters of a name and of an id (of a pack or a dial).
+    pub max_name: usize,
+    pub max_id: usize,
     pub dials: Bounds,
+    pub import: imported::Limits,
 }
 
 /// How the persona addresses the user.
@@ -61,10 +71,19 @@ pub enum Address {
     Formal,
 }
 
+impl Address {
+    /// Its name in a pack and in a choice.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Informal => "informal",
+            Self::Formal => "formal",
+        }
+    }
+}
+
 /// The bounds of the disposition (roadmap C4): how far its values may move from their baseline and how many
 /// sentences it may hold. Read and checked, without effect until the disposition exists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Disposition {
     pub steps: u8,
     pub sentences: u8,
@@ -89,106 +108,28 @@ pub struct Persona {
     texts: BTreeMap<String, String>,
     /// Per language: [`Persona::tokens_max`].
     tokens_max: BTreeMap<String, usize>,
+    imported: bool,
 }
 
-/// Why a pack was refused. `pack` is its directory.
+/// Why a shipped pack was refused: everything that is wrong in it. `pack` is its directory.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    #[error("{pack}: persona.toml: {message}")]
-    Toml { pack: String, message: String },
-    #[error("{pack}: persona.toml lacks `{field}`")]
-    Missing { pack: String, field: &'static str },
-    #[error("{pack}: persona.toml: `{field}` is {value}, allowed are 0 to {max}")]
-    Range { pack: String, field: &'static str, value: u8, max: u8 },
-    #[error("{pack}: persona.toml: `{field}` is empty")]
-    Empty { pack: String, field: &'static str },
-    #[error("{pack}: persona.toml: id `{id}` is not the name of its directory")]
-    Id { pack: String, id: String },
-    #[error("{pack}: `languages` lacks \"{FALLBACK}\", the language every other one falls back to")]
-    NoFallback { pack: String },
-    #[error("{pack}: `languages` names \"{code}\", but persona.{code}.md is missing")]
-    MissingText { pack: String, code: String },
-    #[error("{pack}: persona.{code}.md is not named in `languages`")]
-    Unlisted { pack: String, code: String },
-    #[error("{pack}: persona.{code}.md is empty")]
-    EmptyText { pack: String, code: String },
-    /// `with`: the step of each dial that has the longest text, `id step`; empty for a pack without dials.
-    #[error("{pack}: persona.{code}.md with the longest step of each dial ({with}) has about {tokens} tokens, at most {max} are allowed")]
-    TooLong { pack: String, code: String, with: String, tokens: usize, max: usize },
-    /// `at`: the dial, the step and the field.
-    #[error("{pack}: persona.toml: {at} {problem}")]
-    Dial { pack: String, at: String, problem: Problem },
-}
-
-/// `persona.toml` as written; every field is checked by [`Persona::parse`].
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Raw {
-    id: Option<String>,
-    name: Option<String>,
-    address: Option<Address>,
-    #[serde(default)]
-    dial: Vec<dial::RawDial>,
-    #[serde(default)]
-    disposition: Disposition,
-    voice: Option<String>,
-    avatar: Option<String>,
-    languages: Option<Vec<String>>,
+#[error("persona pack {pack}:\n{}", fault::list(faults))]
+pub struct Refused {
+    pub pack: String,
+    pub faults: Vec<Fault>,
 }
 
 impl Persona {
-    /// Reads and checks the pack of directory `dir`: its `persona.toml` and its texts as `(code, text)`.
-    pub fn parse(dir: &str, toml: &str, texts: &[(&str, &str)], config: &Config) -> Result<Self, Error> {
-        let pack = || dir.to_string();
-        let raw: Raw = toml::from_str(toml).map_err(|e| Error::Toml { pack: pack(), message: e.message().to_string() })?;
-        let missing = |field| Error::Missing { pack: pack(), field };
-        let id = raw.id.ok_or_else(|| missing("id"))?;
-        let name = raw.name.ok_or_else(|| missing("name"))?;
-        let address = raw.address.ok_or_else(|| missing("address"))?;
-        let languages = raw.languages.ok_or_else(|| missing("languages"))?;
-        if id != dir {
-            return Err(Error::Id { pack: pack(), id });
+    /// Reads and checks the shipped pack of directory `dir`: its `persona.toml` and its texts as `(code, text)`.
+    pub fn parse(dir: &str, toml: &str, texts: &[(&str, &str)], config: &Config) -> Result<Self, Refused> {
+        let refused = |faults| Refused { pack: dir.to_string(), faults };
+        let mut table = read::table(toml).map_err(refused)?;
+        let own = texts.iter().map(|(code, text)| (code.to_string(), Value::String(text.to_string()))).collect();
+        if table.insert("text".into(), Value::Table(own)).is_some() {
+            // the text of a shipped pack is in persona.<code>.md, where it can be read as text
+            return Err(refused(vec![Place::default().field("text").is(Problem::Unknown)]));
         }
-        for (field, value) in [("name", Some(&name)), ("voice", raw.voice.as_ref()), ("avatar", raw.avatar.as_ref())] {
-            if value.is_some_and(|v| v.trim().is_empty()) {
-                return Err(Error::Empty { pack: pack(), field });
-            }
-        }
-        for (field, value, max) in [
-            ("disposition.steps", raw.disposition.steps, MAX_DISPOSITION_STEPS),
-            ("disposition.sentences", raw.disposition.sentences, MAX_DISPOSITION_SENTENCES),
-        ] {
-            if value > max {
-                return Err(Error::Range { pack: pack(), field, value, max });
-            }
-        }
-        if !languages.iter().any(|l| l == FALLBACK) {
-            return Err(Error::NoFallback { pack: pack() });
-        }
-        if let Some((code, _)) = texts.iter().find(|(code, _)| !languages.iter().any(|l| l == code)) {
-            return Err(Error::Unlisted { pack: pack(), code: code.to_string() });
-        }
-        let mut checked = BTreeMap::new();
-        for code in &languages {
-            let text = texts.iter().find(|(c, _)| c == code).map(|(_, t)| t.trim()).ok_or_else(|| Error::MissingText { pack: pack(), code: code.clone() })?;
-            if text.is_empty() {
-                return Err(Error::EmptyText { pack: pack(), code: code.clone() });
-            }
-            checked.insert(code.clone(), text.to_string());
-        }
-        let dials = dial::check(raw.dial, &languages, config).map_err(|(at, problem)| Error::Dial { pack: pack(), at, problem })?;
-        let mut tokens_max = BTreeMap::new();
-        for (code, text) in &checked {
-            // every position of the dials must fit, so the longest one of each counts
-            let longest: Vec<(&Dial, usize)> = dials.iter().map(|d| (d, d.longest(code))).collect();
-            let tokens = tokens::estimate(&character::lines(text, longest.iter().map(|(d, n)| d.steps()[*n].text(code))));
-            if tokens > config.max_tokens {
-                let with = longest.iter().map(|(d, n)| format!("{} {n}", d.id())).collect::<Vec<_>>().join(", ");
-                return Err(Error::TooLong { pack: pack(), code: code.clone(), with, tokens, max: config.max_tokens });
-            }
-            tokens_max.insert(code.clone(), tokens);
-        }
-        Ok(Self { id, name, address, dials, disposition: raw.disposition, voice: raw.voice, avatar: raw.avatar, texts: checked, tokens_max })
+        read::pack(table, config, |id| (id != dir).then_some(Problem::Directory)).map_err(refused)
     }
 
     pub fn id(&self) -> &str {
@@ -222,12 +163,19 @@ impl Persona {
         self.avatar.as_deref()
     }
 
+    /// Whether the user imported it. Then its text is the words of a stranger, and a turn that speaks as it begins as one
+    /// that has read such words ([`crate::Agent::informed`]).
+    pub fn imported(&self) -> bool {
+        self.imported
+    }
+
     /// The languages with their own text, [`FALLBACK`] among them.
     pub fn languages(&self) -> impl Iterator<Item = &str> {
         self.texts.keys().map(String::as_str)
     }
 
-    /// The pack's own text for `lang`, without its dials ([`Character::text`]), trimmed; the English one for a language the pack has no text for.
+    /// The pack's own text for `lang`, without its dials ([`Character::text`]), trimmed; the English one for a language the
+    /// pack has no text for.
     pub fn text(&self, lang: &str) -> &str {
         self.texts.get(lang).unwrap_or_else(|| &self.texts[FALLBACK])
     }
@@ -245,20 +193,20 @@ pub fn config() -> &'static Config {
     CONFIG_VALUE.get_or_init(|| toml::from_str(CONFIG).expect("personas/config.toml is valid"))
 }
 
-/// The packs compiled in, checked. A pack in `personas/` that does not pass stops the program with its error, as an
-/// invalid module does; the tests load every pack, so such a pack does not get past CI.
-pub fn all() -> &'static [Persona] {
-    static ALL: OnceLock<Vec<Persona>> = OnceLock::new();
-    ALL.get_or_init(|| SOURCES.iter().map(|s| Persona::parse(s.dir, s.toml, s.texts, config()).unwrap_or_else(|e| panic!("{e}"))).collect())
+/// The packs compiled in, checked; not the imported ones. A pack in `personas/` that does not pass stops the program with
+/// its error, as an invalid module does; the tests load every pack, so such a pack does not get past CI.
+pub fn all() -> &'static [Arc<Persona>] {
+    static ALL: OnceLock<Vec<Arc<Persona>>> = OnceLock::new();
+    ALL.get_or_init(|| SOURCES.iter().map(|s| Arc::new(Persona::parse(s.dir, s.toml, s.texts, config()).unwrap_or_else(|e| panic!("{e}")))).collect())
 }
 
 /// The compiled-in pack `id`.
-pub fn get(id: &str) -> Option<&'static Persona> {
+pub fn get(id: &str) -> Option<&'static Arc<Persona>> {
     all().iter().find(|p| p.id == id)
 }
 
 /// The pack the agent speaks as ([`Config::standard`]).
-pub fn standard() -> &'static Persona {
+pub fn standard() -> &'static Arc<Persona> {
     get(&config().standard).unwrap_or_else(|| panic!("personas/config.toml: no pack `{}` in personas/", config().standard))
 }
 

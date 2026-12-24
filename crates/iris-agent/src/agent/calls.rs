@@ -57,8 +57,11 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
                 tell(s, &call, &result);
             }
             Step::Say(text) => {
-                s.interims += 1;
-                s.events.say(&text);
+                // some models write it beside their calls and say it once more
+                if !s.interims.contains(&text) {
+                    s.events.say(&text);
+                    s.interims.push(text);
+                }
                 tell(s, &call, &json!({"ok": true}));
             }
             Step::LoadMore => {
@@ -131,13 +134,11 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
 
 /// A sentence for the user, unless there were enough of them.
 fn sentence(s: &Session, arguments: &str) -> Step {
-    if s.interims >= say::MAX_INTERIMS {
-        return Step::Refuse(json!({"ok": false, "error": "too_many"}));
-    }
     if s.veil.as_ref().is_some_and(|v| v.unresolved(arguments)) {
         return Step::Refuse(json!({"ok": false, "error": "unknown_placeholder"}));
     }
     match say::sentence(arguments) {
+        Ok(text) if s.interims.len() >= say::MAX_INTERIMS && !s.interims.contains(&text) => Step::Refuse(json!({"ok": false, "error": "too_many"})),
         Ok(text) => Step::Say(text),
         Err(error) => Step::Refuse(json!({"ok": false, "error": error})),
     }
@@ -158,7 +159,7 @@ fn decision(s: &Session, arguments: &str) -> Step {
 /// Does what the model decided, as far as the core agrees. `Some`: it was no valid yes, and the user is asked again;
 /// the value says whether for want of a word that names the action.
 fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &Desk, executor: &dyn Executor) -> Option<bool> {
-    match desk.decide(decide, &s.said, &s.lang) {
+    match desk.decide(decide, &s.said, &s.lang, s.imported) {
         Verdict::Run(open) => {
             let result = s.events.step(&open.checked.id, || open.execute(executor));
             let told = open.decided(Some(&result));
