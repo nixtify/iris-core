@@ -7,14 +7,16 @@
 //! phone will not ring for, too: it is kept, the reply says that it stays silent, and the app plans it again once it may.
 
 mod act;
+mod keep;
 mod spoken;
 
 use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
+use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, TimeOfDay, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
 use serde_json::{json, Value};
+use keep::{save, save_all};
 use spoken::Spoken;
 
 pub struct Reminder;
@@ -109,12 +111,28 @@ fn not_that_one(cx: &mut Cx) -> Option<Reply> {
 struct Draft {
     title: String,
     time: TimeExpr,
+    /// All times of day when there are several ("um 7 und um 19 Uhr"), each of them a reminder.
+    #[serde(default)]
+    times: Vec<TimeOfDay>,
     list_hint: Option<String>,
     /// Which answer is awaited: "time" or "title". Empty on the first turn.
     awaiting: String,
     /// The day that was named is not known, so the time is not complete without another.
     #[serde(default)]
     waits_for_day: bool,
+}
+
+impl Draft {
+    /// When it rings: once, or once for each of its times of day, the next one first.
+    fn moments(&self, cx: &Cx) -> Result<Vec<Resolved>, TimeError> {
+        if self.times.is_empty() {
+            return Ok(vec![resolve(&self.time, &cx.now, HalfDay::Nearest)?]);
+        }
+        let mut all = self.times.iter().map(|time| resolve(&time.on(&self.time), &cx.now, HalfDay::Nearest)).collect::<Result<Vec<_>, _>>()?;
+        all.sort_by_key(|at| at.at);
+        all.dedup_by_key(|at| at.at);
+        Ok(all)
+    }
 }
 
 fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
@@ -126,12 +144,17 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
             found.expr = found.expr.without_day();
             found.used[found.unknown.clone()].fill(true);
         }
+        Some(Unclear::Times) => {}
         Some(why) => return unclear(cx, why),
         None => {}
+    }
+    if !found.times.is_empty() || (draft.waits_for_day && found.expr.clock.is_some()) {
+        draft.times = std::mem::take(&mut found.times);
     }
     if let Some(end) = ruled_out(cx) {
         // with the time ruled out it asks; what it is about stands behind the other time
         found.expr = TimeExpr::default();
+        draft.times.clear();
         found.used = (0..norms.len()).map(|i| i < end).collect();
         found.used[end..].copy_from_slice(&scan(&norms[end..], cx.lang).used);
     }
@@ -162,8 +185,8 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     }
     draft.waits_for_day = false;
     // time first, then the name
-    let resolved = match resolve(&draft.time, &cx.now, HalfDay::Nearest) {
-        Ok(r) => r,
+    let resolved = match draft.moments(cx) {
+        Ok(all) => all,
         Err(error) => {
             let key = match (error, draft.awaiting.as_str(), draft.title.is_empty()) {
                 (TimeError::Past, _, _) => "time_past",
@@ -174,6 +197,7 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
             };
             let text = cx.msg(key, &[("title", &draft.title)]);
             draft.time = TimeExpr::default();
+            draft.times.clear();
             draft.awaiting = "time".into();
             cx.ask("create.time", json!(draft));
             return Reply::question(text);
@@ -184,7 +208,7 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
         cx.ask("create.title", json!(draft));
         return Reply::question(cx.msg("ask_title", &[]));
     }
-    save(cx, &draft, &resolved)
+    save_all(cx, &draft, &resolved)
 }
 
 /// The answer to a reminder that was offered in place of something else, such as an alarm the clock app cannot take. It may
@@ -212,72 +236,6 @@ fn create_offered(cx: &mut Cx) -> Option<Reply> {
         return Some(Reply::question(cx.msg("time_past", &[])));
     }
     Some(save(cx, &draft, &resolved))
-}
-
-fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
-    let due = at.at.as_millisecond();
-    let when = describe(at.at, &cx.now, cx.lang, at.date_only);
-    let repeat = at.repeat.as_ref().map(|r| r.code()).unwrap_or_default();
-    let title = draft.title.as_str();
-    let destination = cx.host.setting("reminder.destination").unwrap_or_else(|| "local".into());
-    let to_tasks = |cx: &Cx| {
-        let lists = cx.host.task_lists().unwrap_or_default();
-        let list_id = draft.list_hint.as_ref().and_then(|hint| lists.iter().find(|l| l.name.to_lowercase().contains(hint.as_str()) || hint.contains(&l.name.to_lowercase()))).map(|l| l.id.clone());
-        cx.host.create_task(&ExternalTask { title: title.into(), due_at: Some(due), date_only: at.date_only, list_id, repeat: repeat.clone() })
-    };
-    let to_calendar = |cx: &Cx| cx.host.create_event(&ExternalEvent { title: title.into(), start_at: due, minutes: 30, repeat: repeat.clone() });
-    let list = matches!(destination.as_str(), "tasks" | "both").then(|| to_tasks(cx));
-    // "both": the calendar only once the task app has it
-    let calendar = match (destination.as_str(), &list) {
-        ("calendar", _) | ("both", Some(Ok(_))) => Some(to_calendar(cx)),
-        _ => None,
-    };
-    let unreachable = match (&list, &calendar) {
-        (Some(Err(_)), _) => Some("tasks"),
-        (_, Some(Err(_))) => Some("calendar"),
-        _ => None,
-    };
-    let (list, calendar) = (list.and_then(Result::ok), calendar.and_then(Result::ok));
-    for (action, place) in [("task.create", &list), ("calendar.event", &calendar)] {
-        if place.is_some() {
-            cx.lasting(action, json!({"title": title}));
-        }
-    }
-    let places = json!({"list": list, "calendar": calendar, "unreachable": unreachable, "saved_in": unreachable.map(|_| "iris")});
-    let data = data::with(data::scheduled(cx, title, Some(due), &repeat), places);
-    let outside = match (&list, &calendar) {
-        _ if unreachable.is_some() => None,
-        (Some(_), Some(_)) => Some("created_both"),
-        (Some(_), None) => Some("created_tasks"),
-        (None, Some(_)) => Some("created_calendar"),
-        (None, None) => None,
-    };
-    if let Some(key) = outside {
-        let (list, calendar) = (list.unwrap_or_default(), calendar.unwrap_or_default());
-        return Reply::done(cx.msg(key, &[("title", title), ("when", &when), ("list", &list), ("calendar", &calendar)])).with_data(data);
-    }
-    let now = cx.now_ms();
-    let mut entry = Entry::new(cx.new_id(), EntryKind::Reminder, title, now, &cx.host.zone());
-    entry.due_at = Some(due);
-    entry.repeat = repeat.clone();
-    cx.store.put(entry.clone());
-    cx.remember("last", &entry.id);
-    let ring = ring::plan(cx.host, &entry);
-    let data = data::with(data, ring.facts());
-    // one that will not ring is saved, but Iris does not promise to remind of it
-    let key = match (&ring, unreachable.is_some(), repeat.is_empty()) {
-        (Ring::Silent(_), _, true) => "saved",
-        (Ring::Silent(_), _, false) => "saved_repeat",
-        (_, true, _) => "created_instead",
-        (_, false, true) => "created",
-        (_, false, false) => "created_repeat",
-    };
-    let every = at.repeat.as_ref().map(|r| r.spoken(cx.lang)).unwrap_or_default();
-    let mut text = told(cx, &ring, key, &[("title", title), ("when", &when), ("repeat", &every)]);
-    if let Some(app) = unreachable {
-        text = format!("{} {text}", cx.msg(&format!("unreachable.{app}"), &[]));
-    }
-    Reply::done(text).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![entry] })
 }
 
 /// The message `key`, and after it that the reminder will not ring, or not on time.
@@ -407,7 +365,7 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
     // the day may be a part of its title: "Verschiebe die Reise nächste Woche auf 9 Uhr"
     let unknown = cx.utt.norms()[found.unknown.clone()].join(" ");
     let in_title = !unknown.is_empty() && items.iter().any(|e| Utterance::new(&e.title, cx.lang).norm.contains(&unknown));
-    if let Some(why) = found.unclear.filter(|why| *why != Unclear::Day || !in_title) {
+    if let Some(why) = found.unclear.filter(|why| *why != Unclear::Day || !in_title || !found.times.is_empty()) {
         return unclear(cx, why);
     }
     let repeat = found.expr.repeat.as_ref().map(Repeat::code);

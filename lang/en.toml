@@ -40,6 +40,7 @@ ninety = 90
 in_words = ["in"]
 and_words = ["and"]
 clock_markers = ["at", "around", "by", "for"]
+date_markers = ["by", "for"]
 oclock = ["o'clock", "oclock"]
 moved_to = ["to"]           # from 7 to 8
 moved_by = ["by"]           # by an hour
@@ -135,7 +136,6 @@ other = '''(?x)\b(?:
  |(?:every|each)\ (?:few|couple\ of|\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty)\ (?:minutes|hours|days|weeks|months|years)
  |(?:every|each)\ (?:month|year|quarter|hour|half\ hour|minute|fortnight|holiday|school\ day)
  |bi-?weekly|fortnightly
- |at\ [\d:]+(?:\ (?:am|pm|a\.m\.|p\.m\.))?\ and\ (?:at\ )?[\d:]+\ (?:am|pm)
  |(?:for\ the\ )?next\ \w+\ (?:days|weeks)
  |of\ (?:every|each)\ month
  |(?:once|twice|(?:two|three|four|five|six)\ times)\ (?:a|per|every|each)\ (?:day|week|month|year)

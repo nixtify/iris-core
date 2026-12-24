@@ -72,6 +72,8 @@ pub struct TimeWords {
     pub in_words: Vec<String>,
     pub and_words: Vec<String>,
     pub clock_markers: Vec<String>,
+    /// Those of them that a date can follow too ("ab 7. Dezember", but "um 8 März anrufen").
+    pub date_markers: Vec<String>,
     pub oclock: Vec<String>,
     /// Between the time an alarm had and its new one: "von 7 auf 8".
     pub moved_to: Vec<String>,
@@ -325,6 +327,16 @@ pub struct Format {
     pub weekday_names: Vec<String>,
     pub month_names: Vec<String>,
     pub list_and: String,
+}
+
+impl Format {
+    /// "Montag, Mittwoch und Freitag".
+    pub fn list(&self, items: &[&str]) -> String {
+        match items {
+            [head @ .., last] if !head.is_empty() => format!("{} {} {last}", head.join(", "), self.list_and),
+            _ => items.concat(),
+        }
+    }
 }
 
 /// Texts by key, with `{name}` placeholders. Plural forms are the keys `<key>.one` and `<key>.other`.

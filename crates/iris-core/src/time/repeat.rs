@@ -59,10 +59,7 @@ impl Repeat {
     pub fn spoken(&self, lang: &LangPack) -> String {
         let named = |days: &[u8]| {
             let names: Vec<&str> = days.iter().filter_map(|d| lang.format.weekday_names.get((*d as usize).checked_sub(1)?).map(String::as_str)).collect();
-            match names.as_slice() {
-                [head @ .., last] if !head.is_empty() => format!("{} {} {last}", head.join(", "), lang.format.list_and),
-                _ => names.concat(),
-            }
+            lang.format.list(&names)
         };
         match self {
             Repeat::Days(days) if days.len() > 4 => {

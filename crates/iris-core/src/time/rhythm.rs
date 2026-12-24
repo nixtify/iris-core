@@ -1,7 +1,7 @@
 //! Reading in a sentence how something repeats: "montags", "Montag bis Freitag", "jeden Tag außer Sonntag". A rhythm that
 //! is not by weekdays ("jeden zweiten Montag") is noticed and not guessed.
 
-use super::{period_of, Clock, DayRef, Repeat, Scan, Scanner, TimeExpr};
+use super::{period_of, Clock, DayRef, Repeat, Scan, Scanner, TimeExpr, TimeOfDay};
 use crate::lang::LangPack;
 use std::ops::Range;
 
@@ -16,6 +16,8 @@ pub enum Unclear {
     Rhythm,
     /// A day that is not known: "an Heiligabend", "Mittwoch nächster Woche".
     Day,
+    /// Nothing is open but which of its [`Scan::times`] is meant: all of them.
+    Times,
 }
 
 /// What a [`Scanner`] noticed beside the time itself.
@@ -39,7 +41,9 @@ pub(super) struct Heard {
     series: bool,
     /// Something about the repetition stands behind the clock time, where another time may belong to it.
     behind_clock: bool,
-    unclear: bool,
+    /// All times of day when there are several.
+    pub(super) times: Vec<TimeOfDay>,
+    pub(super) unclear: bool,
 }
 
 /// Everything about time in `tokens`. `whole` says that the sentence is about nothing else.
@@ -77,9 +81,9 @@ fn plain(tokens: &[&str], lang: &LangPack, whole: bool, out: &[bool]) -> Scan {
         (true, _) => Some(Unclear::Rhythm),
         // from which day on something repeats is a matter of its rhythm
         (_, true) => Some(if s.expr.repeat.is_some() { Unclear::Rhythm } else { Unclear::Day }),
-        _ => None,
+        _ => (!s.heard.times.is_empty()).then_some(Unclear::Times),
     };
-    Scan { expr: s.expr, used: s.used, unclear, unknown, moved_from: s.heard.moved_from, moved_by: s.heard.moved_by }
+    Scan { expr: s.expr, used: s.used, times: s.heard.times, unclear, unknown, moved_from: s.heard.moved_from, moved_by: s.heard.moved_by }
 }
 
 pub(super) fn scanner<'a>(t: &'a [&'a str], lang: &'a LangPack) -> Scanner<'a> {
