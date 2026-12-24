@@ -5,7 +5,7 @@
 "alarm.dismiss" = "Turn off an alarm. The user is asked first."
 
 [args]
-"alarm.set.date" = "Only when the alarm is not for the next time this hour comes."
+"alarm.set.date" = "The day, if the user means one. Without days only the next time this hour comes is possible; for later offer a reminder."
 "alarm.set.repeat" = "Repetition; for certain weekdays use days instead."
 "alarm.set.days" = "Only for a repetition on certain weekdays, then without date."
 "alarm.dismiss.time" = "Which alarm; without it the next one."

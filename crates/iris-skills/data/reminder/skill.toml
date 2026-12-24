@@ -22,6 +22,10 @@ id = "create.time"
 [[intent]]
 id = "create.title"
 
+# the yes to a reminder in place of an alarm
+[[intent]]
+id = "create.offered.confirm"
+
 [[intent]]
 id = "delete.which"
 
