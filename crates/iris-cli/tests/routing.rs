@@ -60,6 +60,32 @@ fn a_repeating_reminder_is_planned_again_when_it_fires() {
     assert_eq!(again.due_at.unwrap() - first.due_at.unwrap(), 24 * 3_600_000);
 }
 
+/// The entries move to a new phone, whose list of zones can be older. The reminder goes on in the phone's own zone.
+#[test]
+fn a_repeating_reminder_goes_on_when_the_phone_does_not_know_its_zone() {
+    let mut s = Session::new(NOW, "Europe/Berlin", "de");
+    s.say("Erinnere mich täglich um 7 Uhr an die Tabletten");
+    let mut first = s.store.all(Some(EntryKind::Reminder)).remove(0);
+    first.zone = "Mars/Phobos".into();
+    s.store.put(first.clone());
+    s.host.0.lock().unwrap().now_ms = first.due_at.unwrap();
+    s.engine.fired(&first.id);
+    let again = s.store.get(&first.id).unwrap();
+    assert!(again.pending);
+    assert_eq!(again.due_at.unwrap() - first.due_at.unwrap(), 24 * 3_600_000);
+}
+
+/// The clock was set back while it rang: what rang is over and does not ring a second time.
+#[test]
+fn a_repeating_reminder_that_rang_does_not_ring_again_for_the_same_time() {
+    let mut s = Session::new(NOW, "Europe/Berlin", "de");
+    s.say("Erinnere mich täglich um 7 Uhr an die Tabletten");
+    let first = s.store.all(Some(EntryKind::Reminder)).remove(0);
+    s.host.0.lock().unwrap().now_ms = first.due_at.unwrap() - 60_000;
+    s.engine.fired(&first.id);
+    assert_eq!(s.store.get(&first.id).unwrap().due_at.unwrap() - first.due_at.unwrap(), 24 * 3_600_000);
+}
+
 #[test]
 fn a_single_reminder_is_finished_when_it_fires() {
     let mut s = Session::new(NOW, "Europe/Berlin", "de");
