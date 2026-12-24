@@ -276,7 +276,7 @@ impl Classifier for BrainClassifier {
     }
 }
 
-/// The conversation as the app tells the network about it (the fields of `iris_brain::Context`).
+/// The conversation as the app tells the network about it (the fields of `iris_brain::Context`), and its language.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct ContextJson {
@@ -289,6 +289,7 @@ struct ContextJson {
     age: i32,
     expect: String,
     slot: String,
+    lang: String,
 }
 
 /// The assistant. One per app.
@@ -338,15 +339,20 @@ impl IrisCore {
     }
 
     /// What the network makes of a sentence in its conversation (JSON of `iris_brain::Context`):
-    /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}}`.
+    /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}, "rules_out"}`.
     /// A battery question has `attr` from the sentence: `length` when it asks for the time, else `none`.
+    /// `rules_out`: the sentence (in the language `lang`), taken for the first act, names what is not meant ("nicht die
+    /// erste", "Bitte nicht nach Köln"). The network does not hear that, so the app never carries out such a sentence.
     /// `None` when the network cannot be loaded or run.
     pub fn understand(&self, text: String, context: String) -> Option<String> {
         let c: ContextJson = serde_json::from_str(&context).unwrap_or_default();
         let ctx = iris_brain::Context { last: c.last, last2: c.last2, shown: c.shown, titles: c.titles, focus: c.focus.unwrap_or(-1), has: c.has, age: c.age, expect: c.expect, slot: c.slot };
         let brain = self.brain.get()?;
         match brain.understand(&ctx, &text) {
-            Ok(u) => understanding::json(u, &text),
+            Ok(u) => {
+                let rules_out = u.acts.first().is_some_and(|act| self.engine.lock().unwrap().rules_out(&act.label, &text, &c.lang, &ctx.slot));
+                understanding::json(u, &text, rules_out)
+            }
             Err(e) => {
                 *self.brain.error.lock().unwrap() = Some(e.0);
                 None

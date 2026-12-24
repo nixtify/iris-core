@@ -14,14 +14,16 @@ struct ScoredJson<'a> {
 struct UnderstandingJson<'a> {
     acts: Vec<ScoredJson<'a>>,
     heads: BTreeMap<&'a str, ScoredJson<'a>>,
+    rules_out: bool,
 }
 
-/// `{"acts": [{"label","p"}], "heads": {"name": {"label","p"}}}`
-pub fn json(mut u: Understanding, text: &str) -> Option<String> {
+/// `{"acts": [{"label","p"}], "heads": {"name": {"label","p"}}, "rules_out"}`
+pub fn json(mut u: Understanding, text: &str, rules_out: bool) -> Option<String> {
     correct_battery(&mut u, text);
     let json = UnderstandingJson {
         acts: u.acts.iter().map(|s| ScoredJson { label: &s.label, p: s.p }).collect(),
         heads: u.heads.iter().map(|(n, s)| (n.as_str(), ScoredJson { label: &s.label, p: s.p })).collect(),
+        rules_out,
     };
     serde_json::to_string(&json).ok()
 }
@@ -45,7 +47,7 @@ mod tests {
     use std::path::Path;
 
     fn attr(u: Understanding, text: &str) -> String {
-        let json: serde_json::Value = serde_json::from_str(&json(u, text).unwrap()).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json(u, text, false).unwrap()).unwrap();
         json["heads"]["attr"]["label"].as_str().unwrap().to_string()
     }
 

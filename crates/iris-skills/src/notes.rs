@@ -1,9 +1,11 @@
 //! Notes: write one down, read them back.
 
+mod target;
+
 use crate::denied::{self, refused, Does};
 use crate::{join, strip};
 use iris_core::actions::Args;
-use iris_core::{Utterance, Card, Cx, Entry, EntryKind, Reply, Skill};
+use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill, Target, Utterance};
 use serde_json::json;
 
 pub struct Notes;
@@ -39,30 +41,14 @@ impl Skill for Notes {
                 }
             }
             // the agent only gets here after the user confirmed
-            "note.clear" => {
-                let notes = cx.store.all(Some(EntryKind::Note));
-                if notes.is_empty() {
-                    return Some(Reply::done(cx.msg("none", &[])));
-                }
-                for n in &notes {
-                    cx.store.delete(&n.id);
-                }
-                Reply::done(cx.messages.plural("deleted_all", notes.len() as i64, &[]))
-            }
-            "note.remove" => {
-                let notes = cx.store.all(Some(EntryKind::Note));
-                match crate::by_title(&notes, args.text("text")?) {
-                    Ok(note) => {
-                        let note = note.clone();
-                        cx.store.delete(&note.id);
-                        Reply::done(cx.msg("removed", &[("title", &note.title)]))
-                    }
-                    Err(crate::Miss::None) => Reply::failed(cx.msg("not_found", &[])),
-                    Err(crate::Miss::Several(_)) => Reply::failed(cx.lang.messages.get("action_unclear", &[])),
-                }
-            }
+            "note.clear" => target::clear(cx),
+            "note.remove" => target::remove(cx, args.text("text")?),
             _ => return None,
         })
+    }
+
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        target::resolve(action, args, cx)
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {

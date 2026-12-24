@@ -14,6 +14,7 @@ mod denied;
 mod device;
 mod help;
 mod lists;
+mod meant;
 mod notes;
 mod reminder;
 mod stopwatch;
