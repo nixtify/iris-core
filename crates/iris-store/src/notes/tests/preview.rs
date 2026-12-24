@@ -26,16 +26,14 @@ fn the_first_line_with_something_to_see() {
 }
 
 #[test]
-fn a_heading_that_repeats_the_title_is_passed_over() {
-    for body in ["# Einkauf\nMilch", "## **einkauf** ##\n\nMilch", "Einkauf\n===\nMilch", "Einkauf\r\n---\r\nMilch", "> # Einkauf\n> Milch"] {
+fn a_line_that_repeats_the_title_is_passed_over() {
+    for body in ["# Einkauf\nMilch", "## **einkauf** ##\n\nMilch", "Einkauf\n===\nMilch", "Einkauf\r\n---\r\nMilch", "> # Einkauf\n> Milch", "Einkauf\nMilch", "Einkauf\n\n---\nMilch", "- einkauf\nMilch"] {
         assert_eq!(line(body), "Milch", "{body:?}");
     }
-    assert_eq!(line("# Einkauf"), "");
+    assert_eq!([line("# Einkauf"), line("Einkauf")], ["", ""]);
+    // called by its first line as it stands there
+    assert_eq!(preview("# Einkauf", "# Einkauf\nMilch"), "Milch");
     assert_eq!(line("# Einkauf am Samstag\nMilch"), "Einkauf am Samstag");
-    // no heading
-    assert_eq!(line("Einkauf\nMilch"), "Einkauf");
-    assert_eq!(line("Einkauf\n\n---\nMilch"), "Einkauf");
-    assert_eq!(line("Einkauf\n***\nMilch"), "Einkauf");
 }
 
 #[test]

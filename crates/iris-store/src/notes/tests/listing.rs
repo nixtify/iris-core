@@ -99,3 +99,20 @@ fn deep_folders_are_no_problem() {
     assert_eq!(f.look(|r| contents(r, None, Sort::default())).folders[0].notes, 1);
     assert_eq!(f.look(|r| hits(r, "milch")).first[0].path, vec!["a"; 300]);
 }
+
+#[test]
+fn all_folders_come_as_a_tree_in_the_order_of_each_folder() {
+    let f = fixture();
+    let school = f.folder("Schule");
+    for path in ["Schule/Mathe", "Schule/Bio", "Schule/Mathe/Klasse 10", "Schule/Mathe/Klasse 9", "Arbeit"] {
+        f.folder(path);
+    }
+    f.note(Some(&school), "Termine", "");
+    let shown = |sort| f.look(|r| folders(r, sort)).into_iter().map(|(folder, depth)| (depth, folder.name)).collect::<Vec<_>>();
+    let tree = |lines: &[(usize, &str)]| lines.iter().map(|(depth, name)| (*depth, name.to_string())).collect::<Vec<_>>();
+    assert_eq!(shown(sorted(SortBy::Manual, false)), tree(&[(0, "Schule"), (1, "Mathe"), (2, "Klasse 10"), (2, "Klasse 9"), (1, "Bio"), (0, "Arbeit")]));
+    // the order asked for is that of the top level; every folder keeps its own
+    f.change(|e| folder::set_sort(e, &school, sorted(SortBy::Name, false)));
+    assert_eq!(shown(sorted(SortBy::Name, false)), tree(&[(0, "Arbeit"), (0, "Schule"), (1, "Bio"), (1, "Mathe"), (2, "Klasse 10"), (2, "Klasse 9")]));
+    assert_eq!(fixture().look(|r| folders(r, Sort::default())), []);
+}
