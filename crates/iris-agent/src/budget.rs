@@ -11,8 +11,8 @@ pub const RESULT: usize = 2_000;
 /// All results of one turn together: a later one gets what is left.
 pub const RESULTS: usize = 8_000;
 /// What a result gets even when nothing is left: whether it worked, why not, and how much there is. At most 48 calls of
-/// a turn are carried out, so with this too the results stay far below what a request may hold
-/// ([`crate::provider::MAX_REQUEST_BYTES`]).
+/// a turn are carried out, so with this too the results alone never fill a request
+/// ([`crate::provider::MAX_REQUEST_BYTES`]), not even when each of their characters needs a backslash there.
 pub const SMALLEST_RESULT: usize = 200;
 
 /// The most bytes whose estimate is `tokens`.
@@ -30,9 +30,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     #[test]
-    fn the_results_of_a_turn_leave_most_of_a_request_free() {
+    fn the_results_of_a_turn_alone_never_fill_a_request() {
         let most = RESULTS + MAX_ROUNDS * MAX_TOOL_CALLS * SMALLEST_RESULT;
-        assert!(bytes(most) < MAX_REQUEST_BYTES / 2, "{most}");
+        // a result is a text in the request, where a quotation mark takes two bytes
+        assert!(2 * bytes(most) < MAX_REQUEST_BYTES, "{most}");
         assert_eq!((tokens::estimate(&"a".repeat(bytes(7))), tokens::estimate(&"a".repeat(bytes(7) + 1))), (7, 8));
     }
 

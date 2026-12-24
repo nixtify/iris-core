@@ -107,6 +107,15 @@ fn eight_large_results_share_the_room_of_the_turn_and_none_is_an_empty_list() {
 }
 
 #[test]
+fn results_that_fit_whole_use_up_the_room_too() {
+    let whole = json!({"ok": true, "events": events(70)});
+    assert!((bytes(RESULT) * 3 / 4..bytes(RESULT)).contains(&whole.to_string().len()));
+    let (_, sent) = turn(&[&vec![show(); 8]], &Fixed(vec![("calendar.show", whole)]));
+    let cut: Vec<bool> = results(&sent[1]).iter().map(|r| r.get("load_more").is_some()).collect();
+    assert!(!cut[0] && !cut[1] && cut[5..] == [true; 3], "{cut:?}");
+}
+
+#[test]
 fn six_rounds_of_reading_on_end_with_no_room_and_never_with_limit() {
     let phone = Fixed(vec![("calendar.show", json!({"ok": true, "events": events(3_000)}))]);
     let on = [more("calendar_show_1")];
