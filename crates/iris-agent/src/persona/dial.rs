@@ -191,8 +191,8 @@ pub(super) fn shown_problem(text: &str, max: usize) -> Option<Problem> {
     }
 }
 
-/// The texts of `raw` at the place `at`, trimmed: one in each of `languages`, none in another, each without hidden characters
-/// and without what `problem` finds.
+/// The texts of `raw` at the place `at`, trimmed: one in each of `languages`, none in another, each without what keeps
+/// the user from seeing all of it and without what `problem` finds.
 pub(super) fn localized(mut raw: Table, languages: &[String], at: &Place, problem: impl Fn(&str) -> Option<Problem>) -> (Localized, Vec<Fault>) {
     let (mut texts, mut faults) = (Localized::new(), Vec::new());
     for code in languages {
@@ -200,7 +200,7 @@ pub(super) fn localized(mut raw: Table, languages: &[String], at: &Place, proble
             None => Err(Problem::Missing),
             Some(Value::String(text)) => {
                 let text = text.trim();
-                letters::first_hidden(text).map(|code| Problem::Hidden { code }).or_else(|| problem(text)).map_or(Ok(text.to_string()), Err)
+                letters::problem(text).or_else(|| problem(text)).map_or(Ok(text.to_string()), Err)
             }
             Some(_) => Err(Problem::Kind { expected: "text" }),
         };

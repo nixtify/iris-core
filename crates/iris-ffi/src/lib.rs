@@ -19,7 +19,7 @@ mod understanding;
 mod workspace;
 
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
-pub use persona::personas;
+pub use persona::{persona_check, personas, personas_load};
 pub use workspace::{Workspace, WorkspaceError, WorkspaceListener};
 
 /// What the device offers the core. Implemented by the app.

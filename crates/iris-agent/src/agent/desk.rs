@@ -146,7 +146,7 @@ impl Open {
     /// What the user's sentence says about this action, in the language of the request or the one it was asked in.
     fn heard(&self, said: &str, lang: &str) -> Heard {
         let [a, b] = [lang, self.lang.as_str()].map(|l| heard(&self.question.action, &self.question.args, said, l));
-        Heard { names: a.names || b.names, doubtful: a.doubtful || b.doubtful, against: a.against || b.against }
+        Heard { names: a.names || b.names, this_one: a.this_one || b.this_one, doubtful: a.doubtful || b.doubtful, against: a.against || b.against }
     }
 }
 
@@ -328,8 +328,10 @@ impl Desk {
         let heard = open.heard(said, lang);
         let named = claimed && heard.names;
         // a yes to something Iris did not ask last counts only when it can mean nothing else
-        let meant = open.was_asked || (named && open.question.consent.is_none() && p.open.iter().filter(|o| !o.lapsed && o.heard(said, lang).names).count() == 1);
-        let must_name = imported || needs_naming(open.question.risk);
+        let only_this = || p.open.iter().filter(|o| !o.lapsed && o.heard(said, lang).this_one).count() == 1;
+        let meant = open.was_asked || (claimed && heard.this_one && open.question.consent.is_none() && only_this());
+        // also when the user has gone on to another character since
+        let must_name = imported || open.paused.session.imported || needs_naming(open.question.risk);
         // the model may take a no for a yes: where that cannot be taken back, the sentence must not hold one
         let final_step = must_name || open.question.consent.is_some();
         if meant && (named || !must_name) && !heard.doubtful && !(final_step && heard.against) {
