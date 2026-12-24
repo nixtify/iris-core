@@ -11,7 +11,8 @@
 //! Hiding and showing again gives the same text, letter by letter: a passage the model quotes back is still found, and
 //! "will" does not become "Will" because of a contact. Therefore each spelling has a placeholder of its own.
 
-use crate::provider::{Message, Reply, ToolCall};
+use crate::agent::room::{asked_for, origin, LOAD_MORE};
+use crate::provider::{FunctionCall, Message, Reply, ToolCall};
 use crate::select;
 use crate::stream::TextSink;
 use iris_core::actions::registry;
@@ -145,7 +146,7 @@ impl Veil {
                 Message::System { .. } => message.clone(),
                 Message::User { content } => Message::User { content: self.hide(content) },
                 Message::Assistant { content, tool_calls } => {
-                    plain = tool_calls.iter().filter(|c| plain_result(&c.function.name)).map(|c| c.id.as_str()).collect();
+                    plain = tool_calls.iter().filter(|c| plain_result(&c.function)).map(|c| c.id.as_str()).collect();
                     let calls = tool_calls.iter().map(|c| with_arguments(c, self.hide_json(&c.function.arguments))).collect();
                     Message::Assistant { content: content.as_deref().map(|t| self.hide(t)), tool_calls: calls }
                 }
@@ -247,9 +248,11 @@ pub(crate) fn around<E>(
     Ok(reader.reply(reply))
 }
 
-/// Whether the results of this function go to the model as they are: its module says so, or they hold no data
-/// (`load_module`, which answers with names of tools and guidance).
-fn plain_result(function: &str) -> bool {
+/// Whether the result of this call goes to the model as it is: its module says so, or it holds no data (`load_module`,
+/// which answers with names of tools and guidance). The rest of a cut result is treated as its beginning was.
+fn plain_result(call: &FunctionCall) -> bool {
+    let id = (call.name == LOAD_MORE).then(|| asked_for(&call.arguments)).flatten();
+    let function = id.as_deref().and_then(origin).unwrap_or(&call.name);
     let module = || modules::get(registry().by_name(function)?.family());
     function == select::LOAD || module().is_some_and(|m| m.plain_results)
 }
