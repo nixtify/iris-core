@@ -10,6 +10,9 @@
 "alarm.set.days" = "Nur für eine Wiederholung an bestimmten Wochentagen, dann ohne date."
 "alarm.dismiss.time" = "Welcher Wecker; ohne Angabe der nächste."
 
+[steps]
+alarm = "Wecker"
+
 [labels]
 alarm_list = { title = "Meine Wecker", name = "deine Wecker" }
 alarm_next = { title = "Nächster Wecker", name = "deinen nächsten Wecker" }

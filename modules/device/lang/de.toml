@@ -8,3 +8,6 @@
 "device.volume.percent" = "Nur mit change set."
 "device.volume.ring" = "true für den Klingelton, sonst Medien."
 "device.brightness.percent" = "Nur mit change set."
+
+[steps]
+device = "Geräteeinstellung"

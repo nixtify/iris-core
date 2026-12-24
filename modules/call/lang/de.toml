@@ -4,6 +4,9 @@
 [args]
 "call.start.contact" = "Name des Kontakts; steht er in einem Ergebnis, wörtlich von dort."
 
+[steps]
+call = "Anruf"
+
 [labels]
 call = { title = "Anrufen …", name = "jemanden anrufen" }
 

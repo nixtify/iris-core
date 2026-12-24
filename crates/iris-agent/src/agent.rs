@@ -2,13 +2,14 @@
 
 use crate::confirm::words as confirming;
 use crate::confirm::{Question, Refused};
+use crate::events::{Events, Said};
 use crate::guidance;
 use crate::history::{self, Earlier};
 use crate::model::ModelRef;
 use crate::persona::{self, Character};
 use crate::prompt;
+use crate::say;
 use crate::select;
-use crate::stream::TextSink;
 use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
 use crate::veil::{self, Privacy, Veil};
 use crate::Error;
@@ -63,9 +64,9 @@ pub trait Executor {
 
     /// Carries out calls that only look something up on the host and wait for nobody: one result per action, in the
     /// order of `actions`. A host whose lookups may overlap can carry them out at the same time; by default they run
-    /// one after the other.
-    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
-        actions.iter().map(|a| self.execute(a, None)).collect()
+    /// one after the other. Each is carried out within [`Events::step`], so that the user sees it when it really runs.
+    fn execute_reads(&self, actions: &[Checked], events: &Events) -> Vec<Value> {
+        actions.iter().map(|a| events.step(&a.id, || self.execute(a, None))).collect()
     }
 
     /// Before anything happens, and without changing anything: whether the user must be asked, and about what. `ask`:
@@ -97,9 +98,6 @@ pub struct Request<'a> {
     /// The modules the local network finds likely ([`select::likely`]). Their tools and the base modules' are sent at
     /// first; the model loads any other module of `actions` with `load_module`.
     pub likely: &'a [String],
-    /// Streams each model reply: gets the text written so far, whole each time. Text before a tool call is shown too
-    /// and replaced by the next reply's. `None`: the replies come whole.
-    pub on_text: Option<TextSink>,
     /// The names the model must not read ([`crate::veil`]). `None`: it reads everything as it is.
     pub privacy: Option<&'a Privacy>,
 }
@@ -143,7 +141,9 @@ struct Session {
     loadable: Vec<(String, Vec<String>)>,
     allowed: Vec<String>,
     guidance: guidance::Source,
-    on_text: Option<TextSink>,
+    events: Events,
+    /// Sentences before the answer so far ([`say::MAX_INTERIMS`]).
+    interims: usize,
     now: Zoned,
     messages: Vec<Message>,
     /// Calls of the model's last reply that are not answered yet.
@@ -176,17 +176,24 @@ pub struct Agent {
     left_out: Vec<String>,
     informed: bool,
     character: Character<'static>,
+    events: Events,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>, desk: Arc<Desk>) -> Self {
-        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, character: Character::new(persona::standard()) }
+        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, character: Character::new(persona::standard()), events: Events::default() }
     }
 
     /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
     /// waits for a confirmation goes on as the character it began with.
     pub fn speak_as(&mut self, character: Character<'static>) {
         self.character = character;
+    }
+
+    /// Who hears what happens in the turns from now on, also in one that goes on after a confirmation. With a listener the
+    /// model's replies are streamed; without one they come whole.
+    pub fn report_to(&mut self, events: Events) {
+        self.events = events;
     }
 
     /// Starts a turn. Open confirmations stay open: the model is told about them and says in its first reply whether
@@ -230,7 +237,8 @@ impl Agent {
             loadable,
             allowed,
             guidance: self.guidance,
-            on_text: request.on_text,
+            events: self.events.clone(),
+            interims: 0,
             now,
             messages,
             queue: VecDeque::new(),
@@ -276,7 +284,7 @@ impl Agent {
     /// off the desk by now, nothing happens.
     pub fn carry_out(&mut self, id: &str, executor: &dyn Executor) -> Result<Outcome, Refused> {
         let open = self.desk.take_ticked(id)?;
-        let result = open.execute(executor);
+        let result = self.events.step(&open.checked.id, || open.execute(executor));
         let told = open.told(&result);
         let Open { checked, paused, .. } = *open;
         Ok(self.resume(paused, |s, call| finished(s, call, checked, result, Some(&told)), executor))
@@ -295,6 +303,7 @@ impl Agent {
         let Paused { mut session, call, stale } = paused;
         self.left_out.clone_from(&session.left_out);
         self.informed = session.informed;
+        session.events = self.events.clone();
         answer(&mut session, &call);
         // the user's words have been answered: what the model makes of them now comes too late
         session.may_decide = false;
@@ -340,18 +349,26 @@ impl Agent {
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
             sent.extend(s.room.tool(&s.lang));
+            sent.push(say::tool(&s.lang));
             if s.may_decide && s.rounds == 1 {
                 sent.push(confirming::tool(&s.lang));
             }
             let (transport, m) = (self.transport.as_ref(), &s.model);
-            let reply = veil::around(s.veil.as_mut(), &s.messages, s.on_text.clone(), |messages, on_text| match on_text {
+            let reply = veil::around(s.veil.as_mut(), &s.messages, s.events.text(), |messages, on_text| match on_text {
                 Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, messages, &sent, &s.options, sink),
                 None => provider::complete(transport, &m.provider, &m.model, messages, &sent, &s.options),
             });
             let reply = match reply {
                 Ok(r) => r,
-                Err(e) => return failed(e, s.done),
+                Err(e) => {
+                    s.events.close(None, Said::Dropped);
+                    return failed(e, s.done);
+                }
             };
+            let said = if reply.tool_calls.is_empty() { Said::Answer } else { Said::Interim };
+            if s.events.close(reply.text.as_deref(), said) && said == Said::Interim {
+                s.interims += 1;
+            }
             s.messages.push(Message::Assistant { content: reply.text.clone(), tool_calls: reply.tool_calls.clone() });
             if reply.tool_calls.is_empty() {
                 return match reply.text {

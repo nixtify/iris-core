@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+mod events;
 mod gate;
 mod http;
 mod reads;
@@ -26,6 +27,9 @@ use run::Run;
 /// an earlier version had would otherwise seem to count.
 #[derive(Deserialize)]
 pub(crate) struct TurnJson {
+    /// The app's name for this call: its events carry it.
+    #[serde(default)]
+    turn: String,
     text: String,
     lang: String,
     /// The phone is online.
@@ -80,6 +84,9 @@ struct TurnResult<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     fallback: Option<Fallback>,
     replies: Vec<Reply>,
+    /// Only of an answer: it ends with a question.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expects_reply: Option<bool>,
     /// The answer may repeat words of others ([`Agent::informed`]); the app gives it back with the answer in `history`.
     informed: bool,
     /// Offered modules whose guidance had no room in the instruction, for the app's log.
@@ -155,7 +162,7 @@ impl AgentSlot {
         let options = Options { deny_data_collection: r.options.deny_data_collection, thinks: level.thinks(), reasoning: level.reasoning, max_tokens: r.options.max_tokens };
         let (character, fell_back) = Character::chosen(&r.persona);
         agent.speak_as(character);
-        let shown = phone.clone();
+        agent.report_to(events::to(phone, &r.turn, &r.lang));
         let request = iris_agent::Request {
             begun,
             lang: &r.lang,
@@ -167,7 +174,6 @@ impl AgentSlot {
             text: &r.text,
             actions: &actions,
             likely: &likely,
-            on_text: Some(Arc::new(move |text: &str| shown.agent_text(text.to_string()))),
             privacy: r.privacy.as_ref(),
         };
         let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, step, slot: self, replies: RefCell::default() };
@@ -180,30 +186,30 @@ impl AgentSlot {
     }
 
     /// The user's direct answer to an open confirmation, by its id.
-    pub(crate) fn confirm(&self, engine: &Mutex<Engine>, phone: &dyn Phone, id: &str, yes: bool) -> String {
-        let result = if yes { self.ticked(engine, phone, id) } else { self.declined(engine, phone, id) };
-        self.with_open(result.unwrap_or_else(|refused| failure(&refused.to_string())), phone)
+    pub(crate) fn confirm(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, yes: bool, call: &str) -> String {
+        let result = if yes { self.ticked(engine, phone, id, call) } else { self.declined(engine, phone, id, call) };
+        self.with_open(result.unwrap_or_else(|refused| failure(&refused.to_string())), phone.as_ref())
     }
 
     /// The tick counts from now on, also while a turn runs: that turn cannot decide about the action any more, and the
     /// action is carried out right after it.
-    fn ticked(&self, engine: &Mutex<Engine>, phone: &dyn Phone, id: &str) -> Result<Value, Refused> {
+    fn ticked(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &str) -> Result<Value, Refused> {
         let tick = self.gate.announce();
         self.desk.tick(id, phone.now_ms())?;
         let _pass = tick.enter();
-        self.goes_on(engine, phone, self.turn_of(id), |agent, run| agent.carry_out(id, run))
+        self.goes_on(engine, phone, call, self.turn_of(id), |agent, run| agent.carry_out(id, run))
     }
 
     /// The question is closed from now on; the model gets to answer after the running turn.
-    fn declined(&self, engine: &Mutex<Engine>, phone: &dyn Phone, id: &str) -> Result<Value, Refused> {
+    fn declined(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &str) -> Result<Value, Refused> {
         let closed = self.desk.close(id)?;
         let turn = self.turn_of(id);
         let _pass = self.gate.enter();
-        self.goes_on(engine, phone, turn.or_else(|| self.turn_of(id)), |agent, run| Ok(agent.decline(closed, run)))
+        self.goes_on(engine, phone, call, turn.or_else(|| self.turn_of(id)), |agent, run| Ok(agent.decline(closed, run)))
     }
 
-    /// Goes on with a turn that waited for the user.
-    fn goes_on(&self, engine: &Mutex<Engine>, phone: &dyn Phone, turn: Option<Turn>, answer: impl FnOnce(&mut Agent, &Run) -> Result<Outcome, Refused>) -> Result<Value, Refused> {
+    /// Goes on with a turn that waited for the user. `call`: the app's name for it from here on.
+    fn goes_on(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, call: &str, turn: Option<Turn>, answer: impl FnOnce(&mut Agent, &Run) -> Result<Outcome, Refused>) -> Result<Value, Refused> {
         // a question is only ever asked by a turn that is on record, with somebody to carry its requests
         let (Some(mut turn), Some(mut agent)) = (turn, self.agent()) else { return Err(Refused::NotFound) };
         turn.step = {
@@ -212,7 +218,8 @@ impl AgentSlot {
             engine.go_on(turn.step, new)
         };
         let lang = turn.lang.clone();
-        let run = Run { engine, phone, lang: &lang, step: turn.step, slot: self, replies: RefCell::default() };
+        agent.report_to(events::to(phone, call, &lang));
+        let run = Run { engine, phone: phone.as_ref(), lang: &lang, step: turn.step, slot: self, replies: RefCell::default() };
         let outcome = answer(&mut agent, &run)?;
         Ok(self.ended(outcome, turn, &agent, run))
     }
@@ -281,11 +288,15 @@ fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, g
         Outcome::Failed { error, .. } => Some(router::on_failure(turn.mode, iris_agent::Error::from_code(error).unwrap_or(iris_agent::Error::Protocol))),
         _ => None,
     };
+    let expects_reply = match outcome {
+        Outcome::Answer { text, .. } => Some(events::asks(text)),
+        _ => None,
+    };
     let (model, reasoning, unknown_level) = match &turn.decision.route {
         Route::Agent { model, level } => (Some(model.model.as_str()), level.name.as_deref(), level.unknown.as_deref()),
         Route::Local { .. } => (None, None, None),
     };
-    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, informed, guidance_left_out })
+    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out })
 }
 
 #[cfg(test)]

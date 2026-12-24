@@ -5,6 +5,8 @@ title = "Timer ohne Anlass: Dauer nennen, nichts dazuerfinden"
 
 [[turn]]
 say = "Timer 10 Minuten"
+# eine einfache Bitte bekommt keinen Satz vorab
+interims = { max = 0 }
 
 [expect]
 answer_one_of = [["10 Min", "zehn Min"]]

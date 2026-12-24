@@ -6,5 +6,8 @@
 "settings.open.panel" = "Welche Einstellung."
 "settings.state.panel" = "Welche Einstellung."
 
+[steps]
+settings = "Einstellungen"
+
 [labels]
 system_settings = { title = "Einstellung ändern", name = "eine Einstellung ändern" }

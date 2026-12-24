@@ -17,6 +17,9 @@
 "anime.progress.episode" = "Die zuletzt gesehene Folge."
 "anime.status.title" = "Titel der Serie; steht er in einem Ergebnis, wörtlich von dort."
 
+[steps]
+anime = "Anime"
+
 [labels]
 anime_airing = { title = "Anime-Folgen", name = "Anime heute" }
 anime_behind = { title = "Anime im Rückstand", name = "Anime, bei denen du hinterher bist" }

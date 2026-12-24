@@ -1,5 +1,8 @@
 [tools]
 "battery.show" = "Say the battery level."
 
+[steps]
+battery = "Battery"
+
 [labels]
 battery = { title = "Battery level", name = "the battery level" }

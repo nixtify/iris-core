@@ -4,3 +4,6 @@
 [args]
 "convert.units.from" = "Einheit als Wort in der Sprache des Nutzers."
 "convert.units.to" = "Einheit als Wort in der Sprache des Nutzers."
+
+[steps]
+convert = "Umrechnung"

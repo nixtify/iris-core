@@ -1,2 +1,5 @@
 [tools]
 "entry.undo" = "Alles rückgängig machen, was Iris bei der Bitte vor dieser geändert hat: Erinnerungen, Listen, Notizen, Timer, Einstellungen."
+
+[steps]
+entry = "Rückgängig"

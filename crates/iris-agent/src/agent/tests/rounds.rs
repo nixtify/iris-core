@@ -6,7 +6,7 @@ use crate::provider::MAX_REPLY_CALLS;
 
 /// Keeps which actions were handed over together: one entry per step, a lookup group or a single action.
 #[derive(Default)]
-struct Steps {
+pub(super) struct Steps {
     steps: Mutex<Vec<Vec<String>>>,
     /// Actions the user marked "ask first".
     ask: Vec<&'static str>,
@@ -34,9 +34,9 @@ impl Executor for Steps {
         self.steps.lock().unwrap().push(vec![action.id.clone()]);
         self.answer(action)
     }
-    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
+    fn execute_reads(&self, actions: &[Checked], events: &Events) -> Vec<Value> {
         self.steps.lock().unwrap().push(actions.iter().map(|a| a.id.clone()).collect());
-        actions.iter().map(|a| self.answer(a)).collect()
+        actions.iter().map(|a| events.step(&a.id, || self.answer(a))).collect()
     }
     fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {
         let ask = ask || self.ask.contains(&action.id.as_str());
@@ -169,7 +169,7 @@ fn a_streamed_reply_has_the_same_limits() {
         Arc::new(Streamed { replies: Mutex::new(VecDeque::from([sse(&pieces), sse(&[json!({"content": "Erledigt."})])])), sent: Mutex::new(Vec::new()) })
     };
     let (m, actions) = (model(), every());
-    let turn = |transport: Arc<Streamed>| new_agent(transport).start(Request { on_text: Some(Arc::new(|_: &str| {})), ..request("Stell viele Timer", &m, &actions) }, &Phone::default());
+    let turn = |transport: Arc<Streamed>| heard_agent(transport).0.start(request("Stell viele Timer", &m, &actions), &Phone::default());
     let transport = streamed(9);
     let outcome = turn(transport.clone());
     assert_only_the_first_eight_ran(&outcome, &transport.sent.lock().unwrap()[1], 9);

@@ -6,6 +6,7 @@ use super::{Done, Executor, Prepared, Session};
 use crate::confirm::words::{Decide, DECIDE};
 use crate::days;
 use crate::provider::{Message, ToolCall};
+use crate::say::{self, SAY};
 use crate::select;
 use iris_core::actions::{registry, Checked, Rejection};
 use iris_core::tool::Risk;
@@ -16,6 +17,8 @@ enum Step {
     /// Not carried out; the model gets this result.
     Refuse(Value),
     Load,
+    /// A sentence for the user.
+    Say(String),
     /// The next part of a result that was cut.
     LoadMore,
     /// Looks something up on the host: may run together with the lookups next to it.
@@ -53,6 +56,11 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
                 let result = load(s, &call.function.arguments);
                 tell(s, &call, &result);
             }
+            Step::Say(text) => {
+                s.interims += 1;
+                s.events.say(&text);
+                tell(s, &call, &json!({"ok": true}));
+            }
             Step::LoadMore => {
                 // what other people wrote can be in the rest as much as in the beginning
                 s.results = true;
@@ -76,6 +84,10 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
 fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     if s.left == 0 {
         return Step::Refuse(json!({"ok": false, "error": "too_many_calls"}));
+    }
+    // has a limit of its own, so that talking takes nothing from the work
+    if call.function.name == SAY {
+        return sentence(s, &call.function.arguments);
     }
     s.left -= 1;
     if call.function.name == select::LOAD {
@@ -117,6 +129,20 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     }
 }
 
+/// A sentence for the user, unless there were enough of them.
+fn sentence(s: &Session, arguments: &str) -> Step {
+    if s.interims >= say::MAX_INTERIMS {
+        return Step::Refuse(json!({"ok": false, "error": "too_many"}));
+    }
+    if s.veil.as_ref().is_some_and(|v| v.unresolved(arguments)) {
+        return Step::Refuse(json!({"ok": false, "error": "unknown_placeholder"}));
+    }
+    match say::sentence(arguments) {
+        Ok(text) => Step::Say(text),
+        Err(error) => Step::Refuse(json!({"ok": false, "error": error})),
+    }
+}
+
 /// A decision about an open confirmation counts only in the first reply to the user's message. Later the model has read
 /// results, and whatever they say, only the user can agree.
 fn decision(s: &Session, arguments: &str) -> Step {
@@ -134,7 +160,7 @@ fn decision(s: &Session, arguments: &str) -> Step {
 fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &Desk, executor: &dyn Executor) -> Option<bool> {
     match desk.decide(decide, &s.said, &s.lang) {
         Verdict::Run(open) => {
-            let result = open.execute(executor);
+            let result = s.events.step(&open.checked.id, || open.execute(executor));
             let told = open.decided(Some(&result));
             finished(s, call, open.checked, result, Some(&told));
         }
@@ -182,7 +208,7 @@ fn load(s: &mut Session, arguments: &str) -> Value {
 }
 
 fn run(s: &mut Session, call: &ToolCall, checked: Checked, executor: &dyn Executor) {
-    let result = executor.execute(&checked, None);
+    let result = s.events.step(&checked.id, || executor.execute(&checked, None));
     finished(s, call, checked, result, None);
 }
 
@@ -193,7 +219,7 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
     }
     let (calls, actions): (Vec<ToolCall>, Vec<Checked>) = reads.into_iter().unzip();
     // every call gets a result, whatever the executor returns
-    let results = executor.execute_reads(&actions).into_iter().chain(std::iter::repeat_with(|| json!({"ok": false, "error": "failed"})));
+    let results = executor.execute_reads(&actions, &s.events).into_iter().chain(std::iter::repeat_with(|| json!({"ok": false, "error": "failed"})));
     for ((call, checked), result) in calls.iter().zip(actions).zip(results) {
         finished(s, call, checked, result, None);
     }

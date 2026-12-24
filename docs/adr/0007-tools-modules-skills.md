@@ -23,7 +23,7 @@
 - **Venice end-to-end encryption is dropped** as a provider: its models offer no native tool calls, and Iris uses Venice's private (non-E2EE) models instead. Removing its code (`iris-cloud` with `dcap-qvl`, the Android CMake part, `docs/VENICE_E2EE.md`) is decided and still open.
 - `plan::route` was replaced by `iris_agent::router`; the JSON plan of contract v2 was removed.
 - **Only the likely tools are sent** (`iris_agent::select`): the base modules, the modules of the local network's likeliest labels and `load_module` for the rest, instead of every tool (about 85 % fewer input tokens). A module's `SKILL.md` goes with its tools (`iris_agent::guidance`): in the system instruction for the modules offered from the start, in the result of `load_module` for the others. The model does not pick skills by name.
-- **Streaming** is built: each model reply arrives as server-sent events through `Http::stream`, and `Phone::agent_text` shows the text so far.
+- **Streaming** is built: each model reply arrives as server-sent events through `Http::stream`, and `Phone::agent_event` shows the text so far and the steps (0008, decision 11).
 - **Names can be hidden** from the model (`iris_agent`, `veil.rs`; docs/AI_INTEGRATION.md): the app sends what is private with the request, and the loop replaces it on the way out and back.
 - **Not built yet:** the text fallback for models without tool support.
 

@@ -10,6 +10,9 @@
 "alarm.set.days" = "Only for a repetition on certain weekdays, then without date."
 "alarm.dismiss.time" = "Which alarm; without it the next one."
 
+[steps]
+alarm = "Alarms"
+
 [labels]
 alarm_list = { title = "My alarms", name = "your alarms" }
 alarm_next = { title = "Next alarm", name = "your next alarm" }

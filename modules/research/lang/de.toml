@@ -3,3 +3,6 @@
 
 [args]
 "research.ask.question" = "Die Frage, vollständig und für sich verständlich."
+
+[steps]
+research = "Recherche"

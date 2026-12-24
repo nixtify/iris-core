@@ -13,8 +13,10 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 mod confirm;
+mod steps;
 
 pub use confirm::{confirm_words, ConfirmWords};
+pub use steps::step_word;
 
 /// The text of one module as compiled in.
 pub struct ModuleSource {
@@ -51,6 +53,9 @@ pub struct Words {
     /// Action id: how the user names it when saying yes to it.
     #[serde(default)]
     pub confirm: HashMap<String, ConfirmWords>,
+    /// The module's id, or an action id where that says more: what Iris works on, in a word ([`step_word`]).
+    #[serde(default)]
+    pub steps: HashMap<String, String>,
 }
 
 /// The words for one label of the local network.
@@ -173,6 +178,9 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
             if let Some(problem) = problem {
                 return Err(format!("modules/{dir}/lang/{code}.toml: [confirm] {key}: {problem}"));
             }
+        }
+        if let Some(problem) = w.steps.iter().find_map(|(key, word)| steps::problem(&id, &actions, key, word)) {
+            return Err(format!("modules/{dir}/lang/{code}.toml: [steps] {problem}"));
         }
         words.insert(code.to_string(), w);
     }
