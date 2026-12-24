@@ -227,10 +227,21 @@ impl Text for Vec<(bool, String)> {
     }
 }
 
+/// Puts one note into another.
+fn merge_any(open: &OpenDraft, dice: &mut Dice) -> Result<()> {
+    let notes = ids(&open.copy, Table::Note);
+    let (Some(from), Some(into)) = (dice.pick(&notes), dice.pick(&notes)) else { return Ok(()) };
+    match open.try_edit(|e| merge(e, &[&from], &into)) {
+        Err(refusal::Error::Store(error)) => Err(error),
+        // it was the same note
+        _ => Ok(()),
+    }
+}
+
 /// Everything that differs between the two states is in the diff, and nothing else.
 #[test]
 fn the_diff_is_the_difference_between_the_two_states() {
-    let mut seen = 0;
+    let (mut seen, mut merged, mut lost) = (0, 0, 0);
     for seed in 1..80 {
         let (f, mut dice): (Fixture, Dice) = started(seed);
         let start = rows(&f);
@@ -238,7 +249,7 @@ fn the_diff_is_the_difference_between_the_two_states() {
         run(&f, &mut dice, 6, |dice| f.edit(&step, |e| mix(e, dice)));
         let draft = f.begin_draft(&step, None).unwrap();
         let open = f.open_draft(&draft.id).unwrap();
-        run(&f, &mut dice, 30, |dice| open.edit(|e| mix(e, dice)));
+        run(&f, &mut dice, 30, |dice| if dice.roll(8) == 0 { merge_any(&open, dice) } else { open.edit(|e| mix(e, dice)) });
         let end = rows(&open.copy);
         let diff = open.diff().unwrap();
         seen += diff.rows.len();
@@ -258,7 +269,8 @@ fn the_diff_is_the_difference_between_the_two_states() {
             let (old, new) = match (start.get(key), end.get(key)) {
                 (Some(old), Some(new)) => (old, new),
                 (old, _) => {
-                    assert_eq!(found.expect(&at).kind, if old.is_some() { Kind::Removed } else { Kind::Added }, "{at}");
+                    let kind = &found.expect(&at).kind;
+                    assert!(if old.is_some() { matches!(kind, Kind::Removed | Kind::Merged { .. }) } else { *kind == Kind::Added }, "{at}");
                     continue;
                 }
             };
@@ -276,7 +288,7 @@ fn the_diff_is_the_difference_between_the_two_states() {
         }
         for (table, counts) in &diff.counts {
             let of = |rows: &super::super::random::Rows| rows.keys().filter(|(t, _)| t == table).count();
-            assert_eq!(of(&start) + counts.added, of(&end) + counts.removed, "seed {seed}, {table:?}");
+            assert_eq!(of(&start) + counts.added, of(&end) + counts.removed + counts.merged, "seed {seed}, {table:?}");
             let kept = diff.rows.iter().filter(|row| row.table == *table && matches!(row.kind, Kind::Kept { .. })).count();
             assert_eq!(counts.added + kept + counts.unchanged, of(&end), "seed {seed}, {table:?}");
         }
@@ -286,7 +298,10 @@ fn the_diff_is_the_difference_between_the_two_states() {
             assert!(!later, "seed {seed}, {row:?}");
         }
         let deleted: BTreeSet<String> = open.deletions().unwrap().into_iter().map(|row| row.id).collect();
-        assert_eq!(deleted, diff.rows.iter().filter(|row| row.kind == Kind::Removed).map(|row| row.id.clone()).collect());
+        let named = diff.rows.iter().filter(|row| row.kind == Kind::Removed || row.loses);
+        assert_eq!(deleted, named.map(|row| row.id.clone()).collect(), "seed {seed}");
+        merged += diff.rows.iter().filter(|row| matches!(row.kind, Kind::Merged { .. })).count();
+        lost += diff.rows.iter().filter(|row| row.loses).count();
     }
-    assert!(seen > 500, "{seen}");
+    assert!(seen > 500 && merged > 20 && lost > 20, "{seen} rows, {merged} merged, {lost} lost words");
 }
