@@ -6,3 +6,6 @@
 
 [labels]
 lyrics = { title = "Liedtext", name = "einen Liedtext" }
+
+[confirm]
+"lyrics.show" = { words = ["liedtext", "songtext", "lyrics", "text"], yes = "Ja, Liedtext suchen" }

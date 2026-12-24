@@ -75,6 +75,8 @@ pub struct TimeWords {
     pub oclock: Vec<String>,
     /// Between the time an alarm had and its new one: "von 7 auf 8".
     pub moved_to: Vec<String>,
+    /// In front of how far an alarm moves: "um eine Stunde".
+    pub moved_by: Vec<String>,
     pub half: Vec<String>,
     /// "before": the half hour before the named hour (German "halb fünf" = 4:30). "after": English "half past".
     pub half_means: String,
@@ -180,6 +182,13 @@ pub struct DialogWords {
     pub joiners: Vec<String>,
     #[serde(default)]
     pub exception: ExceptionWords,
+    /// How the answer to "when?" or "how long?" may begin, besides with a time ("am besten …", "wie immer …"). What begins
+    /// otherwise can be a new request.
+    pub time_answer: Pattern,
+    /// The same for words that lead to a time only when one follows ("how about …").
+    pub time_offer: Pattern,
+    /// Words that add nothing to a time: when only these stand next to it, the sentence is the answer ("Trag morgen um 9 ein").
+    pub time_words: Vec<String>,
 }
 
 /// How a language says "all of them, but not this one".

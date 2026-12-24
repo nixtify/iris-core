@@ -25,3 +25,7 @@ over = ["mehr", "länger"]
 
 # Teile eines Namens, die allein niemanden benennen ("Die Nachbarn", "Oma und Opa").
 small = ["der", "die", "das", "den", "dem", "des", "ein", "eine", "einen", "einem", "und", "oder", "von", "vom", "für", "mit", "bei", "aus", "zum", "zur", "ihn", "ihm", "ihr", "sie", "bitte"]
+
+# Für eine Aktion ohne eigene Wörter, wenn sie im Satz genannt sein muss. Ein Wort, das sonst kaum jemand sagt: Es nennt nur, was Iris
+# zuletzt gefragt hat.
+any = { words = ["einverstanden"], yes = "Ja, einverstanden" }
