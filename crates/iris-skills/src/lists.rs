@@ -88,6 +88,10 @@ impl Skill for Lists {
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         offline::handle(&self.0, intent, cx).unwrap_or_else(|no| Some(no.reply(cx)))
     }
+
+    fn guess(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
+        offline::guess(&self.0, intent, cx).unwrap_or_else(|no| Some(no.reply(cx)))
+    }
 }
 
 /// An item as every tool names it: its short id, its title and what is set of the rest, without the description.

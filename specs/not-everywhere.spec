@@ -486,6 +486,8 @@
 ## Lösche die Notiz kein Zucker
 > Notiere Kein Zucker für Papa
 > Lösche die Notiz kein Zucker
+< Soll ich die Notiz „Kein Zucker für Papa“ löschen?
+> Ja
 = count note 0
 
 # ---- Answers to a question: what is ruled out is not taken ----

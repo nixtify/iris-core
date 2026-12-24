@@ -21,11 +21,11 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 const NAMED: usize = 10;
 
 /// One thing that is to go, as the question tells of it.
-struct Doomed {
+pub(super) struct Doomed {
     id: String,
     /// Stands for everything the question was about.
     state: String,
-    title: String,
+    pub title: String,
     /// How many items go, with everything below them.
     count: usize,
 }
@@ -170,8 +170,31 @@ fn delete_items(store: &Access, args: &Args, cx: &mut Cx) -> Did {
         None => some_items(store, args, cx)?.1.iter().map(Doomed::key).collect(),
     };
     let scope = Scope::of(store, args, cx)?.facts();
+    let (gone, there) = those(store, cx, &asked)?;
+    if gone.is_empty() && !asked.is_empty() {
+        return Err(No::new(if there > 0 { "changed" } else { "not_found" }, json!({})));
+    }
+    let titles: Vec<String> = gone.iter().map(|item| item.title.clone()).collect();
+    let kept = there - gone.len();
+    let facts = json!({"deleted": count(&gone), "items": titles.iter().take(NAMED).collect::<Vec<_>>(), "changed_meanwhile": (kept > 0).then_some(kept)});
+    let said = cx.messages.plural("removed", titles.len() as i64, &[("items", &super::offline::spoken(cx, &titles))]);
+    Ok((said, with(scope, facts)))
+}
+
+/// What stands for these items in the state of a question, and how many go with everything below them.
+pub(super) fn keys<'a>(store: &Access, ids: impl Iterator<Item = &'a String>) -> Outcome<(Vec<String>, usize)> {
+    let ids: Vec<&String> = ids.collect();
+    store.read(|r| {
+        let items = ids.iter().map(|id| item::get(r, id)).collect::<Result<Vec<_>>>()?;
+        let doomed = topmost(r, &items)?.iter().map(|id| an_item(r, id)).collect::<Result<Vec<_>>>()?;
+        Ok((doomed.iter().map(Doomed::key).collect(), count(&doomed)))
+    })
+}
+
+/// Deletes the items of these [`Doomed::key`]s that are still as they were. Returns them, and how many of all are there.
+pub(super) fn those(store: &Access, cx: &mut Cx, asked: &[String]) -> Outcome<(Vec<Doomed>, usize)> {
     let asked: Vec<(String, String)> = asked.iter().filter_map(|key| serde_json::from_str(key).ok()).collect();
-    let (gone, there) = store.write(cx, |e| {
+    store.write(cx, |e| {
         let (mut same, mut there) = (Vec::new(), 0);
         for (id, state) in &asked {
             // it may have gone since, by hand or below another one
@@ -184,13 +207,5 @@ fn delete_items(store: &Access, args: &Args, cx: &mut Cx) -> Did {
         let ids: Vec<&str> = same.iter().map(|item| item.id.as_str()).collect();
         item::delete(e, &ids, true)?;
         Ok((same, there))
-    })?;
-    if gone.is_empty() && !asked.is_empty() {
-        return Err(No::new(if there > 0 { "changed" } else { "not_found" }, json!({})));
-    }
-    let titles: Vec<String> = gone.iter().map(|item| item.title.clone()).collect();
-    let kept = there - gone.len();
-    let facts = json!({"deleted": count(&gone), "items": titles.iter().take(NAMED).collect::<Vec<_>>(), "changed_meanwhile": (kept > 0).then_some(kept)});
-    let said = cx.messages.plural("removed", titles.len() as i64, &[("items", &super::offline::spoken(cx, &titles))]);
-    Ok((said, with(scope, facts)))
+    })
 }

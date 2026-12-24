@@ -1,41 +1,31 @@
-//! Ticking off and removing: the entries a sentence names, or all of a list. One that is named goes at once and can be
-//! undone; before several go, the user is asked.
+//! Ticking off and removing: the entries a sentence names, or all of a list. What is named goes at once and can be undone;
+//! the user is asked before a list is emptied and before something goes that the sentence did not name.
 
-use super::{in_list_phrase, All};
+use super::{emptying, in_list_phrase, similar, All};
 use crate::denied::{self, exception, refused, Does};
+use crate::lists::delete::{keys, those, Doomed};
 use crate::workspace::{Access, Outcome};
 use iris_core::{Cx, Entry, Reply};
 use iris_store::lists::item;
-use iris_store::workspace::Table;
 use serde_json::json;
-
-pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
-    match intent {
-        "check" => mark(store, cx, true),
-        "remove" => mark(store, cx, false),
-        "check_all" => everything(store, cx, true),
-        "clear" => everything(store, cx, false),
-        _ => confirmed(store, cx).map(Some),
-    }
-}
 
 /// Everything below them is ticked off too.
 fn tick(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<()> {
     store.write(cx, |e| entries.iter().try_for_each(|entry| item::complete(e, &entry.id).map(drop)))
 }
 
-fn refers_to_a_list(all: &All, cx: &Cx) -> bool {
+pub(super) fn refers_to_a_list(all: &All, cx: &Cx) -> bool {
     all.named(cx).is_some() || cx.utt.tokens.iter().any(|t| cx.list("entry_words").contains(&t.norm))
 }
 
 /// The open entries (on `list` when given) that `words` name.
-fn named_in(all: &All, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
+pub(super) fn named_in(all: &All, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
     let said = format!(" {} ", words.join(" "));
     all.open().filter(|e| list.is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).cloned().collect()
 }
 
 /// Ticks off (`done`) or removes the entries the sentence names. Not ours when it names none and no list either.
-fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Reply>> {
+pub(super) fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Reply>> {
     let all = All::of(store, cx)?;
     let list = all.named(cx);
     let words = cx.utt.norms();
@@ -67,36 +57,51 @@ fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Reply>> {
         if cx.utt.tokens.iter().any(|t| cx.list("school").contains(&t.norm)) {
             return Ok(Some(Reply::failed(cx.msg("school_items", &[]))));
         }
+        // a sentence that names no list may be for another skill, which goes first ([`iris_core::Skill::guess`])
+        if let Some(question) = if done || !about_a_list { None } else { similar::ask(store, &all, cx)? } {
+            return Ok(Some(question));
+        }
         return Ok(about_a_list.then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[])))));
     }
     // the same name on two lists: the recent list decides
     if let Some(recent) = all.recent(cx).filter(|r| hits.iter().any(|e| e.collection == *r)) {
         hits.retain(|e| e.collection == recent);
     }
-    cx.remember("list", &hits[0].collection.clone());
-    let titles = super::spoken(cx, &hits.iter().map(|e| e.title.clone()).collect::<Vec<_>>());
     if done {
+        cx.remember("list", &hits[0].collection.clone());
+        let titles = super::spoken(cx, &hits.iter().map(|e| e.title.clone()).collect::<Vec<_>>());
         tick(store, cx, &hits)?;
         return Ok(Some(Reply::done(cx.messages.plural("checked", hits.len() as i64, &[("items", &titles)]))));
     }
-    let with_subtasks = store.read(|r| hits.iter().try_fold(0, |n, e| Ok(n + 1 + item::below(r, &e.id)?.len())))?;
-    if with_subtasks > 1 {
-        cx.ask("remove.confirm", json!({"ids": hits.iter().map(|e| &e.id).collect::<Vec<_>>()}));
-        return Ok(Some(Reply::question(cx.msg("confirm_remove", &[("items", &titles), ("n", &with_subtasks.to_string())]))));
+    if similar::more_said(cx, &hits) {
+        return similar::ask_about(store, cx, &hits);
     }
-    delete(store, cx, &hits.iter().map(|e| e.id.clone()).collect::<Vec<_>>())?;
-    Ok(Some(Reply::done(cx.messages.plural("removed", 1, &[("items", &titles)]))))
+    remove(store, cx, &hits).map(Some)
 }
 
-/// Deletes those that are still there, and says how many went.
-fn delete(store: &Access, cx: &mut Cx, ids: &[String]) -> Outcome<usize> {
-    store.write(cx, |e| {
-        let mut there = Vec::new();
-        for id in ids {
-            there.extend(e.get(Table::Task, id)?.map(|_| id.as_str()));
-        }
-        item::delete(e, &there, true)
-    })
+/// Deletes the entries that were named. With something below them more would go than was said, so the user is asked.
+pub(super) fn remove(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<Reply> {
+    if let Some(entry) = entries.last() {
+        cx.remember("list", &entry.collection);
+    }
+    let (asked, count) = keys(store, entries.iter().map(|e| &e.id))?;
+    if count > entries.len() {
+        let titles = super::spoken(cx, &entries.iter().map(|e| e.title.clone()).collect::<Vec<_>>());
+        cx.ask("remove.confirm", json!({ "asked": asked }));
+        return Ok(Reply::question(cx.msg("confirm_remove", &[("items", &titles), ("n", &count.to_string())])));
+    }
+    delete(store, cx, &asked)
+}
+
+/// Deletes what [`keys`] stand for, as far as it is still as it was.
+pub(super) fn delete(store: &Access, cx: &mut Cx, asked: &[String]) -> Outcome<Reply> {
+    let gone = those(store, cx, asked)?.0;
+    Ok(if gone.is_empty() { Reply::failed(cx.msg("not_found", &[])) } else { removed(cx, &gone) })
+}
+
+pub(super) fn removed(cx: &Cx, gone: &[Doomed]) -> Reply {
+    let titles: Vec<String> = gone.iter().map(|item| item.title.clone()).collect();
+    Reply::done(cx.messages.plural("removed", titles.len() as i64, &[("items", &super::spoken(cx, &titles))]))
 }
 
 fn today_only(cx: &Cx) -> bool {
@@ -104,12 +109,18 @@ fn today_only(cx: &Cx) -> bool {
     cx.list("today").iter().any(|p| said.contains(&format!(" {p} ")))
 }
 
-fn made_today(cx: &Cx, entry: &Entry) -> bool {
+pub(super) fn made_today(cx: &Cx, entry: &Entry) -> bool {
     jiff::Timestamp::from_millisecond(entry.created_at).is_ok_and(|t| t.to_zoned(cx.now.time_zone().clone()).date() == cx.now.date())
 }
 
+/// What stands behind the "alle" of a sentence: "timer" in "Lösch alle Timer".
+fn all_of_what(cx: &Cx) -> Option<String> {
+    let what = cx.expr("all_of")?.captures(&cx.utt.norm)?.name("what")?;
+    Some(what.as_str().to_string())
+}
+
 /// All entries of a list, or all of today's: tick them off, or (after asking) delete them.
-fn everything(store: &Access, cx: &mut Cx, tick_off: bool) -> Outcome<Option<Reply>> {
+pub(super) fn everything(store: &Access, cx: &mut Cx, tick_off: bool) -> Outcome<Option<Reply>> {
     let all = All::of(store, cx)?;
     let today = today_only(cx);
     // "Hake alles ab": the list talked about last, the only list, or else every list
@@ -117,15 +128,24 @@ fn everything(store: &Access, cx: &mut Cx, tick_off: bool) -> Outcome<Option<Rep
     if !today && list.is_none() && !tick_off && !refers_to_a_list(&all, cx) {
         return Ok(None);
     }
-    // what is ticked off goes too when a list is emptied
+    // "Lösch alle Timer" is not about the list that was talked about last
+    let of_a_list = |what: String| cx.list("all_noise").contains(&what) || cx.list("remove_noise").contains(&what);
+    if !tick_off && !refers_to_a_list(&all, cx) && all_of_what(cx).is_some_and(|what| !of_a_list(what)) {
+        return Ok(None);
+    }
+    let of_name = in_list_phrase(cx);
+    // "Leere die Gartenliste" when there is only "Kindergarten": the question has the real name
+    let real = list.as_ref().filter(|_| !tick_off).map(|name| emptying::real(&all, name)).unwrap_or_default();
+    if real.len() > 1 {
+        return Ok(Some(exception(cx, &[]).or_else(|| refused(cx, Does::End, &of_name)).unwrap_or_else(|| emptying::ask_which(cx, &real))));
+    }
+    let list = real.into_iter().next().or(list);
     let meant = |e: &&Entry| if today { made_today(cx, e) } else { list.as_ref().is_none_or(|list| *list == e.collection) };
-    let ids: Vec<String> = all.entries.iter().filter(meant).map(|e| e.id.clone()).collect();
     let items: Vec<Entry> = all.open().filter(meant).cloned().collect();
     let name = list.clone().unwrap_or_default();
     if items.is_empty() {
         return Ok(Some(Reply::done(if list.is_some() { cx.msg("empty", &[("list", &name)]) } else { cx.msg("no_lists", &[]) })));
     }
-    let of_name = in_list_phrase(cx);
     if let Some(reply) = exception(cx, &[]).or_else(|| refused(cx, Does::End, &of_name)) {
         return Ok(Some(reply));
     }
@@ -137,28 +157,5 @@ fn everything(store: &Access, cx: &mut Cx, tick_off: bool) -> Outcome<Option<Rep
         tick(store, cx, &items)?;
         return Ok(Some(Reply::done(if today { cx.msg("all_checked_today", &[]) } else { cx.msg("all_checked", &[("list", &name)]) })));
     }
-    let count = ids.len() as i64;
-    let key = match (today, &list) {
-        (true, _) => "confirm_clear_today",
-        (false, Some(_)) => "confirm_clear",
-        (false, None) => "confirm_clear_all",
-    };
-    cx.ask("clear.confirm", json!({"list": list, "today": today, "ids": ids}));
-    Ok(Some(Reply::question(cx.messages.plural(key, count, &[("list", &name)]))))
-}
-
-/// The answer to one of the questions above. What came onto a list since then was not asked about, and stays.
-fn confirmed(store: &Access, cx: &mut Cx) -> Outcome<Reply> {
-    if !cx.lang.dialog.is_yes(&cx.utt.norm) {
-        return Ok(Reply::done(cx.msg("kept", &[])));
-    }
-    let ids: Vec<String> = serde_json::from_value(cx.state["ids"].clone()).unwrap_or_default();
-    let count = delete(store, cx, &ids)?;
-    let list = cx.state["list"].as_str().unwrap_or_default().to_string();
-    let today = cx.state["today"].as_bool() == Some(true);
-    Ok(Reply::done(match (today, list.is_empty()) {
-        (true, _) => cx.msg("cleared_today", &[]),
-        (false, false) => cx.msg("cleared", &[("list", &list)]),
-        (false, true) => cx.messages.plural("removed_all", count as i64, &[]),
-    }))
+    emptying::ask(store, &all, cx, list, today).map(Some)
 }

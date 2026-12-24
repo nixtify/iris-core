@@ -184,6 +184,8 @@
 ## deleting a note by a part of its title
 > Notiere Milch kaufen
 > Lösche die Notiz Milch
+< „Milch kaufen“
+> Ja
 = count note 0
 
 ## "egal" skips the name of a step-by-step timer

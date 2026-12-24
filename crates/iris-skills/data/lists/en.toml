@@ -62,6 +62,9 @@ target = '\b(?:to|on|onto|in) (?:my|the|our) \p{L}+$'
 list_name = '\b(?P<a>\p{L}+) list\b'
 list_phrase = '\b(?:(?:to|on|onto|from|off|in) )?(?:(?:my|the|our) )?\p{L}+ list\b'
 
+# "Delete all timers": what stands behind the "all"
+all_of = '\b(?:all|every) (?:(?:of|my|the|these|those|your|our|other|active|running|open|saved|single) )*(?P<what>\p{L}+)'
+
 [tables.list_alias]
 shopping = "Shopping"
 grocery = "Shopping"
@@ -84,7 +87,13 @@ placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry
 entry_words = ["entry", "entries", "item", "items", "list"]
 all = ["all", "everything", "every"]
 today = ["today", "from today", "today's"]
-verbs = ["delete", "remove", "take", "check", "tick", "cross", "off", "is done", "are done", "from", "the", "my"]
+# the answer to "which entry do you mean?" that means every entry in it
+both = ["both", "all", "them", "everything"]
+# behind "all": still about the list
+all_noise = ["ingredients", "drinks", "them", "it", "this", "that", "things", "thing", "stuff", "on", "now", "right", "today", "today's", "entries", "items", "points", "groceries", "products"]
+
+# in a sentence that deletes an entry: no part of its name
+remove_noise = ["can", "could", "would", "you", "also", "too", "now", "right", "just", "immediately", "then", "me", "empty", "clear", "delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
 
 [messages]
 school_items = "Homework comes from the school's timetable, I cannot tick it off."
@@ -106,6 +115,10 @@ no_lists = "You have no list yet."
 "removed.one" = "{items} is off the list."
 "removed.other" = "{items} are off the list."
 not_found = "I did not find that on any list."
+ask_which = "Which entry do you mean: {items}?"
+confirm_one = "Should I delete “{item}” from the {list} list?"
+kept_one = "Okay, the entry stays."
+which_clear = "Which list should I empty? There are {lists}."
 "confirm_clear.one" = "Really delete the entry on the {list} list?"
 "confirm_clear.other" = "Really delete all {n} entries on the {list} list?"
 "confirm_clear_today.one" = "Really delete today's entry?"
@@ -128,10 +141,6 @@ list_removed = "The {list} list is deleted."
 nothing_to_do = "There was nothing to do."
 all_empty = "Nothing is open on your lists."
 confirm_remove = "Really delete {items}? Those are {n} entries."
-"confirm_clear_all.one" = "Really delete the entry on your lists?"
-"confirm_clear_all.other" = "Really delete all {n} entries on all lists?"
-"removed_all.one" = "The entry is deleted."
-"removed_all.other" = "{n} entries are deleted."
 # how much of something, in front of it, and the remark behind it: "1.5 kg flour (type 405)"
 decimal = "."
 with_amount = "{amount} {item}"

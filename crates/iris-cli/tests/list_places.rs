@@ -4,7 +4,7 @@
 mod workspace_room;
 
 use iris_core::ReplyKind;
-use iris_store::lists::{item, list, Content, Target};
+use iris_store::lists::{self, item, list, Content, Target};
 use serde_json::{json, Value};
 use workspace_room::*;
 
@@ -160,6 +160,41 @@ fn a_spoken_yes_empties_the_list_of_what_the_question_counted() {
     assert_eq!(left(&r), ["Eben erst"]);
     r.s.say("Rückgängig");
     assert_eq!(left(&r).len(), 5);
+}
+
+/// What is named goes at once. What is below it was not named, so the question counts it.
+#[test]
+fn a_spoken_name_takes_what_is_below_it_only_after_a_yes() {
+    let mut r = shopping();
+    r.s.say("Lösch Brot und Shampoo");
+    assert_eq!(left(&r), ["Milch", "Käse"]);
+    let milk = r.item("Milch");
+    r.call("list.add", json!({"parent": milk, "items": [{"title": "laktosefrei"}]}));
+    let asked = r.s.say("Lösch die Milch");
+    assert_eq!(asked.kind, ReplyKind::Question, "{}", asked.text);
+    assert!(asked.text.contains("Milch") && asked.text.contains('2'), "{}", asked.text);
+    r.s.say("Nein");
+    assert_eq!(left(&r).len(), 3);
+    r.s.say("Lösch die Milch");
+    r.s.say("Ja");
+    assert_eq!(left(&r), ["Käse"]);
+}
+
+/// The yes is for the item as it was: one that says something else by now, or was ticked off, stays.
+#[test]
+fn a_spoken_yes_leaves_what_has_changed_since_the_question() {
+    for question in ["Leere die Einkaufsliste", "Lösch die Milch"] {
+        let mut r = room();
+        add(&mut r, "Einkauf", None, &["Hafermilch"]);
+        assert_eq!(r.s.say(question).kind, ReplyKind::Question);
+        r.by_hand(|e| {
+            let id = list::find(e, "Einkauf")?.expect("the list is there").id;
+            let item = lists::contents(e, &id, &jiff::tz::TimeZone::UTC, None)?.items.remove(0).item;
+            item::update(e, &item.id, |content| content.title = "Haferflocken".into())
+        });
+        assert!(r.s.say("Ja").text.contains("auf keiner Liste gefunden"), "{question}");
+        assert_eq!(left(&r), ["Haferflocken"], "{question}");
+    }
 }
 
 #[test]

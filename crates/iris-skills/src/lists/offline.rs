@@ -3,7 +3,9 @@
 //! need no name.
 
 mod add;
+mod emptying;
 mod mark;
+mod similar;
 
 use super::{named, RECENT_MS};
 use crate::denied;
@@ -20,9 +22,21 @@ pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Optio
         denied::UNSURE => Ok(denied::answered(cx)),
         "read" | "peek" => read(&All::of(store, cx)?, cx).map(Some),
         "read_all" => Ok(Some(read_all(&All::of(store, cx)?, cx))),
-        "check" | "remove" | "remove.confirm" | "check_all" | "clear" | "clear.confirm" => mark::handle(store, intent, cx),
+        "check" => mark::mark(store, cx, true),
+        "remove" => mark::mark(store, cx, false),
+        "remove.which" => similar::which(store, cx),
+        "remove.confirm" => similar::answered(store, cx),
+        "check_all" => mark::everything(store, cx, true),
+        "clear" => mark::everything(store, cx, false),
+        "clear.which" => emptying::which(store, cx),
+        "clear.confirm" => emptying::confirmed(store, cx).map(Some),
         _ => add::handle(store, intent, cx),
     }
+}
+
+/// What a sentence may mean that matches `intent` and that no skill took.
+pub(super) fn guess(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
+    if intent == "remove" { similar::guess(store, cx) } else { Ok(None) }
 }
 
 /// Everything on the lists as the cards and the matching of names know things.
