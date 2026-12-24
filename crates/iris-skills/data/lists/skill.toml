@@ -62,4 +62,10 @@ id = "add.items"
 id = "add.more"
 
 [[intent]]
+id = "add.confirm"
+
+[[intent]]
 id = "clear.confirm"
+
+[[intent]]
+id = "unsure"

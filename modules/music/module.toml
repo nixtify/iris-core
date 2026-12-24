@@ -4,10 +4,10 @@ group = "music"
 profiles = ["mobile", "desktop"]
 
 [labels]
-music_next = {}
-music_pause = { context = "music paused" }
-music_play = { context = "music playing" }
-music_previous = {}
+music_next = { acts = true }
+music_pause = { context = "music paused", acts = true }
+music_play = { context = "music playing", acts = true }
+music_previous = { acts = true }
 
 [[action]]
 id = "music.playing"

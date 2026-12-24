@@ -10,6 +10,12 @@ re = '\b(?:show|read|see|what are|which)\b.*\bnotes?\b|\bwhat (?:did|have) i (?:
 intent = "add"
 re = '\bnotes?\b|^write (?:this|that) down\b'
 
+[expressions]
+# "Don't note that", "Take no notes": nothing is written down
+not_added = '''^(?:no )?(?:please )?(?:don't|dont|do not|never) (?:note|write|take|make|add|create)\b|^(?:take|make|add|create|write) no notes?\b'''
+# "Don't delete the note garage", without the words of the note
+leave = '''^(?:(?:no|nope|please|you|should|not|shouldn't|don't|dont|do|never) )*(?:(?:delete|remove|clear) )?(?:(?:the|my|a|no|not|any|note|notes|about|with|now|please) )*$'''
+
 [words]
 remove_noise = ["delete", "remove", "clear", "the", "my", "note", "notes", "a", "please", "with"]
 drop = ["write this down", "write that down", "can you", "could you"]
@@ -26,6 +32,7 @@ ask_which = "Which note should I delete?"
 "confirm_all.other" = "Really delete all {n} notes?"
 "deleted_all.one" = "Note deleted."
 "deleted_all.other" = "{n} notes deleted."
+left_alone = "Okay, I have not changed your notes."
 kept = "Okay, they stay."
 not_found = "I did not find that note."
 added = "Noted: “{text}”."

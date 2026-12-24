@@ -25,7 +25,8 @@ plain_results = false                         # true: its results keep their nam
 profiles = ["mobile", "desktop", "server"]    # where the module makes sense; a host gets only its own
 
 [labels]                                      # the local network's labels (acts) of this feature
-timer_set = { context = "timer set" }         # context: how the network's input names it, as it was trained
+timer_set = { context = "timer set", acts = true }   # context: how the network's input names it, as it was trained
+                                              # acts: it does something ("Stell den Timer nicht" must not do it)
 timer_query = {}
 
 [[action]]
@@ -131,6 +132,11 @@ fail when an entry is missing or the core does not accept its own sentence.
 `name` names the function in a question back ("Do you mean setting a timer or …?"). Every label the network knows
 belongs to exactly one module (`crates/iris-brain/tests/labels.rs`); a module may have labels and no actions
 (`smalltalk`, `dialog`).
+
+A label with `acts = true` in `module.toml` does something, and a "not" in its sentence asks for the opposite: the core
+then answers itself, and the app never gets the sentence. Where the user's own words stand in it (a title, a fact, a
+song), a "not" may belong to those; there `refused` is the regular expression for a sentence that asks for it not to be
+done. `crates/iris-cli/tests/refused_actions.rs` lists every label and every intent of the skills; a new one goes there.
 
 Every action needs a tool description in every language; an argument only where its name and kind do not say
 enough. How a value of each kind is written (dates, times) is said once for all modules in `lang/<code>.toml`,

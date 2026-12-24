@@ -4,7 +4,7 @@ group = "music"
 profiles = ["mobile"]
 
 [labels]
-song_recognize = { context = "song recognised" }
+song_recognize = { context = "song recognised", acts = true }
 
 [[action]]
 id = "song.recognize"

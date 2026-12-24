@@ -3,7 +3,7 @@ id = "settings"
 profiles = ["mobile"]
 
 [labels]
-system_settings = {}
+system_settings = { acts = true }
 
 [[action]]
 id = "settings.open"

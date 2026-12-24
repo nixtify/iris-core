@@ -10,6 +10,20 @@ re = '\bwas (?:steht|habe ich|hab ich|ist)\b.*\bnotiz|\bwas (?:ich )?(?:habe )?(
 intent = "add"
 re = '\bnotier\w*\b|\bnotiz(?:en)?\b|^schreib\w* (?:das )?auf\b'
 
+[expressions]
+# "Notier das nicht", "Mach keine Notiz": nothing is written down
+not_added = '''(?x)
+    ^(?:nein\ )?(?:notier|schreib|mach|erstell|leg|speicher|füg)\w*\ (?:dir\ |mir\ )?(?:(?:das|es|dies)\ (?:(?:bitte|jetzt|lieber|bloß|doch|noch|besser)\ )*nicht(?:\ (?:auf|an))?$|(?:(?:bitte|jetzt|lieber|gar|besser)\ )*nichts(?:\ (?:auf|an))?$|(?:daraus\ )?keine\ (?:neue\ )?notiz(?:en)?\b)
+    |^(?:nein\ )?(?:das\ |es\ )?nichts?\ (?:notieren|aufschreiben)$
+    |^(?:nein\ )?(?:das\ )?(?:du\ )?(?:musst|brauchst|sollst)\ (?:du\ )?(?:das\ |es\ )?nicht\ (?:zu\ )?(?:notieren|aufschreiben)$
+    |^(?:nein\ )?du\ (?:sollst|darfst)\ (?:die|meine)\ notiz(?:en)?\b.*\bnicht\ (?:löschen|entfernen|streichen)$
+    |^ich\ (?:will|möchte|brauche)\ keine\ notiz(?:en)?$
+    |^(?:nein\ )?(?:die|der|meine|keine)\ notiz(?:en)?\b.*\bnicht\ (?:löschen|entfernen|streichen)$
+    |^(?:nein\ )?keine\ notiz(?:en)?(?:\ (?:löschen|entfernen|streichen|machen))?$
+'''
+# "Lösche die Notiz Garage nicht", without the words of the note
+leave = '^(?:(?:nein|nee|nö|bloß|bitte|ja|du|sollst|darfst|die|der|das|meine|nicht|kein(?:e[nmrs]?)?|nie|niemals|notiz|notizen|jetzt) )*(?:(?:lösch|entfern|streich)\w* )?(?:(?:die|der|das|meine|von|zu|zum|zur|über|mit|notiz|notizen|bitte|jetzt|nicht|kein(?:e[nmrs]?)?|nie|niemals) )*$'
+
 [words]
 remove_noise = ["der", "dem", "von", "über", "zu", "zum", "zur", "wegen", "lösche", "lösch", "löschen", "entferne", "entfernen", "streiche", "streich", "die", "das", "den", "meine", "notiz", "notizen", "mit", "bitte", "eine"]
 drop = ["zu meinen notizen hinzu", "in meine notizen", "auf meine notizen", "zu meinen notizen", "meine notizen", "hinzufügen", "hinzu", "schreib das auf", "schreibe das auf", "kannst du", "könntest du"]
@@ -26,6 +40,7 @@ ask_which = "Welche Notiz soll ich löschen?"
 "confirm_all.other" = "Wirklich alle {n} Notizen löschen?"
 "deleted_all.one" = "Notiz gelöscht."
 "deleted_all.other" = "{n} Notizen gelöscht."
+left_alone = "Okay, ich habe an deinen Notizen nichts geändert."
 kept = "Okay, sie bleiben."
 not_found = "Diese Notiz habe ich nicht gefunden."
 added = "Notiert: „{text}“."

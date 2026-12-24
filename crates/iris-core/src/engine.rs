@@ -9,6 +9,7 @@
 
 mod again;
 mod back;
+mod refused;
 mod target;
 
 use crate::entry::{Entry, EntryKind};
@@ -354,6 +355,9 @@ impl Engine {
                 if let Some(r) = self.run(index, &intent, &utt, Slots::default(), &lang, serde_json::Value::Null) {
                     return r;
                 }
+            } else if let Some(r) = refused::answer(&prediction.label, &utt, &lang) {
+                // "Ruf Anna nicht an" never reaches the app, which would call
+                return r;
             }
         }
         unhandled()

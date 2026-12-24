@@ -3,7 +3,7 @@ id = "navigation"
 profiles = ["mobile", "desktop"]
 
 [labels]
-navigation = { context = "navigation" }
+navigation = { context = "navigation", acts = true }
 
 [[action]]
 id = "navigation.start"
