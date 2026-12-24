@@ -455,7 +455,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `school.messages` | `messages`: `[{subject, text, unread}]` |
 | `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
 | `weather.forecast` | `place, unit, days: [{date, condition, low, high, rain_chance}]` |
-| `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]` |
+| `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]`; `time` with its date (`YYYY-MM-DDTHH:MM`), since the hours can go past midnight |
 | `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |

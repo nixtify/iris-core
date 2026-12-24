@@ -14,6 +14,7 @@ uniffi::setup_scaffolding!();
 mod agent;
 mod cloud;
 mod nlu;
+mod understanding;
 
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
 
@@ -288,18 +289,6 @@ struct ContextJson {
     slot: String,
 }
 
-#[derive(serde::Serialize)]
-struct ScoredJson<'a> {
-    label: &'a str,
-    p: f32,
-}
-
-#[derive(serde::Serialize)]
-struct UnderstandingJson<'a> {
-    acts: Vec<ScoredJson<'a>>,
-    heads: std::collections::BTreeMap<&'a str, ScoredJson<'a>>,
-}
-
 /// The assistant. One per app.
 #[derive(uniffi::Object)]
 pub struct IrisCore {
@@ -356,19 +345,14 @@ impl IrisCore {
 
     /// What the network makes of a sentence in its conversation (JSON of `iris_brain::Context`):
     /// JSON `{"acts": [{"label","p"}] (three, likeliest first), "heads": {"name": {"label","p"}}}`.
+    /// A battery question has `attr` from the sentence: `length` when it asks for the time, else `none`.
     /// `None` when the network cannot be loaded or run.
     pub fn understand(&self, text: String, context: String) -> Option<String> {
         let c: ContextJson = serde_json::from_str(&context).unwrap_or_default();
         let ctx = iris_brain::Context { last: c.last, last2: c.last2, shown: c.shown, titles: c.titles, focus: c.focus.unwrap_or(-1), has: c.has, age: c.age, expect: c.expect, slot: c.slot };
         let brain = self.brain.get()?;
         match brain.understand(&ctx, &text) {
-            Ok(u) => {
-                let json = UnderstandingJson {
-                    acts: u.acts.iter().map(|s| ScoredJson { label: &s.label, p: s.p }).collect(),
-                    heads: u.heads.iter().map(|(n, s)| (n.as_str(), ScoredJson { label: &s.label, p: s.p })).collect(),
-                };
-                serde_json::to_string(&json).ok()
-            }
+            Ok(u) => understanding::json(u, &text),
             Err(e) => {
                 *self.brain.error.lock().unwrap() = Some(e.0);
                 None

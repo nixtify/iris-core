@@ -167,6 +167,11 @@ pub fn wants_tomorrow(input: &str) -> bool {
     nlu(r"\b(?:morgen|tomorrow|tomorrow'?s|morgige|morgigen)\b").contains(&normalize(input))
 }
 
+/// A question about the battery that asks for its time ("how long will it last"), not only how full it is.
+pub fn battery_time(input: &str) -> bool {
+    nlu(r"\b(?:wie lange?|reicht|hält|durchhält|durchhalten|\w*laufzeit|wann|how long|lasts?|enough|make it|when|until|battery life)\b").contains(&normalize(input))
+}
+
 /// "flashlight_on" / "flashlight_off" need no details.
 pub fn flashlight(label: &str) -> Option<bool> {
     match label {
