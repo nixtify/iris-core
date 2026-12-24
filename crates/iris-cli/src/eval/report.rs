@@ -21,6 +21,37 @@ fn first_text(r: &CaseResult, recording: bool) -> String {
     format!("first text {}", turns.join(", "))
 }
 
+/// What the requests said about thinking, one word per round; "own" where they said nothing.
+fn sent(r: &CaseResult) -> String {
+    if r.sent.iter().all(Option::is_none) {
+        return String::new();
+    }
+    format!(", sent {}", r.sent.iter().map(|l| l.as_deref().unwrap_or("own")).collect::<Vec<_>>().join(" "))
+}
+
+/// The same cases at several levels, side by side: only what a real model answered, and only what was measured.
+pub fn compare(levels: &[String], runs: &[Vec<CaseResult>]) -> String {
+    let mut out = String::from("level     passed  tokens  cost  first text\n");
+    for (level, results) in levels.iter().zip(runs) {
+        let of = |s: Status| results.iter().filter(|r| r.source == Some(Source::Recorded) && r.status == s).count();
+        let (hit, miss) = (of(Status::Passed), of(Status::Failed));
+        let used = results.iter().map(|r| r.tokens).collect::<Option<Vec<_>>>().map(|t| t.iter().fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1)));
+        let price = results.iter().map(|r| r.cost).collect::<Option<Vec<f64>>>().map(|c| c.iter().sum());
+        let mut times: Vec<u128> = results.iter().flat_map(|r| &r.first_text).flatten().map(|d| d.as_millis()).collect();
+        times.sort_unstable();
+        let median = times.get(times.len() / 2).map_or_else(|| "first text n/a".into(), |t| format!("first text {t} ms (median of {})", times.len()));
+        let _ = writeln!(out, "{level:8}  {hit}/{}  {}{}  {median}", hit + miss, tokens(used), cost(price));
+    }
+    for (i, first) in runs.first().into_iter().flatten().enumerate() {
+        let each: Vec<bool> = runs.iter().filter_map(|r| r.get(i)).map(|r| r.status == Status::Passed).collect();
+        if each.iter().any(|p| *p != each[0]) {
+            let found: Vec<String> = levels.iter().zip(&each).map(|(l, p)| format!("{l} {}", if *p { "passed" } else { "not passed" })).collect();
+            let _ = writeln!(out, "  {}: {}", first.name, found.join(", "));
+        }
+    }
+    out
+}
+
 /// The report of `results`. `recording`: the answers came from a real model just now.
 pub fn render(results: &[CaseResult], recording: bool) -> String {
     let mut out = String::new();
@@ -41,8 +72,8 @@ pub fn render(results: &[CaseResult], recording: bool) -> String {
             let _ = writeln!(out, "{:width$}  {status}  {e}", r.name);
             continue;
         }
-        let level = if r.level.is_empty() { "default" } else { r.level.as_str() };
-        let _ = writeln!(out, "{:width$}  {status}  {}/{} checks  {} rounds  {}{}  {}  (model {}, level {level}{source})", r.name, r.met, r.checks, r.rounds, tokens(r.tokens), cost(r.cost), first_text(r, recording), r.model);
+        let level = if r.level.is_empty() { "none" } else { r.level.as_str() };
+        let _ = writeln!(out, "{:width$}  {status}  {}/{} checks  {} rounds  {}{}  {}  (model {}, level {level}{}{source})", r.name, r.met, r.checks, r.rounds, tokens(r.tokens), cost(r.cost), first_text(r, recording), r.model, sent(r));
         if let Status::Pending(reason) = &r.status {
             let _ = writeln!(out, "{:width$}    pending: {reason}", "");
         }
@@ -93,6 +124,7 @@ mod tests {
             first_text: vec![Some(Duration::from_millis(840))],
             model: "hand-built".into(),
             level: String::new(),
+            sent: vec![None, None],
             source: Some(Source::HandBuilt),
         }
     }
@@ -123,6 +155,26 @@ mod tests {
         let text = render(&results, true);
         assert!(text.contains("tokens in 1000 out 50  cost $0.0006  first text 840 ms"), "{text}");
         assert!(text.contains("2 passed, 1 failed, 0 pending, 0 errors; 6 rounds; tokens in 1200 out 60  cost $0.0007"), "{text}");
+        assert!(text.contains("level none)"), "nothing is said about thinking where nothing was sent: {text}");
         assert!(text.contains("hit rate of the model: 2/3 (66%)") && !text.contains("hand-built cassettes"), "{text}");
+    }
+
+    #[test]
+    fn levels_are_compared_on_the_same_cases() {
+        let at = |level: &str, name: &str, status: Status, sent: &[Option<&str>], tokens: (u64, u64)| CaseResult {
+            level: level.into(),
+            sent: sent.iter().map(|s| s.map(str::to_string)).collect(),
+            source: Some(Source::Recorded),
+            ..result(name, status, &[], Some(tokens))
+        };
+        let off = vec![at("off", "a", Status::Passed, &[Some("off")], (1000, 50)), at("off", "b", Status::Failed, &[Some("off")], (1000, 50))];
+        let auto = vec![at("auto", "a", Status::Passed, &[Some("off")], (1000, 50)), at("auto", "b", Status::Passed, &[Some("low"), None], (1000, 450))];
+        assert!(render(&auto, true).contains("level auto, sent low own)"));
+        let text = compare(&["off".into(), "auto".into()], &[off, auto]);
+        assert!(text.contains("off       1/2  tokens in 2000 out 100  cost $0.0012  first text 840 ms (median of 2)"), "{text}");
+        assert!(text.contains("auto      2/2  tokens in 2000 out 500  cost $0.0020"), "{text}");
+        assert!(text.contains("  b: off not passed, auto passed") && !text.contains("  a:"), "{text}");
+        let unmeasured = compare(&["off".into(), "auto".into()], &[vec![CaseResult::error("a", "no cassette".into())], vec![result("a", Status::Passed, &[], None)]]);
+        assert!(unmeasured.contains("off       0/0  tokens unknown  first text n/a") && unmeasured.contains("auto      0/0"), "{unmeasured}");
     }
 }

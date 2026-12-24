@@ -3,6 +3,8 @@
 code = "de"
 # eine Frage zu dem, was vorher gesagt oder getan wurde
 reference = '(?iu)\b(warum|wieso|weshalb|weswegen|wann wollte ich|was (?:habe|hab) ich (?:gesagt|gemeint|gewollt)|was meinst du|wie kommt es|erkl[äa]r\w*)\b'
+# ein Satz nur aus solchen Wörtern ist eine kurze Antwort: ein Ja, ein Nein, ein Dank
+short = '(?iu)^\W*(?:(?:ja|jo|jep|jap|jawohl|nein|nee|n[öo]|ok|okay|klar|genau|passt|stimmt|richtig|gut|sehr|super|cool|prima|perfekt|gern|gerne|bitte|danke|doch|nicht|lieber|mach|tu|das|es|so|sicher|einverstanden|alles|h?mm*|aha|ach|haha|iris)(?:\W+|$))+$'
 # mehrere Bitten in einem Satz
 multi = [
   '(?iu)\b(und danach|und dann|danach|dann noch|au[ßs]erdem|und noch)\b',

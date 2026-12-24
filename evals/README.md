@@ -169,13 +169,13 @@ the system instruction (`lang/agent/`), to a module's `SKILL.md` or to a case's 
   back in order and the requests written as they are now. After a change to the system instruction, a module's
   `SKILL.md`, the memory or what a tool returns, `cargo run -p iris-cli -- eval all --rebuild` brings every hand-built
   cassette up to date without a model (and `eval crates/iris-cli/tests/evals/termin_falsch.toml --rebuild` the one of the tests); read the diff and the report, since an answer may no longer fit. Recorded cassettes are refused.
-- `recorded`: answers of a real model, with the model, the reasoning level, its price from the catalog and the time of
+- `recorded`: answers of a real model, with the model, how it can think, the setting for thinking, its price from the catalog and the time of
   recording.
 
 ## Recording: real runs cost money
 
 ```
-VENICE_API_KEY=... cargo run -p iris-cli --features record -- eval all --record --model <venice model id> [--level off]
+VENICE_API_KEY=... cargo run -p iris-cli --features record -- eval all --record --model <venice model id> [--level off,auto]
 ```
 
 `--record` sends every request of the chosen cases to Venice and writes their cassettes (replacing the ones there).
@@ -193,14 +193,21 @@ The key comes from `VENICE_API_KEY` only. It is added to requests to `api.venice
 it never reaches a cassette: only the request's body (built by the core, without key) and the response are stored,
 and a cassette that contains the key anyway is not written (`crates/iris-cli/tests/evals.rs`).
 
-`--level` passes the reasoning level through (`off`, or a Venice effort level), so the same cases can be recorded at
-"off" and at another level and compared. Playing back, `--level` must match the cassette's level.
+`--level` is the app's setting for thinking: `off` (the default), `auto`, `on`, or a level of the model. What the model can
+is read from Venice's catalog before the first request; without the catalog nothing is recorded. With several levels
+(`--level off,auto`) every case runs at each of them, the cassettes go to `evals/cassettes/<level>/` and leave the ones
+beside them alone, and a comparison follows the reports: passed cases, tokens, cost and time to the first text per level,
+and the cases that passed at one level and not at another. Playing back, `--level` must match the cassette's level.
+
+Each stored answer also keeps what its request said about thinking (`level`: `off` or a level; missing: nothing, the model
+did as it likes). A request that would go out at another level today does not match the cassette.
 
 ## The report
 
 Per case: passed, FAILED, pending or ERROR; the checks that held; model rounds; input and output tokens from the
 responses' `usage` ("unknown" when a response has none, as hand-built ones do); the time to the first streamed text
-per turn when recording ("n/a" when playing back). The total counts every case; the hit rate of the model (passed of
+per turn when recording ("n/a" when playing back); the setting for thinking and what each round sent about it ("own":
+nothing, the model did as it likes). The total counts every case; the hit rate of the model (passed of
 passed and failed) counts only cases with a recorded cassette, and the hand-built ones are listed apart as fixtures:
 their answers were written by hand, so they say nothing about a model. A cost in USD appears only when the tokens are known and Venice's model catalog
 (`model_spec.pricing`, read once before a recording and kept in the cassette as `price`) gives the model's price;

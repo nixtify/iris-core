@@ -9,12 +9,11 @@ use iris_ffi::IrisCore;
 use serde_json::{json, Value};
 
 fn request(mode: &str, online: bool, text: &str) -> String {
-    let model = |m: &str| json!({"provider": {"kind": "open_router"}, "model": m, "private": false});
     json!({
         "text": text,
         "lang": "de",
         "online": online,
-        "settings": {"mode": mode, "tier": "auto", "models": {"blitz": model("fast"), "standard": model("std"), "max": model("big")}},
+        "settings": {"mode": mode, "model": {"provider": {"kind": "open_router"}, "model": "std"}, "thinking": "off"},
         "options": {"deny_data_collection": true},
     })
     .to_string()

@@ -72,6 +72,12 @@ with several parts, combines data from several features and writes its own answe
     reasoning level: off for easy and normal requests, the lowest level the provider's catalog lists for hard ones,
     on for memory upkeep. The user can force "off" or a fixed level. Levels come from the catalog, never from code.
     "Automatic" becomes the default only after the eval shows it beats "off".
+    *Addendum (2026-12):* the catalog lists the chosen model as one that thinks but has no levels, so for it there is
+    only on and off. A model with levels gets its lowest one except `none` for hard requests; a model that thinks
+    without levels is left to think as it does by itself (the request says nothing about it); a model that cannot think
+    is never told anything. Small talk and short answers count as a difficulty of their own, "talk": they go to the
+    model like hard requests and are answered without thinking. That the chosen model really thinks when nothing is said
+    is not verified yet: only a real run can show it. Until the eval has decided, the app's default is off.
 15. **Research is the one tool with its own model.** `research.ask` starts a separate model call with web search and
     citations in its own context, waits, and returns the answer with its sources as data; the assistant words the
     reply. The research model is a setting (the same model by default, a stronger one, or Lumo). Search context never
@@ -92,7 +98,7 @@ with several parts, combines data from several features and writes its own answe
 - `module.toml` needs an argument kind for a list of objects, so one call can add many list items.
 - Old notes, lists and memory facts are migrated; the old tools are removed, not kept beside the new ones.
 - Tool results, notes and memory excerpts reach the model; masking of contacts and places stays with the host.
-- `Tier`, `TierChoice`, `Models` and `private_only` leave `iris-agent`; settings and FFI shrink accordingly.
+- `Tier`, `TierChoice`, `Models` and `private_only` have left `iris-agent`; settings and FFI shrank accordingly.
 - The Brain's training data no longer has to cover every feature.
 - The FFI gets an event stream for a turn and a way to hand in a message while a turn runs.
 - Not decided here: autonomy (routines, summaries without a request), the avatar and expressive voice, the desktop,
