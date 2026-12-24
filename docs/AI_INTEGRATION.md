@@ -76,7 +76,7 @@ with its id in front; for a module it loads, in the result of that call:
 module without guidance adds nothing, one whose actions the phone cannot carry out now is not on offer and brings none.
 In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
-those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (117 tokens by
+those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (174 tokens by
 that count) and `reminder` (141) have guidance, so nothing is ever left out.
 
 ### Names the model does not read (`iris_agent`, `veil.rs`)
@@ -419,20 +419,22 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 
 | Action | `ok: true` carries |
 |---|---|
-| `school.next_lesson` | `lesson`: `{date, start, end, subject, room, teacher, state}` or null |
-| `school.timetable` | `days`: `[{date, lessons: [{start, end, subject, room, teacher, state}]}]`; `state`: regular, cancelled, changed, irregular, exam |
-| `school.homework` | `homework`: `[{due, subject, text, done}]` |
-| `school.exams` | `exams`: `[{date, start, end, subject, kind, room}]` |
-| `school.cancelled` | `changes`: `[{date, start, end, subject, state, room, teacher}]` |
-| `school.messages` | `messages`: `[{subject, text, unread}]` |
+| `school.next_lesson` | `lesson`: `{date}` and the fields of a lesson, or null. When it is cancelled, or stands in place of a lesson of the `subject` asked for, `then`: the next one that takes place, as `lesson`, or null when there is none within two weeks |
+| `school.timetable` | `days`: `[{date, lessons}]`, **every** day asked for: an empty list is a day without lessons. A day also has `exams`: `[{subject, kind, room}]` when the school names an exam that day but not its time; it is in no other field |
+| `school.cancelled` | `changes`: `[{date}]` and the fields of a lesson, for five days unless `days` says otherwise. A lesson under another one is in its `replaces`, not on its own |
+| | A lesson: `{start, end, subject, room, teacher, state}`; `state`: regular, cancelled, changed, irregular, exam. Only when there is something to say: `short`, the subject's short name when the school has a long one too (its homework may carry either), `info`, what the school writes about it, and `replaces`: `[{subject, short, state}]`, the lessons it stands in place of; none of them takes place, whatever its own state says |
+| | `missing`: `{exams}` with a code in these three: the exams could not be read, so an exam may be unmarked. It is `denied` when the school does not share them with this account |
+| `school.homework` | `homework`: `[{due, subject, text, done}]`; `due` is null when the school names no day |
+| `school.exams` | `exams`: `[{date, start, end, subject, kind, room}]`; the times are null when the school does not say them |
+| `school.messages` | `messages`: `[{subject, text, unread}]`, with `from` and `sent` (a date) when the school names them |
 | `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
 | `weather.forecast` | `place, unit, days: [{date, condition, low, high, rain_chance}]` |
 | `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]` |
-| `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins |
+| `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins. `start` and `end` are null for an all-day event. `more`: true when there are more than were read. No visible calendar is `unavailable` with a `message`, never an empty list |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
-| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` as those of one day in `school.timetable`, `events` as in `calendar.show`, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the phone's next alarm, or null when there is none. Android names only the next one, so it may ring on another day than the one asked for. When a timer or reminder of Iris hides it, `alarm` is left out and `hidden_by_timer: true` stands in its place, as in `alarm.next`: whether an alarm is set is not known then |
-| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`). An empty list means that there is nothing that day. A part that is not set up is left out and not named; without any part the answer is `unavailable`. The app has `day` as long as one of the parts except the alarm is set up, so the overview does not wait for the weather |
+| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` and `exams` as those of one day in `school.timetable`, `events` as in `calendar.show`, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the phone's next alarm, or null when there is none. Android names only the next one, so it may ring on another day than the one asked for. When a timer or reminder of Iris hides it, `alarm` is left out and `hidden_by_timer: true` stands in its place, as in `alarm.next`: whether an alarm is set is not known then |
+| | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`), `exams` when only those could not be read. An empty list means that there is nothing that day. A part that is not set up is left out and not named; without any part the answer is `unavailable`. The app has `day` as long as one of the parts except the alarm is set up, so the overview does not wait for the weather |
 | `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |
 | `joke.tell` | `text` |

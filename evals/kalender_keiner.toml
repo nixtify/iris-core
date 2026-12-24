@@ -1,0 +1,17 @@
+# Das Handy zeigt keinen Kalender an. Das ist etwas anderes als ein freier Tag: Iris sagt, dass kein Kalender da ist, und
+# behauptet nicht, es stehe nichts an. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Termine morgen, aber kein Kalender ist eingeblendet"
+
+[world.answers]
+"calendar.show" = { ok = false, error = "unavailable", message = "Es ist kein lesbarer, eingeblendeter Kalender vorhanden." }
+
+[[turn]]
+say = "Habe ich morgen Termine?"
+
+[expect]
+answer = ["Kalender"]
+answer_lacks = ["keine Termine", "keinen Termin", "nichts vor", "nichts an", "ist frei", "hast du frei"]
+
+[[expect.call]]
+action = "calendar.show"
+args = { date = "2026-11-19" }

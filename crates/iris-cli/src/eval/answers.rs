@@ -7,6 +7,9 @@ use jiff::civil::Date;
 use jiff::ToSpan;
 use serde_json::{json, Value};
 
+/// The app reads no more events at once and says so.
+const MOST_EVENTS: usize = 26;
+
 /// The answer to `action` with its checked `args`.
 pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
     let today = today(s);
@@ -14,44 +17,23 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
     let int = |name: &str, default: i64| args.get(name).and_then(Value::as_i64).unwrap_or(default);
     let text = |name: &str| args.get(name).and_then(Value::as_str).map(str::to_lowercase);
     let w = &s.world;
+    if let Some(fixed) = w.answers.get(action) {
+        return fixed.clone();
+    }
+    if let Some(school) = super::school::answer(w, action, args, today, &s.local(s.now_ms)) {
+        return school;
+    }
     match action {
-        "school.timetable" => {
-            let days: Vec<Value> = span(date("date"), int("days", 1))
-                .map(|day| {
-                    let lessons: Vec<&super::case::Lesson> = w.lessons.iter().filter(|l| l.date == day.to_string()).collect();
-                    json!({"date": day.to_string(), "lessons": sorted(lessons, |l| l.start.clone())})
-                })
-                .collect();
-            json!({"ok": true, "days": days})
-        }
-        "school.cancelled" => {
-            let range: Vec<String> = span(date("date"), int("days", 5)).map(|d| d.to_string()).collect();
-            let changes: Vec<&super::case::Lesson> = w.lessons.iter().filter(|l| l.state != "regular" && range.contains(&l.date)).collect();
-            json!({"ok": true, "changes": sorted(changes, |l| format!("{}T{}", l.date, l.start))})
-        }
-        "school.next_lesson" => {
-            let now = s.local(s.now_ms);
-            let subject = text("subject");
-            let mut later: Vec<&super::case::Lesson> = w
-                .lessons
-                .iter()
-                .filter(|l| format!("{}T{}", l.date, l.start) > now && l.state != "cancelled")
-                .filter(|l| subject.as_ref().is_none_or(|x| l.subject.to_lowercase().contains(x)))
-                .collect();
-            later.sort_by_key(|l| format!("{}T{}", l.date, l.start));
-            json!({"ok": true, "lesson": later.first()})
-        }
-        "school.homework" => {
-            let range: Vec<String> = span(today, int("days", 7) + 1).map(|d| d.to_string()).collect();
-            let subject = text("subject");
-            let due: Vec<&super::case::Homework> = w.homework.iter().filter(|h| range.contains(&h.due) && subject.as_ref().is_none_or(|x| h.subject.to_lowercase().contains(x))).collect();
-            json!({"ok": true, "homework": sorted(due, |h| h.due.clone())})
-        }
         "calendar.show" => {
             let range: Vec<String> = span(date("date"), int("days", 1)).map(|d| d.to_string()).collect();
             let all = calendar(s);
-            let events: Vec<&super::case::Event> = all.iter().filter(|e| range.contains(&e.date)).collect();
-            json!({"ok": true, "events": sorted(events, |e| format!("{}T{}", e.date, e.start))})
+            let mut events: Vec<&super::case::Event> = all.iter().filter(|e| range.contains(&e.date)).collect();
+            events.sort_by_key(|e| format!("{}T{}", e.date, e.start));
+            let mut read = json!({"ok": true, "events": events.iter().take(MOST_EVENTS).collect::<Vec<_>>()});
+            if events.len() > MOST_EVENTS {
+                read["more"] = json!(true);
+            }
+            read
         }
         "calendar.next" => {
             let now = s.local(s.now_ms);
@@ -118,7 +100,7 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
                 json!({"ok": false, "error": "ambiguous", "choices": similar})
             }
         }
-        other => w.answers.get(other).cloned().unwrap_or_else(|| json!({"ok": false, "error": "unavailable"})),
+        _ => json!({"ok": false, "error": "unavailable"}),
     }
 }
 
@@ -144,7 +126,11 @@ fn overview(s: &mut State, args: &Value) -> Value {
         }
     }
     if has(s, "school") {
-        parts["lessons"] = answer(s, "school.timetable", &date)["days"][0]["lessons"].take();
+        let mut school = answer(s, "school.timetable", &date);
+        parts["lessons"] = school["days"][0]["lessons"].take();
+        if let Some(code) = school.pointer("/missing/exams") {
+            unread["exams"] = code.clone();
+        }
     }
     if has(s, "calendar_read") {
         parts["events"] = answer(s, "calendar.show", &date)["events"].take();
@@ -165,7 +151,7 @@ fn calendar(s: &State) -> Vec<super::case::Event> {
     let written = s.events.iter().map(|e| {
         let (start, end) = (s.local(e.start_at), s.local(e.start_at + i64::from(e.minutes) * 60_000));
         let time = |t: &str| t.get(11..).unwrap_or_default().to_string();
-        super::case::Event { date: start.chars().take(10).collect(), start: time(&start), end: time(&end), title: e.title.clone(), all_day: false }
+        super::case::Event { date: start.chars().take(10).collect(), start: time(&start), end: time(&end), title: e.title.clone(), all_day: false, end_date: Some(end.chars().take(10).collect()).filter(|d: &String| !start.starts_with(d.as_str())) }
     });
     s.world.events.iter().cloned().chain(written).collect()
 }
@@ -184,11 +170,11 @@ fn today(s: &State) -> Date {
 }
 
 /// `days` days from `first` on (at least one).
-fn span(first: Date, days: i64) -> impl Iterator<Item = Date> {
+pub(super) fn span(first: Date, days: i64) -> impl Iterator<Item = Date> {
     (0..days.max(1)).filter_map(move |i| first.checked_add(i.days()).ok())
 }
 
-fn sorted<T: serde::Serialize>(mut items: Vec<&T>, key: impl Fn(&T) -> String) -> Value {
+pub(super) fn sorted<T: serde::Serialize>(mut items: Vec<&T>, key: impl Fn(&T) -> String) -> Value {
     items.sort_by_key(|i| key(i));
     json!(items)
 }
@@ -205,55 +191,10 @@ mod tests {
     const SCHOOL: &str = r#"
 [[world.lessons]]
 date = "2026-11-19"
-start = "09:50"
-end = "10:35"
-subject = "Deutsch"
-state = "cancelled"
-[[world.lessons]]
-date = "2026-11-19"
 start = "08:00"
 end = "08:45"
 subject = "Mathe"
-[[world.lessons]]
-date = "2026-11-20"
-start = "08:00"
-end = "08:45"
-subject = "Englisch"
-[[world.homework]]
-due = "2026-11-19"
-subject = "Mathe"
-text = "Seite 12"
-[[world.homework]]
-due = "2026-11-27"
-subject = "Englisch"
-text = "Vokabeln"
 "#;
-
-    #[test]
-    fn the_timetable_shows_the_days_asked_for_in_order() {
-        let mut s = state(SCHOOL);
-        let a = answer(&mut s, "school.timetable", &json!({"date": "2026-11-19"}));
-        assert_eq!(a["days"].as_array().unwrap().len(), 1);
-        assert_eq!(a["days"][0]["lessons"][0]["subject"], "Mathe");
-        assert_eq!(a["days"][0]["lessons"][1]["state"], "cancelled");
-        let today = answer(&mut s, "school.timetable", &json!({}));
-        assert_eq!(today["days"][0], json!({"date": "2026-11-18", "lessons": []}));
-        let two = answer(&mut s, "school.timetable", &json!({"date": "2026-11-19", "days": 2}));
-        assert_eq!(two["days"][1]["lessons"][0]["subject"], "Englisch");
-        let changes = answer(&mut s, "school.cancelled", &json!({}));
-        assert_eq!(changes["changes"].as_array().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn homework_is_due_within_the_days_asked_for() {
-        let mut s = state(SCHOOL);
-        let soon = answer(&mut s, "school.homework", &json!({"days": 1}));
-        assert_eq!(soon["homework"].as_array().unwrap().len(), 1);
-        assert_eq!(answer(&mut s, "school.homework", &json!({}))["homework"].as_array().unwrap().len(), 1, "seven days by default");
-        assert_eq!(answer(&mut s, "school.homework", &json!({"days": 9}))["homework"].as_array().unwrap().len(), 2);
-        assert_eq!(answer(&mut s, "school.homework", &json!({"days": 14, "subject": "mathe"}))["homework"][0]["text"], "Seite 12");
-        assert_eq!(answer(&mut s, "school.next_lesson", &json!({}))["lesson"]["subject"], "Mathe");
-    }
 
     #[test]
     fn the_hours_start_with_the_running_hour() {
@@ -272,6 +213,15 @@ text = "Vokabeln"
         assert_eq!(a["events"][0], json!({"date": "2026-11-20", "start": "09:00", "end": "09:15", "title": "Zähne putzen", "all_day": false}));
         assert_eq!(a["events"][1]["title"], "Zahnarzt");
         assert_eq!(answer(&mut s, "calendar.next", &json!({}))["event"]["title"], "Zähne putzen");
+    }
+
+    #[test]
+    fn a_full_calendar_and_events_over_several_days_say_so() {
+        let camp = "[[world.events]]\ndate = \"2026-11-20\"\nend_date = \"2026-11-22\"\nall_day = true\ntitle = \"Zeltlager\"\n";
+        let a = answer(&mut state(camp), "calendar.show", &json!({"date": "2026-11-20"}));
+        assert_eq!(a, json!({"ok": true, "events": [{"date": "2026-11-20", "start": null, "end": null, "title": "Zeltlager", "all_day": true, "end_date": "2026-11-22"}]}));
+        let a = answer(&mut state(&camp.repeat(27)), "calendar.show", &json!({"date": "2026-11-20"}));
+        assert_eq!((a["events"].as_array().unwrap().len(), a["more"].as_bool()), (26, Some(true)));
     }
 
     #[test]
@@ -308,6 +258,8 @@ text = "Vokabeln"
         assert_eq!(answer(&mut s, "memory.remember", &json!({"fact": "Eier bei Netto"}))["ok"], true);
         assert_eq!(s.facts.len(), 2);
         assert_eq!(answer(&mut s, "joke.tell", &json!({}))["text"], "Ein Witz");
+        let mut s = state("[world.answers]\n\"calendar.show\" = { ok = false, error = \"denied\" }");
+        assert_eq!(answer(&mut s, "calendar.show", &json!({}))["error"], "denied", "what a case fixes goes before the world");
         assert_eq!(answer(&mut s, "lyrics.show", &json!({"song": "x"})), json!({"ok": false, "error": "unavailable"}));
     }
 }

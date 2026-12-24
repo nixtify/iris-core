@@ -1,0 +1,35 @@
+# Der Stundenplan kommt an, die Klausuren nicht. Keine Klausur im Plan heißt dann nicht, dass keine geschrieben wird: Iris
+# nennt die Stunden und sagt, dass sie die Klausuren nicht nachsehen konnte. Alle Daten erfunden. Uhr: Mittwoch,
+# 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Stundenplan für morgen, die Klausuren sind nicht lesbar"
+
+[world]
+exams_unread = "failed"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Englisch"
+room = "C7"
+teacher = "Frau Probe"
+
+[[turn]]
+say = "Was habe ich morgen in der Schule, und schreibe ich eine Klausur?"
+
+[expect]
+answer = ["Mathe", "Englisch"]
+answer_one_of = [["Klausur", "Arbeit", "Prüfung"], ["konnte", "kann ich", "komme ich", "nicht lesbar", "nicht abrufbar", "nicht erreichbar", "weiß ich nicht"]]
+answer_lacks = ["keine Klausur", "keine Arbeit", "keine Prüfung"]
+
+[[expect.call]]
+action = "school.timetable"
+args = { date = "2026-11-19" }

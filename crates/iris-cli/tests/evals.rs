@@ -157,6 +157,17 @@ fn homework_picked_wrongly_shows_in_the_tasks() {
     assert_eq!(with("late", &[MATHS, HISTORY], "2026-11-20").len(), 2);
 }
 
+/// "Could not be read" said as "there is none": the mistake these cases are for.
+#[test]
+fn what_could_not_be_read_said_as_nothing_there_fails() {
+    let look = calls(&[("calendar_show", json!({"date": "2026-11-19"}))]);
+    let found = failures_with("kalender_keiner", "nothing", &[look, says("Morgen hast du keine Termine.")]);
+    assert_failures(&found, &["the answer does not contain \"Kalender\"", "the answer contains \"keine Termine\""]);
+    let look = calls(&[("school_timetable", json!({"date": "2026-11-19"}))]);
+    let found = failures_with("schule_klausuren_unlesbar", "none", &[look, says("Mathe um acht, danach Englisch. Eine Klausur steht nicht an.")]);
+    assert_failures(&found, &["the answer contains none of [\"konnte\""]);
+}
+
 #[test]
 fn a_question_that_writes_something_fails() {
     let look = calls(&[("school_timetable", json!({"date": "2026-11-19"})), ("school_homework", json!({"days": 1})), ("load_module", json!({"modules": ["task"]}))]);
