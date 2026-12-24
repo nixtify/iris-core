@@ -76,10 +76,13 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         }
         answers.push((200, text("Erledigt.")));
         let (core, fake) = setup_with(answers, true);
-        // what the examples delete is there: nobody is asked about a reminder or an alarm that does not exist
+        // what the examples delete is there: nobody is asked about a reminder, a note or an alarm that does not exist
         let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
         dentist.due_at = Some(NOW + 86_400_000);
-        fake.0.lock().unwrap().entries = vec![serde_json::to_value(dentist).unwrap()];
+        let lamp = Entry::new("n1".into(), EntryKind::Note, "Fahrradlampe reparieren", NOW, "Europe/Berlin");
+        let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
+        bread.collection = "Einkauf".into();
+        fake.0.lock().unwrap().entries = [dentist, lamp, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
         fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
         let mut r: Value = serde_json::from_str(&core.agent_turn(request(&case.text, &case.lang))).unwrap();
         let mut phone_calls = Vec::new();
@@ -144,7 +147,10 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
             let (core, fake) = setup_with(Vec::new(), true);
             let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
             dentist.due_at = Some(NOW + 86_400_000);
-            fake.0.lock().unwrap().entries = vec![serde_json::to_value(dentist).unwrap()];
+            let lamp = Entry::new("n1".into(), EntryKind::Note, "Fahrradlampe reparieren", NOW, "Europe/Berlin");
+        let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
+        bread.collection = "Einkauf".into();
+        fake.0.lock().unwrap().entries = [dentist, lamp, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
             fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
             let ask = |tool: &str, args: Value| {
                 fake.replies(vec![calls(&[(tool, args)]), text("Gut."), text("Gut.")]);

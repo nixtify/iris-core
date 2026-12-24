@@ -202,12 +202,17 @@ beginning did, and a phone number is not cut in two, since its halves would no l
    | `notification.reply` | `message`, `from`: the real sender, `app` |
    | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
    | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
+   | `note.remove` | `text`: the whole note |
+   | `note.clear` | `count`; none there: `deleted: 0` without a question |
+   | `list.remove` | `item`: the real one, `list` |
+   | `list.clear` | `list`: its real name, `count` with the entries that are ticked off, because they go too |
    | `alarm.dismiss` | `time?`, `at?`: when it rings, if the phone tells; while something rings `ringing: true` with `next?`, `other_app?`, `app_unknown?` instead of `at` |
 
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
    (`Checked::target`). When it is gone, has another name or sender, or (for an alarm) is not as it was at the question,
-   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. The
-   note and list tools do not do this yet; their successors (roadmap 2.1d and 2.4b) start with it. What an action of
+   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. Two
+   notes, or two entries of one list, that read the same are the same to the user: the first is taken. The successors of
+   the note and list tools (roadmap 2.1d and 2.4b) keep all this (`crates/iris-ffi/tests/agent_targets_notes.rs`). What an action of
    the phone (`call.start`, `memory.forget`, `anime.progress`, `anime.status`, a favorite marked "ask first") is about only
    the phone knows, so it says so before the question ("Before the question" below), and the app still keeps the yes to its
    target ("Only what was confirmed" below).
@@ -616,6 +621,10 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `reminder.delete` | the deleted reminder | the same |
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
+| `note.remove` | (a sentence until 2.1d) | `not_found` with `notes`: `[{text}]`, at most 10, `more`; `ambiguous` with `choices` (notes). A long text is cut after 199 characters and still names its note |
+| `note.clear` | `deleted`: how many | |
+| `list.remove` | (a sentence until 2.4b) | `not_found` with `items`: `[{item, list}]`, those of `list` when given, or with `lists`: `[{list}]` when there is no such list; `ambiguous` with `choices` (entries, or lists). At most 10, `more` |
+| `list.clear` | `list`, `deleted`: how many | `not_found` with `lists`: a list without entries does not exist; `ambiguous` with `choices` (lists) |
 | `task.create` | `title, date?, list` | |
 | `calendar.event` | `title, at, minutes, calendar` | |
 | `stopwatch.*` | `seconds, running` | |
