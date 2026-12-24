@@ -27,15 +27,15 @@ pub(super) fn answer(label: &str, utt: &Utterance, lang: &LangPack) -> Option<Re
 }
 
 impl Engine {
-    /// Whether the answer to a question the app asked itself rules something out ("Welche Nummer?", "nicht die erste"). The
-    /// network hears only that it is an answer, and what is ruled out is all that a search for a name, a place or a time
-    /// finds in it: it would be taken for what is meant. `expect` and `slot`: what was asked for, as in
-    /// [`ConversationContext`](super::ConversationContext).
-    pub fn rules_out(&self, answer: &str, code: &str, expect: &str, slot: &str) -> bool {
+    /// Whether a sentence the app carries out itself rules something out: the answer to its question ("Welche Nummer?", "nicht
+    /// die erste"), or what points back at something ("nicht nochmal"). The network hears only that it is an answer or points
+    /// back, and what is ruled out is all that a search for a name, a place or a time finds in it: it would be taken for what
+    /// is meant. `slot`: the value the app asked for, as in [`ConversationContext`](super::ConversationContext).
+    pub fn rules_out(&self, text: &str, code: &str, slot: &str) -> bool {
         // words of the user's own keep their "not": "Anna mag keine Nüsse"
         let own_words = matches!(slot, "text" | "title");
-        let Some(lang) = self.langs.get(code).filter(|_| !expect.is_empty() && !own_words) else { return false };
-        let utt = Utterance::new(answer, lang);
+        let Some(lang) = self.langs.get(code).filter(|_| !own_words) else { return false };
+        let utt = Utterance::new(text, lang);
         denied(&utt, lang) || lang.dialog.has_exception(&utt.norm, &[])
     }
 }
