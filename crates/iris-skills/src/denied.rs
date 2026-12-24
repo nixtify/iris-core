@@ -174,7 +174,7 @@ pub(crate) fn stays(cx: &Cx) -> Vec<bool> {
 }
 
 /// `range` in parts that end where `ends` says so.
-fn parts(range: Range<usize>, ends: impl Fn(usize) -> bool) -> Vec<Range<usize>> {
+pub(crate) fn parts(range: Range<usize>, ends: impl Fn(usize) -> bool) -> Vec<Range<usize>> {
     let (mut from, mut found) = (range.start, Vec::new());
     for to in range.clone().filter(|&i| ends(i) || i + 1 == range.end).map(|i| i + 1) {
         found.push(from..to);

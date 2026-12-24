@@ -346,3 +346,96 @@
 > Kein Problem, alles gut
 = count note 1
 < Kein Problem
+
+# ---- A name within another name ----
+
+## Lösch die rote Paprika: not the other one too
+@item "Paprika" Einkauf
+@item "Rote Paprika" Einkauf
+> Lösch die rote Paprika
+< Rote Paprika ist von der Liste gelöscht
+= count item 1
+= item "Paprika" list=Einkauf
+
+## Lösch die rote Paprika, die Paprika bleibt
+@item "Paprika" Einkauf
+@item "Rote Paprika" Einkauf
+> Lösch die rote Paprika, die Paprika bleibt
+= count item 1
+= item "Paprika" list=Einkauf
+
+## Lösch die Paprika, die rote Paprika bleibt
+@item "Paprika" Einkauf
+@item "Rote Paprika" Einkauf
+> Lösch die Paprika, die rote Paprika bleibt
+= count item 1
+= item "Rote Paprika" list=Einkauf
+
+## Behalte den Käse und lösch den Bio Käse
+@item "Käse" Einkauf
+@item "Bio Käse" Einkauf
+> Behalte den Käse und lösch den Bio Käse
+= count item 1
+= item "Käse" list=Einkauf
+
+## Lösch Paprika und rote Paprika: both are named
+@item "Paprika" Einkauf
+@item "Rote Paprika" Einkauf
+> Lösch die Paprika und die rote Paprika
+= count item 0
+
+## the same name on another list stays
+@item "Paprika" Einkauf
+@item "Rote Paprika" Grillen
+> Lösch die rote Paprika
+= count item 1
+= item "Paprika" list=Einkauf
+
+## Hak die rote Paprika ab
+@item "Paprika" Einkauf
+@item "Rote Paprika" Einkauf
+> Hak die rote Paprika ab
+= item "Paprika" open
+= item "Rote Paprika" done
+
+## Keep the milk and delete the oat milk
+@lang en
+@item "Milk" Shopping
+@item "Oat milk" Shopping
+> Keep the milk and delete the oat milk
+= count item 1
+= item "Milk" list=Shopping
+
+## Delete the oat milk, the milk stays
+@lang en
+@item "Milk" Shopping
+@item "Oat milk" Shopping
+> Delete the oat milk, the milk stays
+= count item 1
+= item "Milk" list=Shopping
+
+# ---- Names that sound like "not" or "keep" ----
+
+## "keep cups" are no request to keep something
+@lang en
+> Put wine and keep cups on the shopping list
+= count item 2
+= item "Keep cups" list=Shopping
+
+## leave in conditioner
+@lang en
+> Put shampoo and leave in conditioner on the shopping list
+= count item 2
+
+## what is on the list and stays is none of what is added
+@lang en
+@item "Bread" Shopping
+> Put wine on the shopping list and keep the bread
+= count item 2
+= item "Wine" list=Shopping
+
+## no salt crackers: asked, not left out in silence
+@lang en
+> Put wine and no salt crackers on the shopping list
+= kind question
+= count item 0

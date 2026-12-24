@@ -5,11 +5,13 @@
 //! Käse" and "lösche Milch" need no name.
 
 mod emptying;
+mod names;
 mod similar;
 mod target;
 
 use crate::{join, strip};
 use crate::denied::{self, exception, refused, Does};
+use names::named_in;
 use iris_core::actions::Args;
 use iris_core::text::capitalise;
 use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill, Target};
@@ -214,10 +216,23 @@ fn in_list_phrase(cx: &Cx) -> Vec<bool> {
     hit
 }
 
+/// Which words say what is to stay on a list. "Keep cups" is that only when it names an entry or ends like it ("… stays").
+fn kept(cx: &Cx) -> Vec<bool> {
+    let (mut kept, words) = (denied::stays(cx), cx.utt.norms());
+    let runs: Vec<_> = denied::parts(0..kept.len(), |i| i + 1 < kept.len() && kept[i] != kept[i + 1]);
+    for run in runs {
+        let said = &words[run.clone()];
+        if named_in(cx, None, said).is_empty() && !cx.expr("stays_on").is_some_and(|re| re.is_match(&said.join(" "))) {
+            kept[run].fill(false);
+        }
+    }
+    kept
+}
+
 /// The entries a sentence names: split at "und" and commas, without the list's name and the verbs around it.
 fn said_items(cx: &Cx) -> Vec<String> {
     // "…, die Milch bleibt" says nothing about what comes on the list
-    let skip: Vec<bool> = in_list_phrase(cx).iter().zip(denied::stays(cx)).map(|(phrase, stays)| *phrase || stays).collect();
+    let skip: Vec<bool> = in_list_phrase(cx).iter().zip(kept(cx)).map(|(phrase, kept)| *phrase || kept).collect();
     let separators = cx.list("separators");
     let from = denied::leading_no(cx);
     let mut groups: Vec<Vec<usize>> = vec![Vec::new()];
@@ -257,7 +272,9 @@ fn said_items(cx: &Cx) -> Vec<String> {
     for g in groups.into_iter().map(|g| strip(cx.utt, g, cx.list("drop"), cx.list("lead"), cx.list("trail"))) {
         let words = said(&g);
         // "Setz Käse auf die Liste, keine Eier": what comes behind another entry and begins with a "not" is none
-        let ruled_out = || items.iter().any(|item| !is_no(item)) && cx.lang.negation.word.0.is_match(&cx.utt.tokens[g[0]].norm) && denied::may_deny(cx, &words);
+        // ("und no salt crackers" may be a name)
+        let a_name = || g.len() > 2 && g[0] > 0 && separators.contains(&cx.utt.tokens[g[0] - 1].norm);
+        let ruled_out = || !a_name() && items.iter().any(|item| !is_no(item)) && cx.lang.negation.word.0.is_match(&cx.utt.tokens[g[0]].norm) && denied::may_deny(cx, &words);
         if !g.is_empty() && !cx.list("placeholder").contains(&words) && !ruled_out() {
             items.push(cx.rewrite(&join(cx.utt, &g)));
         }
@@ -371,12 +388,6 @@ fn show(cx: &mut Cx, list: Option<String>) -> Reply {
 
 fn refers_to_a_list(cx: &Cx) -> bool {
     named(cx).is_some() || cx.utt.tokens.iter().any(|t| cx.list("entry_words").contains(&t.norm))
-}
-
-/// The open entries (on `list` when given) that `words` name.
-fn named_in(cx: &Cx, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
-    let said = format!(" {} ", words.join(" "));
-    open(cx).into_iter().filter(|e| list.is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).collect()
 }
 
 /// Ticks off (`done`) or removes the entries the sentence names. Not ours when it names none and no list either.

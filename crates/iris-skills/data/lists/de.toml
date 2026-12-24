@@ -72,6 +72,9 @@ list_name = '\bliste (?P<b>\p{L}+)\b|\b(?P<a>\p{L}+?)s?(?:liste|zettel)\b'
 # the whole phrase that names it, to take it out of the entry
 list_phrase = '\b(?:(?:auf|zu|zur|in|von|aus|an) )?(?:(?:meine[rnm]?|die|der|den|dem|unsere[rnm]?) )?(?:liste \p{L}+|\p{L}*liste|\p{L}*zettel)\b'
 
+# in a sentence that adds something: how a part ends that says what is to stay ("…, das Brot bleibt")
+stays_on = '\b(?:bleibt|bleiben|drauf|stehen)$'
+
 # "Lösch alle Timer": what stands behind the "alle"
 all_of = '\b(?:alle|sämtliche) (?:(?:meine|die|diese|deine|unsere|anderen|aktiven|laufenden|offenen|gestellten|gespeicherten) )*(?P<what>\p{L}+)'
 

@@ -62,6 +62,9 @@ target = '\b(?:to|on|onto|in) (?:my|the|our) \p{L}+$'
 list_name = '\b(?P<a>\p{L}+) list\b'
 list_phrase = '\b(?:(?:to|on|onto|from|off|in) )?(?:(?:my|the|our) )?\p{L}+ list\b'
 
+# in a sentence that adds something: how a part ends that says what is to stay ("…, the bread stays")
+stays_on = '\b(?:stays?|remains?|on it|there)$'
+
 # "Delete all timers": what stands behind the "all"
 all_of = '\b(?:all|every) (?:(?:of|my|the|these|those|your|our|other|active|running|open|saved|single) )*(?P<what>\p{L}+)'
 
