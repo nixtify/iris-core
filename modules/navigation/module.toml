@@ -10,4 +10,4 @@ id = "navigation.start"
 risk = "act"
 exec = "host"
 need = ["maps"]
-args = [{ name = "place", kind = "text", required = true, max = 120 }]
+args = [{ name = "place", kind = "line", required = true, max = 120 }]

@@ -10,4 +10,4 @@ id = "app.open"
 risk = "act"
 exec = "host"
 need = ["apps"]
-args = [{ name = "app", kind = "text", required = true, max = 60 }]
+args = [{ name = "app", kind = "line", required = true, max = 60 }]

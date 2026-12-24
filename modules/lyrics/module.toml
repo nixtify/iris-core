@@ -11,4 +11,4 @@ id = "lyrics.show"
 exec = "host"
 risk = "read"
 need = ["lookups"]
-args = [{ name = "song", kind = "text", required = true, max = 120 }]
+args = [{ name = "song", kind = "line", required = true, max = 120 }]
