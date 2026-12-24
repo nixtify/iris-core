@@ -18,6 +18,7 @@ mod schema;
 mod step;
 mod table;
 mod undo;
+mod watch;
 mod write;
 
 pub use draft::{BroughtBack, Change, Counts, Diff, Draft, DraftFault, DraftNotice, DraftState, Kind, Named, OpenDraft, Scope, Why};
@@ -27,7 +28,7 @@ pub use order::Slot;
 pub use read::Reader;
 pub use step::{Origin, State, Step};
 pub use table::{link, Row, Table};
-pub use undo::{LostTag, TakenBack};
+pub use undo::{LostTag, Reverted, TakenBack, Was};
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::path::{Path, PathBuf};
@@ -50,6 +51,7 @@ pub struct Workspace {
     /// Set for the file of a draft, which is a workspace of its own (see [`OpenDraft`]).
     copy: Option<Copy>,
     limits: draft::Limits,
+    watcher: watch::Watcher,
 }
 
 /// What is different in the file of a draft.
@@ -81,7 +83,7 @@ impl Workspace {
     }
 
     fn over(conn: Connection) -> Self {
-        Self { conn: Mutex::new(conn), clock: Arc::new(system_time), home: None, copy: None, limits: draft::Limits::default() }
+        Self { conn: Mutex::new(conn), clock: Arc::new(system_time), home: None, copy: None, limits: draft::Limits::default(), watcher: watch::Watcher::default() }
     }
 
     /// Takes the time from `clock` (epoch milliseconds) instead of the system.
@@ -137,7 +139,12 @@ impl Workspace {
             tx.commit()?;
             Ok(out)
         };
-        run().map_err(|e| self.told(e))
+        // the lock is free again when anybody hears of it
+        let (result, tables) = watch::noting(run);
+        if result.is_ok() {
+            self.watcher.tell(&tables);
+        }
+        result.map_err(|e| self.told(e))
     }
 
     /// The file of a draft has failures of its own.

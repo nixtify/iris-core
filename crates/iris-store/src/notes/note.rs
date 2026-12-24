@@ -44,6 +44,11 @@ pub fn delete(e: &mut Edit, id: &str) -> Result<()> {
     Ok(e.delete(Table::Note, id)?)
 }
 
+/// Gives the note a new text, as an editor does that has shown the whole of the old one.
+pub fn set_text(e: &mut Edit, id: &str, text: &str) -> Result<()> {
+    set_body(e, id, unix(text))
+}
+
 /// Adds `text` at the end, on a line of its own.
 pub fn append(e: &mut Edit, id: &str, text: &str) -> Result<()> {
     let (mut body, text) = (unix(&body(e, id)?), unix(text));

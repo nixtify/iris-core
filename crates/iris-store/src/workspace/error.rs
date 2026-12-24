@@ -2,7 +2,7 @@
 
 use super::{DraftFault, Table};
 use crate::database::UnknownVersion;
-use rusqlite::ffi;
+use rusqlite::{ffi, ErrorCode};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -35,6 +35,10 @@ pub enum Error {
     Imported(String),
     #[error("draft: {0:?}")]
     Draft(DraftFault),
+    /// Another connection has kept the file locked for longer than a write waits. Nothing was changed, and trying again
+    /// may work.
+    #[error("the workspace is busy")]
+    Busy,
     #[error("a read tried to write: {0}")]
     NotARead(String),
     #[error(transparent)]
@@ -103,6 +107,7 @@ impl From<rusqlite::Error> for Error {
             rusqlite::Error::SqliteFailure(code, Some(message)) if RULES.contains(&code.extended_code) => {
                 Error::Invalid { rule: message.rsplit(": ").next().unwrap_or(message).to_string() }
             }
+            rusqlite::Error::SqliteFailure(code, _) if matches!(code.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked) => Error::Busy,
             _ => Error::Sqlite(e),
         }
     }

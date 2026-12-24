@@ -3,7 +3,7 @@
 
 use super::journal::{self, Entry};
 use super::replay::{self, changed_since, Key, Replay, Times};
-use super::{draft, step, Error, Origin, Problem, Reader, Result, Row, State, Step, Table, Workspace};
+use super::{draft, step, Error, Named, Origin, Problem, Reader, Result, Row, State, Step, Table, Workspace};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,8 +16,36 @@ pub struct TakenBack {
     pub step: Step,
     /// The id of the step that did it. Taking that one back brings the change back.
     pub by: String,
+    /// The rows that are as they were, each once. Empty when there was nothing left to do, because all the step did was to
+    /// add tags that the person has deleted since.
+    pub changes: Vec<Reverted>,
     /// What is not as it was before the step, because the person has deleted these tags since.
     pub lost: Vec<LostTag>,
+}
+
+/// A row that an undo has brought back to how it was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reverted {
+    pub row: Named,
+    pub was: Was,
+}
+
+/// What the step had done to a row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Was {
+    Created,
+    Deleted,
+    Changed,
+}
+
+impl Was {
+    pub fn code(self) -> &'static str {
+        match self {
+            Was::Created => "created",
+            Was::Deleted => "deleted",
+            Was::Changed => "changed",
+        }
+    }
 }
 
 /// A note or an item that came back without one of its tags, or a tag that is not as it was because it is gone itself.
@@ -61,9 +89,26 @@ impl Workspace {
                 return Err(Error::Refused(tags.into_iter().map(|id| changed_since(tx, Table::Tag, id, None)).collect::<Result<_>>()?));
             }
             let lost = left_out.iter().filter_map(|(table, id)| lost_tag(tx, *table, id).transpose()).collect::<Result<_>>()?;
-            Ok(TakenBack { step: Step { state: State::Undone, ..step }, by, lost })
+            let changes = reverted(tx, &by)?;
+            Ok(TakenBack { step: Step { state: State::Undone, ..step }, by, changes, lost })
         })
     }
+}
+
+/// What the undo `by` wrote, seen from the step it took back.
+fn reverted(conn: &Connection, by: &str) -> Result<Vec<Reverted>> {
+    let lines = journal::entries(conn, by)?;
+    let was = |row: &Named| {
+        let mut own = lines.iter().filter(|line| (line.table, &line.id) == (row.table, &row.id));
+        let first = own.next();
+        match (first, own.next_back().or(first)) {
+            (_, Some(last)) if last.after.is_none() => Was::Created,
+            (Some(first), _) if first.before.is_none() => Was::Deleted,
+            // nothing of its own: a tag was put on it or taken off
+            _ => Was::Changed,
+        }
+    };
+    Ok(draft::named(conn, lines.iter())?.into_iter().map(|row| Reverted { was: was(&row), row }).collect())
 }
 
 /// Refuses when something the step changed is no longer as it left it. What went with a deleted tag is nothing to take back.

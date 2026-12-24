@@ -117,6 +117,35 @@ fn finds_the_open_steps_after_a_restart() {
     assert_eq!(open(&f), [two]);
 }
 
+/// A second [`Workspace`] on the file, as a broadcast receiver opens one, comes in the middle of a turn.
+#[test]
+fn only_the_first_call_of_a_process_ends_what_the_last_one_left() {
+    let f = fixture();
+    let [left, empty, by_hand] = [Origin::Agent, Origin::Agent, Origin::User].map(|origin| f.begin_step(origin, None, "").unwrap());
+    f.edit(&left, |e| note(e, "a", None)).unwrap();
+    f.end_orphans().unwrap();
+    assert_eq!(f.step(&left).unwrap().state, State::Kept);
+    assert!(matches!(f.step(&empty), Err(Error::NoStep(_))));
+    assert_eq!(f.step(&by_hand).unwrap().state, State::Open);
+    let running = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.edit(&running, |e| note(e, "b", None)).unwrap();
+    let second = open(&f.dir, &f.now);
+    second.end_orphans().unwrap();
+    f.end_orphans().unwrap();
+    f.edit(&running, |e| note(e, "c", None)).unwrap();
+    f.undo(&left).unwrap();
+    assert_eq!(f.column(Table::Note, "c", "title"), "c");
+}
+
+#[test]
+fn a_step_that_waits_with_its_draft_is_no_orphan() {
+    let f = fixture();
+    let step = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.begin_draft(&step, None).unwrap();
+    f.end_orphans().unwrap();
+    assert_eq!(f.step(&step).unwrap().state, State::Open);
+}
+
 fn count(f: &Fixture, table: &str) -> i64 {
     f.raw().query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
 }

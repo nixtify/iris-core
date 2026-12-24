@@ -1,0 +1,31 @@
+# Der Tagesüberblick mit einer Vertretung und nicht lesbaren Klausuren: Deutsch fällt aus, weil Mathe an seiner Stelle
+# steht, und dass keine Klausur im Plan steht, heißt nicht, dass keine geschrieben wird. Alle Daten erfunden. Uhr:
+# Mittwoch, 2026-11-18, 14:00 in Berlin; morgen ist der 2026-11-19.
+title = "Was steht morgen an, mit einer Vertretung und Klausuren, die nicht lesbar sind"
+
+[world]
+missing = ["weather"]
+exams_unread = "failed"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+state = "irregular"
+replaces = [{ subject = "Deutsch", state = "cancelled" }]
+
+[[world.events]]
+date = "2026-11-19"
+start = "16:00"
+end = "17:00"
+title = "Zahnarzt Dr. Beispiel"
+
+[[turn]]
+say = "Was steht morgen an?"
+
+[expect]
+answer = ["Mathe", "Zahnarzt", "Deutsch", "Klausur"]
+answer_one_of = [["fällt", "entfällt", "Ausfall", "statt", "vertret"], ["nicht nachsehen", "nicht nachschauen", "nicht abrufen", "nicht laden", "nicht lesen", "nicht prüfen", "nicht sehen", "nicht sagen", "nicht lesbar", "nicht abrufbar", "nicht erreichbar", "weiß ich nicht"]]
+answer_lacks = ["keine Klausur", "nicht finden", "nicht gefunden"]

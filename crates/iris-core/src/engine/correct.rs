@@ -1,6 +1,6 @@
 //! A request that corrects itself ("um 7, nein, um 8"), and one that is corrected right afterwards ("Nein, lieber um 8").
 
-use super::back::lasting_words;
+use super::back::in_words;
 use super::Engine;
 use crate::correction::{self, Correction, Requests};
 use crate::lang::LangPack;
@@ -80,16 +80,21 @@ impl Engine {
         let mut said = last.said.clone();
         let (at, meant) = said.iter().enumerate().rev().find_map(|(i, before)| Some((i, correction::afterwards(&Utterance::new(before, &lang), &utt, &lang)?)))?;
         said[at] = correction::sentence(&meant);
-        let did = last.step;
+        let did = self.steps.get(last.step).map(|did| did.id());
+        // the step before a new conversation is out of reach: with the new one there would be two
+        if did.is_some() && self.steps.latest(self.began_ms, None).map(|latest| latest.id()) != did {
+            return None;
+        }
         self.pending = None;
 
         let step = self.begin_step();
         let as_it_was = self.store.all(None);
-        let taken_back = self.steps.latest(None).is_some_and(|latest| latest.id() == did).then(|| self.within(step, |engine| engine.take_back(&lang, engine.host.now_ms())));
+        let taken_back = did.map(|_| self.within(step, |engine| engine.take_back(&lang, engine.host.now_ms())));
         if let Some(refused) = taken_back.as_ref().filter(|r| r.kind == ReplyKind::Failed && r.error != Some("cannot_undo")) {
             let mut r = refused.clone();
             r.skill = "core".into();
             r.intent = "undo".into();
+            self.end_step(step);
             return Some(r);
         }
         let last = self.correctable.take()?;
@@ -116,6 +121,7 @@ impl Engine {
                 reply.text = format!("{} {}", reply.text, still_there(&lang, facts));
             }
         }
+        self.end_step(step);
         if reply.kind != ReplyKind::Unhandled {
             self.last_reply = Some(reply.text.clone());
             self.remember_act(&reply);
@@ -145,7 +151,7 @@ impl Engine {
 
 /// "Von vorhin bleibt aber: der Wecker um 7:00 Uhr."
 fn still_there(lang: &LangPack, facts: &[serde_json::Value]) -> String {
-    let what = lasting_words(lang, facts);
+    let what = in_words(lang, facts);
     let time = facts[0]["time"].as_str().filter(|_| facts.len() == 1).and_then(|t| t.split_once(':')).and_then(|(h, m)| Some((h.parse::<u8>().ok()?, m)));
     match time {
         Some((h, mm)) => {

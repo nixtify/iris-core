@@ -90,7 +90,7 @@ pub fn path_of(r: &Reader, id: &str) -> Result<String> {
 }
 
 /// The names of the folders from the top level down to this one, its own included.
-pub(super) fn names_to(r: &Reader, id: &str) -> Result<Vec<String>> {
+pub fn names_to(r: &Reader, id: &str) -> Result<Vec<String>> {
     r.need(Table::Folder, id)?;
     let sql = "WITH RECURSIVE up(parent_id, name, height) AS (
             SELECT parent_id, name, 0 FROM folder WHERE id = ?1

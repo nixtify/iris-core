@@ -12,6 +12,10 @@ design of [Ari](https://github.com/ari-digital-assistant) by Keith Vassallo (`ar
 Rust crates under their own licenses (serde, regex, jiff, toml, uniffi, similar and their dependencies;
 all MIT, Apache-2.0 or MPL-2.0), listed in `Cargo.lock`.
 
+`iris-store`, and with it `iris-ffi`, contains [SQLite](https://sqlite.org) (public domain), built from the source that
+`libsqlite3-sys` brings along, and uses `rusqlite` (MIT), `unicode-normalization` (MIT or Apache-2.0, with data of Unicode
+under Unicode-3.0) and `uuid` (Apache-2.0 or MIT).
+
 `iris-cloud` uses RustCrypto (AES-GCM, HKDF, SHA-2/SHA-3 and k256) and
 Phala Network's `dcap-qvl` 0.7.1 (MIT). The public Intel quote test fixtures
 are distributed with their MIT license under `crates/iris-cloud/tests/fixtures`.

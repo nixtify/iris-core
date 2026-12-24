@@ -193,7 +193,8 @@ fn a_step_can_be_taken_back_for_as_long_as_its_last_change() {
     assert_eq!(names(&undo(&mut s)), [("Oma", "created"), ("Milch", "created")]);
     add(&mut s, step, "Brot");
     later(&s, 11 * MINUTE);
-    assert_eq!(undo(&mut s)["error"], "nothing_to_undo");
+    let late = json!({"ok": false, "error": "cannot_undo", "not_undone": [{"kind": "list_item", "title": "Brot", "was": "created"}]});
+    assert_eq!(undo(&mut s), late);
     assert_eq!(titles(&s), ["Brot"]);
 }
 
@@ -285,9 +286,8 @@ fn what_has_no_way_back_is_named_and_nothing_older_goes_back() {
             assert_eq!(r.data.unwrap()["not_undone"][0]["did"], action, "{said}");
             assert_eq!(s.store.all(None), there, "{said}");
         }
-        // after its ten minutes the request before is just as old
         later(&s, 11 * MINUTE);
-        assert_eq!(s.say(undo).error, Some("nothing_to_undo"));
+        assert_eq!(s.say(undo).error, Some("cannot_undo"), "it is still the last request");
         assert_eq!(s.store.all(None), there, "{said}");
     }
 }

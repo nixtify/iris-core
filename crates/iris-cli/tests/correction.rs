@@ -1,8 +1,11 @@
 //! A correction right after a request (`specs/correction.spec` has the sentences) when something happened in between that
 //! nobody said.
 
+mod workspace_room;
+
 use iris_cli::Session;
-use iris_core::ReplyKind;
+use iris_core::{EntryKind, ReplyKind};
+use workspace_room::room;
 
 /// Tuesday 2026-11-10, 16:00, Europe/Berlin.
 const NOW: i64 = 1_794_322_800_000;
@@ -70,4 +73,57 @@ fn planned(s: &Session) -> Vec<String> {
     let mut ids = s.host.0.lock().unwrap().scheduled.clone();
     ids.sort();
     ids
+}
+
+/// With the workspace there, where notes are written and every request leaves a step.
+#[test]
+fn undo_after_a_correction_takes_back_one_request_at_a_time() {
+    for (correction, title_stays) in [("Nein, 10 Minuten", true), ("Nein, am 31. Februar", true), ("Nein, lieber um 10", false)] {
+        let mut r = room();
+        r.s.say("Notiere Milch");
+        r.s.say("Erinnere mich morgen um 9 an Oma");
+        let before = sorted(&r.s);
+        r.s.say(correction);
+        assert_eq!(sorted(&r.s) == before, title_stays, "{correction}");
+        assert_eq!((r.s.store.all(Some(EntryKind::Reminder)).len(), r.notes()), (1, vec!["Milch".to_string()]), "{correction}");
+        assert!(r.ws.open_steps().unwrap().is_empty(), "{correction}: a step was left open");
+        r.s.say("Rückgängig");
+        assert_eq!((sorted(&r.s), r.notes()), (Vec::new(), vec!["Milch".to_string()]), "{correction}");
+        r.s.say("Rückgängig");
+        assert!(r.notes().is_empty(), "{correction}");
+        assert!(r.ws.open_steps().unwrap().is_empty());
+    }
+}
+
+/// After a restart only the workspace knows what the last request did.
+#[test]
+fn a_correction_that_sets_nothing_leaves_no_trace_in_the_workspace() {
+    let after_a_restart = |corrections: &[&str]| {
+        let mut r = room();
+        r.s.say("Erinnere mich morgen um 9 an Oma");
+        corrections.iter().for_each(|said| drop(r.s.say(said)));
+        r.s.engine.forget_steps();
+        (r.s.say("Rückgängig").text, sorted(&r.s))
+    };
+    assert_eq!(after_a_restart(&["Nein, 10 Minuten", "Abbrechen"]).0, after_a_restart(&[]).0);
+    assert_eq!(after_a_restart(&["Nein, 10 Minuten", "Nein, um 10"]).0, after_a_restart(&[]).0);
+}
+
+#[test]
+fn a_correction_does_not_reach_behind_a_note_or_a_new_conversation() {
+    let mut r = room();
+    r.s.say("Erinnere mich morgen um 9 an Oma");
+    let before = sorted(&r.s);
+    let step = r.step();
+    r.note(step, "Brot");
+    r.s.engine.settle(&[]);
+    r.s.say("Nein, lieber um 10");
+    assert_eq!((sorted(&r.s), r.notes()), (before, vec!["Brot".to_string()]));
+
+    let mut r = room();
+    r.s.say("Erinnere mich morgen um 9 an Oma");
+    let before = sorted(&r.s);
+    r.s.engine.conversation_began(iris_core::Host::now_ms(r.s.host.as_ref()) + 1);
+    r.s.say("Nein, lieber um 10");
+    assert_eq!(sorted(&r.s), before);
 }

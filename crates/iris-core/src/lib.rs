@@ -20,6 +20,7 @@ pub mod reply;
 pub mod ring;
 pub mod sequence;
 pub mod skill;
+pub mod steps;
 pub mod store;
 pub mod target;
 pub mod text;

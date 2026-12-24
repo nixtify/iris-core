@@ -76,7 +76,13 @@ impl Refusal {
     }
 
     /// The same refusal about one of several: `items[14]` makes the field `unit` to `items[14].unit`.
-    pub(crate) fn within(mut self, place: &str) -> Self {
+    pub fn within(self, place: &str) -> Self {
+        let field = format!("{place}.{}", self.field());
+        self.at(&field)
+    }
+
+    /// The same refusal about another field.
+    pub fn at(mut self, place: &str) -> Self {
         match &mut self {
             Refusal::NotFound { field, .. }
             | Refusal::Ambiguous { field, .. }
@@ -84,7 +90,7 @@ impl Refusal {
             | Refusal::Cycle { field, .. }
             | Refusal::NotEmpty { field, .. }
             | Refusal::LongLine { field, .. }
-            | Refusal::Invalid { field, .. } => *field = format!("{place}.{field}"),
+            | Refusal::Invalid { field, .. } => *field = place.to_string(),
         }
         self
     }

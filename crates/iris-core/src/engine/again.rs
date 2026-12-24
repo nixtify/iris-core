@@ -39,6 +39,7 @@ impl Engine {
         // the answer to a question ("5 minutes") is no request that could run again
         let answers = asked.is_some_and(|(skill, intent)| skill == reply.skill && intent == reply.intent);
         self.can_be_corrected(&text, &code, step, &reply, answers);
+        self.end_step(step);
         if reply.kind == ReplyKind::Unhandled {
             return reply;
         }
