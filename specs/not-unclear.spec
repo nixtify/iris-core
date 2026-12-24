@@ -143,10 +143,10 @@
 
 # ---- no timer is started ----
 
-## asks: Nein, keinen Timer auf 5 Minuten
+## nothing: Nein, keinen Timer auf 5 Minuten
 > Nein, keinen Timer auf 5 Minuten
-< nichts geändert
-= kind question
+< keinen Timer gestellt
+= kind done
 = count timer 0
 
 ## asks: Stell auf keinen Fall einen Timer für 5 Minuten

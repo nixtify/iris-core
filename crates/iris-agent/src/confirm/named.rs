@@ -1,6 +1,7 @@
 //! Whether the user's own sentence names the action it agrees to. The model says so too, but only the sentence decides:
 //! a model that was led astray cannot put words into the user's mouth. The words come from the action's module
-//! (`[confirm]` in `modules/<id>/lang/<code>.toml`).
+//! (`[confirm]` in `modules/<id>/lang/<code>.toml`). One without gets the language's general ones: a host may ask before any
+//! action, and there is always a sentence that agrees.
 
 use super::words::words;
 use iris_core::modules::{confirm_words, ConfirmWords};
@@ -18,6 +19,8 @@ const ENDS_A_PART: [char; 10] = [',', '.', ';', ':', '!', '?', '\n', '\u{2013}',
 pub(crate) struct Heard {
     /// It holds a word for the action, and the name of everything the action's yes sentence names.
     pub names: bool,
+    /// It does so in the action's own words, so it can mean no other question.
+    pub this_one: bool,
     /// It holds a word that makes a yes conditional or unsure.
     pub doubtful: bool,
     /// It holds a word that says no, or not this, or not now. What such a sentence means only the model can tell; where a
@@ -25,9 +28,14 @@ pub(crate) struct Heard {
     pub against: bool,
 }
 
-/// The sentence that agrees to the action with the checked `args`. `None` when its module has none.
+/// The action's own words, or the general ones.
+fn confirm(action: &str, lang: &str) -> (&'static ConfirmWords, bool) {
+    confirm_words(action, lang).map_or((&words(lang).any, false), |own| (own, true))
+}
+
+/// The sentence that agrees to the action with the checked `args`.
 pub(crate) fn yes_text(action: &str, args: &Map<String, Value>, lang: &str) -> Option<String> {
-    let confirm = confirm_words(action, lang)?;
+    let (confirm, _) = confirm(action, lang);
     let mut text = confirm.yes.clone()?;
     for slot in confirm.slots() {
         // the name goes in as it is, but on one line
@@ -42,10 +50,10 @@ pub(crate) fn heard(action: &str, args: &Map<String, Value>, said: &str, lang: &
     let parts: Vec<Vec<String>> = said.split(ENDS_A_PART).map(split).collect();
     let said = parts.concat();
     let mut of_a_name = vec![false; said.len()];
-    let confirm = confirm_words(action, lang);
-    let named = confirm.is_some_and(|c| names_every_slot(c, args, &said, &mut of_a_name, lang));
+    let (confirm, own) = confirm(action, lang);
+    let named = names_every_slot(confirm, args, &said, &mut of_a_name, lang);
     // a word counts once: "Yes, Ringo" names Ringo and says nothing about ringing
-    let of_the_action = |word: &String| confirm.is_some_and(|c| c.words.iter().any(|b| split(b).iter().any(|b| word.starts_with(b.as_str()))));
+    let of_the_action = |word: &String| confirm.words.iter().any(|b| split(b).iter().any(|b| word.starts_with(b.as_str())));
     let language = words(lang);
     let (mut names, mut doubtful, mut against) = (false, false, false);
     let mut of_a_name = of_a_name.into_iter();
@@ -58,7 +66,7 @@ pub(crate) fn heard(action: &str, args: &Map<String, Value>, said: &str, lang: &
         doubtful |= has(&language.doubt);
         against |= has(&language.stop) || has(&language.not) && !reason;
     }
-    Heard { names, doubtful, against }
+    Heard { names, this_one: names && own, doubtful, against }
 }
 
 /// Whether the sentence names what `{slot}` stands for, for each slot; marks the words that do.
@@ -136,14 +144,16 @@ mod tests {
     fn every_action_that_can_wait_offers_a_yes_that_names_it_and_accepts_it_whatever_the_name() {
         let names = ["Sam", "Jörg Müller-Lüdenscheidt", "Mu\u{308}ller", "Max 🎉", "🎉🎉", "Ja", "Senden", "An", "Falls Wenn", "Nein Nicht", "Stop, But", "Li", "Die", "Dr. O'Neil (Mobil)", "Klasse 10b", "СЕРГЕЙ", "李雷", "Max\nMuster", " ", "{from}"];
         let mut checked = 0;
-        // one with words waits at times, and an imported character needs a yes that names it then too
-        for action in registry().all().iter().filter(|a| needs_naming(a.risk) || confirm_words(&a.id, "en").is_some()) {
+        // the host may ask before any action, and an imported character needs a yes that names it then too
+        for action in registry().all() {
             for lang in ["de", "en"] {
+                let own = confirm_words(&action.id, lang).is_some();
+                assert!(own || !needs_naming(action.risk), "{} has only the general words in {lang}", action.id);
                 for name in names {
                     // every text the action takes is the name
                     let args: Map<String, Value> = action.args.iter().map(|a| (a.name.clone(), json!(name))).collect();
                     let yes = yes_text(&action.id, &args, lang).unwrap_or_else(|| panic!("{}: no yes in [confirm] of lang/{lang}.toml", action.id));
-                    assert_eq!(heard(&action.id, &args, &yes, lang), Heard { names: true, doubtful: false, against: false }, "{lang}: {yes:?}");
+                    assert_eq!(heard(&action.id, &args, &yes, lang), Heard { names: true, this_one: own, doubtful: false, against: false }, "{}, {lang}: {yes:?}", action.id);
                     checked += 1;
                 }
             }

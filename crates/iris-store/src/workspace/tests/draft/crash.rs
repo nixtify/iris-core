@@ -19,7 +19,7 @@ fn victim() {
         ws.edit(&step, |e| task(e, "Brot", "Einkauf", None, None)).unwrap();
         let begun = ws.begin_draft(&step, None).unwrap();
         ws.transact(|tx| {
-            draft::bring_back(tx, &begun, START)?;
+            draft::bring_back(tx, &begun, &super::super::super::Now { ms: START, zone: jiff::tz::TimeZone::UTC })?;
             eprintln!("dying");
             std::process::abort();
             #[allow(unreachable_code)]

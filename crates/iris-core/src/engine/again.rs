@@ -30,9 +30,15 @@ impl Engine {
             }
             None => (text.to_string(), code.to_string()),
         };
+        if let Some(reply) = self.correct_last(&text, &code) {
+            return reply;
+        }
         let asked = self.pending.as_ref().map(|p| (self.skills[p.skill].manifest.id.clone(), p.intent.clone()));
         let step = self.begin_step();
         let reply = self.within(step, |engine| engine.answer(&text, &code));
+        // the answer to a question ("5 minutes") is no request that could run again
+        let answers = asked.is_some_and(|(skill, intent)| skill == reply.skill && intent == reply.intent);
+        self.can_be_corrected(&text, &code, step, &reply, answers);
         self.end_step(step);
         if reply.kind == ReplyKind::Unhandled {
             return reply;
@@ -41,8 +47,6 @@ impl Engine {
         if reply.skill != "core" {
             self.remember_act(&reply);
             if reply.kind != ReplyKind::Question {
-                // the answer to a question ("5 minutes") is no request that could run again
-                let answers = asked.is_some_and(|(skill, intent)| skill == reply.skill && intent == reply.intent);
                 self.last_request = (!answers).then_some((text, code));
             }
         }
@@ -69,5 +73,6 @@ impl Engine {
     pub fn answered_elsewhere(&mut self) {
         self.last_reply = None;
         self.last_request = None;
+        self.correctable = None;
     }
 }

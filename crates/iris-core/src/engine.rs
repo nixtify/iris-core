@@ -9,15 +9,18 @@
 
 mod again;
 mod back;
+mod correct;
+mod loaded;
 mod refused;
+mod request;
 mod target;
 
 use crate::entry::{Entry, EntryKind};
 use crate::host::Host;
-use crate::lang::{LangPack, Messages};
+use crate::lang::LangPack;
 use crate::reply::{Reply, ReplyKind};
 use crate::sequence::Moved;
-use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slots, StepInUse};
+use crate::skill::{Cx, Manifest, Skill, SkillError, Slots, StepInUse};
 use crate::steps::StepStore;
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
@@ -25,7 +28,7 @@ use crate::time::next_occurrence;
 use crate::undo::{StepId, Steps};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
-use regex::Regex;
+use loaded::Loaded;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -67,19 +70,10 @@ impl Classifier for NoClassifier {
     }
 }
 
-struct Loaded {
-    patterns: Vec<Pattern>,
-    messages: Messages,
-    words: HashMap<String, Vec<String>>,
-    expressions: HashMap<String, Regex>,
-    rewrites: Vec<(Regex, String)>,
-    tables: HashMap<String, HashMap<String, String>>,
-}
-
 struct Registered {
     skill: Box<dyn Skill>,
     manifest: Manifest,
-    langs: HashMap<String, Loaded>,
+    langs: HashMap<String, Arc<Loaded>>,
 }
 
 struct Pending {
@@ -114,6 +108,8 @@ pub struct Engine {
     history: Vec<String>,
     last_reply: Option<String>,
     last_request: Option<(String, String)>,
+    /// The last request, as long as "nein, um 8" can correct it.
+    correctable: Option<correct::Correctable>,
     last_turn_ms: i64,
     memory: HashMap<String, (String, i64)>,
     ids: u64,
@@ -127,8 +123,7 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
-        let langs = LangPack::builtin().into_iter().map(|p| (p.code.clone(), Arc::new(p))).collect();
-        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs: loaded::builtin(), skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, correctable: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -170,26 +165,7 @@ impl Engine {
         let mut langs = HashMap::new();
         for code in self.langs.keys() {
             let Some(source) = skill.language(code) else { continue };
-            let parsed: SkillLanguage = toml::from_str(source).map_err(|e| SkillError::Language { skill: manifest.id.clone(), code: code.clone(), error: e.to_string() })?;
-            let mut patterns = Vec::new();
-            for p in parsed.patterns {
-                if !manifest.intents.iter().any(|i| i.id == p.intent) {
-                    return Err(SkillError::UnknownIntent { skill: manifest.id.clone(), intent: p.intent });
-                }
-                let re = Regex::new(&p.re).map_err(|e| SkillError::Pattern { skill: manifest.id.clone(), code: code.clone(), re: p.re.clone(), error: e.to_string() })?;
-                patterns.push(Pattern { intent: p.intent, re });
-            }
-            let mut expressions = HashMap::new();
-            for (name, source) in parsed.expressions {
-                let re = Regex::new(&source).map_err(|e| SkillError::Pattern { skill: manifest.id.clone(), code: code.clone(), re: source.clone(), error: e.to_string() })?;
-                expressions.insert(name, re);
-            }
-            let mut rewrites = Vec::new();
-            for r in parsed.rewrites {
-                let re = Regex::new(&r.re).map_err(|e| SkillError::Pattern { skill: manifest.id.clone(), code: code.clone(), re: r.re.clone(), error: e.to_string() })?;
-                rewrites.push((re, r.to));
-            }
-            langs.insert(code.clone(), Loaded { patterns, messages: parsed.messages, words: parsed.words, expressions, rewrites, tables: parsed.tables });
+            langs.insert(code.clone(), loaded::load(source, &manifest, code)?);
         }
         self.skills.push(Registered { skill, manifest, langs });
         self.skills.sort_by_key(|r| -r.manifest.priority);
@@ -308,7 +284,11 @@ impl Engine {
             return r;
         }
         // 1. an open question
+        // "um 7, nein, um 8" is "um 8" from here on
+        let heard = utt;
+        let utt = self.meant(&heard, &lang).unwrap_or_else(|| heard.clone());
         let matches = self.grammar(&utt, &lang);
+        let mut afresh = false;
         if let Some(p) = self.pending.take() {
             if now_ms - p.at_ms <= self.question_ttl_ms {
                 // "doch nicht" cancels, although "doch" is a filler that the utterance dropped
@@ -334,7 +314,11 @@ impl Engine {
                         return r;
                     }
                 }
-                if let Some(r) = self.run(p.skill, &p.intent, &utt, Slots::default(), &lang, p.state) {
+                // "Nein, stell einen Timer" is a "no" for the question, whatever follows
+                let answer = if lang.dialog.only_no(&words[..1]) { &heard } else { &utt };
+                if self.is_new_request(&p, answer, &lang) {
+                    afresh = true;
+                } else if let Some(r) = self.run(p.skill, &p.intent, answer, Slots::default(), &lang, p.state) {
                     return r;
                 }
             }
@@ -344,13 +328,19 @@ impl Engine {
             return r;
         }
         // 2. grammar
+        for (index, intent, slots) in &matches {
+            if let Some(r) = self.run(*index, intent, &utt, slots.clone(), &lang, serde_json::Value::Null) {
+                return r;
+            }
+        }
         for (index, intent, slots) in matches {
-            if let Some(r) = self.run(index, &intent, &utt, slots, &lang, serde_json::Value::Null) {
+            if let Some(r) = self.run_with(index, &intent, &utt, slots, &lang, serde_json::Value::Null, |skill, cx| skill.guess(&intent, cx)) {
                 return r;
             }
         }
         // 3. the classifier
-        let context = self.context(now_ms);
+        // told of the request before, it takes "Wie wird das Wetter morgen um 8?" for one more alarm
+        let context = if afresh { ConversationContext::default() } else { self.context(now_ms) };
         for prediction in self.classifier.classify_with(&utt.raw, &lang.code, &context).into_iter().take(1) {
             if prediction.p < self.cutoff {
                 break;

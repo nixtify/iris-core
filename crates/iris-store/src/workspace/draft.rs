@@ -2,6 +2,7 @@
 //! and the numbers are described in `DRAFTS.md` of this crate.
 
 mod build;
+mod by_hand;
 mod changes;
 mod diff;
 mod file;
@@ -11,6 +12,7 @@ mod merged;
 mod notice;
 mod record;
 mod scope;
+mod standing;
 mod sweep;
 
 pub use diff::{Change, Counts, Diff, Kind};
@@ -52,6 +54,8 @@ pub struct OpenDraft {
     pub(super) copy: Workspace,
     step: String,
     scope: Option<Scope>,
+    /// The reminders the step has set in the workspace, when this was opened.
+    standing: Vec<standing::Standing>,
 }
 
 impl OpenDraft {
@@ -80,12 +84,14 @@ impl OpenDraft {
         self.scope.as_ref()
     }
 
-    /// What the draft makes of the workspace, one line per row, in the order in which they can be written. `withdrawn` is
-    /// what the step had changed before the draft.
+    /// What the draft makes of the workspace as it is now, one line per row, in the order in which they can be written.
+    /// `withdrawn` is what the step had changed before the draft.
     fn changes(&self, withdrawn: &[Entry]) -> Result<Vec<Entry>> {
         let mut conn = self.copy.lock();
         let tx = conn.transaction()?;
-        let lines = changes::of(&tx, &journal::entries(&tx, &self.step)?)?;
+        let entries = journal::entries(&tx, &self.step)?;
+        let reader = Reader::of(&tx, self.scope.is_some());
+        let lines = standing::beyond(&reader, &entries, changes::of(&tx, &entries)?, &self.standing)?;
         if self.scope.is_some() { scope::place_outside(&tx, lines, withdrawn) } else { Ok(lines) }
     }
 
@@ -98,7 +104,8 @@ impl OpenDraft {
                 let here = self.copy.read(|r| r.get(table, id)).ok().flatten();
                 // the draft has deleted it as well
                 let line = || lines.iter().find(|line| line.table == table && line.id == *id)?.after.clone();
-                problem.name = here.or_else(line).map(|row| table.label_of(&row)).unwrap_or_default();
+                let name = |row| self.copy.read(|r| r.name_of(table, &row)).ok();
+                problem.name = here.or_else(line).and_then(name).unwrap_or_default();
             }
         }
         error
@@ -111,8 +118,8 @@ impl OpenDraft {
 
 impl Workspace {
     /// Begins a draft for the open step `step`. What the step has changed so far moves from the workspace into the
-    /// draft. `near` is where the rebuild begins; only a workspace too large to be copied needs it, the draft then holds
-    /// that part alone.
+    /// draft, except for the reminders it has set: those stay in both. `near` is where the rebuild begins; only a workspace
+    /// too large to be copied needs it, the draft then holds that part alone.
     ///
     /// When this fails, nothing has changed.
     pub fn begin_draft(&self, step: &str, near: Option<&Scope>) -> Result<Draft> {
@@ -128,8 +135,8 @@ impl Workspace {
         let id = uuid::Uuid::new_v4().to_string();
         let begun = build::build(home, &id, step, near, self.limits)
             .and_then(|built| {
-                let now = (self.clock)();
-                self.transact(|tx| land::withdraw(tx, &id, step, &built, now))
+                let now = self.now();
+                self.transact(|tx| land::withdraw(tx, &id, step, &built, &now))
             })
             .map_err(fault::told);
         if begun.is_err() {
@@ -145,10 +152,15 @@ impl Workspace {
 
     /// Opens the draft `id` to read or to go on building it.
     pub fn open_draft(&self, id: &str) -> Result<OpenDraft> {
-        let draft = record::need(&self.lock(), id)?;
+        let (draft, standing) = {
+            let conn = self.lock();
+            let draft = record::need(&conn, id)?;
+            let standing = standing::of(&conn, &draft.step_id)?;
+            (draft, standing)
+        };
         let mut copy = file::open(self.home()?, &draft, self.limits)?;
-        copy.clock = self.clock.clone();
-        Ok(OpenDraft { copy, step: draft.step_id, scope: draft.scope })
+        (copy.clock, copy.zone) = (self.clock.clone(), self.zone.clone());
+        Ok(OpenDraft { copy, step: draft.step_id, scope: draft.scope, standing })
     }
 
     /// Ends the building: from here on the draft cannot change, and this revision of it can be committed.
@@ -180,19 +192,20 @@ impl Workspace {
         };
         let open = self.open_draft(id)?;
         let lines = open.changes(&withdrawn)?;
-        let now = (self.clock)();
+        let now = self.now();
         let kept = self
             .transact(|tx| {
                 let draft = record::previewed(tx, id, Some(revision))?;
-                land::commit(tx, &draft, &lines, now)
+                land::commit(tx, &draft, &lines, &now)
             })
             .map_err(|error| open.name(fault::full(error), &lines))?;
         self.remove_draft_file(id);
         Ok(kept)
     }
 
-    /// The person said no to the preview: nothing of the step's data stays. Returns what the step had changed in the
-    /// workspace before the draft began, because the person may not expect that to go too. The step ends with it.
+    /// The person said no to the preview: nothing of the step's data stays but the reminders it has set. Returns what the
+    /// step had changed in the workspace before the draft began, because the person may not expect that to go too. The
+    /// step ends with it.
     pub fn reject_draft(&self, id: &str) -> Result<Vec<Named>> {
         let now = (self.clock)();
         let gone = self.transact(|tx| {
@@ -206,11 +219,11 @@ impl Workspace {
     /// Ends a draft the person has not decided about, because the model failed or the work was stopped. What the step had
     /// changed before the draft began comes back, except for rows the person has changed since. The step stays open.
     pub fn abort_draft(&self, id: &str) -> Result<BroughtBack> {
-        let now = (self.clock)();
+        let now = self.now();
         let back = self
             .transact(|tx| {
                 let draft = record::need(tx, id)?;
-                land::bring_back(tx, &draft, now)
+                land::bring_back(tx, &draft, &now)
             })
             .map_err(fault::full)?;
         self.remove_draft_file(id);

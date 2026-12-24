@@ -33,7 +33,7 @@ pub(super) fn group(table: Table, row: &Row) -> Option<&'static [&'static str]> 
         Table::Section => Some(&["list_id"]),
         Table::Task if row.get("parent_id").is_some_and(|v| !v.is_null()) => Some(&["parent_id"]),
         Table::Task => Some(&["parent_id", "list_id", "section_id"]),
-        Table::Tag | Table::NoteTag | Table::Place | Table::TaskTag => None,
+        Table::Tag | Table::NoteTag | Table::Place | Table::TaskTag | Table::Reminder => None,
     }
 }
 

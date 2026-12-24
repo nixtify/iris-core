@@ -1,19 +1,19 @@
 //! Deleting from lists for the assistant: what the user is asked about, and after the yes exactly that.
 
 use super::{canonical, collections, open};
-use crate::{bare, meant};
+use crate::{bare, data, meant};
 use iris_core::actions::Args;
 use iris_core::{Cx, Entry, EntryKind, Reply, Target};
-use serde_json::json;
+use serde_json::{json, Value};
 
 /// The one entry with its list, or a list with how many entries it has. Entries that are ticked off count: they go too.
 pub(super) fn resolve(action: &str, args: &Args, cx: &Cx) -> Option<Result<Target, Box<Reply>>> {
     match action {
         "list.remove" => Some(picked(cx, args).map(|e| Target::new(vec![e.id], json!({"item": e.title, "list": e.collection}), json!({})))),
         "list.clear" => Some(existing(cx, args.text("list")?).map(|list| {
-            let ids: Vec<String> = on(cx, &list).into_iter().map(|e| e.id).collect();
-            let count = json!({"count": ids.len()});
-            Target::new(ids, json!({"list": list}), count)
+            let keys: Vec<String> = on(cx, &list).iter().map(meant::as_asked).collect();
+            let count = json!({"count": keys.len()});
+            Target::new(keys, json!({"list": list}), count)
         })),
         _ => None,
     }
@@ -31,22 +31,32 @@ pub(super) fn remove(cx: &mut Cx, args: &Args) -> Reply {
     }
 }
 
-/// `list.clear`: what came onto the list after the question was not in it, and stays.
+/// `list.clear`: an entry that came, or was changed, after the question was not in it, and stays.
 pub(super) fn clear(cx: &mut Cx, list: &str) -> Reply {
-    let (mut items, list) = match cx.target() {
-        Some(_) => (on(cx, list), list.to_string()),
-        None => match existing(cx, list) {
-            Ok(list) => (on(cx, &list), list),
-            Err(reply) => return *reply,
-        },
+    let list = match existing(cx, list) {
+        _ if cx.target().is_some() => list.to_string(),
+        Ok(list) => list,
+        Err(reply) => return *reply,
     };
-    if let Some(confirmed) = cx.target() {
-        items.retain(|e| confirmed.contains(&e.id));
+    let (gone, left): (Vec<Entry>, Vec<Entry>) = on(cx, &list).into_iter().partition(|e| cx.target().is_none_or(|asked| asked.contains(&meant::as_asked(e))));
+    if gone.is_empty() {
+        // the list has another name by now, or nothing on it is what the user was asked about
+        return no_list(cx, &list);
     }
-    for e in &items {
+    for e in &gone {
         cx.store.delete(&e.id);
     }
-    Reply::done(cx.msg("cleared", &[("list", &list)])).with_data(json!({"list": list, "deleted": items.len()}))
+    let data = json!({"list": list, "deleted": gone.len(), "left": (!left.is_empty()).then_some(left.len())});
+    Reply::done(cx.msg("cleared", &[("list", &list)])).with_data(data::known(data))
+}
+
+/// There is no such list; these there are.
+fn no_list(cx: &Cx, name: &str) -> Reply {
+    Reply::failed(cx.msg("empty", &[("list", name)])).with_error("not_found", meant::offer("lists", &collections(cx), choice))
+}
+
+fn choice(list: &String) -> Value {
+    json!({"list": list})
 }
 
 fn on(cx: &Cx, list: &str) -> Vec<Entry> {
@@ -61,10 +71,9 @@ fn existing(cx: &Cx, said: &str) -> Result<String, Box<Reply>> {
         return Ok(name);
     }
     let fitting: Vec<String> = lists.iter().filter(|l| !part.is_empty() && bare(l).contains(&part)).cloned().collect();
-    let choice = |l: &String| json!({"list": l});
     match fitting.as_slice() {
         [one] => Ok(one.clone()),
-        [] => Err(Box::new(Reply::failed(cx.msg("empty", &[("list", &name)])).with_error("not_found", meant::offer("lists", &lists, choice)))),
+        [] => Err(Box::new(no_list(cx, &name))),
         several => Err(Box::new(Reply::failed(cx.lang.messages.get("action_unclear", &[])).with_error("ambiguous", meant::offer("choices", several, choice)))),
     }
 }

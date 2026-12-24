@@ -2,6 +2,7 @@
 //! and the tool with which it says what the user's message means for one of them. Both are there only while something
 //! is open.
 
+use iris_core::modules::ConfirmWords;
 use iris_core::tool::{Risk, Tool};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -30,6 +31,8 @@ pub(super) struct Words {
     pub over: Vec<String>,
     /// Parts of a name that name nobody on their own.
     pub small: Vec<String>,
+    /// For an action whose module has no words: the person agrees to whatever Iris asked last.
+    pub any: ConfirmWords,
 }
 
 pub(super) fn words(lang: &str) -> &'static Words {

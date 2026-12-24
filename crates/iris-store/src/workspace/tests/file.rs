@@ -28,7 +28,7 @@ fn runs_the_cores_own_sqlite_with_its_settings() {
     assert_eq!(conn.query_row("SELECT sqlite_version()", [], |r| r.get::<_, String>(0)).unwrap(), "3.46.0");
     assert_eq!(pragma("foreign_keys"), 1);
     assert_eq!(pragma("synchronous"), 2);
-    assert_eq!(pragma("user_version"), 3);
+    assert_eq!(pragma("user_version"), 4);
     assert_eq!(conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
 }
 
@@ -47,7 +47,7 @@ fn sqlite_restricts_deleting_a_row_in_use() {
 /// With what its last user left in the write-ahead log, too: moving that into the file would be a change.
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
-    for version in [4, -1] {
+    for version in [5, -1] {
         let f = fixture();
         f.agent(|e| note(e, "Mathe", None));
         f.raw().pragma_update(None, "user_version", version).unwrap();
@@ -61,7 +61,7 @@ fn leaves_a_file_of_an_unknown_version_alone() {
         let before = files();
         assert!(!before[1].is_empty());
         match Workspace::open(dir.path()).err() {
-            Some(Error::UnknownVersion { found, known: 3 }) => assert_eq!(found, version),
+            Some(Error::UnknownVersion { found, known: 4 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
         assert!(files() == before, "version {version}");
@@ -213,5 +213,33 @@ fn a_file_of_version_2_finds_what_was_hidden() {
     ws.undo("s").unwrap();
     assert!(search(&ws, Table::Note, "donaudampf").is_empty());
     assert_eq!(search(&ws, Table::Note, "leer"), ["n"]);
+    assert_sound(&raw);
+}
+
+/// A file as version 3 left it, with a step from then: it gets the table, and that step can still be taken back.
+#[test]
+fn a_file_of_version_3_can_have_reminders() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut old = Connection::open(dir.path().join(crate::workspace::FILE)).unwrap();
+    schema::prepare_with(&mut old, &schema::MIGRATIONS[..3], 1).unwrap();
+    old.execute_batch(
+        r#"INSERT INTO list(id, name, position, created_at, modified_at) VALUES ('l', 'Haus', 1024, 1, 1);
+           INSERT INTO task(id, list_id, title, due_date, due_time, due_zone, completed_at, position, created_at, modified_at)
+               VALUES ('t', 'l', 'Keller', '2027-01-16', '18:00', 'Europe/Berlin', 5, 1024, 1, 5);
+           INSERT INTO step(id, origin, label, at, state) VALUES ('s', 'agent', 'erledigen', 5, 'kept');
+           INSERT INTO journal(step_id, seq, table_name, row_id, before, after)
+               VALUES ('s', 1, 'task', 't', '{"completed_at": null, "modified_at": 1}', '{"completed_at": 5, "modified_at": 5}');"#,
+    )
+    .unwrap();
+    drop(old);
+    let ws = Workspace::open(dir.path()).unwrap().with_clock(|| START);
+    let raw = Connection::open(dir.path().join(crate::workspace::FILE)).unwrap();
+    assert_eq!(raw.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), schema::VERSION);
+    assert_sound(&raw);
+    ws.undo("s").unwrap();
+    assert_eq!(ws.read(|r| r.need(Table::Task, "t")).unwrap()["completed_at"], Value::Null);
+    let step = ws.begin_step(Origin::User, None, "").unwrap();
+    let id = ws.edit(&step, |e| e.insert(Table::Reminder, row(json!({"task_id": "t", "offset_min": -30, "repeat": ""})))).unwrap();
+    assert_eq!(ws.read(|r| r.need(Table::Reminder, &id)).unwrap()["state"], "open");
     assert_sound(&raw);
 }

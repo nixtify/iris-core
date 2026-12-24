@@ -3,7 +3,7 @@
 
 use super::journal::{self, Entry};
 use super::replay::{self, changed_since, Key, Replay, Times};
-use super::{draft, step, Error, Named, Origin, Problem, Reader, Result, Row, State, Step, Table, Workspace};
+use super::{draft, step, Error, Named, Now, Origin, Problem, Reader, Result, Row, State, Step, Table, Workspace};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +16,7 @@ pub struct TakenBack {
     pub step: Step,
     /// The id of the step that did it. Taking that one back brings the change back.
     pub by: String,
-    /// The rows that are as they were, each once. Empty when there was nothing left to do, because all the step did was to
+    /// The rows that are as they were, each once. A reminder that only followed its item is not among them. Empty when there was nothing left to do, because all the step did was to
     /// add tags that the person has deleted since.
     pub changes: Vec<Reverted>,
     /// What is not as it was before the step, because the person has deleted these tags since.
@@ -67,7 +67,7 @@ impl Workspace {
     /// [`TakenBack::lost`]), and what got it from the step goes. The tag itself stays deleted; an undo that could do nothing
     /// but pass over it is refused. An import is never taken back: the host has deleted its own copy since.
     pub fn undo(&self, id: &str) -> Result<TakenBack> {
-        let now = (self.clock)();
+        let now = self.now();
         self.transact(|tx| {
             let step = step::load(tx, id)?;
             if step.origin == Origin::Import {
@@ -79,10 +79,10 @@ impl Workspace {
             draft::forbid(tx, id)?;
             let mut entries = journal::entries(tx, id)?;
             require_unchanged(tx, &entries)?;
-            let by = step::begin_undo(tx, &step, now)?;
+            let by = step::begin_undo(tx, &step, now.ms)?;
             // first, because it says which changes stand from here on
             step::switch(tx, id)?;
-            let (left_out, written) = take_back(tx, &by, &mut entries)?;
+            let (left_out, written) = take_back(tx, &by, &mut entries, &now, step.at)?;
             let tags: Vec<&str> = left_out.iter().filter(|(table, _)| *table == Table::Tag).map(|(_, id)| id.as_str()).collect();
             if !written && !tags.is_empty() {
                 // refused, the step can still be taken back once the tag is there again
@@ -108,7 +108,28 @@ fn reverted(conn: &Connection, by: &str) -> Result<Vec<Reverted>> {
             _ => Was::Changed,
         }
     };
-    Ok(draft::named(conn, lines.iter())?.into_iter().map(|row| Reverted { was: was(&row), row }).collect())
+    let all: Vec<Reverted> = draft::named(conn, lines.iter())?.into_iter().map(|row| Reverted { was: was(&row), row }).collect();
+    let mut told = Vec::new();
+    for change in &all {
+        if change.row.table != Table::Reminder || !only_follows(conn, &lines, &all, change)? {
+            told.push(change.clone());
+        }
+    }
+    Ok(told)
+}
+
+/// Whether a reminder came or went with what it is about, or rings at another time because of that. Then `all` says
+/// enough with the other row.
+fn only_follows(conn: &Connection, lines: &[Entry], all: &[Reverted], reminder: &Reverted) -> Result<bool> {
+    let own = lines.iter().filter(|line| line.table == Table::Reminder && line.id == reminder.row.id);
+    let images: Vec<&Row> = own.flat_map(|line| [&line.before, &line.after]).flatten().collect();
+    let now = Reader::new(conn).get(Table::Reminder, &reminder.row.id)?;
+    let Some((table, id)) = now.iter().chain(images.iter().copied()).find_map(|row| Table::Reminder.about(row)) else { return Ok(false) };
+    let Some(other) = all.iter().find(|other| (other.row.table, other.row.id.as_str()) == (table, id)) else { return Ok(false) };
+    Ok(match reminder.was {
+        Was::Changed => images.iter().all(|image| image.keys().all(|c| Table::Reminder.is_course(c))),
+        was => other.was == was,
+    })
 }
 
 /// Refuses when something the step changed is no longer as it left it. What went with a deleted tag is nothing to take back.
@@ -117,11 +138,11 @@ pub(super) fn require_unchanged(conn: &Connection, entries: &[Entry]) -> Result<
     if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }
 }
 
-/// Takes back what `entries` say, all of it or nothing, and journals that for the step `by`. Returns the tags and links
+/// Takes back what `entries` of a step from `since` say, all of it or nothing, and journals that for the step `by`. Returns the tags and links
 /// that were left out because the tag is deleted, and whether anything was written.
-pub(super) fn take_back(conn: &Connection, by: &str, entries: &mut [Entry]) -> Result<(BTreeSet<Key>, bool)> {
+pub(super) fn take_back(conn: &Connection, by: &str, entries: &mut [Entry], now: &Now, since: i64) -> Result<(BTreeSet<Key>, bool)> {
     oldest_values_first(entries);
-    let mut replay = Replay::new(conn, by, Times::OfWhatStands);
+    let mut replay = Replay::new(conn, by, Times::OfWhatStands, now, entries, since)?;
     let mut left_out = BTreeSet::new();
     for entry in entries.iter().rev() {
         let row = (entry.table, entry.id.clone());
@@ -157,10 +178,14 @@ fn is_deleted_tag(conn: &Connection, table: Table, id: &str) -> Result<bool> {
 
 /// Lets a row that the step changed several times go back in one write, the first one on the way back. What the values
 /// were in between may not fit what someone else has written since (a time needs a date), and a long text would go into
-/// the journal once per change. References keep their turn, because the rows they point at come and go in the step.
+/// the journal once per change. References keep their turn, because the rows they point at come and go in the step, and so
+/// does all of a reminder: when it rings and what it is called depend on what it is about.
 fn oldest_values_first(entries: &mut [Entry]) {
     let mut latest: BTreeMap<(Table, String), usize> = BTreeMap::new();
     for i in 0..entries.len() {
+        if entries[i].table == Table::Reminder {
+            continue;
+        }
         let row = (entries[i].table, entries[i].id.clone());
         if entries[i].before.is_none() || entries[i].after.is_none() {
             latest.remove(&row);

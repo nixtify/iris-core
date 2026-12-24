@@ -27,6 +27,12 @@ pub(crate) fn one(items: &[Entry], title: &str) -> Result<Entry, Vec<Entry>> {
     }
 }
 
+/// An entry as it was when the user was asked about all of them: what says something else at the yes is not what they said
+/// yes to.
+pub(crate) fn as_asked(entry: &Entry) -> String {
+    format!("{}\n{}", entry.id, entry.title)
+}
+
 /// `{key: [what the model can choose from], more?}`.
 pub(crate) fn offer<T>(key: &str, items: &[T], show: impl Fn(&T) -> Value) -> Value {
     let more = items.len().saturating_sub(OFFERED);

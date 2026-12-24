@@ -8,6 +8,7 @@
 //! `core/lang/<code>.toml` ([`LangPack`]) and in each skill's own language files.
 
 pub mod actions;
+mod correction;
 pub mod engine;
 pub mod entry;
 pub mod host;

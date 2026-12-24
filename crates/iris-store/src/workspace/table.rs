@@ -18,6 +18,7 @@ pub enum Table {
     Place,
     Task,
     TaskTag,
+    Reminder,
 }
 
 /// What the store needs to know about a table.
@@ -32,6 +33,7 @@ pub(super) struct Shape {
     pub references: &'static [(&'static str, Table)],
     /// Names are unique among the rows that agree in these columns.
     pub unique_within: Option<&'static [&'static str]>,
+    /// What goes with a row when it is deleted: its tag links, and the reminders about it.
     pub links: &'static [Table],
 }
 
@@ -51,7 +53,7 @@ static NOTE: Shape = Shape {
     label: Some("title"),
     references: &[("folder_id", Table::Folder)],
     unique_within: None,
-    links: &[Table::NoteTag],
+    links: &[Table::NoteTag, Table::Reminder],
 };
 static TAG: Shape = Shape {
     name: "tag",
@@ -78,7 +80,7 @@ static LIST: Shape = Shape {
     label: Some("name"),
     references: &[],
     unique_within: Some(&[]),
-    links: &[],
+    links: &[Table::Reminder],
 };
 static SECTION: Shape = Shape {
     name: "section",
@@ -108,7 +110,7 @@ static TASK: Shape = Shape {
     label: Some("title"),
     references: &[("list_id", Table::List), ("section_id", Table::Section), ("parent_id", Table::Task), ("place_id", Table::Place)],
     unique_within: None,
-    links: &[Table::TaskTag],
+    links: &[Table::TaskTag, Table::Reminder],
 };
 static TASK_TAG: Shape = Shape {
     name: "task_tag",
@@ -119,9 +121,21 @@ static TASK_TAG: Shape = Shape {
     unique_within: None,
     links: &[],
 };
+static REMINDER: Shape = Shape {
+    name: "reminder",
+    key: &["id"],
+    columns: &[
+        "id", "title", "task_id", "list_id", "note_id", "date", "time", "zone", "offset_min", "repeat", "state", "next_at",
+        "snoozed_until", "created_at", "modified_at",
+    ],
+    label: Some("title"),
+    references: &[("task_id", Table::Task), ("list_id", Table::List), ("note_id", Table::Note)],
+    unique_within: None,
+    links: &[],
+};
 
 impl Table {
-    pub const ALL: [Table; 9] = [
+    pub const ALL: [Table; 10] = [
         Table::Folder,
         Table::Note,
         Table::Tag,
@@ -131,6 +145,7 @@ impl Table {
         Table::Place,
         Table::Task,
         Table::TaskTag,
+        Table::Reminder,
     ];
 
     pub(super) fn shape(self) -> &'static Shape {
@@ -144,6 +159,7 @@ impl Table {
             Table::Place => &PLACE,
             Table::Task => &TASK,
             Table::TaskTag => &TASK_TAG,
+            Table::Reminder => &REMINDER,
         }
     }
 
@@ -164,6 +180,18 @@ impl Table {
 
     pub(super) fn has(self, column: &str) -> bool {
         self.shape().columns.contains(&column)
+    }
+
+    /// Whether the column says how far a reminder has come. Only the store writes that, also when nobody touches the
+    /// reminder, so it never counts as a change.
+    pub(super) fn is_course(self, column: &str) -> bool {
+        self == Table::Reminder && ["state", "next_at", "snoozed_until"].contains(&column)
+    }
+
+    /// What a reminder is about, by the columns of `row`; `None` for one that stands alone, and for other tables.
+    pub(super) fn about(self, row: &Row) -> Option<(Table, &str)> {
+        let references = self.shape().references.iter().filter(|_| self == Table::Reminder);
+        references.filter_map(|(column, to)| Some((*to, row.get(*column)?.as_str()?))).next()
     }
 
     /// The values of the key columns for a row's id.

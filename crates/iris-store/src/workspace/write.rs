@@ -7,18 +7,20 @@ use super::table::same;
 use super::{check, order, watch, Error, Problem, Reader, Reason, Result, Row, Slot, Table};
 use rusqlite::{params_from_iter, Connection};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The writes of one transaction, all for one step.
 pub(super) struct Writer<'a> {
     conn: &'a Connection,
     step: &'a str,
     touched: BTreeSet<(Table, String)>,
+    /// The items among them as they were at first; one that is new, as it came.
+    tasks: BTreeMap<String, Row>,
 }
 
 impl<'a> Writer<'a> {
     pub fn new(conn: &'a Connection, step: &'a str) -> Self {
-        Self { conn, step, touched: BTreeSet::new() }
+        Self { conn, step, touched: BTreeSet::new(), tasks: BTreeMap::new() }
     }
 
     pub fn reader(&self) -> Reader<'a> {
@@ -27,6 +29,11 @@ impl<'a> Writer<'a> {
 
     pub fn has_written(&self) -> bool {
         !self.touched.is_empty()
+    }
+
+    /// The items that were written, each as it was before; one that is new, as it came.
+    pub fn tasks(&self) -> Vec<(String, Row)> {
+        self.tasks.iter().map(|(id, row)| (id.clone(), row.clone())).collect()
     }
 
     /// Brings the row `id` to `target`: inserts it, changes the columns of `target` that differ, or deletes it (`None`).
@@ -66,6 +73,9 @@ impl<'a> Writer<'a> {
         watch::note(table);
         // the row as SQLite stored it, defaults and conversions included: undo compares with this
         let after = reader.get(table, id)?;
+        if let (Table::Task, Some(first)) = (table, before.as_ref().or(after.as_ref())) {
+            self.tasks.entry(id.to_string()).or_insert_with(|| first.clone());
+        }
         match Entry::of(table, id, before, after, moved, stood) {
             Some(entry) => journal::record(self.conn, self.step, &entry),
             None => Ok(()),
@@ -126,7 +136,7 @@ impl<'a> Writer<'a> {
             };
             if self.reader().get(*target, id)?.is_none() {
                 let reason = Reason::Missing { column };
-                problems.push(Problem { table, id: table.id_of(row), name: table.label_of(row), reason });
+                problems.push(Problem { table, id: table.id_of(row), name: self.reader().name_of(table, row)?, reason });
             }
         }
         if problems.is_empty() { Ok(()) } else { Err(Error::Refused(problems)) }

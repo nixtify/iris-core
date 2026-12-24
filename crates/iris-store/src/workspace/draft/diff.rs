@@ -1,6 +1,7 @@
 //! What a draft makes of the workspace, as the person gets to see it before the yes: one row per folder, note, list,
-//! section, item, tag or place that is another one afterwards. It is all worked out from the draft's own file.
+//! section, item, reminder, tag or place that is another one afterwards. It is all worked out from the draft's own file.
 
+use super::standing::{self, Standing};
 use super::{changes, merged, Named, OpenDraft};
 use crate::compare::{self, Comparison};
 use crate::workspace::journal::{self, Entry, MODIFIED};
@@ -18,8 +19,12 @@ pub struct Diff {
     /// For every table that has rows or lost some.
     pub counts: BTreeMap<Table, Counts>,
     /// In the order of the tree as it is in the draft: a folder comes before what lies in it, the notes after the
-    /// folders, then the lists with their items, at the end tags and places. What is gone stands where it was.
+    /// folders, then the lists with their items, at the end tags and places. A reminder stands under what it is about,
+    /// one about nothing after the lists. What is gone stands where it was.
     pub rows: Vec<Change>,
+    /// The reminders the step has set in the workspace already, which a no leaves there. They are not among `rows` and
+    /// `counts`. Their columns say what stands there, with `state` and `snoozed_until` for one that was put off.
+    pub done: Vec<Change>,
 }
 
 /// A row that moved and changed counts as both.
@@ -59,6 +64,27 @@ pub struct Change {
     pub lines: Option<usize>,
 }
 
+impl Change {
+    /// One that says nothing more yet.
+    fn of(table: Table, id: &str, kind: Kind) -> Self {
+        Self {
+            table,
+            id: id.to_string(),
+            kind,
+            loses: false,
+            title: String::new(),
+            parent: None,
+            path: Vec::new(),
+            from: None,
+            was: Row::new(),
+            now: Row::new(),
+            tags_given: Vec::new(),
+            tags_taken: Vec::new(),
+            lines: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
     Added,
@@ -72,7 +98,14 @@ pub enum Kind {
 impl OpenDraft {
     /// What a yes would change.
     pub fn diff(&self) -> Result<Diff> {
-        self.read(|r| States::read(r, &self.step)?.diff())
+        self.read(|r| {
+            let states = States::read(r, &self.step)?;
+            let gone = standing::gone(r, &self.step, &self.standing)?;
+            let entries = journal::entries(r.connection(), &self.step)?;
+            let lines = standing::beyond(r, &entries, changes::of(r.connection(), &entries)?, &self.standing)?;
+            let added = lines.iter().filter(|line| line.table == Table::Reminder && standing::adds(line)).map(|line| line.id.as_str()).collect();
+            states.diff(&self.standing, &gone, &added)
+        })
     }
 
     /// The text of a note, or the description of an item, before the step and in the draft.
@@ -130,17 +163,40 @@ impl<'a> States<'a> {
         Ok(above)
     }
 
-    fn diff(&self) -> Result<Diff> {
+    /// `standing` are the reminders that are done already, `gone` those among them that the draft deletes again, and `added`
+    /// those that it changes further.
+    fn diff(&self, standing: &[Standing], gone: &[Named], added: &BTreeSet<&str>) -> Result<Diff> {
         let until = Instant::now() + COUNTING;
         let mut tags = self.tags()?;
         let mut rows = Vec::new();
         // a row whose tags are all that changed has no line
-        let keys: BTreeSet<Key> = self.lines.keys().filter(|(table, _)| !is_link(*table)).chain(tags.keys()).cloned().collect();
+        let mut keys: BTreeSet<Key> = self.lines.keys().filter(|(table, _)| !is_link(*table)).chain(tags.keys()).cloned().collect();
+        let mut done = Vec::new();
+        for one in standing {
+            if gone.iter().any(|gone| gone.id == one.id) {
+                continue;
+            }
+            if one.stands.is_none() || !added.contains(one.id.as_str()) {
+                keys.remove(&(Table::Reminder, one.id.clone()));
+            }
+            if one.stands.is_none() {
+                continue;
+            }
+            done.push(self.done(one)?);
+        }
         for (table, id) in keys {
             let tags = tags.remove(&(table, id.clone())).unwrap_or_default();
             rows.extend(self.change(table, id, tags, until)?);
         }
-        let mut counts = self.unchanged(&rows.iter().map(|(_, change)| (change.table, change.id.as_str())).collect())?;
+        for named in gone {
+            if rows.iter().any(|(_, change)| (change.table, &change.id) == (named.table, &named.id)) {
+                continue;
+            }
+            let change = Change { title: named.name.clone(), ..Change::of(named.table, &named.id, Kind::Removed) };
+            rows.push((vec![rank(named.table, &named.id, &Row::new())], change));
+        }
+        let listed = rows.iter().map(|(_, change)| change).chain(&done).map(|change| (change.table, change.id.as_str())).collect();
+        let mut counts = self.unchanged(&listed)?;
         for (_, change) in &rows {
             let of = counts.entry(change.table).or_default();
             match change.kind {
@@ -154,7 +210,27 @@ impl<'a> States<'a> {
             }
         }
         rows.sort_by(|(a, _), (b, _)| a.cmp(b));
-        Ok(Diff { counts, rows: rows.into_iter().map(|(_, change)| change).collect() })
+        Ok(Diff { counts, rows: rows.into_iter().map(|(_, change)| change).collect(), done })
+    }
+
+    /// A reminder that stands in the workspace. It lies where the draft has what it is about, and has no path when that does
+    /// not know it.
+    fn done(&self, one: &Standing) -> Result<Change> {
+        let here = self.reader.rows("SELECT 1 FROM reminder WHERE id = ?1", [&one.id], |r| r.get::<_, i64>(0))?.pop();
+        let row = here.map(|_| self.reader.need(Table::Reminder, &one.id)).transpose()?;
+        let shown = |c: &str| ![MODIFIED, "next_at"].contains(&c) && !lies(Table::Reminder, c);
+        let part = |row: &Row| -> Row { row.iter().filter(|(c, _)| shown(c)).map(|(c, v)| (c.clone(), v.clone())).collect() };
+        let mut change = Change::of(Table::Reminder, &one.id, Kind::Added);
+        if let Some(was) = &one.was {
+            (change.was, change.now) = (part(was), part(&one.now));
+            change.kind = Kind::Kept { changed: true, moved: false };
+        }
+        // about something the draft of a part does not hold
+        let Some(row) = row else { return Ok(Change { title: one.name.clone(), parent: parent(Table::Reminder, &one.now), ..change }) };
+        change.title = self.name(Table::Reminder, &row)?;
+        change.parent = parent(Table::Reminder, &row);
+        change.path = names(&self.above(Table::Reminder, &row, Self::last)?);
+        Ok(change)
     }
 
     /// Counts the rows that are not among `listed`, for the tables with any. In a draft of a part those it knows in full.
@@ -191,9 +267,20 @@ impl<'a> States<'a> {
         Ok(tags)
     }
 
-    /// One row of the diff and what sorts it, `None` for one that looks as before.
+    /// What the person knows a row by, now or before it was gone.
+    fn name(&self, table: Table, row: &Row) -> Result<String> {
+        let own = table.label_of(row);
+        let Some((to, id)) = table.about(row).filter(|_| own.is_empty()) else { return Ok(own) };
+        Ok(self.last(to, id)?.map(|row| to.label_of(&row)).unwrap_or_default())
+    }
+
+    /// One row of the diff and what sorts it, `None` for one that looks as before, and for a reminder that goes with
+    /// what it is about.
     fn change(&self, table: Table, id: String, tags: Tags, until: Instant) -> Result<Option<(Vec<Rank>, Change)>> {
         let (old, new) = (self.old(table, &id)?, self.reader.get(table, &id)?);
+        if new.is_none() && old.as_ref().map_or(Ok(false), |old| merged::goes_along(self.reader, table, old))? {
+            return Ok(None);
+        }
         let last = new.as_ref().or(old.as_ref()).expect("a line is about a row that is or was there");
         let above = self.above(table, last, Self::last)?;
         let path = names(&above);
@@ -206,7 +293,7 @@ impl<'a> States<'a> {
                 None => Kind::Removed,
             },
             (Some(old), Some(new)) => {
-                let content = |c: &&String| !["position", MODIFIED].contains(&c.as_str()) && long_text(table) != Some(c) && !lies(table, c);
+                let content = |c: &&String| !["position", MODIFIED].contains(&c.as_str()) && long_text(table) != Some(c) && !lies(table, c) && !table.is_course(c);
                 for column in new.keys().filter(content).filter(|c| old[*c] != new[*c]) {
                     was.insert(column.clone(), self.shown(column, &old[column], Self::old)?);
                     now.insert(column.clone(), self.shown(column, &new[column], Self::last)?);
@@ -214,7 +301,7 @@ impl<'a> States<'a> {
                 if parent(table, old) != parent(table, new) {
                     from = Some(names(&self.above(table, old, Self::old)?));
                 }
-                let moved = self.lines.get(&(table, id.clone())).is_some_and(|line| line.moved);
+                let moved = from.is_some() || self.lines.get(&(table, id.clone())).is_some_and(|line| line.moved);
                 Kind::Kept { changed: false, moved }
             }
         };
@@ -243,7 +330,7 @@ impl<'a> States<'a> {
             table,
             kind,
             loses,
-            title: table.label_of(last),
+            title: self.name(table, last)?,
             parent: parent(table, last),
             path,
             from,
@@ -296,6 +383,7 @@ fn places(table: Table) -> &'static [(&'static str, Table)] {
         Table::Note => &[("folder_id", Table::Folder)],
         Table::Section => &[("list_id", Table::List)],
         Table::Task => &[("parent_id", Table::Task), ("section_id", Table::Section), ("list_id", Table::List)],
+        Table::Reminder => &[("task_id", Table::Task), ("list_id", Table::List), ("note_id", Table::Note)],
         Table::List | Table::Tag | Table::Place | Table::NoteTag | Table::TaskTag => &[],
     }
 }
@@ -317,10 +405,10 @@ type Rank = (usize, i64, String, String);
 
 fn rank(table: Table, id: &str, row: &Row) -> Rank {
     // the items above all sections come before these
-    let order = [Table::Folder, Table::Note, Table::List, Table::Task, Table::Section, Table::Tag, Table::Place];
+    let order = [Table::Folder, Table::Note, Table::List, Table::Reminder, Table::Task, Table::Section, Table::Tag, Table::Place];
     let number = order.iter().position(|t| *t == table).unwrap_or(order.len());
     let position = row.get("position").and_then(Value::as_i64).unwrap_or_default();
-    // tags and places have no order but their names
+    // tags, places and reminders have no order but their names
     let name = if row.contains_key("position") { String::new() } else { crate::text::fold_name(&table.label_of(row)) };
     (number, position, name, id.to_string())
 }

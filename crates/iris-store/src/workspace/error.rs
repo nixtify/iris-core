@@ -76,6 +76,8 @@ pub enum Reason {
     Cycle,
     /// The row that `column` points at belongs to another list.
     OtherList { column: &'static str },
+    /// A reminder hangs on the time its item is due, and that has none.
+    NoDueTime,
 }
 
 impl Reason {
@@ -89,6 +91,7 @@ impl Reason {
             Reason::NameTaken => "name_taken",
             Reason::Cycle => "cycle",
             Reason::OtherList { .. } => "other_list",
+            Reason::NoDueTime => "no_due_time",
         }
     }
 }

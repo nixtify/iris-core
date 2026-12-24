@@ -9,3 +9,6 @@ lyrics = "Lyrics"
 
 [labels]
 lyrics = { title = "Song lyrics", name = "song lyrics" }
+
+[confirm]
+"lyrics.show" = { words = ["lyric"], yes = "Yes, find the lyrics" }

@@ -17,9 +17,17 @@ pub(crate) fn exception(cx: &Cx, entries: &[Entry]) -> Option<Reply> {
 pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
     let key = match why {
         Unclear::Exception => "exception",
+        Unclear::NothingRepeats => "nothing_repeats",
         Unclear::Rhythm => "rhythm",
+        Unclear::Day => "day_unknown",
     };
     Reply::failed(cx.lang.messages.get(key, &[]))
+}
+
+/// The answer to a time with days left out where nothing repeats: "um 7, sonntags nicht mehr".
+pub(crate) fn nothing_repeats(cx: &Cx) -> Option<Reply> {
+    let found = scan(&cx.utt.norms(), cx.lang);
+    (found.expr.clock.is_some() && found.unclear == Some(Unclear::NothingRepeats)).then(|| unclear(cx, Unclear::NothingRepeats))
 }
 
 /// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence
@@ -63,18 +71,17 @@ pub(crate) enum Does {
 }
 
 /// The question what is meant, when a "not" may ask for the opposite of the request and no expression of the skill explains
-/// it: rather a question too many than the opposite of what was said. `used`: the words of the time.
+/// it, or when it is not clear what a "no" in it corrects: rather a question too many than something else than was meant.
+/// `used`: the words of the time.
 pub(crate) fn doubt(cx: &mut Cx, does: Does, used: &[bool]) -> Option<Reply> {
-    if !unexplained(cx, does, used) {
-        return None;
-    }
-    Some(ask(cx))
+    (cx.utt.correction_unclear || unexplained(cx, does, used)).then(|| ask(cx))
 }
 
 /// The question itself.
 pub(crate) fn ask(cx: &mut Cx) -> Reply {
     cx.ask(UNSURE, Value::Null);
-    Reply::question(cx.lang.messages.get("negation_unclear", &[]))
+    let key = if cx.utt.correction_unclear { "correction_unclear" } else { "negation_unclear" };
+    Reply::question(cx.lang.messages.get(key, &[]))
 }
 
 /// Where the sentence goes on behind a part that says what not to do: "Lösch die Milch nicht, lösch das Brot" goes on with

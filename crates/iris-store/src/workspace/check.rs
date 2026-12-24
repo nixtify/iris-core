@@ -1,8 +1,9 @@
-//! The rules between rows that the schema cannot express: unique names, trees without a cycle, one list per task.
+//! The rules between rows that the schema cannot express: unique names, trees without a cycle, one list per task,
+//! a due time where a reminder counts from it.
 //! They hold for the result of a change, not for every moment in it, so two rows can swap names in one edit.
 
 use super::read::Param;
-use super::{Problem, Reader, Reason, Result, Row, Table};
+use super::{reminder, Problem, Reader, Reason, Result, Row, Table};
 use crate::text::fold_name;
 use rusqlite::params_from_iter;
 use serde_json::Value;
@@ -22,6 +23,12 @@ pub(super) fn problems(reader: &Reader, touched: &BTreeSet<(Table, String)>) -> 
         for (task, column) in in_other_list(reader, *table, id)? {
             let problem = reader.problem(Table::Task, &task, Reason::OtherList { column })?;
             // a task and its parent may both have been touched
+            if !found.contains(&problem) {
+                found.push(problem);
+            }
+        }
+        for id in reminder::without_due(reader, *table, id)? {
+            let problem = reader.problem(Table::Reminder, &id, Reason::NoDueTime)?;
             if !found.contains(&problem) {
                 found.push(problem);
             }

@@ -65,6 +65,15 @@ id = "add.more"
 id = "add.confirm"
 
 [[intent]]
+id = "remove.which"
+
+[[intent]]
+id = "remove.confirm"
+
+[[intent]]
+id = "clear.which"
+
+[[intent]]
 id = "clear.confirm"
 
 [[intent]]

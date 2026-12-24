@@ -6,10 +6,12 @@ use crate::entry::{Entry, EntryKind};
 use crate::host::Capability;
 use crate::lang::LangPack;
 use crate::reply::Reply;
-use crate::ring;
+use crate::ring::{self, Ring};
 use crate::steps::{Refused, StepStore, TakenBack};
+use crate::store::Touched;
 use crate::undo::{self, Blocked, StepId};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 impl Engine {
@@ -210,18 +212,7 @@ impl Engine {
             restored &= self.host.restore(token).is_ok();
         }
         for (id, before) in earlier.into_iter().rev() {
-            self.host.unschedule(&id);
-            match before {
-                Some(entry) => {
-                    if entry.pending && entry.due_at.is_some() && matches!(entry.kind, EntryKind::Reminder | EntryKind::Timer) {
-                        rings.push((id, ring::plan(self.host.as_ref(), &entry)));
-                    }
-                    self.store.put(entry);
-                }
-                None => {
-                    self.store.delete(&id);
-                }
-            }
+            rings.extend(self.put_entry(&id, before).map(|ring| (id, ring)));
         }
         let in_workspace = elsewhere.is_some();
         let TakenBack { undone, lost, .. } = elsewhere.unwrap_or_default();
@@ -247,6 +238,41 @@ impl Engine {
         }
         Reply::done(text).with_data(data)
     }
+
+    /// Makes the entry `id` what it was `before` (`None`: it was not there), and what has become of its alert if it has one.
+    fn put_entry(&self, id: &str, before: Option<Entry>) -> Option<Ring> {
+        self.host.unschedule(id);
+        let Some(entry) = before else {
+            self.store.delete(id);
+            return None;
+        };
+        let rings = entry.pending && entry.due_at.is_some() && matches!(entry.kind, EntryKind::Reminder | EntryKind::Timer);
+        let ring = rings.then(|| ring::plan(self.host.as_ref(), &entry));
+        self.store.put(entry);
+        ring
+    }
+
+    /// The request in `failed` came to nothing: makes all entries what they were in `before` it, as a step of its own that can
+    /// be taken back. `taken`: the entries when it had taken back what it was to replace, and set nothing yet.
+    pub(super) fn go_back_to(&mut self, before: &[Entry], taken: &[Entry], failed: StepId) -> StepId {
+        let of = |all: &[Entry], id: &str| all.iter().find(|e| e.id == id).cloned();
+        let changes = |from: &[Entry], to: &[Entry]| -> Vec<Touched> {
+            let ids: BTreeSet<&str> = from.iter().chain(to).map(|e| e.id.as_str()).collect();
+            ids.into_iter().map(|id| Touched { id: id.to_string(), before: of(from, id), after: of(to, id) }).filter(|t| t.before != t.after).collect()
+        };
+        let (now, now_ms) = (self.store.all(None), self.host.now_ms());
+        for Touched { id, after, .. } in changes(&now, before) {
+            self.put_entry(&id, after);
+        }
+        // nothing is left of it, which the workspace has to know as well
+        self.steps.add(failed, now_ms, changes(&now, taken), Vec::new(), Vec::new());
+        self.end_step(failed);
+        let again = self.steps.begin();
+        self.steps.take(failed, again);
+        self.steps.add(again, now_ms, changes(taken, before), Vec::new(), Vec::new());
+        self.end_step(again);
+        again
+    }
 }
 
 /// The answer when nothing of the last request can go back: what `stays`, if there is anything.
@@ -265,7 +291,7 @@ fn refused_there(lang: &LangPack, Refused { code, data }: Refused) -> Reply {
 }
 
 /// What stays, in the words of the language: "der Wecker, der Anruf". What is only counted is of a sort that is named.
-fn in_words(lang: &LangPack, stays: &[Value]) -> String {
+pub(super) fn in_words(lang: &LangPack, stays: &[Value]) -> String {
     let mut words: Vec<String> = Vec::new();
     for fact in stays.iter().filter(|fact| fact.get("more").is_none()) {
         // what was taken away or changed has words of its own: "der Wecker" stays when it was set, not when turned off

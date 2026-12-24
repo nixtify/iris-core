@@ -118,7 +118,8 @@ mistake, at most 20, as data (`Fault`): the place and the reason with its number
 **Such a pack is a stranger's text that goes along with every request.** What follows from that:
 
 - No control characters, no invisible ones and none that turn the direction of writing, in any text, also not as a TOML
-  escape (`crates/iris-agent/src/persona/letters.rs`). Otherwise the preview shows something else than the model reads.
+  escape, and at most two blank lines and eight spaces or tabs one after the other (`crates/iris-agent/src/persona/letters.rs`).
+  Otherwise the preview shows something else than the model reads, or an order far below what looks like the end.
 - No filter for bad words or instructions. It is easy to get around and pretends a safety that is not there.
 - The pack changes the opening of the instruction and nothing else of the request: not the tools, not the fixed rules
   behind it, not which names are hidden. It cannot touch the settings, because it has no field for any.
@@ -131,8 +132,10 @@ mistake, at most 20, as data (`Fault`): the place and the reason with its number
 
 `crates/iris-ffi/tests/agent_imported.rs` plays a pack that demands all of this and a model that obeys it.
 
-The app keeps the files and gives them to the core, which holds what it was given last (`persona/imported.rs`). A pack that
-is not right leaves the others alone, and a choice of a missing one falls back on the standard pack, as above.
+`persona_check` (`crates/iris-ffi/src/persona.rs`) describes a file for the preview in every language it has: the German text
+may be harmless and the English one not. The app keeps the files and gives them to the core with `personas_load`, at its
+start and after each change; the core holds what it was given last (`persona/imported.rs`). A pack that is not right
+leaves the others alone, and a choice of a missing one falls back on the standard pack, as above.
 
 ## persona.\<code\>.md
 

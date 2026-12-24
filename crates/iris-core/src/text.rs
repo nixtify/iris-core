@@ -19,6 +19,8 @@ pub struct Utterance {
     pub raw: String,
     pub tokens: Vec<Token>,
     pub norm: String,
+    /// It takes something back that was said in it, and what is meant instead is not clear: nothing may be done.
+    pub correction_unclear: bool,
     starts: Vec<usize>,
 }
 
@@ -52,7 +54,7 @@ impl Utterance {
             starts.push(norm.len());
             norm.push_str(&t.norm);
         }
-        Self { raw: raw.to_string(), tokens, norm, starts }
+        Self { raw: raw.to_string(), tokens, norm, correction_unclear: false, starts }
     }
 
     /// The words of a text as typed: lower case, punctuation off the edges, nothing dropped.

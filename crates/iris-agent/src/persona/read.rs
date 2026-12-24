@@ -67,7 +67,7 @@ fn most_tokens(text: &str, dials: &[Dial], code: &str) -> usize {
 /// A short text that is shown, trimmed.
 fn shown(fields: &mut Fields, field: &str, value: String, max: usize) -> Option<String> {
     let value = value.trim();
-    match letters::first_hidden(value).map(|code| Problem::Hidden { code }).or_else(|| dial::shown_problem(value, max)) {
+    match letters::problem(value).or_else(|| dial::shown_problem(value, max)) {
         Some(problem) => {
             fields.fault(field, problem);
             None

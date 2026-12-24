@@ -544,7 +544,7 @@
 
 ## Erinnere mich um 17 Uhr, am Wochenende den Rasen zu mähen
 > Erinnere mich um 17 Uhr, am Wochenende den Rasen zu mähen
-= reminder "Wochenende den Rasen zu mähen" 2026-11-10T17:00
+< Welchen Tag du meinst
 
 ## Erinnere mich morgen um 7 an Montagabend
 > Erinnere mich morgen um 7 an Montagabend

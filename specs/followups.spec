@@ -158,6 +158,8 @@
 > Notiere die Paketnummer 12345
 > Notiere Oma anrufen
 > Lösche die Notiz mit der Paketnummer
+< Soll ich die Notiz
+> Ja
 < gelöscht
 = count note 1
 

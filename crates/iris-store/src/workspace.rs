@@ -13,6 +13,7 @@ mod error;
 mod journal;
 mod order;
 mod read;
+mod reminder;
 mod replay;
 mod schema;
 mod step;
@@ -26,10 +27,13 @@ pub use edit::Edit;
 pub use error::{Error, Problem, Reason, Result};
 pub use order::Slot;
 pub use read::Reader;
+pub use reminder::Rang;
+pub(crate) use reminder::{moment, rings_sql};
 pub use step::{Origin, State, Step};
 pub use table::{link, Row, Table};
 pub use undo::{LostTag, Reverted, TakenBack, Was};
 
+use jiff::tz::TimeZone;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -39,6 +43,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FILE: &str = "workspace.db";
 
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+type Zone = Arc<dyn Fn() -> TimeZone + Send + Sync>;
+
+/// When a change happens, and where.
+#[derive(Debug, Clone)]
+struct Now {
+    /// In epoch milliseconds.
+    ms: i64,
+    /// The zone of the device.
+    zone: TimeZone,
+}
 
 /// One open workspace. Several may be open on the same file, for example one in a broadcast receiver: writes take
 /// turns, and a read sees the state of one moment.
@@ -46,6 +60,8 @@ pub struct Workspace {
     conn: Mutex<Connection>,
     /// Now, in epoch milliseconds.
     clock: Clock,
+    /// The zone of the device. A reminder counts in its own one; this stands in for one the device does not know.
+    zone: Zone,
     /// The directory of the file; `None` in memory, where there are no drafts.
     home: Option<PathBuf>,
     /// Set for the file of a draft, which is a workspace of its own (see [`OpenDraft`]).
@@ -83,13 +99,31 @@ impl Workspace {
     }
 
     fn over(conn: Connection) -> Self {
-        Self { conn: Mutex::new(conn), clock: Arc::new(system_time), home: None, copy: None, limits: draft::Limits::default(), watcher: watch::Watcher::default() }
+        Self {
+            conn: Mutex::new(conn),
+            clock: Arc::new(system_time),
+            zone: Arc::new(TimeZone::system),
+            home: None,
+            copy: None,
+            limits: draft::Limits::default(),
+            watcher: watch::Watcher::default(),
+        }
     }
 
     /// Takes the time from `clock` (epoch milliseconds) instead of the system.
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         self.clock = Arc::new(clock);
         self
+    }
+
+    /// Takes the zone of the device from `zone` instead of the system.
+    pub fn with_zone(mut self, zone: impl Fn() -> TimeZone + Send + Sync + 'static) -> Self {
+        self.zone = Arc::new(zone);
+        self
+    }
+
+    fn now(&self) -> Now {
+        Now { ms: (self.clock)(), zone: (self.zone)() }
     }
 
     /// Runs `f` on one consistent state. `f` must not call the workspace itself.
@@ -115,7 +149,7 @@ impl Workspace {
     }
 
     fn change<T>(&self, step: &str, directly: bool, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
-        let now = (self.clock)();
+        let now = self.now();
         self.transact(|tx| {
             step::require_open(tx, step)?;
             draft::forbid(tx, step)?;

@@ -8,19 +8,20 @@ drafts alike, is `src/workspace/replay.rs`.
 
 | Call | What happens |
 |---|---|
-| `begin_draft(step, near)` | Copies the workspace into the draft's file. Then, in one transaction, takes what the step has changed so far out of the workspace and writes the row in `draft`. |
+| `begin_draft(step, near)` | Copies the workspace into the draft's file. Then, in one transaction, takes what the step has changed so far out of the workspace, except for the reminders it has set, and writes the row in `draft`. |
 | `open_draft(id)` | Gives `read`, `edit`, `try_read` and `try_edit` as on the workspace. Everything built on `Reader` and `Edit` (notes, lists, search) works in it unchanged. |
+| `edit_at_once(step, f)` | Sets reminders for the step of the draft: in the workspace now, and in the draft. See "Reminders do not wait". |
 | `OpenDraft::deletions()` | The rows a yes would delete, see below. |
 | `OpenDraft::diff()`, `compare(table, id)` | What the person sees before the yes, see below. |
 | `freeze_draft(id)` | Ends the building. The draft gets a new `revision` and cannot change any more. |
 | `resume_draft(id)` | Goes on building after the person asked for something else. The old revision is void. |
 | `commit_draft(id, revision)` | The yes: writes the changes of that revision into the workspace, all or nothing. |
-| `reject_draft(id)` | The no: nothing of the step's data stays. Returns what the step had changed before the draft, so the answer can say that it went too. What the step did outside the workspace stays recorded with it. |
+| `reject_draft(id)` | The no: nothing of the step's data stays but the reminders it has set. Returns what the step had changed before the draft, so the answer can say that it went too. What the step did outside the workspace stays recorded with it. |
 | `abort_draft(id)` | The model failed or the work was stopped: the draft goes, what the step had changed before it comes back. |
 
 There is one draft at a time. It never expires. Its step stays open as long as it does. Meanwhile it cannot be undone,
-cannot change the workspace beside the draft, and is not cleared away with old steps. The commit makes the step the latest one, so "take that back" means the rebuild, however
-long it has waited.
+cannot change anything but reminders in the workspace beside the draft, and is not cleared away with old steps. The commit
+makes the step the latest one, so "take that back" means the rebuild, however long it has waited.
 
 Between the copy and the transaction of `begin_draft` the workspace is not locked. If the person changes a row of the step
 in that time, there is no draft, the step keeps its changes, and the error names the rows (`draft_failed`). If the step
@@ -70,8 +71,36 @@ A refusal is `draft_conflicts` with one entry per row, up to 20, and the number 
 the present name and the reason (`Reason::code`). What only follows from another entry is left out, and a link to a tag goes
 by its note or item. The draft stays, and the same yes works once the way is free.
 
-Reminders come with package 2.6. The fields the system writes in them (`pending`, the next time) must not count as a change
-either; the place for that is `Left::write` in `replay.rs`.
+How far a reminder has come (`state`, `next_at`, `snoozed_until`) is never a conflict either: it goes on ringing while the
+preview waits. `REMINDERS.md` says what the yes makes of that.
+
+## Reminders do not wait
+
+"Remind me of the stove in ten minutes, and tidy up my notes": a preview may stay open for hours, so a reminder counts at
+once, like a timer. What a step sets, moves, renames or puts off is written into the workspace when it is said, and into the
+draft as well, where the rest of the step goes on with it. The code is in `draft/standing.rs`.
+
+- What the step has set **before the draft** stays in the workspace when the rest is taken out. What it sets **while the
+  draft is built** goes through `edit_at_once`: both files, or none when one of them refuses.
+- **Deleting** waits. `edit_at_once` answers `draft_needed` for that, as for everything that is no reminder, and the call then
+  belongs into the draft. The reminder rings until the yes, and the yes has to name it.
+- **A no** leaves the reminders. `undo` takes them back with their step. Nothing of them comes back when a draft ends
+  without a decision, because nothing was away.
+- **What only the draft has** the workspace cannot point at. A reminder about a list the draft has made stands without it
+  until the yes, called like it. One that counts from a due time that is another one in the draft, or from an item only the
+  draft has, stands at the fixed moment that this makes. The yes brings the reference and the counting; after a no the
+  reminder stays without them. That is no new time, so one that has rung or was put off meanwhile does not begin again.
+- **What only follows** from a change in the draft waits with that: an item that is done or moved in the draft silences or moves
+  its reminders with the yes.
+- **What the person does** with such a reminder while the draft is open counts (`draft/by_hand.rs`). One they delete stays
+  deleted and is no conflict. A name or a time they give it stays with the yes, which then only brings what it is about. The next
+  `edit_at_once` begins with the reminder as they have made it, so "ten after all" sets ten again although the draft never
+  knew another time.
+- What was set **in the draft alone**, by a call that also changed something else, waits and is in the preview. The next
+  `edit_at_once` that speaks of the reminder brings that along.
+- The workspace is committed before the file of the draft. If that then fails, as on a full disk, the call reports an error
+  although the reminder is there, and a second try adds another one.
+- In a draft of a part, a reminder about something the draft does not hold is written into the workspace alone.
 
 ## Without a decision
 
@@ -106,7 +135,8 @@ nothing of the change when
 - the step would have changed more than **3** rows that were there before it. The change is made, counted and rolled back,
   so what a call would touch need not be guessed. Counted is what the whole step has changed, each row once: title, text,
   folder, list, section, parent, tags (as a change of the note or the item), pin, fields of an item, deletion. New rows,
-  ticks and the manual order are not counted, nor are subtasks that go along when their item moves to another list;
+  ticks and the manual order are not counted, nor are subtasks that go along when their item moves to another list, nor
+  reminders, unless one is deleted and what it was about is not;
 - `note::replace` gets an old passage of more than **1,024 bytes**, about a paragraph or two, or of more than half of the
   text. The half does not matter in a text of up to **200 characters**: a preview for "Milch" to "Hafermilch" would only
   be in the way, and undo takes it back;
@@ -120,7 +150,7 @@ is always the same: `begin_draft`, then the same change in the draft.
 
 `deletions` names every row that was there before the step and is gone after the yes. With any of them the draft is of
 the class `delete` and the yes has to name the deletion, otherwise it is of the class `act`. A tag taken from something
-that stays is no deletion.
+that stays is no deletion, nor is a reminder that goes with what it is about.
 
 A merged note is none either, as long as its title and its text, as they were before the step, stand word for word in the
 note it went into. If that one was merged too, the next one counts, and so on. The table `merged` in the draft's file has
@@ -134,9 +164,9 @@ that took nothing in may be rewritten freely, that is a change.
 
 ## What the person sees
 
-`diff` has one row for each folder, note, list, section, item, tag and place that is another one after the yes, and the
-counts per table. It is worked out from the draft's file alone, so what the person has changed meanwhile is not in it; the
-commit checks that.
+`diff` has one row for each folder, note, list, section, item, reminder, tag and place that is another one after the
+yes, and the counts per table. It is worked out from the draft's file alone, so what the person has changed meanwhile is
+not in it; the commit checks that.
 
 - **Order:** the tree as it is in the draft, by the manual order. What is gone stands where it was. Whatever a row lies in
   comes first, if it is listed at all: `path` has the names either way.
@@ -144,20 +174,25 @@ commit checks that.
   one row. `from` is the old path, if it lay in something else.
 - **`loses`** marks a kept note that took others in and lost words of its own. Together with the removed rows these are what
   `deletions` names.
-- **Not listed** is what only follows: the notes in a folder that moved, the subtasks of an item that changed its list, the
-  notes that carried a tag that is gone. The same goes for a row that looks as before.
+- **Not listed** is what only follows: the notes in a folder that moved, the subtasks of an item that changed its list,
+  the notes that carried a tag that is gone, the reminders of something that is gone or due at another time. The same
+  goes for a row that looks as before.
 - **Values:** `was` and `now` have the columns that differ, a place by its name. Tags given and taken are names.
 - **Text:** the row only has the number of lines that differ. `compare` gives them when the person opens the row: line by
   line, the words that differ marked, three lines around each change. How a line ends is no difference. If that takes more
   than **300 ms**, the answer is both texts as they are. Counting for all rows takes **500 ms** at most; after that a
   number may be too high.
 - A row that was moved away and back counts as moved.
+- **Reminders that are set already** are in `done`, not among the rows and not in the counts: the yes does not decide about
+  them. For one that was put off, `was` and `now` have `snoozed_until`. One that the draft deletes again is a removed row
+  instead, and one that the draft changes further has a row besides.
 - In a draft of a part, `unchanged` counts only what the draft knows in full.
 
 ## A part of the workspace
 
 Above the limit below, a draft holds one folder with everything under it, or one list (`near` says which). It also has all
 folders, lists, sections, tags and places, so that things can move out of the part, and the rows the step changed before.
+Reminders come with the note or the item they are about; those of a list or of nothing are always there.
 The table `outside` in its file names what it does not know in full.
 
 - Changing, moving or deleting something outside, or reading what lies in it, returns `draft_scope`. A query of its own that
@@ -183,7 +218,7 @@ The table `outside` in its file names what it does not know in full.
 | `draft_exists` | There is a draft already; also when its step is to be undone or to change the workspace beside it. |
 | `draft_needed` | Nothing was changed, because the change needs a draft (`edit_directly`, `notes::merge`). |
 | `draft_failed` | No draft was made, the person has changed the rows named. |
-| `draft_scope` | The draft does not hold this part. |
+| `draft_scope` | The draft does not hold this part. Also when one `edit_at_once` changes a reminder in the part and one outside. |
 | `too_large` | Also the folder or the list alone is above the limit, or none was named. |
 | `no_space` | The disk is full. Nothing has changed. |
 | `draft_gone` | It was decided or has ended. |
@@ -214,11 +249,12 @@ A draft begins
 
 - with the tool `entry.draft`;
 - before a call of a tool with `preview = true` in `module.toml`;
-- when any other call answers `draft_needed`: all of them run with `edit_directly`.
+- when any other call answers `draft_needed`: all of them run with `edit_directly`, those that set reminders with
+  `edit_at_once`, which is the same as long as there is no draft.
 
 The order is fixed: `begin_draft`; report `changed`, so the app plans the alarms of what was taken back anew; run the call
 in the draft, for the second time if it has answered `draft_needed`. When `begin_draft` fails, the call does not run, and the model says what was done and what was not.
 
 While the step builds a draft, a tool outside the workspace that needs a confirmation of its own is refused with
 `draft_confirming`: one question at a time, the model asks after the decision. Every other tool runs at once and is listed
-as done in the preview. Later requests are not held back.
+as done in the preview, together with `Diff::done`. After an `edit_at_once` the app has alarms to plan (`changed`). Later requests are not held back.

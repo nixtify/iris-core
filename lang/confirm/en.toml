@@ -26,3 +26,7 @@ over = ["anymore", "more", "longer"]
 
 # Parts of a name that name nobody on their own ("The neighbours", "Mum and Dad").
 small = ["the", "and", "for", "from", "with", "her", "him", "them", "please"]
+
+# For an action without words of its own, when the sentence has to name it. A word hardly anybody says otherwise: it names only what Iris
+# asked last.
+any = { words = ["agree"], yes = "Yes, I agree" }

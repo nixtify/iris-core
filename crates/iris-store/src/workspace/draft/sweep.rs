@@ -23,8 +23,8 @@ impl Workspace {
         let draft = record::load(&self.lock())?;
         let why = draft.as_ref().map(|draft| self.lost_cause(draft)).transpose()?.flatten();
         if let (Some(draft), Some(why)) = (&draft, why) {
-            let now = (self.clock)();
-            self.transact(|tx| land::give_up(tx, draft, why, now))?;
+            let now = self.now();
+            self.transact(|tx| land::give_up(tx, draft, why, &now))?;
         }
         file::remove_others(home, draft.filter(|_| why.is_none()).map(|draft| draft.id).as_deref())?;
         swept.insert(home.clone());
