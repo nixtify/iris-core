@@ -2,7 +2,7 @@
 
 use super::order::{self, Slot};
 use super::write::Writer;
-use super::{draft, Copy, DraftFault, Error, Reader, Result, Row, Table};
+use super::{draft, reminder, Copy, DraftFault, Error, Now, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
 use serde_json::Value;
 use std::ops::Deref;
@@ -11,8 +11,8 @@ use std::ops::Deref;
 pub struct Edit<'a> {
     conn: &'a Connection,
     reader: Reader<'a>,
-    writer: Writer<'a>,
-    now: i64,
+    pub(super) writer: Writer<'a>,
+    pub(super) at: Now,
     /// Set in a draft.
     copy: Option<Copy>,
     /// See [`super::Workspace::edit_directly`].
@@ -28,27 +28,34 @@ impl<'a> Deref for Edit<'a> {
 }
 
 impl<'a> Edit<'a> {
-    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64, copy: Option<Copy>, directly: bool) -> Self {
+    pub(super) fn new(conn: &'a Connection, step: &'a str, at: Now, copy: Option<Copy>, directly: bool) -> Self {
         let reader = Reader::of(conn, copy.is_some_and(|copy| copy.partial));
-        Self { conn, reader, writer: Writer::new(conn, step), now, copy, directly }
+        Self { conn, reader, writer: Writer::new(conn, step), at, copy, directly }
     }
 
-    pub(super) fn finish(self) -> Result<()> {
+    /// The last thing before a commit: what follows from the changes, and whether they fit the rest.
+    pub(super) fn finish(mut self) -> Result<()> {
+        reminder::follow(&mut self.writer, &self.at, &reminder::Way::Edit)?;
         self.writer.settle()
     }
 
     /// Adds a row behind its siblings and returns its id. `id`, `created_at` and `modified_at` are filled in when
     /// missing (an import brings its own); columns left out get the schema's default.
-    pub fn insert(&mut self, table: Table, mut row: Row) -> Result<String> {
-        if let Some(column) = row.keys().find(|c| !table.has(c) || *c == "position") {
+    pub fn insert(&mut self, table: Table, row: Row) -> Result<String> {
+        if let Some(column) = row.keys().find(|c| !table.has(c) || *c == "position" || table.is_course(c)) {
             return Err(Error::Column { table, column: column.clone() });
         }
+        self.add(table, row)
+    }
+
+    /// [`Edit::insert`] for a row that may say how far it has come. A reminder that does not is planned.
+    pub(super) fn add(&mut self, table: Table, mut row: Row) -> Result<String> {
         if table.has("id") && !row.contains_key("id") {
             row.insert("id".into(), uuid::Uuid::new_v4().to_string().into());
         }
         for column in ["created_at", "modified_at"] {
             if table.has(column) && !row.contains_key(column) {
-                row.insert(column.into(), self.now.into());
+                row.insert(column.into(), self.at.ms.into());
             }
         }
         // STRICT would turn a number into a text, and the journal would look for the row under another id
@@ -56,6 +63,9 @@ impl<'a> Edit<'a> {
             return Err(Error::Invalid { rule: format!("{}.{column}", table.name()) });
         }
         self.require_inside(table, None, &row)?;
+        if table == Table::Reminder && !row.contains_key("next_at") {
+            reminder::plan(&self.reader, &mut row, &self.at)?;
+        }
         let id = table.id_of(&row);
         if self.get(table, &id)?.is_some() {
             return Err(Error::Exists { table, id });
@@ -71,7 +81,7 @@ impl<'a> Edit<'a> {
     /// Changes the columns in `changes`. A row that gets other siblings that way (another folder, list, section or
     /// parent) goes behind them; [`Edit::reorder`] puts it elsewhere.
     pub fn update(&mut self, table: Table, id: &str, changes: Row) -> Result<()> {
-        let fixed = |c: &str| table.shape().key.contains(&c) || ["position", "created_at", "modified_at"].contains(&c);
+        let fixed = |c: &str| table.shape().key.contains(&c) || ["position", "created_at", "modified_at"].contains(&c) || table.is_course(c);
         if let Some(column) = changes.keys().find(|c| !table.has(c) || fixed(c)) {
             return Err(Error::Column { table, column: column.clone() });
         }
@@ -82,7 +92,10 @@ impl<'a> Edit<'a> {
         }
         let mut row = old.clone();
         row.extend(changes);
-        row.insert("modified_at".into(), self.now.into());
+        row.insert("modified_at".into(), self.at.ms.into());
+        if table == Table::Reminder && row.iter().any(|(c, v)| reminder::says_when(c) && !super::table::same(&old[c], v)) {
+            reminder::plan(&self.reader, &mut row, &self.at)?;
+        }
         if !order::same_group(table, &old, &row) {
             let position = self.writer.make_room(table, &row, Slot::Last)?;
             row.insert("position".into(), position.into());
@@ -109,8 +122,8 @@ impl<'a> Edit<'a> {
         self.writer.write(table, id, Some(&row))
     }
 
-    /// Deletes a row together with its tag links. Any other row that points at it (a note in the folder, an item of
-    /// the list) refuses the deletion; the caller deletes those first.
+    /// Deletes a row together with its tag links and the reminders about it. Any other row that points at it (a note in the
+    /// folder, an item of the list) refuses the deletion; the caller deletes those first.
     pub fn delete(&mut self, table: Table, id: &str) -> Result<()> {
         self.require_inside(table, Some(id), &Row::new())?;
         self.need(table, id)?;
@@ -137,7 +150,7 @@ impl<'a> Edit<'a> {
 
     /// In a draft of a part, refuses to change a row outside it, and to put anything under a note or an item outside.
     /// Things may move into a folder, a list or a section outside.
-    fn require_inside(&self, table: Table, id: Option<&str>, columns: &Row) -> Result<()> {
+    pub(super) fn require_inside(&self, table: Table, id: Option<&str>, columns: &Row) -> Result<()> {
         if !self.copy.is_some_and(|copy| copy.partial) {
             return Ok(());
         }
@@ -162,6 +175,6 @@ impl<'a> Edit<'a> {
 
     /// The time of this change, in epoch milliseconds.
     pub fn now(&self) -> i64 {
-        self.now
+        self.at.ms
     }
 }

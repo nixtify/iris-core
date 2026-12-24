@@ -257,3 +257,65 @@ fn without_a_part_that_fits_there_is_no_draft() {
     f.ws.limits.data = 100_000;
     assert_eq!(f.begin_draft(&step, Some(&Scope::Folder("Schule".into()))).unwrap().scope, None, "all of it when it fits");
 }
+
+fn reminder(e: &mut Edit, id: &str, about: Value) -> Result<String> {
+    let mut new = row(json!({"id": id, "title": id, "date": "2027-02-01", "time": "18:00", "zone": "Europe/Berlin", "repeat": ""}));
+    new.extend(row(about));
+    e.insert(Table::Reminder, new)
+}
+
+/// The reminders of what is in the part come along, with those of the lists and those about nothing, which every draft
+/// knows. The others stay where they are, and it says so when asked for one.
+#[test]
+fn a_draft_of_a_part_holds_the_reminders_of_that_part() {
+    let f = large();
+    f.user(|e| {
+        reminder(e, "zu Brüche", json!({"note_id": "Brüche"}))?;
+        reminder(e, "zu alt", json!({"note_id": "alt"}))?;
+        reminder(e, "zu Milch", json!({"task_id": "Milch"}))?;
+        reminder(e, "zu Dübel", json!({"task_id": "Dübel"}))?;
+        reminder(e, "zu Einkauf", json!({"list_id": "Einkauf"}))?;
+        reminder(e, "Müll", json!({}))
+    });
+    let start = picture(&f);
+    let held = |open: &OpenDraft| ids_by_name(&open.copy);
+    let always = ["Müll", "zu Einkauf"];
+
+    let (draft, open) = begin(&f, &begin_step(&f), Scope::List("Einkauf".into()));
+    assert_eq!(held(&open), [&always[..], &["zu Milch"]].concat());
+    assert_eq!(open.diff().unwrap().counts[&Table::Reminder].unchanged, 3);
+    f.abort_draft(&draft.id).unwrap();
+
+    let (draft, open) = begin(&f, &begin_step(&f), Scope::Folder("Schule".into()));
+    assert_eq!(held(&open), ["Müll", "zu Brüche", "zu Einkauf"]);
+    assert_eq!(fault(open.read(|r| r.get(Table::Reminder, "zu alt"))), DraftFault::Scope);
+    open.try_edit(|e| notes::note::delete(e, "Brüche")).unwrap();
+    open.edit(|e| e.delete(Table::Reminder, "Müll")).unwrap();
+    assert_eq!(open.deletions().unwrap().iter().map(|named| named.name.as_str()).collect::<BTreeSet<_>>(), BTreeSet::from(["Brüche", "Müll"]));
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    assert_eq!(ids_by_name(&f), ["zu Dübel", "zu Einkauf", "zu Milch", "zu alt"]);
+    f.undo(&draft.step_id).unwrap();
+    assert_eq!(picture(&f), start);
+}
+
+/// The step has put a reminder on an item outside the part before the draft. That goes along, and so does its item.
+#[test]
+fn the_reminders_of_the_step_are_always_held() {
+    let f = large();
+    let step = begin_step(&f);
+    f.edit(&step, |e| reminder(e, "zu Dose", json!({"task_id": "Dose"}))).unwrap();
+    let (draft, open) = begin(&f, &step, Scope::Folder("Schule".into()));
+    assert_eq!(ids_by_name(&open.copy), ["zu Dose"]);
+    // its item lies in another one
+    assert_eq!(ids_in(&open, Table::Task).len(), 2);
+    let diff = open.diff().unwrap();
+    assert_eq!((diff.rows.len(), &diff.rows[0].path[..]), (1, &["Einkauf".into(), "Aldi".into(), "Milch".into(), "Dose".into()][..]));
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    assert_eq!(f.column(Table::Reminder, "zu Dose", "state"), "open");
+}
+
+fn ids_by_name(ws: &Workspace) -> Vec<String> {
+    ws.read(|r| r.rows("SELECT id FROM reminder ORDER BY id", [], |r| r.get(0))).unwrap()
+}

@@ -97,6 +97,16 @@ pub(super) fn set_state(conn: &Connection, id: &str, state: State) -> Result<()>
     Ok(())
 }
 
+/// Adds an open step and returns its id.
+pub(super) fn begin(conn: &Connection, origin: Origin, turn: Option<&str>, label: &str, now: i64) -> Result<String> {
+    let id = uuid::Uuid::new_v4().to_string();
+    conn.execute(
+        "INSERT INTO step(id, origin, turn_id, label, at, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![id, name_of(&ORIGINS, origin), turn, label, now, name_of(&STATES, State::Open)],
+    )?;
+    Ok(id)
+}
+
 /// Adds the step that takes `step` back. It has the origin and the label of `step`; `undoes` is what tells them apart.
 pub(super) fn begin_undo(conn: &Connection, step: &Step, now: i64) -> Result<String> {
     let id = uuid::Uuid::new_v4().to_string();
@@ -159,10 +169,10 @@ pub(super) fn end(conn: &Connection, id: &str, now: i64) -> Result<bool> {
 }
 
 /// Drops the steps undo no longer reaches; their journal goes with them. A draft waits for as long as the person likes,
-/// and so do its steps.
+/// and so do its steps. Those of the system do not use up the number: a reminder that rings every hour would.
 fn tidy(conn: &Connection, now: i64) -> Result<()> {
     conn.execute(
-        "DELETE FROM step WHERE at < ?1 AND n NOT IN (SELECT n FROM step ORDER BY n DESC LIMIT ?2)
+        "DELETE FROM step WHERE at < ?1 AND n NOT IN (SELECT n FROM step WHERE origin <> 'system' ORDER BY n DESC LIMIT ?2)
              AND id NOT IN (SELECT id FROM draft UNION SELECT step_id FROM draft)",
         [now.saturating_sub(KEEP_MS), KEEP_STEPS],
     )?;
@@ -172,16 +182,8 @@ fn tidy(conn: &Connection, now: i64) -> Result<()> {
 impl Workspace {
     /// Begins a step and returns its id. It stays open, also across a restart, until [`Workspace::end_step`].
     pub fn begin_step(&self, origin: Origin, turn_id: Option<&str>, label: &str) -> Result<String> {
-        let id = uuid::Uuid::new_v4().to_string();
         let now = (self.clock)();
-        self.transact(|tx| {
-            tx.execute(
-                "INSERT INTO step(id, origin, turn_id, label, at, state) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![id, name_of(&ORIGINS, origin), turn_id, label, now, name_of(&STATES, State::Open)],
-            )?;
-            Ok(())
-        })?;
-        Ok(id)
+        self.transact(|tx| begin(tx, origin, turn_id, label, now))
     }
 
     /// Ends a step. One that changed nothing is dropped; the answer says whether there is something to undo.

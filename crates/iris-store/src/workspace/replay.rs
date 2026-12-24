@@ -6,7 +6,7 @@ use super::journal::{self, Entry, MODIFIED};
 use super::order::{self, Back};
 use super::table::same;
 use super::write::Writer;
-use super::{Error, Problem, Reader, Reason, Result, Row, Slot, Table};
+use super::{reminder, Error, Now, Problem, Reader, Reason, Result, Row, Slot, Table};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,10 +30,11 @@ impl<'a> Left<'a> {
         }
     }
 
-    fn write(&mut self, after: Option<&'a Row>) {
+    fn write(&mut self, table: Table, after: Option<&'a Row>) {
         self.there = after.is_some();
-        // renumbering changes `position` without anyone having touched the row, and the time says nothing on its own
-        let content = after.into_iter().flatten().filter(|(c, _)| !["position", MODIFIED].contains(&c.as_str()));
+        // renumbering changes `position` without anyone having touched the row, a reminder goes on by itself, and the
+        // time says nothing on its own
+        let content = after.into_iter().flatten().filter(|(c, _)| !["position", MODIFIED].contains(&c.as_str()) && !table.is_course(c));
         self.columns.extend(content.map(|(c, v)| (c.as_str(), v)));
     }
 }
@@ -49,13 +50,14 @@ pub(super) fn changed(conn: &Connection, lines: &[Entry], excused: impl Fn(Table
         if rows.get(&row).is_some_and(|left| !left.fits(line.before.as_ref())) {
             between.insert(row);
         }
-        rows.entry(row).or_default().write(line.after.as_ref());
+        rows.entry(row).or_default().write(line.table, line.after.as_ref());
     }
     let reader = Reader::new(conn);
     let mut problems = Vec::new();
     for ((table, id), left) in rows {
         let now = reader.get(table, id)?;
-        if left.there && now.is_none() && excused(table, id)? {
+        // of a reminder that only went on, nothing is missing either
+        if left.there && now.is_none() && (left.columns.is_empty() && table == Table::Reminder || excused(table, id)?) {
             continue;
         }
         if between.contains(&(table, id)) || !left.fits(now.as_ref()) {
@@ -67,10 +69,32 @@ pub(super) fn changed(conn: &Connection, lines: &[Entry], excused: impl Fn(Table
 
 pub(super) fn changed_since(conn: &Connection, table: Table, id: &str, now: Option<Row>) -> Result<Problem> {
     let name = match now {
-        Some(row) => table.label_of(&row),
+        Some(row) => Reader::new(conn).name_of(table, &row)?,
         None => journal::last_name(conn, table, id)?.unwrap_or_default(),
     };
     Ok(Problem { table, id: id.to_string(), name, reason: Reason::Changed })
+}
+
+/// The reminders that have come further since `lines`: they rang, or the person put them off or is done with them. How
+/// far they are now stays, whatever the lines say about it.
+fn gone_on(conn: &Connection, lines: &[Entry]) -> Result<BTreeSet<String>> {
+    let mut left: BTreeMap<&str, &Row> = BTreeMap::new();
+    for line in lines.iter().filter(|line| line.table == Table::Reminder) {
+        match &line.after {
+            Some(after) if after.keys().any(|c| line.table.is_course(c)) => left.insert(&line.id, after),
+            Some(_) => continue,
+            None => left.remove(line.id.as_str()),
+        };
+    }
+    let reader = Reader::new(conn);
+    let mut found = BTreeSet::new();
+    for (id, after) in left {
+        let Some(now) = reader.get(Table::Reminder, id)? else { continue };
+        if after.iter().any(|(c, v)| Table::Reminder.is_course(c) && !same(v, &now[c])) {
+            found.insert(id.to_string());
+        }
+    }
+    Ok(found)
 }
 
 /// Which time a row has afterwards.
@@ -97,12 +121,33 @@ pub(super) struct Replay<'a> {
     times: Times,
     left_out: BTreeSet<Key>,
     faults: Vec<Fault>,
+    now: Now,
+    /// When the lines were made.
+    since: i64,
+    /// The reminders that a line has given back how far they had come.
+    settled: BTreeSet<String>,
+    /// See [`gone_on`].
+    gone_on: BTreeSet<String>,
+    /// Those among them that a line moved to another time.
+    moved: BTreeSet<String>,
 }
 
 impl<'a> Replay<'a> {
-    /// `step` gets what this writes into its journal.
-    pub fn new(conn: &'a Connection, step: &'a str, times: Times) -> Self {
-        Self { conn, writer: Writer::new(conn, step), times, left_out: BTreeSet::new(), faults: Vec::new() }
+    /// `step` gets what this writes into its journal. `lines` are those that [`Replay::put`] gets, in the order of the
+    /// journal, and `since` is when they were made.
+    pub fn new(conn: &'a Connection, step: &'a str, times: Times, now: &Now, lines: &[Entry], since: i64) -> Result<Self> {
+        Ok(Self {
+            conn,
+            writer: Writer::new(conn, step),
+            times,
+            left_out: BTreeSet::new(),
+            faults: Vec::new(),
+            now: now.clone(),
+            since,
+            settled: BTreeSet::new(),
+            gone_on: gone_on(conn, lines)?,
+            moved: BTreeSet::new(),
+        })
     }
 
     pub fn reader(&self) -> Reader<'a> {
@@ -148,8 +193,16 @@ impl<'a> Replay<'a> {
         Ok(())
     }
 
-    /// Checks the rows that were written against the rest and returns everything that stands in the way.
+    /// Brings the reminders in line with the rows that were written, checks these against the rest, and returns
+    /// everything that stands in the way.
     pub fn finish(mut self) -> Result<Vec<Fault>> {
+        let way = reminder::Way::Back { settled: &self.settled, gone_on: &self.gone_on, since: self.since };
+        reminder::follow(&mut self.writer, &self.now, &way)?;
+        for (ids, anew) in [(&self.settled, false), (&self.moved, true)] {
+            for id in ids {
+                reminder::catch_up(&mut self.writer, id, &self.now, self.since, anew)?;
+            }
+        }
         let rules = self.writer.problems()?;
         self.faults.extend(rules.into_iter().map(|problem| Fault { problem, follows: false }));
         Ok(self.faults)
@@ -160,8 +213,19 @@ impl<'a> Replay<'a> {
         let Some(before) = &line.before else { return self.writer.write(*table, id, None) };
         let reader = self.reader();
         let current = reader.get(*table, id)?;
+        if current.is_none() && before.keys().all(|c| table.is_course(c)) {
+            return Ok(()); // the reminder is gone, and how far it had come with it
+        }
         let mut row = current.clone().unwrap_or_default();
         row.extend(before.clone());
+        if let Some(current) = current.as_ref().filter(|_| *table == Table::Reminder && self.gone_on.contains(id)) {
+            row.extend(current.iter().filter(|(c, _)| table.is_course(c)).map(|(c, v)| (c.clone(), v.clone())));
+            if before.iter().any(|(c, v)| reminder::says_when(c) && !same(v, &current[c])) {
+                self.moved.insert(id.clone());
+            }
+        } else if before.keys().any(|c| table.is_course(c)) {
+            self.settled.insert(id.clone());
+        }
         if let Some(time) = self.modified(line, before, current.as_ref())? {
             row.insert(MODIFIED.into(), time.into());
         }
@@ -184,7 +248,7 @@ impl<'a> Replay<'a> {
 
     /// The time the row gets, `None` to keep what is in `before` or in the row.
     fn modified(&self, line: &Entry, before: &Row, current: Option<&Row>) -> Result<Option<i64>> {
-        if !line.table.has(MODIFIED) || !before.keys().any(|c| c != "position") {
+        if !line.table.has(MODIFIED) || !before.keys().any(|c| c != "position" && !line.table.is_course(c)) {
             return Ok(None);
         }
         match self.times {
