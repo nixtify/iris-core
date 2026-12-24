@@ -178,12 +178,18 @@ impl Classifier for Says {
     }
 }
 
+/// The sentences a skill understands by itself. One that only has tools for the model, such as `tags`, has none.
+fn intents(manifest: &toml::Value) -> &[toml::Value] {
+    manifest.get("intent").and_then(toml::Value::as_array).map_or(&[], Vec::as_slice)
+}
+
 /// Everything a request can have changed, in the store and on the phone.
 fn state(s: &Session) -> String {
     let phone = s.host.0.lock().unwrap();
     let mut settings: Vec<_> = phone.settings.iter().collect();
     settings.sort();
-    format!("{:?} {:?} {:?} {:?} {:?} {settings:?} {}", s.store.all(None), phone.alarms, phone.device, phone.replies, phone.restored, phone.events.len() + phone.tasks.len())
+    let notes = iris_cli::notes::all(&s.workspace);
+    format!("{:?} {notes:?} {:?} {:?} {:?} {:?} {settings:?} {}", s.store.all(None), phone.alarms, phone.device, phone.replies, phone.restored, phone.events.len() + phone.tasks.len())
 }
 
 fn prepared(lang: &str, before: &str) -> Session {
@@ -244,7 +250,7 @@ fn every_intent_of_every_skill_is_in_a_table() {
     let mut declared = BTreeSet::new();
     for dir in std::fs::read_dir("../iris-skills/data").unwrap() {
         let manifest: toml::Value = toml::from_str(&std::fs::read_to_string(dir.unwrap().path().join("skill.toml")).unwrap()).unwrap();
-        for intent in manifest["intent"].as_array().unwrap() {
+        for intent in intents(&manifest) {
             let id = intent["id"].as_str().unwrap();
             if id != ABOUT_NOT {
                 declared.insert(format!("{}.{id}", manifest["id"].as_str().unwrap()));
@@ -282,7 +288,7 @@ fn every_label_of_the_network_is_in_a_table() {
     let labels = || iris_core::modules::all().iter().flat_map(|m| &m.labels);
     let of_skills: BTreeSet<String> = std::fs::read_dir("../iris-skills/data").unwrap().flat_map(|dir| {
         let manifest: toml::Value = toml::from_str(&std::fs::read_to_string(dir.unwrap().path().join("skill.toml")).unwrap()).unwrap();
-        let acts = manifest["intent"].as_array().unwrap().iter().filter_map(|i| i.get("acts")?.as_array().cloned()).flatten();
+        let acts = intents(&manifest).iter().filter_map(|i| i.get("acts")?.as_array().cloned()).flatten();
         acts.map(|a| a.as_str().unwrap().to_string()).collect::<Vec<_>>()
     }).collect();
     let app: BTreeSet<&str> = OF_THE_APP.iter().map(|(label, ..)| *label).collect();

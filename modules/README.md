@@ -43,19 +43,20 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 - `exec`: `skill:<id>` is that core skill's `act`; `core` is the engine itself (undo); `host` means the app carries it
   out (`Phone::call` with the action id, return format in docs/AI_INTEGRATION.md).
 - `need`: capabilities the host must have, or the action is neither offered nor accepted.
-- `args`: `name`, `kind` (text, texts, message, line, markdown, id, seconds, int, number, expression, date, time, enum,
-  weekdays, bool, objects), `required`; text, message and line: `max`; markdown: `max_bytes`; seconds, int and number:
-  `min`, `max`; texts: `max`, `count`; enum: `values`; objects: `fields`, `count`. `text` is a plain phrase that may
+- `args`: `name`, `kind` (text, texts, message, line, lines, markdown, id, seconds, int, number, expression, date, time, enum,
+  weekdays, bool, objects), `required`; text, message and line: `max`; markdown: `max_bytes`, `nonempty`; seconds, int and
+  number: `min`, `max`; texts and lines: `max`, `count`; enum: `values`; objects: `fields`, `count`. `text` is a plain phrase that may
   reach a parser (no sentence punctuation inside); `message` is free text for a person or a service, joined into one
-  line. texts and objects take one to `count` entries (20 when `count` is not given).
+  line. texts, lines and objects take one to `count` entries (20 when `count` is not given).
 - `line` and `markdown` are content that is stored and shown and never reaches a parser, so any punctuation may stand in
   it. `line` is one line (a title, a name; `max` characters, 80 when not given), as the titles of tasks, appointments
   and reminders are; an argument that names such a thing by its title is a `line` too, or it could not repeat it.
+  `lines` is a list of them (tags).
   `markdown` is text of several lines that arrives unchanged except that `\r\n` becomes `\n`; it may be empty. Control
   characters are refused, tabs and line breaks in `markdown` excepted. `max_bytes` (6144 when not given) counts the
   bytes of the value as a compact JSON string with its quotes, because an escape doubles a character; the schema tells
-  the model half as many characters.
-- `id` is the short id of one thing, as an earlier result of the same request named it (`choices`): one word, at most
+  the model half as many characters. With `nonempty = true` white space alone is refused (`text`).
+- `id` is the short id of one thing, as an earlier result named it (`choices`, `note.search`): one word, at most
   `max` characters (16 when not given). The executor finds the thing with it, and with nothing else when it is given.
 - `unless` names another, optional argument of the same action that says the same more exactly: `from` has
   `unless = "id"`. In a call with that one, this one is neither needed nor looked at, so a name the model cannot repeat
@@ -77,8 +78,8 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   (indentation, `\u` escapes, `1.000`) does not count, only a text over 32 KiB is not parsed at all. The loader refuses an
   action whose largest call would be larger (`actions::largest_object`: every argument present, lists at `count`, values
   at their longest, two bytes per character of text), so lower `count`, `max` or `max_bytes` until it fits. Two bytes
-  cover ASCII with its escapes and letters such as ä and ß. A call at its limits with many characters of three or four
-  bytes (`„`, `€`, emoji) can still be refused as `too_large`.
+  cover ASCII with its escapes and the letters of Latin, Greek and Cyrillic script. A call at its limits with many characters of three or four
+  bytes (`„`, `€`, emoji, Chinese, Hindi) can still be refused as `too_large`.
 - A call that does not fit is refused with a reason the model reads, and the place where one value is at fault:
   `{"ok":false,"error":"choice","at":"items[14].unit"}`. `at` is an argument (`seconds`), an entry of a list
   (`items[14]`, counted from 0) or a field of an entry; a call that is wrong as a whole has none. The reasons are the
@@ -154,6 +155,8 @@ values, and waits for the user's yes where it must. Invented examples; the test'
 text = "Stell einen Timer auf zehn Minuten für die Nudeln"
 calls = [{ tool = "timer_set", args = { seconds = 600, label = "Nudeln" } }]
 ```
+
+`"<Title>"` as an `id` stands for the short id of the note with that title, among the few the test creates before.
 
 `lang = "en"` marks an English sentence. Sentences the model answers without any tool are in
 `specs/agent_no_tool.toml`.

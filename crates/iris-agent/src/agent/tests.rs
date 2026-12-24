@@ -103,7 +103,7 @@ fn dismiss(agent: &Agent) {
 /// A turn that waits, and its call without a result.
 pub(super) fn asking_session() -> (Session, ToolCall) {
     let (m, actions) = (model(), every());
-    let mut agent = new_agent(Script::new(vec![calls(&[("note_remove", json!({"text": "Milch"}))])]));
+    let mut agent = new_agent(Script::new(vec![calls(&[("note_delete", json!({"id": "Milch"}))])]));
     assert!(matches!(agent.start(request("Lösch die Notiz mit Milch", &m, &actions), &Phone::default()), Outcome::Confirm { .. }));
     let id = open_questions(&agent).pop().unwrap().id;
     let Closed(open) = agent.desk.close(&id).unwrap();
@@ -217,12 +217,12 @@ fn a_tool_that_is_not_on_offer_is_refused() {
     let script = Script::new(vec![calls(&[("timer_set", json!({"seconds": 60}))]), text("Das kann ich gerade nicht.")]);
     let phone = Phone::default();
     let m = model();
-    let only_notes = [registry().get("note.add").unwrap()];
+    let only_notes = [registry().get("note.create").unwrap()];
     let likely = ["note".to_string()];
     let outcome = new_agent(script.clone()).start(Request { likely: &likely, ..request("Timer eine Minute", &m, &only_notes) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert!(phone.ids().is_empty());
-    assert_eq!(names(&script.sent()[0]), ["note_add"]);
+    assert_eq!(names(&script.sent()[0]), ["note_create"]);
     let refused = script.sent()[1]["messages"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(refused["content"], json!({"ok": false, "error": "unsupported"}).to_string());
 }

@@ -27,7 +27,7 @@ fn yes(q: &Question) -> Decide {
 
 #[test]
 fn a_yes_that_fits_two_is_asked_about_unless_one_of_them_was_asked() {
-    let two = [("note.remove", Risk::Delete, json!({"text": "Milch"})), ("reminder.delete", Risk::Delete, json!({"title": "Müll"}))];
+    let two = [("note.delete", Risk::Delete, json!({"id": "Milch"})), ("reminder.delete", Risk::Delete, json!({"title": "Müll"}))];
     let (desk, open) = desk_with(&two);
     let _ = desk.begin(NOW);
     assert!(matches!(desk.decide(&yes(&open[0]), "Ja, löschen", "de"), Verdict::Ask { needs_named: false }));
@@ -37,7 +37,7 @@ fn a_yes_that_fits_two_is_asked_about_unless_one_of_them_was_asked() {
 
 #[test]
 fn a_yes_that_names_the_one_that_waits_leaves_the_other() {
-    let two = [("notification.reply", Risk::Send, json!({"message": "Ja.", "from": "Max"})), ("note.remove", Risk::Delete, json!({"text": "Milch"}))];
+    let two = [("notification.reply", Risk::Send, json!({"message": "Ja.", "from": "Max"})), ("note.delete", Risk::Delete, json!({"id": "Milch"}))];
     let (desk, open) = desk_with(&two);
     let _ = desk.begin(NOW);
     assert!(matches!(desk.decide(&yes(&open[0]), "Ja, an Max senden", "de"), Verdict::Run(_)));

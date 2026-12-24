@@ -41,7 +41,7 @@ mod tests {
     /// the request before) and `load_module`. Raise the number only on purpose, and say so in the PR.
     #[test]
     fn the_tools_of_a_request_stay_below_what_they_take_today() {
-        const TOOLS: usize = 6_500;
+        const TOOLS: usize = 8_000;
         let all: Vec<_> = registry().all().iter().collect();
         for lang in ["de", "en"] {
             let size = |likely: &[String]| {

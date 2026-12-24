@@ -1,44 +1,15 @@
-//! The model's changes in the workspace belong to its request: they end with it, wait with it, and go back with it. The
-//! notes skill is a stand-in that writes there. Invented examples.
+//! The model's changes in the workspace belong to its request: they end with it, wait with it, and go back with it.
+//! Invented examples.
 
 mod common;
 
 use common::*;
-use iris_core::actions::Args;
-use iris_core::{Cx, Reply, Skill};
 use iris_ffi::{IrisCore, Workspace};
-use iris_store::notes::{self, note};
+use iris_store::notes::{self, folder, note, Sort};
 use iris_store::tags::{self, Owner};
 use iris_store::workspace::{Origin, State, Table};
 use serde_json::{json, Value};
 use std::sync::Arc;
-
-/// `note.add` writes a note, `note.clear` deletes all of them after a yes.
-struct Notes(Arc<Workspace>);
-
-impl Skill for Notes {
-    fn manifest(&self) -> &'static str {
-        "id = \"notes\"\npriority = 1000"
-    }
-
-    fn language(&self, _code: &str) -> Option<&'static str> {
-        Some("")
-    }
-
-    fn handle(&self, _intent: &str, _cx: &mut Cx) -> Option<Reply> {
-        None
-    }
-
-    fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
-        let step = cx.workspace_step().expect("a workspace is open");
-        let done = self.0.store().try_edit(&step, |e| match action {
-            "note.add" => note::create(e, None, args.text("text").unwrap_or_default(), "").map(drop),
-            _ => notes::all(e)?.iter().try_for_each(|(n, _)| note::delete(e, &n.id)),
-        });
-        done.expect("the stand-in writes what fits");
-        Some(Reply::done("Gut."))
-    }
-}
 
 /// On a file, because the steps of one in memory end with every start. Linux keeps the file for as long as it is open.
 fn file(now: i64) -> Arc<Workspace> {
@@ -46,10 +17,14 @@ fn file(now: i64) -> Arc<Workspace> {
     Workspace::over(iris_store::Workspace::open(dir.path()).unwrap().with_clock(move || now))
 }
 
+/// The folder "Ideen" is there and empty.
 fn room() -> (Arc<IrisCore>, Fake, Arc<Workspace>) {
     let (core, fake) = setup(Vec::new());
     let ws = file(NOW);
-    core.add_skill(Box::new(Notes(ws.clone()))).unwrap();
+    let store = ws.store();
+    let user = store.begin_step(Origin::User, None, "").unwrap();
+    store.try_edit(&user, |e| folder::create(e, None, "Ideen", Sort::default())).unwrap();
+    store.end_step(&user).unwrap();
     core.set_workspace(ws.clone());
     (core, fake, ws)
 }
@@ -61,7 +36,12 @@ fn titles(ws: &Workspace) -> Vec<String> {
 }
 
 fn write(text: &str) -> (&str, Value) {
-    ("note_add", json!({"text": text}))
+    ("note_create", json!({"title": text}))
+}
+
+/// An idea, and the deletion of all of them, which waits for a yes.
+fn idea_and_delete_all() -> Value {
+    calls(&[("note_create", json!({"title": "Milch", "folder": "Ideen"})), ("note_delete_folder", json!({"folder": "Ideen"}))])
 }
 
 fn request(core: &IrisCore, fake: &Fake, made: &[(&str, Value)]) -> Value {
@@ -90,8 +70,8 @@ fn a_turn_is_one_step_that_ends_with_it() {
 #[test]
 fn a_turn_that_waits_keeps_its_step_and_the_yes_belongs_to_it() {
     let (core, fake, ws) = room();
-    fake.replies(vec![calls(&[write("Milch"), ("note_clear", json!({}))])]);
-    assert_eq!(say(&core, "Milch, und leere die Notizen", &[])["kind"], "confirm");
+    fake.replies(vec![idea_and_delete_all()]);
+    assert_eq!(say(&core, "Idee: Milch, und lösch dann alle Ideen", &[])["kind"], "confirm");
     fake.replies(vec![text("Wale singen.")]);
     say(&core, "Erzähl mir etwas über Wale", &[]);
     assert_eq!(open_steps(&ws), 1, "a request in between does not end it");
@@ -109,13 +89,14 @@ fn a_turn_that_waits_keeps_its_step_and_the_yes_belongs_to_it() {
 fn a_yes_works_after_the_person_has_taken_the_step_back_on_the_screen() {
     let (core, fake, ws) = room();
     request(&core, &fake, &[write("Eier")]);
-    fake.replies(vec![calls(&[write("Milch"), ("note_clear", json!({}))])]);
-    assert_eq!(say(&core, "Milch, und leere die Notizen", &[])["kind"], "confirm");
+    fake.replies(vec![idea_and_delete_all()]);
+    assert_eq!(say(&core, "Idee: Milch, und lösch dann alle Ideen", &[])["kind"], "confirm");
     ws.undo(ws.store().open_steps().unwrap().remove(0).id);
     assert_eq!(titles(&ws), ["Eier"]);
     fake.replies(vec![calls(&[write("Brot")]), text("Gut.")]);
     assert_eq!(yes(&core)["kind"], "answer");
-    assert_eq!((titles(&ws), open_steps(&ws)), (vec!["Brot".to_string()], 0));
+    // the folder the yes was about went with the step, so nothing was deleted
+    assert_eq!((titles(&ws), open_steps(&ws)), (vec!["Brot".to_string(), "Eier".into()], 0));
     undo(&core, &fake);
     assert_eq!(titles(&ws), ["Eier"], "what followed the yes is one step");
 }
@@ -123,8 +104,8 @@ fn a_yes_works_after_the_person_has_taken_the_step_back_on_the_screen() {
 #[test]
 fn a_no_ends_the_step() {
     let (core, fake, ws) = room();
-    fake.replies(vec![calls(&[write("Milch"), ("note_clear", json!({}))])]);
-    let id = say(&core, "Milch, und leere die Notizen", &[])["id"].as_str().unwrap().to_string();
+    fake.replies(vec![idea_and_delete_all()]);
+    let id = say(&core, "Idee: Milch, und lösch dann alle Ideen", &[])["id"].as_str().unwrap().to_string();
     fake.replies(vec![text("Gut, dann nicht.")]);
     core.agent_confirm(id, false);
     assert_eq!((titles(&ws).len(), open_steps(&ws)), (1, 0));
@@ -211,7 +192,7 @@ fn a_step_with_nothing_left_to_do_says_so_on_the_screen() {
 #[test]
 fn what_the_app_did_itself_is_the_last_request() {
     let (core, fake, ws) = room();
-    fake.replies(vec![calls(&[("note_add", json!({"text": "Milch"}))]), text("Gut.")]);
+    fake.replies(vec![calls(&[write("Milch")]), text("Gut.")]);
     say(&core, "Notiere Milch", &[]);
     assert!(core.acted_elsewhere("call.start".into(), json!({"contact": "Alex"}).to_string()));
     let known = ws.store().latest_step(Origin::Agent, 0, None).unwrap().unwrap();

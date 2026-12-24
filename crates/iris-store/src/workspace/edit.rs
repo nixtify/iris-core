@@ -13,6 +13,7 @@ pub struct Edit<'a> {
     reader: Reader<'a>,
     writer: Writer<'a>,
     now: i64,
+    new_id: &'a dyn Fn() -> String,
     /// Set in a draft.
     copy: Option<Copy>,
     /// See [`super::Workspace::edit_directly`].
@@ -28,9 +29,9 @@ impl<'a> Deref for Edit<'a> {
 }
 
 impl<'a> Edit<'a> {
-    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64, copy: Option<Copy>, directly: bool) -> Self {
+    pub(super) fn new(conn: &'a Connection, step: &'a str, now: i64, new_id: &'a dyn Fn() -> String, copy: Option<Copy>, directly: bool) -> Self {
         let reader = Reader::of(conn, copy.is_some_and(|copy| copy.partial));
-        Self { conn, reader, writer: Writer::new(conn, step), now, copy, directly }
+        Self { conn, reader, writer: Writer::new(conn, step), now, new_id, copy, directly }
     }
 
     pub(super) fn finish(self) -> Result<()> {
@@ -44,7 +45,7 @@ impl<'a> Edit<'a> {
             return Err(Error::Column { table, column: column.clone() });
         }
         if table.has("id") && !row.contains_key("id") {
-            row.insert("id".into(), uuid::Uuid::new_v4().to_string().into());
+            row.insert("id".into(), (self.new_id)().into());
         }
         for column in ["created_at", "modified_at"] {
             if table.has(column) && !row.contains_key(column) {

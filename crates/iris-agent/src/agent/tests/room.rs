@@ -181,7 +181,7 @@ fn many_choices_are_cut_like_any_list_and_one_not_shown_can_still_be_picked() {
 #[test]
 fn the_rest_outlives_a_question_and_what_it_says_counts_as_read() {
     let phone = Fixed(vec![("calendar.show", json!({"ok": true, "events": events(200)}))]);
-    let script = Script::new(vec![calls(&[show()]), calls(&[("note_remove", json!({"text": "Milch"}))]), calls(&[more("calendar_show_1")]), calls(&[("memory_remember", json!({"fact": "Mag Tee"}))])]);
+    let script = Script::new(vec![calls(&[show()]), calls(&[("note_delete", json!({"id": "Milch"}))]), calls(&[more("calendar_show_1")]), calls(&[("memory_remember", json!({"fact": "Mag Tee"}))])]);
     let (m, actions) = (model(), every());
     let mut agent = new_agent(script.clone());
     assert!(matches!(agent.start(request("Was steht an? Und lösch die Notiz mit Milch", &m, &actions), &phone), Outcome::Confirm { .. }));

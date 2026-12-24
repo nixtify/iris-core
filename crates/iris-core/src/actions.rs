@@ -30,7 +30,7 @@ use values::check_fields;
 /// `max_bytes` of a [`Kind::Markdown`] argument that does not say: leaves a quarter of the largest call
 /// ([`crate::tool::MAX_ARGUMENTS_BYTES`]) for the other arguments.
 pub const DEFAULT_MARKDOWN_BYTES: usize = 6 * 1024;
-/// How many entries a [`Kind::Texts`] or [`Kind::Objects`] list may have when its `count` does not say.
+/// How many entries a [`Kind::Texts`], [`Kind::Lines`] or [`Kind::Objects`] list may have when its `count` does not say.
 pub const DEFAULT_COUNT: usize = 20;
 /// `max` of a [`Kind::Id`] argument that does not say: more than any id is long.
 pub const DEFAULT_ID_CHARS: i64 = 16;
@@ -59,8 +59,10 @@ pub enum Kind {
     /// `max` characters. White space around it is dropped. It is stored and shown, never read as a command, so
     /// punctuation stays.
     Line,
+    /// A list of names (each as `Line`, at most `count` of them, at least one).
+    Lines,
     /// Markdown of several lines, stored and shown like `Line`: `\r\n` becomes `\n`, nothing else changes, and it may be
-    /// empty. Of the control characters only tabs and line breaks may stand in it. At most `max_bytes` long.
+    /// empty unless the argument is `nonempty`. Of the control characters only tabs and line breaks may stand in it. At most `max_bytes` long.
     Markdown,
     /// The short id of one thing, as an earlier result named it (`choices`): one word, at most `max` characters. Whether
     /// anything has that id is for the executor to say, not for the check.
@@ -95,9 +97,12 @@ pub struct ArgSpec {
     /// not characters, because an escape (`\n`, `\"`) doubles a character.
     #[serde(default)]
     pub max_bytes: Option<usize>,
+    /// `Markdown`: something must stand in it, white space alone does not count.
+    #[serde(default)]
+    pub nonempty: bool,
     #[serde(default)]
     pub values: Vec<String>,
-    /// `Texts` and `Objects`: how many entries at most.
+    /// `Texts`, `Lines` and `Objects`: how many entries at most.
     #[serde(default)]
     pub count: Option<usize>,
     /// `Objects`: the fields of one entry.
@@ -172,7 +177,7 @@ impl Args<'_> {
     pub fn int(&self, name: &str) -> Option<i64> {
         self.0.get(name)?.as_i64()
     }
-    /// A list of phrases (`Texts`).
+    /// A list of phrases or names (`Texts`, `Lines`).
     pub fn texts(&self, name: &str) -> Vec<String> {
         self.0.get(name).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
     }
@@ -302,16 +307,16 @@ mod tests {
         assert_eq!(check(json!({"type":"teleport"})), Err(Reject::UnknownAction));
         assert_eq!(check(json!({"type":"device.volume","change":"loud"})), Err(Reject::Choice));
         assert_eq!(check(json!({"type":"device.volume","change":"set","percent":101})), Err(Reject::Number));
-        assert_eq!(check(json!({"type":"note.add","text":"a; b"})), Err(Reject::Text));
+        assert_eq!(check(json!({"type":"list.add","list":"a; b","items":["Milch"]})), Err(Reject::Text));
         assert_eq!(check(json!({"type":"alarm.set","time":"7:00"})), Err(Reject::Time));
         assert_eq!(check(json!({"type":"flashlight.set","on":"yes"})), Err(Reject::Malformed));
     }
 
     #[test]
     fn an_action_that_is_not_on_offer_is_unsupported() {
-        let only_notes = vec!["note.add".to_string()];
+        let only_notes = vec!["note.create".to_string()];
         assert_eq!(registry().check(&json!({"type":"timer.set","seconds":60}), &only_notes, &now()), Err(Reject::Unsupported.into()));
-        assert!(registry().check(&json!({"type":"note.add","text":"Milch"}), &only_notes, &now()).is_ok());
+        assert!(registry().check(&json!({"type":"note.create","title":"Milch"}), &only_notes, &now()).is_ok());
     }
 
     #[test]

@@ -3,12 +3,15 @@
 
 use super::answers;
 use super::case::{Notification, World};
-use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask, Notice};
-use iris_ffi::Phone;
+use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask, LangPack, Notice};
+use iris_ffi::{Phone, Workspace};
+use iris_store::notes::{self, folder, note, Sort};
+use iris_store::workspace::Origin;
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,7 +19,9 @@ use std::time::{Duration, Instant};
 pub struct State {
     pub world: World,
     pub now_ms: i64,
+    /// What the phone stores for the core; notes are in the workspace.
     pub entries: Vec<Entry>,
+    pub workspace: Arc<Workspace>,
     /// Memory facts, changed by `memory.remember` and `memory.forget`.
     pub facts: Vec<String>,
     /// The phone's own actions the model called, with their checked arguments.
@@ -49,7 +54,6 @@ pub fn local_time(ms: i64, zone: &str) -> String {
 fn kind(word: &str) -> EntryKind {
     match word {
         "reminder" => EntryKind::Reminder,
-        "note" => EntryKind::Note,
         "timer" => EntryKind::Timer,
         _ => EntryKind::ListItem,
     }
@@ -64,12 +68,39 @@ pub fn kind_word(kind: EntryKind) -> &'static str {
     }
 }
 
+/// The notes of the case in a workspace whose ids are the same in every run (`n001`, `n002`), so that a cassette can name
+/// them.
+fn workspace(world: &World, now_ms: i64) -> Result<Arc<Workspace>, String> {
+    let count = AtomicUsize::new(0);
+    let ids = move || format!("n{:03}", count.fetch_add(1, Ordering::Relaxed) + 1);
+    let store = iris_store::Workspace::in_memory().map_err(|e| e.to_string())?.with_clock(move || now_ms).with_ids(ids);
+    let packs = LangPack::builtin();
+    let inbox = packs.iter().find(|pack| pack.code == world.lang).map(|pack| pack.messages.get("workspace.inbox", &[])).unwrap_or_default();
+    let step = store.begin_step(Origin::User, None, "").map_err(|e| e.to_string())?;
+    for spec in world.entries.iter().filter(|e| e.kind == "note") {
+        let add = |e: &mut iris_store::workspace::Edit| {
+            let mut at = None;
+            for name in folder::parts(&spec.folder) {
+                at = Some(match folder::child(e, at.as_deref(), name)? {
+                    Some(id) => id,
+                    None => folder::create(e, at.as_deref(), name, Sort::default())?,
+                });
+            }
+            let folder = at.map_or_else(|| notes::inbox(e, &inbox), Ok)?;
+            note::create(e, Some(&folder), &spec.title, &spec.body)
+        };
+        store.try_edit(&step, add).map_err(|e| format!("world.entries {:?}: {e}", spec.title))?;
+    }
+    store.end_step(&step).map_err(|e| e.to_string())?;
+    Ok(Workspace::over(store))
+}
+
 impl State {
     /// The world at the start of a case. The case was validated, so its times parse.
     pub fn new(world: World) -> Result<Self, String> {
         let now_ms = local_ms(&world.now, &world.zone)?;
         let mut entries = Vec::new();
-        for (i, e) in world.entries.iter().enumerate() {
+        for (i, e) in world.entries.iter().enumerate().filter(|(_, e)| e.kind != "note") {
             let mut entry = Entry::new(format!("seed-{i}"), kind(&e.kind), e.title.clone(), now_ms, &world.zone);
             entry.collection = e.list.clone();
             entry.due_at = e.due.as_deref().map(|d| local_ms(d, &world.zone)).transpose()?;
@@ -77,7 +108,8 @@ impl State {
             entries.push(entry);
         }
         let facts = world.memory.clone();
-        Ok(Self { world, now_ms, entries, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None })
+        let workspace = workspace(&world, now_ms)?;
+        Ok(Self { world, now_ms, entries, workspace, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None })
     }
 
     /// The memory text a request carries, one fact per line.

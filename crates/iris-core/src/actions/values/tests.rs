@@ -1,5 +1,5 @@
-//! The kinds for content, `line` and `markdown`, and `id`. No shipped module uses `markdown` yet (the notes move to it
-//! with package 2.1), so a module only these tests declare proves schema and checking.
+//! The kinds for content, `line`, `lines` and `markdown`, and `id`, with a module that only these tests declare: its limits
+//! are small and stay when a real one changes.
 
 use super::super::{Args, Checked, Registry};
 use super::*;
@@ -18,6 +18,7 @@ args = [
   { name = "title", kind = "line", required = true, max = 20 },
   { name = "body", kind = "markdown", max_bytes = 6144 },
   { name = "id", kind = "id" },
+  { name = "tags", kind = "lines", max = 10, count = 3 },
 ]
 "#;
 
@@ -74,6 +75,37 @@ fn an_id_is_one_word() {
         assert_eq!(id(t), Err(at(Reject::Text, "id")), "{t:?}");
     }
     assert_eq!(write(&json!({"title": "x", "id": 4711})), Err(at(Reject::Malformed, "id")));
+}
+
+#[test]
+fn lines_are_lines_one_by_one() {
+    let tags = |tags: Value| write(&json!({"title": "x", "tags": tags})).map(|c| c.args["tags"].clone());
+    // punctuation stays, white space around a name goes; the same name twice is for the executor to understand
+    assert_eq!(tags(json!([" C++ ", "#laden", "Was?"])).unwrap(), json!(["C++", "#laden", "Was?"]));
+    assert_eq!(tags(json!(["ü".repeat(10)])).unwrap(), json!(["ü".repeat(10)]));
+    assert_eq!(tags(json!(["a", "ü".repeat(11)])), Err(at(Reject::Text, "tags[1]")));
+    assert_eq!(tags(json!(["a", "b", " "])), Err(at(Reject::Text, "tags[2]")));
+    assert_eq!(tags(json!(["eins\nzwei"])), Err(at(Reject::Text, "tags[0]")));
+    assert_eq!(tags(json!(["a", 7])), Err(at(Reject::Malformed, "tags[1]")));
+    assert_eq!(tags(json!([])), Err(at(Reject::Count, "tags")));
+    assert_eq!(tags(json!(["a", "b", "c", "d"])), Err(at(Reject::Count, "tags")));
+    assert_eq!(tags(json!("a")), Err(at(Reject::Malformed, "tags")));
+}
+
+#[test]
+fn markdown_that_must_hold_something_is_refused_when_it_holds_only_white_space() {
+    let module = parse("journal", &JOURNAL.replace("max_bytes = 6144", "max_bytes = 6144, nonempty = true"), &[], None).unwrap();
+    let schema = crate::tool::schema_in_module(&module.actions[0], &module, "en");
+    assert_eq!(schema["properties"]["body"]["minLength"], 1);
+    let registry = Registry { actions: module.actions };
+    let now = "2026-11-18T14:00[Europe/Berlin]".parse().unwrap();
+    let body = |body: &str| registry.check_call("journal_write", &json!({"title": "x", "body": body}).to_string(), &["journal.write".to_string()], &now);
+    for t in ["", " ", "\n\t \n", "\u{a0}"] {
+        assert_eq!(body(t).unwrap_err(), at(Reject::Text, "body"), "{t:?}");
+    }
+    assert_eq!(body("\n a \n").unwrap().args["body"], "\n a \n", "what is there arrives unchanged");
+    let refused = parse("journal", &JOURNAL.replace("max = 20 }", "max = 20, nonempty = true }"), &[], None).unwrap_err();
+    assert!(refused.contains("argument title: only a markdown argument can be nonempty"), "{refused}");
 }
 
 #[test]

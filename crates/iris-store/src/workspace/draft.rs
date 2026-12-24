@@ -148,6 +148,7 @@ impl Workspace {
         let draft = record::need(&self.lock(), id)?;
         let mut copy = file::open(self.home()?, &draft, self.limits)?;
         copy.clock = self.clock.clone();
+        copy.new_id = self.new_id.clone();
         Ok(OpenDraft { copy, step: draft.step_id, scope: draft.scope })
     }
 

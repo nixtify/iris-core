@@ -154,6 +154,12 @@ pub struct EntrySpec {
     pub due: Option<String>,
     #[serde(default)]
     pub done: bool,
+    /// The path of a note's folder, such as `Schule/Mathe`; it is made when it is missing. Without it the inbox.
+    #[serde(default)]
+    pub folder: String,
+    /// The text of a note, which has only a title without it.
+    #[serde(default)]
+    pub body: String,
 }
 
 /// One lesson of the timetable. `state` as the app reports it: regular, cancelled, changed, irregular, exam.
@@ -302,8 +308,8 @@ pub struct Expect {
     /// Most requests to the model in the whole case. Shows whether a model makes calls that do not depend on each
     /// other in one reply.
     pub max_rounds: Option<usize>,
-    /// Entries the core keeps: `kind`, `title`, `list`, `due` (local time), `done`, `repeat`; of a timer
-    /// sequence also `steps` (`name`, `seconds`, `wait`), `rounds` and `step`, counted from 1 over all rounds.
+    /// Entries the core keeps: `kind`, `title`, `list`, `due` (local time), `done`, `repeat`, of a note `kind`, `title`,
+    /// `folder` (its path, empty at the top level), `body`, `tags` and `pinned`; of a timer sequence also `steps` (`name`, `seconds`, `wait`), `rounds` and `step`, counted from 1 over all rounds.
     pub entry: Vec<Check>,
     /// The phone's own actions (`Phone::call`): `action`, `args`.
     pub call: Vec<Check>,
@@ -357,6 +363,10 @@ impl Case {
                 return Err(format!("world.entries: unknown kind {:?}", e.kind));
             }
             e.due.as_deref().map(|d| datetime("world.entries.due", d)).transpose()?;
+            let (of_a_note, of_others) = (!e.folder.is_empty() || !e.body.is_empty(), !e.list.is_empty() || e.due.is_some() || e.done);
+            if if e.kind == "note" { of_others } else { of_a_note } {
+                return Err(format!("world.entries: a field of {:?} does not belong to a {}: folder and body are a note's, list, due and done are not", e.title, e.kind));
+            }
         }
         for l in &w.lessons {
             date("world.lessons.date", &l.date)?;
@@ -442,6 +452,8 @@ mod tests {
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { dials = { humour = 1 } }").contains("humour"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { id = \"iris\", dials = { humor = 9 } }").contains("\"what\":\"step\""));
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { address = \"royal\" }").contains("address"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[[world.entries]]\nkind = \"note\"\ntitle = \"Milch\"\nlist = \"Einkauf\"").contains("does not belong"));
+        assert!(err("[[turn]]\nsay = \"x\"\n[[world.entries]]\nkind = \"list_item\"\ntitle = \"Milch\"\nfolder = \"Einkauf\"").contains("does not belong"));
         assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
     }

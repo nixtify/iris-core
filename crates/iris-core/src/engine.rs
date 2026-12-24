@@ -164,7 +164,8 @@ impl Engine {
         self.pending.take().is_some()
     }
 
-    /// Adds a skill. Its manifest and every language file are checked now, so a broken skill never reaches a user.
+    /// Adds a skill; one with the same id gives way to it. Its manifest and every language file are checked now, so a
+    /// broken skill never reaches a user. An open question is dropped: the skill that asked may be gone.
     pub fn register(&mut self, skill: Box<dyn Skill>) -> Result<(), SkillError> {
         let manifest: Manifest = toml::from_str(skill.manifest()).map_err(|e| SkillError::Manifest(e.to_string()))?;
         let mut langs = HashMap::new();
@@ -191,6 +192,8 @@ impl Engine {
             }
             langs.insert(code.clone(), Loaded { patterns, messages: parsed.messages, words: parsed.words, expressions, rewrites, tables: parsed.tables });
         }
+        self.pending = None;
+        self.skills.retain(|r| r.manifest.id != manifest.id);
         self.skills.push(Registered { skill, manifest, langs });
         self.skills.sort_by_key(|r| -r.manifest.priority);
         Ok(())

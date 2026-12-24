@@ -43,6 +43,12 @@ list = "Einkauf"
 due = "2026-11-19T08:00"               # optional, local time
 done = false
 
+[[world.entries]]                      # a note may lie in a folder (a path, made with it) and have a text; without a
+kind = "note"                          # folder it lies in the inbox ("Eingang")
+title = "Klassenfahrt"
+folder = "Schule/Ausflüge"
+body = "- Regenjacke\n- Brotdose"
+
 [[world.lessons]]                      # school.timetable, school.cancelled, school.next_lesson
 date = "2026-11-19"
 start = "08:00"
@@ -104,7 +110,7 @@ The phone answers its own actions in the shapes of `docs/AI_INTEGRATION.md` and 
 does, so a model that asks for the wrong day gets that day. A host action the world does not simulate and
 `[world.answers]` does not list answers `{"ok": false, "error": "unavailable"}`.
 
-Checks: `entry` (kind, title, list, due, done, repeat; of a timer sequence also steps with name, seconds and wait, rounds,
+Checks: `entry` (kind, title, list, due, done, repeat; of a note title, folder, body, tags, pinned; of a timer sequence also steps with name, seconds and wait, rounds,
 and step, the one that runs, counted from 1 over all rounds), `call` (the phone's own actions: action, args), `tool` (every
 tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
 list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
@@ -134,6 +140,10 @@ confirmation comes from the case's clock, so a hand-built cassette can name it.
 The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/README.md, Dials): what there is a tool
 for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the
 joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
+
+Notes and their folders get the ids `n001`, `n002`, … in the order they are made, so a hand-built cassette can name them;
+a folder counts too, as does the inbox. The report of a failed case shows the notes, and the cassette the ids the model read.
+`notiz_ergaenzen` checks that a note is found and added to, and not written a second time.
 
 `wecker_wochentage` checks that an alarm repeats on the days that were said and the answer names them.
 `wecker_datum` asks for an alarm weeks ahead, which the clock app cannot take: the answer says so and offers a reminder.

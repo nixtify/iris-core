@@ -18,11 +18,14 @@ mod merge;
 pub mod note;
 mod preview;
 mod search;
+mod tree;
 
 pub use import::{import, inbox, known_inbox, title_of};
-pub use listing::{all, contents, get, names, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
+pub use listing::{all, contents, get, names, sort_of, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
 pub use merge::merge;
-pub use search::{hits, search, tagged};
+pub use preview::preview;
+pub use search::{hits, hits_tagged, search, tagged};
+pub use tree::{tree, Branch, Extent};
 
 #[cfg(test)]
 mod tests;

@@ -6,32 +6,127 @@ profiles = ["mobile", "desktop", "server"]
 note_add = { acts = true }
 note_read = {}
 
-[[action]]
-id = "note.add"
-risk = "act"
-exec = "skill:notes"
-args = [{ name = "text", kind = "text", required = true, max = 200 }]
+# looking
 
 [[action]]
-id = "note.show"
+id = "note.tree"
 risk = "read"
 exec = "skill:notes"
-args = []
+need = ["workspace"]
+args = [{ name = "folder", kind = "line", max = 400 }, { name = "depth", kind = "int", min = 1, max = 8 }, { name = "skip", kind = "int", min = 0, max = 100000 }]
 
 [[action]]
-id = "note.remove"
-risk = "delete"
+id = "note.search"
+risk = "read"
 exec = "skill:notes"
-args = [{ name = "text", kind = "text", required = true, max = 200 }]
+need = ["workspace"]
+args = [{ name = "query", kind = "line", max = 100 }, { name = "tag", kind = "line", max = 40 }]
+
+[[action]]
+id = "note.read"
+risk = "read"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "first", kind = "int", min = 1, max = 1000000 }]
+
+# one note
+
+[[action]]
+id = "note.create"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "title", kind = "line", required = true, max = 200 }, { name = "text", kind = "markdown" }, { name = "folder", kind = "line", max = 400 }]
+
+[[action]]
+id = "note.append"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "text", kind = "markdown", required = true, nonempty = true }]
 
 [[action]]
 id = "note.edit"
 risk = "act"
 exec = "skill:notes"
-args = [{ name = "text", kind = "text", required = true, max = 200 }, { name = "new_text", kind = "text", required = true, max = 200 }]
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "old", kind = "markdown", required = true, nonempty = true, max_bytes = 1024 }, { name = "new", kind = "markdown", required = true }]
 
 [[action]]
-id = "note.clear"
+id = "note.rename"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "title", kind = "line", required = true, max = 200 }]
+
+[[action]]
+id = "note.move"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "folder", kind = "line", max = 400 }]
+
+[[action]]
+id = "note.reorder"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "after", kind = "id" }]
+
+[[action]]
+id = "note.pin"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "pinned", kind = "bool", required = true }]
+
+[[action]]
+id = "note.tag"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }, { name = "add", kind = "lines", max = 40, count = 10 }, { name = "remove", kind = "lines", max = 40, count = 10 }]
+
+[[action]]
+id = "note.delete"
 risk = "delete"
 exec = "skill:notes"
-args = []
+need = ["workspace"]
+args = [{ name = "id", kind = "id", required = true }]
+
+# folders
+
+[[action]]
+id = "note.create_folder"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "folder", kind = "line", required = true, max = 400 }]
+
+[[action]]
+id = "note.rename_folder"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "folder", kind = "line", required = true, max = 400 }, { name = "name", kind = "line", required = true, max = 80 }]
+
+[[action]]
+id = "note.move_folder"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "folder", kind = "line", required = true, max = 400 }, { name = "into", kind = "line", max = 400 }]
+
+[[action]]
+id = "note.sort_folder"
+risk = "act"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "folder", kind = "line", required = true, max = 400 }, { name = "by", kind = "enum", values = ["manual", "name", "created", "modified"], required = true }, { name = "descending", kind = "bool" }]
+
+[[action]]
+id = "note.delete_folder"
+risk = "delete"
+exec = "skill:notes"
+need = ["workspace"]
+args = [{ name = "folder", kind = "line", required = true, max = 400 }]

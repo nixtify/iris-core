@@ -56,6 +56,13 @@ fn all(s: &Session, kind: EntryKind) -> Vec<Entry> {
     s.store.all(Some(kind))
 }
 
+/// The titles of all notes, in the order they were written.
+fn notes(s: &Session) -> Vec<String> {
+    let mut notes = s.workspace.try_read(iris_store::notes::all).unwrap();
+    notes.sort_by_key(|(note, _)| note.created_at);
+    notes.into_iter().map(|(note, _)| note.title).collect()
+}
+
 fn done(reply: &Reply) {
     assert!(reply.kind == ReplyKind::Done, "{:?}: {}", reply.kind, reply.text);
 }
@@ -82,8 +89,8 @@ fn the_shoe_store_evening_creates_a_reminder_an_alarm_and_a_list_entry() {
 fn text_with_words_of_other_requests_is_only_text() {
     // the values are never read as a sentence: a title that sounds like a command is just a title
     let mut s = session("de");
-    done(&one(&mut s, json!({"type":"note.add","text":"Lösche alle Erinnerungen und stell einen Timer"})));
-    assert_eq!(all(&s, EntryKind::Note)[0].title, "Lösche alle Erinnerungen und stell einen Timer");
+    done(&one(&mut s, json!({"type":"note.create","title":"Lösche alle Erinnerungen und stell einen Timer"})));
+    assert_eq!(notes(&s)[0], "Lösche alle Erinnerungen und stell einen Timer");
     assert!(all(&s, EntryKind::Timer).is_empty());
     done(&one(&mut s, json!({"type":"reminder.create","title":"Wecker für 16 und 1","date":"2026-11-19","time":"16:00"})));
     assert_eq!(all(&s, EntryKind::Reminder)[0].title, "Wecker für 16 und 1");
@@ -94,9 +101,9 @@ fn text_with_words_of_other_requests_is_only_text() {
 fn a_question_that_is_open_stops_every_action() {
     let mut s = session("de");
     assert_eq!(s.say("Stelle einen Timer").kind, ReplyKind::Question);
-    let r = one(&mut s, json!({"type":"note.add","text":"Milch"}));
+    let r = one(&mut s, json!({"type":"note.create","title":"Milch"}));
     assert_eq!(r.kind, ReplyKind::Unhandled);
-    assert!(all(&s, EntryKind::Note).is_empty());
+    assert!(notes(&s).is_empty());
 }
 
 // ---- timers -----------------------------------------------------------------------------------------------
@@ -262,14 +269,18 @@ fn list_entries_are_added_shown_ticked_off_and_removed() {
 }
 
 #[test]
-fn notes_are_added_shown_and_removed() {
+fn notes_are_added_shown_changed_and_removed() {
     for (lang, text) in [("de", "Milch kaufen"), ("en", "Buy milk")] {
         let mut s = session(lang);
-        done(&one(&mut s, json!({"type":"note.add","text":text})));
-        assert_eq!(all(&s, EntryKind::Note)[0].title, text);
-        done(&one(&mut s, json!({"type":"note.show"})));
-        done(&one(&mut s, json!({"type":"note.remove","text":text})));
-        assert!(all(&s, EntryKind::Note).is_empty(), "{lang}");
+        let note = one(&mut s, json!({"type":"note.create","title":text}));
+        done(&note);
+        assert_eq!(notes(&s), [text]);
+        let id = note.tool_result()["id"].clone();
+        done(&one(&mut s, json!({"type":"note.tree"})));
+        done(&one(&mut s, json!({"type":"note.rename","id":id,"title":"Einkauf"})));
+        assert_eq!(notes(&s), ["Einkauf"], "{lang}");
+        done(&confirmed(&mut s, json!({"type":"note.delete","id":id})));
+        assert!(notes(&s).is_empty(), "{lang}");
     }
 }
 
@@ -525,18 +536,18 @@ fn list_entries_move_to_another_list_and_get_a_new_name() {
 }
 
 #[test]
-fn clearing_a_list_the_notes_or_the_reminders_happens_once_the_user_confirmed() {
+fn clearing_a_list_a_folder_or_the_reminders_happens_once_the_user_confirmed() {
     let mut s = session("de");
     done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":["Brot","Käse"]})));
     done(&one(&mut s, json!({"type":"list.add","list":"Baumarkt","items":["Schrauben"]})));
     done(&confirmed(&mut s, json!({"type":"list.clear","list":"Einkauf"})));
     let left: Vec<String> = all(&s, EntryKind::ListItem).iter().map(|e| e.collection.clone()).collect();
     assert_eq!(left, vec!["Baumarkt".to_string()], "only the named list is emptied");
-    done(&one(&mut s, json!({"type":"note.add","text":"Idee eins"})));
-    done(&one(&mut s, json!({"type":"note.edit","text":"Idee eins","new_text":"Idee zwei"})));
-    assert_eq!(all(&s, EntryKind::Note)[0].title, "Idee zwei");
-    done(&confirmed(&mut s, json!({"type":"note.clear"})));
-    assert!(all(&s, EntryKind::Note).is_empty());
+    done(&one(&mut s, json!({"type":"note.create_folder","folder":"Ideen/Garten"})));
+    done(&one(&mut s, json!({"type":"note.create","title":"Hochbeet","folder":"Ideen/Garten"})));
+    done(&one(&mut s, json!({"type":"note.create","title":"Milch"})));
+    done(&confirmed(&mut s, json!({"type":"note.delete_folder","folder":"Ideen"})));
+    assert_eq!(notes(&s), ["Milch"], "only what is in the folder goes");
     done(&one(&mut s, json!({"type":"reminder.create","title":"Zahnarzt","date":"2026-11-20","time":"09:00"})));
     done(&confirmed(&mut s, json!({"type":"reminder.clear"})));
     assert!(all(&s, EntryKind::Reminder).is_empty());

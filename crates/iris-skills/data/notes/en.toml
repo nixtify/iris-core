@@ -25,7 +25,10 @@ placeholder = ["something"]
 all = ["all", "every"]
 
 [messages]
-edited = "The note now reads: “{text}”."
+changed = "The note “{title}” is changed."
+folder_added = "The folder “{title}” is made."
+folder_changed = "The folder “{title}” is changed."
+folder_removed = "The folder “{title}” is deleted."
 removed = "The note “{title}” is deleted."
 ask_which = "Which note should I delete?"
 "confirm_all.one" = "Really delete your note?"
@@ -40,6 +43,7 @@ ask_text = "What should I note?"
 none = "You have no notes."
 "read.one" = "Your note: {items}."
 "read.other" = "Your {n} notes: {items}."
+"read_latest.other" = "You have {n} notes, the latest are: {items}."
 card_title = "Notes"
 
 [training]

@@ -33,7 +33,10 @@ placeholder = ["etwas", "was", "irgendwas"]
 all = ["alle", "alles", "sämtliche"]
 
 [messages]
-edited = "Die Notiz lautet jetzt: „{text}“."
+changed = "Die Notiz „{title}“ ist geändert."
+folder_added = "Der Ordner „{title}“ ist angelegt."
+folder_changed = "Der Ordner „{title}“ ist geändert."
+folder_removed = "Der Ordner „{title}“ ist gelöscht."
 removed = "Die Notiz „{title}“ ist gelöscht."
 ask_which = "Welche Notiz soll ich löschen?"
 "confirm_all.one" = "Wirklich deine Notiz löschen?"
@@ -48,6 +51,7 @@ ask_text = "Was soll ich notieren?"
 none = "Du hast keine Notizen."
 "read.one" = "Deine Notiz: {items}."
 "read.other" = "Deine {n} Notizen: {items}."
+"read_latest.other" = "Du hast {n} Notizen, die neuesten sind: {items}."
 card_title = "Notizen"
 
 [training]

@@ -64,6 +64,10 @@ pub struct Note {
 }
 
 impl Folder {
+    pub(super) fn need(r: &Reader, id: &str) -> Result<Self> {
+        Ok(Self::select(r, "id = ?1", Some(id))?.pop().ok_or_else(|| Refusal::not_found("folder_id", id))?)
+    }
+
     /// The folders for which `condition` holds, with `id` as `?1`.
     fn select(r: &Reader, condition: &str, id: Option<&str>) -> Result<Vec<Self>> {
         let sql = format!("SELECT id, parent_id, name, sort, sort_desc, created_at, modified_at FROM folder WHERE {condition}");
@@ -132,6 +136,11 @@ pub fn get(r: &Reader, id: &str) -> Result<(Note, String)> {
     Ok((note, row["body"].as_str().unwrap_or_default().to_string()))
 }
 
+/// How a folder is sorted.
+pub fn sort_of(r: &Reader, folder: &str) -> Result<Sort> {
+    Ok(Folder::need(r, folder)?.sort)
+}
+
 /// The folders and notes directly in `folder` as a screen shows them, in the order of [`names`].
 pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Listing> {
     let (folders, notes) = names(r, folder, top_level)?;
@@ -151,7 +160,7 @@ pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Lis
 pub fn names(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<(Vec<Folder>, Vec<Note>)> {
     r.require_known(Table::Folder, folder)?;
     let sort = match folder {
-        Some(id) => Folder::select(r, "id = ?1", folder)?.pop().ok_or_else(|| Refusal::not_found("folder_id", id))?.sort,
+        Some(id) => Folder::need(r, id)?.sort,
         None => top_level,
     };
     let mut folders = Folder::select(r, "parent_id IS ?1 ORDER BY position, id", folder)?;

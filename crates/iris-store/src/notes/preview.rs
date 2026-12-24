@@ -11,7 +11,7 @@ const LENGTH: usize = 160;
 
 /// The first line of a note with something to see, without the signs of Markdown. Rules, the fences around code and a
 /// heading that only repeats `title` are passed over. `start` is the text, or its first [`READ`] characters.
-pub(super) fn preview(title: &str, start: &str) -> String {
+pub fn preview(title: &str, start: &str) -> String {
     let mut start = start.replace("\r\n", "\n");
     // an address that is longer than what was read, such as a picture written into the text, ends here
     if start.rfind("](").is_some_and(|at| !start[at..].contains([')', '\n'])) {

@@ -39,6 +39,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FILE: &str = "workspace.db";
 
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+type NewId = Arc<dyn Fn() -> String + Send + Sync>;
 
 /// One open workspace. Several may be open on the same file, for example one in a broadcast receiver: writes take
 /// turns, and a read sees the state of one moment.
@@ -46,6 +47,8 @@ pub struct Workspace {
     conn: Mutex<Connection>,
     /// Now, in epoch milliseconds.
     clock: Clock,
+    /// The id of a new row.
+    new_id: NewId,
     /// The directory of the file; `None` in memory, where there are no drafts.
     home: Option<PathBuf>,
     /// Set for the file of a draft, which is a workspace of its own (see [`OpenDraft`]).
@@ -83,12 +86,19 @@ impl Workspace {
     }
 
     fn over(conn: Connection) -> Self {
-        Self { conn: Mutex::new(conn), clock: Arc::new(system_time), home: None, copy: None, limits: draft::Limits::default(), watcher: watch::Watcher::default() }
+        Self { conn: Mutex::new(conn), clock: Arc::new(system_time), new_id: Arc::new(|| uuid::Uuid::new_v4().to_string()), home: None, copy: None, limits: draft::Limits::default(), watcher: watch::Watcher::default() }
     }
 
     /// Takes the time from `clock` (epoch milliseconds) instead of the system.
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         self.clock = Arc::new(clock);
+        self
+    }
+
+    /// Takes the ids of new rows from `new_id`, which must give another one each time, for whoever compares what a run
+    /// writes with an earlier run.
+    pub fn with_ids(mut self, new_id: impl Fn() -> String + Send + Sync + 'static) -> Self {
+        self.new_id = Arc::new(new_id);
         self
     }
 
@@ -119,7 +129,7 @@ impl Workspace {
         self.transact(|tx| {
             step::require_open(tx, step)?;
             draft::forbid(tx, step)?;
-            let mut edit = Edit::new(tx, step, now, self.copy, directly);
+            let mut edit = Edit::new(tx, step, now, self.new_id.as_ref(), self.copy, directly);
             let out = f(&mut edit)?;
             edit.finish()?;
             if directly && direct::changed(tx, step)? > direct::ROWS {

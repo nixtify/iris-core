@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use iris_ffi::IrisCore;
+use iris_ffi::{IrisCore, Workspace};
 use serde_json::{json, Value};
 
 fn say(core: &IrisCore, words: &str, privacy: Option<Value>) -> Value {
@@ -26,14 +26,15 @@ fn sent(fake: &Fake) -> String {
 
 #[test]
 fn a_note_is_stored_with_the_name_and_the_stream_shows_it() {
-    let (core, fake) = setup_with(vec![(200, calls(&[("note_add", json!({"text": "Geschenk für [Kontakt 1]"}))])), (200, text("Notiert: Geschenk für [Kontakt 1] , bald."))], true);
+    let (core, fake) = setup_with(vec![(200, calls(&[("note_create", json!({"title": "Geschenk für [Kontakt 1]"}))])), (200, text("Notiert: Geschenk für [Kontakt 1] , bald."))], true);
+    let ws = Workspace::over(iris_store::Workspace::in_memory().unwrap());
+    core.set_workspace(ws.clone());
     fake.0.lock().unwrap().sse = true;
     let r = say(&core, "Notiz: Geschenk für Anna", Some(json!({"contacts": ["Anna Müller"]})));
     assert_eq!(r["text"], "Notiert: Geschenk für Anna , bald.");
     assert!(!sent(&fake).contains("Anna"));
     let w = fake.0.lock().unwrap();
-    let stored = json!(w.entries).to_string();
-    assert!(stored.contains("Geschenk für Anna") && !stored.contains("Kontakt"), "{stored}");
+    assert_eq!(ws.store().try_read(iris_store::notes::all).unwrap()[0].0.title, "Geschenk für Anna");
     assert_eq!(w.shown.last().unwrap(), "Notiert: Geschenk für Anna , bald.");
     assert!(w.shown.iter().all(|t| !t.contains('[')), "{:?}", w.shown);
 }
