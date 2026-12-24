@@ -10,7 +10,7 @@ pub(super) const READ: usize = 2000;
 const LENGTH: usize = 160;
 
 /// The first line of a note with something to see, without the signs of Markdown. Rules, the fences around code and a
-/// heading that only repeats `title` are passed over. `start` is the text, or its first [`READ`] characters.
+/// line that only repeats `title` are passed over: a note without a title of its own is called by its first line. `start` is the text, or its first [`READ`] characters.
 pub(super) fn preview(title: &str, start: &str) -> String {
     let mut start = start.replace("\r\n", "\n");
     // an address that is longer than what was read, such as a picture written into the text, ends here
@@ -34,14 +34,13 @@ pub(super) fn preview(title: &str, start: &str) -> String {
             }
             None => {
                 let next = lines.clone().find(|line| !line.is_empty()).unwrap_or_default();
-                let (rest, heading) = without_markers(line, next);
+                let rest = without_markers(line, next);
                 fence = Fence::begin(rest, line.starts_with('>'));
                 if fence.is_some() || is_rule(rest) {
                     continue;
                 }
                 let text = plain(rest);
-                let heading = heading || lines.peek().is_some_and(|next| next.starts_with(['=', '-']) && is_rule(next));
-                if heading && fold_name(&text) == fold_name(title) {
+                if fold_name(&text) == fold_name(title) {
                     continue;
                 }
                 text
@@ -92,9 +91,9 @@ fn is_rule(line: &str) -> bool {
     signs.clone().count() >= 2 && signs.all(|c| c == first)
 }
 
-/// `line` without what says that it is a quote, an item of a list, a task or a heading, and whether it is a heading.
+/// `line` without what says that it is a quote, an item of a list, a task or a heading.
 /// `next` is the next line with something in it.
-fn without_markers<'a>(line: &'a str, next: &str) -> (&'a str, bool) {
+fn without_markers<'a>(line: &'a str, next: &str) -> &'a str {
     let mut line = line;
     loop {
         line = line.trim_start();
@@ -104,9 +103,9 @@ fn without_markers<'a>(line: &'a str, next: &str) -> (&'a str, bool) {
             line = after_marker(item, &BOXES).unwrap_or(item);
         } else if let Some(heading) = after_marker(line, &["#", "##", "###", "####", "#####", "######"]) {
             let open = heading.trim_end_matches('#');
-            return (if open.is_empty() || open.ends_with(char::is_whitespace) { open } else { heading }, true);
+            return if open.is_empty() || open.ends_with(char::is_whitespace) { open } else { heading };
         } else {
-            return (line, false);
+            return line;
         }
     }
 }
