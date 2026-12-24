@@ -284,7 +284,8 @@ model judges what the sentence means, the core whether that may count:
   other open one.
 - `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
   word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
-  for deleting. The tick needs no words.
+  for deleting. The tick needs no words. While an imported character speaks (personas/README.md, "Importing"), this goes
+  for every action: its text may tell the model to take anything for a yes.
 - A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
 - For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
   now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only

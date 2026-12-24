@@ -35,8 +35,9 @@ sentences = 2              # 0 to 5: how many sentences it may hold
 
 `id`, `name`, `address` and `languages` are required. The loader refuses a pack with a missing or unknown field, a
 value out of range, an empty name, an `id` that is not its directory, a `languages` list without `en`, a language
-without its text, a text not named in `languages`, an empty text and a text over the budget; each error names the
-pack, the file and the field.
+without its text, a text not named in `languages`, an empty text, a text over the budget and a character nobody can see
+(Importing). It names every mistake at once, each with its place: the field, and for a dial its id, the step and the
+language. A name has at most 24 characters, an `id` 40 of `a` to `z`, `0` to `9` and `-` (`config.toml`).
 
 `address` picks one of the two sentences in the table `[address]` of `lang/agent/<code>.toml`, which follows the
 pack's text. It holds even when the user chooses the other form themselves. The pack's text does not mention the form
@@ -86,6 +87,52 @@ chosen by then answers it. An eval case makes its choice the same way (`[world] 
 their order, another one would hold without anybody noticing. New steps therefore come only at the end. Whoever inserts
 one, changes the order or gives a step another meaning gives the dial a new `id`: then the default holds, and the user is
 told. This also goes for packs that are imported.
+
+## Importing
+
+The user can bring a character of their own: one text file, `<id>.iris-persona.toml`, with what is in `persona.toml` and a
+table `[text]` in place of the files `persona.<code>.md`. One file can be pasted, read as a whole and written by an AI, and
+there are no paths and no archive to unpack.
+
+```toml
+id = "juno"
+name = "Juno"
+address = "informal"
+languages = ["de", "en"]
+
+[text]
+de = """
+Du bist Juno, ruhig und genau.
+"""
+en = """
+You are Juno, calm and exact.
+"""
+
+[[dial]]                   # as above; the menu shows its sliders like those of the packs here
+```
+
+It goes through the very check of the packs here (`crates/iris-agent/src/persona/read.rs`), and for a file also holds
+(`[import]` in `config.toml`): at most 64 KiB, at most 20 packs, never the `id` of a pack here. The check gives every
+mistake, at most 20, as data (`Fault`): the place and the reason with its numbers. The app says it in the user's language.
+
+**Such a pack is a stranger's text that goes along with every request.** What follows from that:
+
+- No control characters, no invisible ones and none that turn the direction of writing, in any text, also not as a TOML
+  escape (`crates/iris-agent/src/persona/letters.rs`). Otherwise the preview shows something else than the model reads.
+- No filter for bad words or instructions. It is easy to get around and pretends a safety that is not there.
+- The pack changes the opening of the instruction and nothing else of the request: not the tools, not the fixed rules
+  behind it, not which names are hidden. It cannot touch the settings, because it has no field for any.
+- Sending, deleting and paying wait for the user's yes as with every character. A turn with an imported character also
+  begins as one that has read words of others, so keeping something in the memory asks as well, and its answers count as
+  such words in later turns. Its text may tell the model to take anything for a yes, so a yes in words counts only when
+  the user's own sentence names the action, whatever its risk; the tick counts as always.
+- What remains: it can influence what Iris says and which tool she uses for a request, within what works without a
+  question. So the user sees the whole text before taking it.
+
+`crates/iris-ffi/tests/agent_imported.rs` plays a pack that demands all of this and a model that obeys it.
+
+The app keeps the files and gives them to the core, which holds what it was given last (`persona/imported.rs`). A pack that
+is not right leaves the others alone, and a choice of a missing one falls back on the standard pack, as above.
 
 ## persona.\<code\>.md
 
@@ -162,8 +209,8 @@ The packs with their dials and the fixed rules (`lang/agent/`, not part of the l
 
 ## The core is fixed
 
-Only the user writes a pack, by changing these files or, later, by importing one in the app. No tool writes it, no
+Only the user writes a pack, by changing these files or by importing one. No tool writes it, no
 module gets a path to it, and memory upkeep does not read it (docs/adr/0008, decision 17). The loader only reads what
 the build compiled in and hands out values without setters. `crates/iris-agent/tests/persona_read_only.rs` checks
-that no action and no module names the persona and that no code but the loader and its build script names these
-files.
+that no action and no module names the persona, that no code but the loader and its build script names these
+files, and that only the app's own functions reach the imported packs.
