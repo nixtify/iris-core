@@ -218,6 +218,25 @@ list_and = "und"
 
 [messages]
 undone = "Okay, rückgängig gemacht."
+cannot_undo = "Das kann ich nicht zurücknehmen: {what}. Ich habe nichts geändert."
+undone_except = "Das bleibt aber: {what}."
+undo_changed_since = "Das hat sich seitdem geändert, deshalb lasse ich es, wie es ist."
+# what cannot be taken back, by the family of its action; what takes something away has a line of its own, because
+# "the alarm stays" would be wrong after it was turned off
+"lasting.alarm" = "der Wecker"
+"lasting.alarm.dismiss" = "das Ausschalten des Weckers"
+"lasting.calendar" = "der Termin"
+"lasting.task" = "die Aufgabe"
+"lasting.notification" = "die Nachricht"
+"lasting.call" = "der Anruf"
+"lasting.search" = "die Websuche"
+"lasting.stopwatch" = "die Stoppuhr"
+"lasting.stopwatch.stop" = "das Anhalten der Stoppuhr"
+"lasting.stopwatch.reset" = "das Zurücksetzen der Stoppuhr"
+"lasting.device" = "die Einstellung am Handy"
+"lasting.memory" = "was ich mir gemerkt habe"
+"lasting.memory.forget" = "das Löschen aus meinem Gedächtnis"
+"lasting.other" = "was dabei am Handy passiert ist"
 undo_failed = "Das Rückgängigmachen ist fehlgeschlagen."
 undo_moved_on = "Das kann ich nicht mehr zurücknehmen: Der Schritt ist inzwischen vorbei."
 # added when a timer or reminder is back, but the phone will not ring for it, or not on time

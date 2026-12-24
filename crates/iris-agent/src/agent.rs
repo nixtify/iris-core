@@ -52,6 +52,13 @@ pub trait Executor {
     /// ([`Prepared::consent`]); `None` when nobody was asked.
     fn execute(&self, action: &Checked, consent: Option<&str>) -> Value;
 
+    /// [`Executor::execute`] for the action of the confirmation `id`, once the user has said yes: a tick, or words in a
+    /// later turn. A host that takes changes back by request needs to know which request asked.
+    fn execute_confirmed(&self, id: &str, action: &Checked, consent: Option<&str>) -> Value {
+        let _ = id;
+        self.execute(action, consent)
+    }
+
     /// Carries out calls that only look something up on the host and wait for nobody: one result per action, in the
     /// order of `actions`. A host whose lookups may overlap can carry them out at the same time; by default they run
     /// one after the other.

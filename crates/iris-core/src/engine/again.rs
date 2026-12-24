@@ -13,7 +13,8 @@ enum Again {
 }
 
 impl Engine {
-    /// Answers one utterance said or typed in the language `code`.
+    /// Answers one utterance said or typed in the language `code`. All it changes is one step for "undo", also when it
+    /// repeats an earlier request.
     pub fn process(&mut self, text: &str, code: &str) -> Reply {
         // "do that again" stands for the request it repeats, and that one is remembered: it never repeats itself
         let (text, code) = match self.again(text, code) {
@@ -30,7 +31,8 @@ impl Engine {
             None => (text.to_string(), code.to_string()),
         };
         let asked = self.pending.as_ref().map(|p| (self.skills[p.skill].manifest.id.clone(), p.intent.clone()));
-        let reply = self.answer(&text, &code);
+        let step = self.begin_step();
+        let reply = self.within(step, |engine| engine.answer(&text, &code));
         if reply.kind == ReplyKind::Unhandled {
             return reply;
         }

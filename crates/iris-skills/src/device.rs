@@ -153,7 +153,10 @@ fn level(cx: &Cx, slot: &str, auto: bool) -> Option<(LevelChange, Option<u8>)> {
 /// Opens a web search in the browser; Iris does not see what it finds.
 fn search(cx: &mut Cx, query: String) -> Reply {
     match cx.host.device(&DeviceAction::WebSearch { query: query.clone() }) {
-        Ok(_) => Reply::done(cx.msg("searched", &[("query", &query)])).with_data(json!({"query": query, "opened": "browser"})),
+        Ok(_) => {
+            cx.lasting("search.web", json!({"query": query}));
+            Reply::done(cx.msg("searched", &[("query", &query)])).with_data(json!({"query": query, "opened": "browser"}))
+        }
         Err(error) => Reply::failed(cx.msg("no_browser", &[])).with_error(data::host_error(&error), json!({})),
     }
 }
@@ -169,12 +172,25 @@ fn state(action: &DeviceAction, percent: Option<u8>) -> Value {
     })
 }
 
+/// The id of the action that makes this change.
+fn id(action: &DeviceAction) -> &'static str {
+    match action {
+        DeviceAction::Volume { .. } => "device.volume",
+        DeviceAction::Brightness { .. } => "device.brightness",
+        DeviceAction::SoundMode { .. } => "device.sound_mode",
+        DeviceAction::DoNotDisturb { .. } => "device.dnd",
+        DeviceAction::WebSearch { .. } => "search.web",
+        DeviceAction::DismissAlarm { .. } => "alarm.dismiss",
+    }
+}
+
 fn change_device(cx: &mut Cx, action: DeviceAction, what: &str) -> Reply {
     match cx.host.device(&action) {
         Ok(result) => {
             let data = state(&action, result.percent);
-            if let Some(token) = result.restore {
-                cx.undoable(token);
+            match result.restore {
+                Some(token) => cx.undoable(token),
+                None => cx.lasting(id(&action), json!({})),
             }
             let key = match &action {
                 DeviceAction::Brightness { change: LevelChange::Auto, .. } => "brightness_auto".to_string(),

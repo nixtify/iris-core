@@ -217,6 +217,7 @@ fn starts_later(expr: &TimeExpr, resolved: &Resolved, cx: &Cx) -> bool {
 fn send(cx: &mut Cx, request: &AlarmRequest, when: &str) -> Reply {
     match cx.host.set_alarm(request) {
         Ok(confirmed) => {
+            cx.lasting("alarm.set", json!({"time": data::clock(request.hour, request.minute)}));
             let text = cx.msg(if confirmed { "set" } else { "handed_over" }, &[("when", when)]);
             Reply::done(text).with_data(data::with(requested(cx, request), json!({"confirmed": confirmed})))
         }

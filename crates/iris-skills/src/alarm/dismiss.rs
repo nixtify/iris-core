@@ -224,7 +224,10 @@ fn dismiss(cx: &mut Cx, time: Time) -> Reply {
     // the clock app does not say whether it did it, so neither does the result
     let data = data::with(json!({"confirmed": false}), named(time));
     match cx.host.device(&DeviceAction::DismissAlarm { hour: time.map(|t| t.0), minute: time.map(|t| t.1) }) {
-        Ok(_) => Reply::done(cx.msg(if time.is_some() { "dismissed_at" } else { "dismissed" }, &[])).with_data(data),
+        Ok(_) => {
+            cx.lasting("alarm.dismiss", named(time));
+            Reply::done(cx.msg(if time.is_some() { "dismissed_at" } else { "dismissed" }, &[])).with_data(data)
+        }
         Err(error) => no_clock(cx, &error),
     }
 }

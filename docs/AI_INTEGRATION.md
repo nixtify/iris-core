@@ -588,7 +588,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
 | `notification.reply` | `to`, `confirmed: false` | `not_found`, after an `id` with the `choices` there are; `ambiguous` with `choices`: `[{id, from, app, text?}]`, at most 20, `more` |
-| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored`, `moved_on` with `kind, title` |
+| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true`; `not_undone`: `[{did, …}]`, what stays | `nothing_to_undo`, `cannot_undo` with `not_undone`, `setting_not_restored`, `moved_on` or `changed_since` with `kind, title` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
@@ -599,7 +599,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | reminder create / list / delete / move / snooze / rename / delete all | yes | `reminder.*` | repeats daily, on weekdays, weekly or on certain weekdays (`days`); snooze acts on the reminder that rang last |
 | lists: add / read / check / remove / check all / check common / move / rename / empty | yes | `list.*` | removing and emptying ask first |
 | notes: add / read / remove / edit / delete all | yes | `note.*` | removing and deleting all ask first |
-| undo the last change | yes | `entry.undo` | the engine's own journal, as for "mach das rückgängig" |
+| undo the last request | yes | `entry.undo` | the engine's own steps, as for "mach das rückgängig" |
 | tidy up entries ("Ordne meine Erinnerungen") | – | `reminder.show`, `list.show`, `note.show` + `reminder.rename`, `list.move`, `list.rename`, `note.edit` | the model proposes in its answer and changes only after a yes (system prompt) |
 | time, date | yes | `clock.time`, `clock.date` | |
 | stopwatch | yes | `stopwatch.*` | |
@@ -657,6 +657,32 @@ sends all open entries of that kind. The answer must be one JSON object; the cor
 
 By default Iris reads the proposal and changes nothing before a yes; without confirmation it applies it and says
 what it saved ("undo" still works). If the AI fails, the entry stays as it was said.
+
+## Undo: one request is one step
+
+`entry.undo` and "mach das rückgängig" take back everything the last request changed, or nothing of it: all halves of a
+sentence, all tool calls of a turn, entries and settings of the phone alike. Said again, the request before that one goes
+back. What a request changed can be taken back for ten minutes after its last change (`Engine::undo_ttl_ms`).
+
+- **Never the request that asks.** A turn that has written something and then calls `entry.undo` takes back the request
+  before it, and what it does itself stays its own step. Without another step the error is `nothing_to_undo`. When it has
+  changed the same entry as the request it wants to take back, nothing happens and the error is `changed_since`.
+- **Across a confirmation.** What is done after the yes, ticked or said in a later turn, belongs to the request that
+  asked, and so does what the model still does after a no. If a later request has changed or taken back something by then,
+  the yes begins a step of its own.
+- **All or nothing.** An entry that cannot go back keeps the whole step from going back: a timer sequence that went on
+  (`moved_on`), or an entry that is no longer as the step left it, because the user changed or deleted it in the app or
+  because it rang (`changed_since`). Nothing of the user's own is ever deleted along.
+- **Always the last request.** What has no way back is a part of the step too: an alarm in the clock app, a message, an
+  event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
+  its risk is `read`. A step of nothing else changes nothing: the error is `cannot_undo`, and `not_undone` names what
+  stays (`[{did, …}]`: the action, with what tells it from others). When the request did other things as well, those go back and
+  `not_undone` stands beside `undone`.
+- **An older request is never taken in its place.** A step that cannot go back, or of which nothing is left
+  (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant until its ten minutes are over.
+- What the app does without the core, such as an answer of its own local mode, is not known here.
+
+A skill that does something for which the host gives no way back says so with `Cx::lasting`.
 
 ## Memory (`iris-cloud::memory`)
 

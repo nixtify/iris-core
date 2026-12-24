@@ -8,19 +8,19 @@
 //! A skill can decline at every step by returning `None`; the next candidate is then tried.
 
 mod again;
+mod back;
 mod target;
 
 use crate::entry::{Entry, EntryKind};
 use crate::host::Host;
 use crate::lang::{LangPack, Messages};
 use crate::reply::{Reply, ReplyKind};
-use crate::ring;
 use crate::sequence::Moved;
 use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slots};
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
 use crate::time::next_occurrence;
-use crate::undo::{self, Journal};
+use crate::undo::{StepId, Steps};
 use jiff::tz::TimeZone;
 use jiff::Timestamp;
 use regex::Regex;
@@ -98,8 +98,10 @@ pub struct Engine {
     confirmed: bool,
     /// The full keys of what it was confirmed for (`execute_checked`).
     target: Option<Vec<String>>,
-    /// What the last change touched, as it was before, and when: "rückgängig" restores it.
-    undo: Option<(i64, Journal, Vec<String>)>,
+    /// What the last requests changed: "rückgängig" takes the latest one back.
+    steps: Steps,
+    /// The request being carried out ([`Engine::within`]). Without one every call is a request of its own.
+    step: Option<StepId>,
     /// The acts of the last turns (newest first), the last answer and the last request, for context and for "say that again".
     history: Vec<String>,
     last_reply: Option<String>,
@@ -118,7 +120,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
         let langs = LangPack::builtin().into_iter().map(|p| (p.code.clone(), Arc::new(p))).collect();
-        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, target: None, undo: None, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, target: None, steps: Steps::default(), step: None, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -436,61 +438,23 @@ impl Engine {
         let now_ms = self.host.now_ms();
         let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.phone_zone());
         let recording = RecordingStore::new(self.store.as_ref());
-        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
+        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
         let handled = call(reg.skill.as_ref(), &mut cx);
         let asked = cx.ask.take();
         let restore = std::mem::take(&mut cx.restore);
+        let lasting = std::mem::take(&mut cx.lasting);
         drop(cx);
         let journal = recording.into_journal();
         let mut reply = handled?;
         reply.skill = reg.manifest.id.clone();
         reply.intent = intent.to_string();
-        if !journal.is_empty() || !restore.is_empty() {
-            self.undo = Some((now_ms, journal, restore));
-        }
+        let step = self.step.unwrap_or_else(|| self.steps.begin());
+        self.steps.add(step, now_ms, journal, restore, lasting);
         if let Some((next, state)) = asked {
             reply.kind = ReplyKind::Question;
             self.pending = Some(Pending { skill: index, intent: next, state, at_ms: now_ms });
         }
         Some(reply)
-    }
-
-    fn take_back(&mut self, lang: &LangPack, now_ms: i64) -> Reply {
-        let Some((acted_ms, journal, restore)) = self.undo.take().filter(|(at, _, _)| now_ms - at <= self.undo_ttl_ms) else {
-            return Reply::done(lang.messages.get("nothing_to_undo", &[])).with_error("nothing_to_undo", serde_json::json!({}));
-        };
-        let earlier = match undo::earlier(&journal, self.store.as_ref(), acted_ms, now_ms) {
-            Ok(entries) => entries,
-            Err(entry) => return Reply::failed(lang.messages.get("undo_moved_on", &[])).with_error("moved_on", undo::moved_on(&entry)),
-        };
-        let changes = undo::changes(&journal, self.store.as_ref());
-        let mut rings = Vec::new();
-        let mut restored = true;
-        for token in restore.iter().rev() {
-            restored &= self.host.restore(token).is_ok();
-        }
-        for (id, before) in earlier.into_iter().rev() {
-            self.host.unschedule(&id);
-            match before {
-                Some(entry) => {
-                    if entry.pending && entry.due_at.is_some() && matches!(entry.kind, EntryKind::Reminder | EntryKind::Timer) {
-                        rings.push((id, ring::plan(self.host.as_ref(), &entry)));
-                    }
-                    self.store.put(entry);
-                }
-                None => {
-                    self.store.delete(&id);
-                }
-            }
-        }
-        let data = undo::data(changes, &rings, !restore.is_empty());
-        let told = |key: &str| undo::worst(&rings).told(lang.messages.get(key, &[]), |key| lang.messages.get(key, &[]));
-        if restored {
-            Reply::done(told("undone")).with_data(data)
-        } else {
-            // the entries are back as they were, the phone's setting is not
-            Reply::failed(told("undo_failed")).with_error("setting_not_restored", data)
-        }
     }
 
     /// The app has rung a reminder itself (its own scheduler re-plans repeats and marks it done). The core only

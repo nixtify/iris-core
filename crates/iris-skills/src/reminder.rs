@@ -168,6 +168,11 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         _ => None,
     };
     let (list, calendar) = (list.and_then(Result::ok), calendar.and_then(Result::ok));
+    for (action, place) in [("task.create", &list), ("calendar.event", &calendar)] {
+        if place.is_some() {
+            cx.lasting(action, json!({"title": title}));
+        }
+    }
     let places = json!({"list": list, "calendar": calendar, "unreachable": unreachable, "saved_in": unreachable.map(|_| "iris")});
     let data = data::with(data::scheduled(cx, title, Some(due), &repeat), places);
     let outside = match (&list, &calendar) {
@@ -304,6 +309,7 @@ fn write_event(cx: &mut Cx) -> Reply {
     let when = jiff::Timestamp::from_millisecond(start_at).map(|t| describe(t, &cx.now, cx.lang, false)).unwrap_or_default();
     match cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() }) {
         Ok(calendar) => {
+            cx.lasting("calendar.event", json!({"title": title}));
             let data = data::with(data::scheduled(cx, &title, Some(start_at), ""), json!({"minutes": minutes, "calendar": calendar}));
             Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)])).with_data(data)
         }
