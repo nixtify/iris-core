@@ -4,7 +4,7 @@
 
 use iris_cli::{FakeHost, Session};
 use iris_core::actions::{registry, Checked};
-use iris_core::{Host, StepId};
+use iris_core::{Card, Host, StepId};
 use iris_store::notes;
 use iris_store::short::Ids;
 use iris_store::tags;
@@ -58,6 +58,16 @@ impl Room {
     pub fn call(&mut self, action: &str, args: Value) -> Value {
         let checked = self.checked(action, args);
         self.does(&checked)
+    }
+
+    /// The card of such a call: its title, and what it draws, each as (title, open).
+    pub fn drawn(&mut self, action: &str, args: Value) -> Option<(String, Vec<(String, bool)>)> {
+        let checked = self.checked(action, args);
+        let step = self.step();
+        match self.s.engine.within(step, |engine| engine.execute_checked(&checked, "de", true)).card? {
+            Card::Entries { title, items } => Some((title, items.into_iter().map(|item| (item.title, item.pending)).collect())),
+            Card::Timer { .. } => None,
+        }
     }
 
     /// Looks up what a call is about, before the question; what the model gets when there is nothing to ask.

@@ -7,13 +7,13 @@ mod emptying;
 mod mark;
 mod similar;
 
-use super::{named, RECENT_MS};
+use super::{card, named, RECENT_MS};
 use crate::denied;
 use crate::workspace::{Access, Outcome};
 use iris_core::text::capitalise;
-use iris_core::{Card, Cx, Entry, EntryKind, Reply};
+use iris_core::{Card, Cx, Entry, Reply};
 use iris_store::lists::list::{self, List};
-use iris_store::lists::{contents, Content, Listing};
+use iris_store::lists::contents;
 use iris_store::text::fold_name;
 use std::collections::BTreeMap;
 
@@ -57,16 +57,11 @@ impl All {
             Ok((lists, listings))
         })?;
         let mut all = Self { lists, entries: Vec::new(), said: BTreeMap::new() };
-        for Listing { list, items, sections } in listings {
-            for line in items.into_iter().chain(sections.into_iter().flat_map(|(_, lines)| lines)) {
-                let item = line.item;
-                let said = said(cx, &item.content);
-                if said != item.content.title {
-                    all.said.insert(item.id.clone(), said);
+        for listing in listings {
+            for (entry, said) in card::entries(listing, &home, cx) {
+                if said != entry.title {
+                    all.said.insert(entry.id.clone(), said);
                 }
-                let mut entry = Entry::new(item.id, EntryKind::ListItem, item.content.title, item.created_at, &home);
-                entry.collection = list.name.clone();
-                entry.pending = item.completed_at.is_none();
                 all.entries.push(entry);
             }
         }
@@ -130,20 +125,6 @@ impl All {
             _ => None,
         })
     }
-}
-
-/// How much, of what, and the remark.
-fn said(cx: &Cx, content: &Content) -> String {
-    let mut said = content.title.clone();
-    let quantity = content.quantity.map(|quantity| quantity.to_string().replace('.', &cx.msg("decimal", &[])));
-    let amount: Vec<&str> = quantity.as_deref().into_iter().chain(Some(content.unit.as_str()).filter(|unit| !unit.is_empty())).collect();
-    if !amount.is_empty() {
-        said = cx.msg("with_amount", &[("amount", &amount.join(" ")), ("item", &said)]);
-    }
-    if !content.remark.is_empty() {
-        said = cx.msg("with_remark", &[("remark", &content.remark), ("item", &said)]);
-    }
-    said
 }
 
 /// "Milch, Eier und Brot"

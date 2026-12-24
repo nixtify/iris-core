@@ -57,6 +57,24 @@ fn a_list_shows_its_sections_and_what_is_known_of_each_item() {
 }
 
 #[test]
+fn the_phone_draws_the_list_that_was_shown_or_added_to() {
+    let mut r = shopping();
+    let open = |title: &str| (title.to_string(), true);
+    let drawn = r.drawn("list.add", json!({"list": "Einkauf", "section": "dm", "items": [{"title": "Seife"}]}));
+    let items = vec![open("Brot"), open("2 l Milch"), open("Käse (am Stück)"), open("1,5 Shampoo"), open("Seife")];
+    assert_eq!(drawn, Some(("Einkauf".to_string(), items.clone())));
+    let ids = json!([r.item("Brot")]);
+    assert_eq!(r.drawn("list.check", json!({"ids": ids})), None, "ticking off is told in words");
+    assert_eq!(r.drawn("list.show", json!({"list": "Einkaufsliste"})), Some(("Einkauf".to_string(), items[1..].to_vec())));
+    let every = r.drawn("list.show", json!({"list": "Einkauf", "done": true})).unwrap().1;
+    assert_eq!((every.len(), &every[0]), (5, &("Brot".to_string(), false)));
+    let milk = r.item("Milch");
+    assert_eq!(r.drawn("list.show", json!({"id": milk})), None);
+    r.call("list.check", json!({"list": "Einkauf"}));
+    assert_eq!(r.drawn("list.show", json!({"list": "Einkauf"})), None, "nothing is left to draw");
+}
+
+#[test]
 fn a_long_list_comes_in_parts() {
     let mut r = room();
     r.by_hand(|e| {

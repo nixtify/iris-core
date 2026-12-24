@@ -2,6 +2,7 @@
 //! language model.
 
 mod add;
+mod card;
 mod delete;
 mod items;
 mod look;
@@ -13,7 +14,7 @@ mod write;
 use crate::data::known;
 use crate::workspace::{Access, Outcome};
 use iris_core::actions::Args;
-use iris_core::{Cx, Reply, Skill, Target};
+use iris_core::{Card, Cx, Reply, Skill, Target};
 use iris_store::lists::list::List;
 use iris_store::lists::{section, section_of, Due, Item, SortBy};
 use iris_store::refusal;
@@ -75,7 +76,12 @@ impl Skill for Lists {
                 if let Some(list) = data["list"].as_str() {
                     cx.remember("list", list);
                 }
-                Reply::done(said).with_data(data)
+                let card = drawn(store, action, args, &data, cx);
+                let reply = Reply::done(said).with_data(data);
+                match card {
+                    Some(card) => reply.with_card(card),
+                    None => reply,
+                }
             }
             Err(no) => no.reply(cx),
         })
@@ -92,6 +98,14 @@ impl Skill for Lists {
     fn guess(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         offline::guess(&self.0, intent, cx).unwrap_or_else(|no| Some(no.reply(cx)))
     }
+}
+
+/// The list itself, for the phone to draw, where a call was about all of one. What was asked for is done by then, so a
+/// store that cannot be read only leaves out the card.
+fn drawn(store: &Access, action: &str, args: &Args, data: &Value, cx: &Cx) -> Option<Card> {
+    let whole = action == "list.add" || action == "list.show" && args.text("id").is_none();
+    let done = action == "list.show" && args.flag("done") == Some(true);
+    data["list"].as_str().filter(|_| whole).and_then(|list| card::of_list(store, list, done, cx).ok().flatten())
 }
 
 /// An item as every tool names it: its short id, its title and what is set of the rest, without the description.
