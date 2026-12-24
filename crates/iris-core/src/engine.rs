@@ -334,9 +334,9 @@ impl Engine {
                     return r;
                 }
                 // a whole new request ends the question: "Welche Erinnerungen habe ich?" while a time is asked for.
-                // Not the skill's own intent the question belongs to, and only if that skill takes it.
+                // Not the skill's own intent the question belongs to, unless it is about something else, and only if that skill takes it.
                 let base = p.intent.split('.').next().unwrap_or_default().to_string();
-                let new_requests: Vec<(usize, String, Slots)> = matches.iter().filter(|(i, n, _)| self.interrupts(*i, n) && !(*i == p.skill && *n == base)).cloned().collect();
+                let new_requests: Vec<(usize, String, Slots)> = matches.iter().filter(|(i, n, _)| self.interrupts(*i, n) && (*i != p.skill || *n != base || Self::starts_over(&p, &utt, &lang))).cloned().collect();
                 for (index, intent, slots) in new_requests {
                     if let Some(r) = self.run(index, &intent, &utt, slots, &lang, serde_json::Value::Null) {
                         return r;

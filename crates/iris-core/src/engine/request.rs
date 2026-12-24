@@ -25,6 +25,16 @@ enum Looks {
 }
 
 impl Engine {
+    /// Whether a sentence that asks for the same as the request behind `open` is about something else: "Erinnere mich um 5 an den
+    /// Müll", but not "Erinnere mich um 5 daran". A title may sound like a request, so there it needs a time of its own.
+    pub(super) fn starts_over(open: &Pending, utt: &Utterance, lang: &LangPack) -> bool {
+        let title = open.intent.ends_with(".title");
+        let (all, repeat) = (utt.norms(), &lang.time.repeat);
+        let time = timed(&all, lang);
+        let about = (0..all.len()).find(|&i| !time[i] && [&repeat.about, &repeat.clause].iter().any(|w| w.iter().any(|w| w == all[i])));
+        (title || open.intent.ends_with(".time")) && (!title || time.contains(&true)) && about.is_some_and(|i| !adds_nothing(&all, i + 1, |i| time[i], lang))
+    }
+
     /// Whether `utt` is no answer to `open` but a request of its own, which then ends the question. The network is asked
     /// without the open question: with it, it takes every sentence for the answer.
     pub(super) fn is_new_request(&self, open: &Pending, utt: &Utterance, lang: &LangPack) -> bool {
@@ -64,6 +74,18 @@ fn timed(all: &[&str], lang: &LangPack) -> Vec<bool> {
     (0..all.len()).map(|i| seen.used[i] || seen.unknown.contains(&i) || lengths.as_ref().is_some_and(|l| l[i])).collect()
 }
 
+/// Whether there is nothing but times and words that add nothing to them from `from` on.
+fn adds_nothing(all: &[&str], from: usize, is_time: impl Fn(usize) -> bool, lang: &LangPack) -> bool {
+    let mut i = from;
+    while i < all.len() {
+        match if is_time(i) { Some(1) } else { LangPack::phrase_at(all, i, &lang.dialog.time_words) } {
+            Some(n) => i += n,
+            None => return false,
+        }
+    }
+    true
+}
+
 fn looks(utt: &Utterance, lang: &LangPack, length: bool) -> Looks {
     let words = &lang.dialog;
     let all = utt.norms();
@@ -76,7 +98,7 @@ fn looks(utt: &Utterance, lang: &LangPack, length: bool) -> Looks {
     let offer = |n: usize| words.time_offer.0.find(&all[n..].join(" ")).map_or(0, |m| m.as_str().split(' ').count());
     let answers = |n: usize| words.time_answer.0.is_match(&all[n..].join(" ")) || (offer(n) > 0 && is_time(n + offer(n)));
 
-    let says_only_time = (0..all.len()).any(is_time) && (offer(0)..all.len()).all(|i| is_time(i) || words.time_words.iter().any(|w| w == all[i]));
+    let says_only_time = (0..all.len()).any(is_time) && adds_nothing(all, offer(0), is_time, lang);
     // "Telefonat 20 Minuten", but not "Regnet es in 20 Minuten"
     let names_length = || {
         let end = time.iter().rposition(|t| !t).map_or(0, |i| i + 1);
