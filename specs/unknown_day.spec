@@ -163,6 +163,26 @@
 > Remind me at 6 pm to buy presents for Christmas
 = reminder "Buy presents for Christmas" 2026-11-10T18:00
 
+## several times on a day that is not understood, de
+> Erinnere mich an Heiligabend um 7 und um 19 Uhr an die Tabletten
+< An welchem Datum
+= count reminder 0
+> am 24.12.
+= reminder "Tabletten" 2026-12-24T07:00
+= reminder "Tabletten" 2026-12-24T19:00
+
+## several times, and the answer names another, de
+> Erinnere mich an Heiligabend um 7 und um 19 Uhr an die Tabletten
+< An welchem Datum
+> am 24.12. um 8
+= count reminder 1
+= reminder "Tabletten" 2026-12-24T08:00
+
+## an alarm with several times on such a day, de
+> Weck mich an Heiligabend um 7 und um 8
+< Ich habe nichts geändert
+= alarms 0
+
 ## reminder, de: a feast is the day when something else is the title
 > Erinnere mich an Silvester um 7, den Müll rauszubringen
 < An welchem Datum soll ich dich erinnern?

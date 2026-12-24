@@ -46,6 +46,7 @@ neunzig = 90
 in_words = ["in"]
 and_words = ["und", "sowie"]
 clock_markers = ["um", "gegen", "ab", "auf"]
+date_markers = ["ab", "auf"]
 oclock = ["uhr"]
 moved_to = ["auf"]          # von 7 auf 8
 moved_by = ["um"]           # um eine Stunde
@@ -154,8 +155,6 @@ other = '''(?x)\b(?:
  |jede[nrsm]?\ \d+\.?\ (?:im|des)\ monats?|\d+\.?\ (?:jede[ns]|eines\ jeden)\ monats
  |(?:\w+)\ (?:tage|wochen?|monate?)\ lang
  |(?:nächsten|kommenden)\ (?:\d+|\w+)\ (?:tage|wochen|monate)
- |um\ [\d:]+(?:\ uhr)?(?:\ [\d:]+)*\ und\ (?:um\ )?[\d:]+\ uhr
- |morgens\ und\ abends|morgens\ mittags\ und\ abends
 )\b'''
 # "jeden Morgen", "Montagabend"; a noon hour is not guessed
 [time.repeat.parts]
