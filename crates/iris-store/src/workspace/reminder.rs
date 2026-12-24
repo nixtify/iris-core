@@ -278,6 +278,7 @@ impl Edit<'_> {
 
     fn set_course(&mut self, id: &str, change: impl FnOnce(&mut Row, &Now)) -> Result<()> {
         self.require_inside(Table::Reminder, Some(id), &Row::new())?;
+        self.reminders.insert(id.to_string());
         let mut row = self.need(Table::Reminder, id)?;
         change(&mut row, &self.at);
         self.writer.write(Table::Reminder, id, Some(&row))

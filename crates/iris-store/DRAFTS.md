@@ -92,8 +92,14 @@ draft as well, where the rest of the step goes on with it. The code is in `draft
   reminder stays without them. That is no new time, so one that has rung or was put off meanwhile does not begin again.
 - **What only follows** from a change in the draft waits with that: an item that is done or moved in the draft silences or moves
   its reminders with the yes.
-- **What the person does** with such a reminder while the draft is open counts. One they delete stays deleted and is no
-  conflict.
+- **What the person does** with such a reminder while the draft is open counts (`draft/by_hand.rs`). One they delete stays
+  deleted and is no conflict. A name or a time they give it stays with the yes, which then only brings what it is about. The next
+  `edit_at_once` begins with the reminder as they have made it, so "ten after all" sets ten again although the draft never
+  knew another time.
+- What was set **in the draft alone**, by a call that also changed something else, waits and is in the preview. The next
+  `edit_at_once` that speaks of the reminder brings that along.
+- The workspace is committed before the file of the draft. If that then fails, as on a full disk, the call reports an error
+  although the reminder is there, and a second try adds another one.
 - In a draft of a part, a reminder about something the draft does not hold is written into the workspace alone.
 
 ## Without a decision

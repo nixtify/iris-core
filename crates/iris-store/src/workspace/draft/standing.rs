@@ -5,7 +5,7 @@
 //! The workspace may lack what a reminder in the draft is about: a list that only the draft has, or the time an item is
 //! due. There the reminder stands without it, under the same name and for the same moment, until the yes brings both.
 
-use super::{merged, record, scope, DraftFault, DraftState, Named};
+use super::{by_hand, merged, record, scope, DraftFault, DraftState, Named};
 use crate::workspace::journal::{self, Entry, MODIFIED};
 use crate::workspace::reminder::{self, says_when};
 use crate::workspace::replay::changed_since;
@@ -17,14 +17,15 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The columns that say what a reminder is about.
-const ABOUT: [&str; 3] = ["task_id", "list_id", "note_id"];
+pub(super) const ABOUT: [&str; 3] = ["task_id", "list_id", "note_id"];
 
 /// What the step has made of one reminder in the workspace.
 pub(super) struct Standing {
     pub id: String,
     pub name: String,
-    /// The person may have deleted it since. Then that is the last word, and nothing the draft has of it counts.
-    pub is_there: bool,
+    /// As it is there now. The person may have deleted it since. Then that is the last word, and nothing the draft has of
+    /// it counts.
+    pub stands: Option<Row>,
     /// As it was before the step: the columns that differ, `None` for a new one.
     pub was: Option<Row>,
     /// As the step has left it: the columns that differ, or all of a new one.
@@ -37,7 +38,7 @@ pub(super) fn of(conn: &Connection, step: &str) -> Result<Vec<Standing>> {
     let mut found: BTreeMap<String, Standing> = BTreeMap::new();
     for line in journal::entries(conn, step)?.into_iter().filter(|line| line.table == Table::Reminder) {
         let Some(after) = line.after else { continue };
-        let new = || Standing { id: line.id.clone(), name: String::new(), is_there: true, was: line.before.is_some().then(Row::new), now: Row::new() };
+        let new = || Standing { id: line.id.clone(), name: String::new(), stands: None, was: line.before.is_some().then(Row::new), now: Row::new() };
         let standing = found.entry(line.id.clone()).or_insert_with(new);
         if let Some(was) = &mut standing.was {
             for (column, value) in line.before.into_iter().flatten() {
@@ -48,10 +49,9 @@ pub(super) fn of(conn: &Connection, step: &str) -> Result<Vec<Standing>> {
     }
     let mut standing: Vec<Standing> = found.into_values().collect();
     for one in &mut standing {
-        let row = reader.get(Table::Reminder, &one.id)?;
-        one.is_there = row.is_some();
-        if let Some(row) = row {
-            one.name = reader.name_of(Table::Reminder, &row)?;
+        one.stands = reader.get(Table::Reminder, &one.id)?;
+        if let Some(row) = &one.stands {
+            one.name = reader.name_of(Table::Reminder, row)?;
         }
     }
     Ok(standing)
@@ -71,21 +71,32 @@ pub(super) struct Set {
 /// a change of its item, and then waits with that.
 pub(super) fn set_by(conn: &Connection, kept: &[Entry]) -> Result<Vec<Set>> {
     let reader = Reader::new(conn);
-    let moves = |line: &&Entry| line.table == Table::Task && line.after.iter().flatten().any(|(c, _)| c == "completed_at" || c.starts_with("due_"));
-    let moved: BTreeSet<&str> = kept.iter().filter(moves).map(|line| line.id.as_str()).collect();
+    let moved = moved(kept);
     let mut set = Vec::new();
     for line in kept.iter().filter(|line| line.table == Table::Reminder) {
         let Some(changed) = &line.before else { continue };
         let row = reader.need(Table::Reminder, &line.id)?;
-        let follows = row["task_id"].as_str().is_some_and(|item| moved.contains(item))
-            && row["snoozed_until"].is_null()
-            && !changed.keys().any(|c| says_when(c));
-        let columns: BTreeSet<String> = changed.keys().filter(|c| !(follows && Table::Reminder.is_course(c))).cloned().collect();
+        let columns = said(&row, changed.keys().cloned().collect(), &moved);
         if !columns.is_empty() {
             set.push(Set { id: line.id.clone(), name: reader.name_of(Table::Reminder, &row)?, row, columns });
         }
     }
     Ok(set)
+}
+
+/// The items that are done, open again or due at another time after `lines`.
+pub(super) fn moved(lines: &[Entry]) -> BTreeSet<String> {
+    let moves = |line: &&Entry| line.table == Table::Task && line.after.iter().flatten().any(|(c, _)| c == "completed_at" || c.starts_with("due_"));
+    lines.iter().filter(moves).map(|line| line.id.clone()).collect()
+}
+
+/// Those among the `changed` columns of a reminder, now `row`, that were set, and did not only follow from its item.
+pub(super) fn said(row: &Row, mut changed: BTreeSet<String>, moved: &BTreeSet<String>) -> BTreeSet<String> {
+    let follows = row["task_id"].as_str().is_some_and(|item| moved.contains(item))
+        && row["snoozed_until"].is_null()
+        && !changed.iter().any(|c| says_when(c));
+    changed.retain(|c| !(follows && Table::Reminder.is_course(c)));
+    changed
 }
 
 /// Writes `set` for `step` into the workspace, from which everything the step had changed has been taken. In `kept`, what
@@ -125,9 +136,10 @@ impl Set {
     fn onto(&self, mut there: Row) -> Row {
         let any = |of: &dyn Fn(&str) -> bool| self.columns.iter().any(|c| of(c));
         let (when, course) = (any(&says_when), any(&|c| Table::Reminder.is_course(c)));
-        let about = when || any(&|c| ABOUT.contains(&c));
+        // it may be about something new that the person has made and the draft lacks: nothing is said about it then
+        let about = any(&|c| ABOUT.contains(&c)) || when && ABOUT.iter().any(|c| !self.row[*c].is_null());
         let was_alone = ABOUT.iter().all(|c| there[*c].is_null());
-        let counts = !self.row["offset_min"].is_null();
+        let counts = !self.row["offset_min"].is_null() || !there["offset_min"].is_null();
         let belongs = |c: &str| match c {
             // counted from an item, it is the time of that, which may be another one here
             "next_at" => when || course && !counts,
@@ -156,7 +168,7 @@ fn leads(id: &str, there: Row, mut row: Row) -> Option<Entry> {
 }
 
 /// The reminder `row` of a draft, called `name` there, as it can stand in the workspace that `reader` reads.
-fn stand(reader: &Reader, mut row: Row, name: &str, now: &Now) -> Result<Row> {
+pub(super) fn stand(reader: &Reader, mut row: Row, name: &str, now: &Now) -> Result<Row> {
     let target = match Table::Reminder.about(&row) {
         Some((table, id)) => reader.get(table, id)?,
         None => None,
@@ -190,7 +202,8 @@ pub(super) fn beyond(reader: &Reader, entries: &[Entry], mut lines: Vec<Entry>, 
     let mut own = Vec::new();
     for one in standing {
         let line = lines.iter().position(|line| line.table == Table::Reminder && line.id == one.id).map(|at| lines.remove(at));
-        if !one.is_there || !is_known(reader, entries, &one.id)? {
+        let Some(stands) = &one.stands else { continue };
+        if !is_known(reader, entries, &one.id)? {
             continue;
         }
         let row = reader.get(Table::Reminder, &one.id)?;
@@ -206,7 +219,10 @@ pub(super) fn beyond(reader: &Reader, entries: &[Entry], mut lines: Vec<Entry>, 
         there.extend(before.filter(|_| one.was.is_some()).into_iter().flatten());
         there.extend(one.now.clone());
         own.extend(match row {
-            Some(row) => leads(&one.id, there, row),
+            Some(mut row) => {
+                by_hand::respect(&mut there, &mut row, stands);
+                leads(&one.id, there, row)
+            }
             None => Some(Entry { table: Table::Reminder, id: one.id.clone(), before: None, after: Some(there), moved: false, stood: None }),
         });
     }
@@ -227,7 +243,7 @@ fn is_known(reader: &Reader, entries: &[Entry], id: &str) -> Result<bool> {
 pub(super) fn gone(reader: &Reader, step: &str, standing: &[Standing]) -> Result<Vec<Named>> {
     let entries = journal::entries(reader.connection(), step)?;
     let mut gone = Vec::new();
-    for one in standing.iter().filter(|one| one.is_there) {
+    for one in standing.iter().filter(|one| one.stands.is_some()) {
         let last = entries.iter().rev().find(|line| line.table == Table::Reminder && line.id == one.id);
         let Some(old) = last.filter(|line| line.after.is_none()).and_then(|line| line.before.as_ref()) else { continue };
         if !merged::goes_along(reader, Table::Reminder, old)? {
@@ -260,7 +276,7 @@ impl Workspace {
     /// `f` may add and change reminders and nothing else; to delete one, or to change something else, is
     /// [`DraftFault::Needed`] while there is a draft. It runs a second time when the draft of a part does not hold what
     /// the reminder is about: only the workspace has the change then. One `f` cannot do both, and is refused with
-    /// [`DraftFault::Scope`].
+    /// [`DraftFault::Scope`]. It reads the reminders as the person sees them, and all else as the draft has it.
     pub fn edit_at_once<T>(&self, step: &str, mut f: impl FnMut(&mut Edit) -> Result<T>) -> Result<T> {
         let Some(draft) = self.draft()?.filter(|draft| draft.step_id == step) else { return self.edit_directly(step, f) };
         if draft.state != DraftState::Building {
@@ -268,24 +284,29 @@ impl Workspace {
         }
         let copy = self.open_draft(&draft.id)?.copy;
         let now = self.now();
-        // the draft is the outer one: the workspace is written once the change is known to be good, and when that fails
-        // the draft goes back as well
+        // the draft is the outer one: when the workspace refuses, the draft goes back as well
         let both = copy.transact(|inner| {
             step::require_open(inner, step)?;
-            let (out, set) = changed(inner, step, &now, copy.copy, &mut f)?;
             self.building(&draft.id, |tx| {
-                let mut writer = Writer::new(tx, step);
-                set.iter().try_for_each(|one| one.write(&mut writer, &now))?;
-                writer.settle()
-            })?;
-            Ok(out)
+                // what the person has changed is only shown to `f`; of what `f` makes, both files get what it has set
+                inner.execute_batch("SAVEPOINT shown")?;
+                let waiting = by_hand::show(inner, &Reader::new(tx), step, &of(tx, step)?, &now)?;
+                let (out, set) = changed(inner, step, &now, copy.copy, &waiting, &mut f)?;
+                inner.execute_batch("ROLLBACK TO shown; RELEASE shown")?;
+                for file in [inner, tx] {
+                    let mut writer = Writer::new(file, step);
+                    set.iter().try_for_each(|one| one.write(&mut writer, &now))?;
+                    writer.settle()?;
+                }
+                Ok(out)
+            })
         });
         if !matches!(both, Err(Error::Draft(DraftFault::Scope))) {
             return both;
         }
         copy.transact(|inner| {
             self.building(&draft.id, |tx| {
-                let (out, set) = changed(tx, step, &now, None, &mut f)?;
+                let (out, set) = changed(tx, step, &now, None, &BTreeMap::new(), &mut f)?;
                 for Set { id, .. } in &set {
                     if Reader::new(inner).get(Table::Reminder, id)?.is_some() && !scope::is_outside(inner, Table::Reminder, id)? {
                         return Err(DraftFault::Scope.into()); // one that the draft knows would differ there from now on
@@ -306,13 +327,22 @@ impl Workspace {
     }
 }
 
-/// Runs `f` for `step` and returns, beside its answer, what it has set of each reminder.
-fn changed<T>(conn: &Connection, step: &str, now: &Now, copy: Option<Copy>, f: &mut impl FnMut(&mut Edit) -> Result<T>) -> Result<(T, Vec<Set>)> {
+/// Runs `f` for `step` and returns, beside its answer, what it has set of each reminder. That is what differs afterwards,
+/// and what of a reminder it speaks of was still `waiting` in the draft: it may have been set to the same once more.
+fn changed<T>(
+    conn: &Connection,
+    step: &str,
+    now: &Now,
+    copy: Option<Copy>,
+    waiting: &BTreeMap<String, BTreeSet<String>>,
+    f: &mut impl FnMut(&mut Edit) -> Result<T>,
+) -> Result<(T, Vec<Set>)> {
     let before = journal::entries(conn, step)?.len();
     let mut edit = Edit::new(conn, step, now.clone(), copy, true);
     let out = f(&mut edit)?;
+    let spoken_of = std::mem::take(&mut edit.reminders);
     edit.finish()?;
-    let mut columns: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut columns: BTreeMap<String, BTreeSet<String>> = waiting.iter().filter(|(id, _)| spoken_of.contains(*id)).map(|(id, columns)| (id.clone(), columns.clone())).collect();
     for line in journal::entries(conn, step)?.split_off(before) {
         let Some(after) = line.after.filter(|_| line.table == Table::Reminder) else { return Err(DraftFault::Needed.into()) };
         columns.entry(line.id).or_default().extend(after.into_iter().map(|(column, _)| column));

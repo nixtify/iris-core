@@ -176,10 +176,10 @@ impl<'a> States<'a> {
             if gone.iter().any(|gone| gone.id == one.id) {
                 continue;
             }
-            if !one.is_there || !added.contains(one.id.as_str()) {
+            if one.stands.is_none() || !added.contains(one.id.as_str()) {
                 keys.remove(&(Table::Reminder, one.id.clone()));
             }
-            if !one.is_there {
+            if one.stands.is_none() {
                 continue;
             }
             done.push(self.done(one)?);

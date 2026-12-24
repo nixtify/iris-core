@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::notes::note;
-use crate::workspace::{Draft, DraftFault, Error as StoreError, Kind, Named, OpenDraft, Reason, Table};
+use crate::workspace::{Draft, DraftFault, Error as StoreError, Kind, Named, OpenDraft, Table};
 use serde_json::json;
 
 /// A step with a draft that is being built, after `first` in the workspace.
@@ -255,13 +255,92 @@ fn one_the_person_deleted_does_not_come_back() {
     let id = at_once(&f, &draft, |e| create(e, &about(About::List(holiday.clone()), "2027-01-15T10:00")));
     f.change(|e| delete(e, &id));
     assert_eq!(done(&f, &draft), []);
-    match f.ws.edit_at_once(&draft.step_id, |e| e.snooze_reminder(&id, berlin("2027-01-15T12:00"))) {
-        Err(StoreError::Refused(problems)) => assert_eq!((problems.len(), &problems[0].reason), (1, &Reason::Changed)),
-        other => panic!("{other:?}"),
+    // also when the draft has it at that time already
+    for at in ["2027-01-15T12:00", "2027-01-15T10:00"] {
+        let gone = f.ws.try_edit_at_once(&draft.step_id, |e| update(e, &id, |c| c.when = at_time("", at).when.clone()));
+        assert!(matches!(gone, Err(Error::Refused(Refusal::NotFound { .. }))), "{gone:?}");
     }
     say_yes(&f, &draft);
     assert_eq!(f.all(), []);
     assert_eq!(f.look(|r| lists::list::find(r, "Urlaub")).map(|list| list.id), Some(holiday));
+}
+
+/// "At ten", then the person moves it to eleven by hand, then "no, ten after all": in the draft it never was at another time.
+#[test]
+fn what_is_set_again_counts_against_what_the_person_did() {
+    let f = on_disk();
+    let old = f.at("2027-01-15T18:00", "");
+    let (id, draft) = building(&f, |e| create(e, &at_time("Oma", "2027-01-15T10:00")));
+    let ten = |e: &mut Edit| update(e, &id, |c| (c.title, c.when) = (Some("Oma".into()), at_time("", "2027-01-15T10:00").when));
+    f.change(|e| update(e, &id, |c| (c.title, c.when) = (Some("Opa".into()), at_time("", "2027-01-15T11:00").when)));
+    // what is not said stays as the person has made it
+    at_once(&f, &draft, |e| update(e, &id, |c| c.repeat = "daily".into()));
+    assert_eq!((f.get(&id).name, f.next(&id)), ("Opa".into(), open("2027-01-15T11:00")));
+    at_once(&f, &draft, ten);
+    assert_eq!((f.get(&id).name, f.next(&id)), ("Oma".into(), open("2027-01-15T10:00")));
+
+    // put off, done by hand, and put off to the same time again; also one that the draft was copied with
+    for id in [&id, &old] {
+        let later = |e: &mut Edit| snooze(e, id, berlin("2027-01-15T12:00"));
+        at_once(&f, &draft, later);
+        f.change(|e| update(e, id, |c| c.repeat = String::new()));
+        f.change(|e| super::done(e, id));
+        assert_eq!(f.next(id), OVER);
+        at_once(&f, &draft, later);
+        assert_eq!(f.get(id).next, Some(berlin("2027-01-15T12:00")));
+    }
+    say_yes(&f, &draft);
+    for id in [&id, &old] {
+        assert_eq!((f.get(id).next, f.get(id).content.repeat), (Some(berlin("2027-01-15T12:00")), String::new()));
+    }
+}
+
+/// Something set in the draft alone, together with an item, waits. Said again by itself, it does not wait any more.
+#[test]
+fn what_waits_in_the_draft_counts_once_it_is_said_by_itself() {
+    let f = on_disk();
+    let (daily, late) = (f.at("2027-01-15T10:00", ""), f.at("2027-01-15T10:00", ""));
+    let ((), draft) = building(&f, nothing);
+    let repeat = |e: &mut Edit| update(e, &daily, |c| c.repeat = "daily".into());
+    let put_off = |e: &mut Edit| snooze(e, &late, berlin("2027-01-15T12:00"));
+    in_draft(&f, &draft, |e| repeat(e).and_then(|()| put_off(e)));
+    assert_eq!((f.get(&daily).content.repeat, f.get(&late).next), (String::new(), Some(berlin("2027-01-15T10:00"))));
+    at_once(&f, &draft, repeat);
+    at_once(&f, &draft, put_off);
+    assert_eq!((f.get(&daily).content.repeat, f.get(&late).next), ("daily".into(), Some(berlin("2027-01-15T12:00"))));
+    assert_eq!(opened(&f, &draft).diff().unwrap().rows, []);
+}
+
+/// The person gives a reminder a name or a time of its own while the workspace lacks what it is about. The yes brings that
+/// and nothing else.
+#[test]
+fn the_yes_keeps_what_the_person_did_and_adds_what_it_is_about() {
+    let change: [fn(&mut Content); 3] = [|c| c.title = Some("Packen".into()), |c| c.when = at_time("", "2027-01-15T11:00").when, |c| c.repeat = "daily".into()];
+    for (n, by_hand) in change.into_iter().enumerate() {
+        let f = on_disk();
+        let item = f.item("Keller", "2027-01-16T18:00");
+        let ((), draft) = building(&f, nothing);
+        let holiday = in_draft(&f, &draft, |e| list(e, "Urlaub"));
+        in_draft(&f, &draft, |e| item::update(e, &item, |c| c.due = due_at("2027-01-17T10:00")));
+        let ids = [about(About::List(holiday.clone()), "2027-01-15T10:00"), before(&item, 30)].map(|c| at_once(&f, &draft, |e| create(e, &c)));
+        ids.iter().for_each(|id| f.change(|e| update(e, id, by_hand)));
+        let there = ids.each_ref().map(|id| f.get(id));
+        // one more word of the step does not take it back
+        ids.iter().for_each(|id| at_once(&f, &draft, |e| update(e, id, |_| {})));
+        assert_eq!(ids.each_ref().map(|id| f.get(id)), there, "{n}");
+        assert_eq!(opened(&f, &draft).diff().unwrap().counts.get(&Table::Reminder), None, "{n}: nothing to hear before the yes");
+        say_yes(&f, &draft);
+        for (id, (there, about)) in ids.iter().zip(there.into_iter().zip([About::List(holiday), About::Item(item.clone())])) {
+            let after = f.get(id);
+            assert_eq!((after.next, after.content.about), (there.next, Some(about)), "{n}");
+            match n {
+                0 => assert_eq!(after.name, "Packen"),
+                _ => assert_eq!(after.content.title, None, "{n}: it is called like what it is about"),
+            }
+        }
+        let counts = matches!(f.get(&ids[1]).content.when, When::BeforeDue { .. });
+        assert_eq!(counts, n == 0, "{n}: a time of its own does not count from the item");
+    }
 }
 
 /// What a yes adds to a reminder that stands already is in the preview, too.

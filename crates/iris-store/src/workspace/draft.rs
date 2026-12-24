@@ -2,6 +2,7 @@
 //! and the numbers are described in `DRAFTS.md` of this crate.
 
 mod build;
+mod by_hand;
 mod changes;
 mod diff;
 mod file;

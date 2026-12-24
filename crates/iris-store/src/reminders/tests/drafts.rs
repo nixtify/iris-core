@@ -297,6 +297,29 @@ fn go_on(f: &Fixture, draft: &Draft, dice: &mut Dice) -> Result<()> {
     f.ws.open_draft(&draft.id).unwrap().try_edit(|e| change(e, dice))
 }
 
+/// The step sets a reminder to what the draft has of it already. In the workspace it is so afterwards, whatever the person
+/// has made of it. Returns whether that was something else.
+fn say_again(f: &Fixture, draft: &Draft, dice: &mut Dice, at: &str) -> bool {
+    let known = f.ws.open_draft(&draft.id).unwrap().try_read(all).unwrap();
+    let Some(id) = dice.pick(&f.all()).map(|there| there.id) else { return false };
+    let Some(content) = known.into_iter().find(|one| one.id == id).map(|one| one.content) else { return false };
+    let (now, tomorrow) = (f.now.load(Ordering::Relaxed), at_time("", "2027-02-20T10:00").when);
+    let past = matches!(&content.when, When::At { date, time, .. } if content.repeat.is_empty() && berlin(&format!("{date}T{time}")) <= now);
+    let wanted = Content { when: if past { tomorrow } else { content.when.clone() }, ..content };
+    let there = f.get(&id).content;
+    match f.ws.try_edit_at_once(&draft.step_id, |e| update(e, &id, |c| *c = wanted.clone())) {
+        Ok(()) => {
+            let after = f.get(&id).content;
+            assert_eq!(after.repeat, wanted.repeat, "{at}");
+            assert!(wanted.title.is_none() || after.title == wanted.title, "{at}: {after:?}");
+            assert!(!matches!(wanted.when, When::At { .. }) || after.when == wanted.when, "{at}: {after:?} instead of {wanted:?}");
+            after != there
+        }
+        Err(Error::Refused(_)) => false,
+        Err(error) => panic!("{at}: {error:?}"),
+    }
+}
+
 /// The rows of the items alone.
 fn items(rows: &[crate::workspace::Row]) -> Vec<crate::workspace::Row> {
     rows.iter().filter(|row| !row.contains_key("next_at")).cloned().collect()
@@ -307,7 +330,7 @@ fn items(rows: &[crate::workspace::Row]) -> Vec<crate::workspace::Row> {
 /// its item.
 #[test]
 fn random_drafts_leave_every_reminder_in_line() {
-    let (mut alone, mut beside, mut refused, mut left, mut back) = (0, 0, 0, 0, 0);
+    let (mut alone, mut beside, mut refused, mut left, mut back, mut again) = (0, 0, 0, 0, 0, 0);
     for seed in 1..=RANDOM_DRAFTS {
         let at = format!("seed {seed}");
         let f = on_disk();
@@ -340,6 +363,14 @@ fn random_drafts_leave_every_reminder_in_line() {
         some(&mut dice, 8, |dice| go_on(&f, &draft, dice));
         same(&items(&everything(&f.ws)), &items(&start), &at);
         check(&f.ws, &at);
+        for _ in 0..if seed % 3 == 1 { 3 } else { 0 } {
+            f.now.fetch_add(dice.roll(3 * 60) as i64 * 60_000 + 1_000, Ordering::Relaxed);
+            random::ring(&f);
+            some(&mut dice, 3, |dice| f.step(|e| change(e, dice)).1);
+            some(&mut dice, 2, |dice| go_on(&f, &draft, dice));
+            again += usize::from(say_again(&f, &draft, &mut dice, &at));
+            check(&f.ws, &at);
+        }
         let shown = f.ws.open_draft(&draft.id).unwrap().try_read(random::rows).unwrap();
         let draft = f.ws.freeze_draft(&draft.id).unwrap();
         if seed % 3 == 0 {
@@ -382,7 +413,7 @@ fn random_drafts_leave_every_reminder_in_line() {
         check(&f.ws, &at);
         random::ring(&f);
     }
-    let counts = format!("{alone} alone, {beside} beside, {refused} refused, {left} left, {back} back");
+    let counts = format!("{alone} alone, {beside} beside, {refused} refused, {left} left, {back} back, {again} said again");
     println!("{counts}");
-    assert!(alone > 15 && beside > 15 && refused > 5 && left > 10 && back > 5, "{counts}");
+    assert!(alone > 15 && beside > 15 && refused > 5 && left > 10 && back > 5 && again > 10, "{counts}");
 }
