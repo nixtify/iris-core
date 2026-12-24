@@ -235,8 +235,13 @@ fn from(cx: &Cx) -> String {
     cx.slots.get("app").map(|r| cx.utt.orig_where(r, |_| true)).unwrap_or_default()
 }
 
+/// The notifications from `from`, all of them when it is empty. When nobody has that name and it ends like a sentence
+/// ("Sam."), the end is taken off and it is looked up once more.
 fn notices(cx: &Cx, from: &str) -> Result<Vec<Notice>, Box<Reply>> {
-    cx.host.notifications(from).map_err(|error| Box::new(Reply::failed(cx.msg("allow_notifications", &[])).with_error(data::host_error(&error), json!({"permission": "notifications"}))))
+    let ask = |from: &str| cx.host.notifications(from).map_err(|error| Box::new(Reply::failed(cx.msg("allow_notifications", &[])).with_error(data::host_error(&error), json!({"permission": "notifications"}))));
+    let found = ask(from)?;
+    let name = from.trim_end().trim_end_matches(['.', '!', '?']).trim_end();
+    if found.is_empty() && !name.is_empty() && name.len() < from.trim_end().len() { ask(name) } else { Ok(found) }
 }
 
 fn playing(cx: &mut Cx) -> Reply {

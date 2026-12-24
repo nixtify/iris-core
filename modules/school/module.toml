@@ -18,7 +18,7 @@ id = "school.next_lesson"
 exec = "host"
 risk = "read"
 need = ["school"]
-args = [{ name = "subject", kind = "text", max = 40 }]
+args = [{ name = "subject", kind = "line", max = 40 }]
 
 [[action]]
 id = "school.timetable"
@@ -32,14 +32,14 @@ id = "school.homework"
 exec = "host"
 risk = "read"
 need = ["school"]
-args = [{ name = "days", kind = "int", min = 1, max = 14 }, { name = "subject", kind = "text", max = 40 }]
+args = [{ name = "days", kind = "int", min = 1, max = 14 }, { name = "subject", kind = "line", max = 40 }]
 
 [[action]]
 id = "school.exams"
 exec = "host"
 risk = "read"
 need = ["school"]
-args = [{ name = "days", kind = "int", min = 1, max = 90 }, { name = "subject", kind = "text", max = 40 }]
+args = [{ name = "days", kind = "int", min = 1, max = 90 }, { name = "subject", kind = "line", max = 40 }]
 
 [[action]]
 id = "school.cancelled"
