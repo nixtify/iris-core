@@ -72,6 +72,9 @@ pub enum Problem {
     /// A character that is not to be seen or turns the direction of the text around, as `U+202E`.
     #[error("has the invisible character {code}")]
     Hidden { code: String },
+    /// So many blank lines or spaces that a reader may take the text for ended.
+    #[error("has too many blank lines or spaces one after the other")]
+    Gap,
     /// The text with the longest step of each dial.
     #[error("with the longest step of each dial has about {tokens} tokens, at most {max} are allowed")]
     Budget { tokens: usize, max: usize },
