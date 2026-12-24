@@ -297,7 +297,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `timer.resume` | label?, id? | timer | schedule | act |
 | `timer.extend` | seconds, label?, id? | timer | schedule | act |
 | `timer.show` | label? | timer | – | read |
-| `alarm.set` | time, date?, repeat? | alarm | alarm | act |
+| `alarm.set` | time, date?, repeat?, days? | alarm | alarm | act |
 | `alarm.next` | – | alarm | alarm | read |
 | `alarm.show` | – | alarm | alarm | read |
 | `alarm.dismiss` | time? | alarm | alarm | delete |
@@ -567,7 +567,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `timer.skip` | the sequence as below, or `label?, finished: true` after the last step | as `timer.pause`, with sequences only |
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
-| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
+| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | `no_start_day` with `would_ring`: a repetition that should begin later than the clock app would ring it first |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm, or with `hidden_by_timer: true` cannot show it | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |

@@ -150,8 +150,9 @@ impl Scanner<'_> {
     fn step(&mut self, i: usize) -> usize {
         let lang = self.lang;
         let w = &lang.time;
-        // "um in 10 Minuten", "um morgen": a clock marker with nothing to mark
-        if self.word(i, &w.clock_markers) && self.t.get(i + 1).is_some_and(|next| w.in_words.iter().any(|x| x == next) || w.day_offsets.contains_key(*next)) {
+        // "um in 10 Minuten", "um morgen", "ab 7. Dezember": a clock marker with no clock behind it
+        let of_month = || self.num(i + 1).is_some_and(|(_, n)| self.t.get(i + 1 + n).is_some_and(|m| w.months.contains_key(*m)));
+        if self.word(i, &w.clock_markers) && (of_month() || self.t.get(i + 1).is_some_and(|next| w.in_words.iter().any(|x| x == next) || w.day_offsets.contains_key(*next))) {
             return self.mark(i, 1);
         }
         let n = self.repetition(i);

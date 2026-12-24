@@ -6,6 +6,15 @@ text = "Ich muss um acht in der Schule sein und brauche eine halbe Stunde, weck 
 calls = [{ tool = "alarm_set", args = { time = "07:30", date = "2026-11-19" } }]
 
 [[case]]
+text = "Weck mich jeden Tag außer Sonntag um sieben"
+calls = [{ tool = "alarm_set", args = { time = "07:00", days = ["mon", "tue", "wed", "thu", "fri", "sat"] } }]
+
+[[case]]
+text = "Wake me every Monday and Friday at six"
+lang = "en"
+calls = [{ tool = "alarm_set", args = { time = "06:00", days = ["mon", "fri"] } }]
+
+[[case]]
 text = "When does my next alarm go off?"
 lang = "en"
 calls = [{ tool = "alarm_next", args = {} }]

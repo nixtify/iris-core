@@ -181,8 +181,12 @@ impl Phone for EvalPhone {
         }
         Some("Calendar".into())
     }
-    fn set_alarm(&self, _alarm: String) -> Option<bool> {
-        None
+    /// The clock app takes it and, as on most phones, does not say so.
+    fn set_alarm(&self, alarm: String) -> Option<bool> {
+        match serde_json::from_str::<iris_core::AlarmRequest>(&alarm) {
+            Ok(_) => Some(false),
+            Err(e) => self.0.lock().unwrap().unreadable("alarm", &e),
+        }
     }
     fn alarm_state(&self) -> String {
         "{}".into()
