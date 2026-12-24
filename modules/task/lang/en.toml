@@ -8,5 +8,5 @@
 "task.show.days" = "How many days from date on."
 
 [labels]
-tasks_create = { title = "Create a task", name = "creating a task" }
+tasks_create = { title = "Create a task", name = "creating a task", refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never) (?:create|add|make|put|set)\b|\bno (?:new )?task\b''' }
 tasks_list = { title = "Tasks", name = "your tasks" }

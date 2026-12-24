@@ -3,7 +3,7 @@
 
 use iris_core::lang::Pattern;
 use iris_core::time::{scan, TimeExpr, Unclear};
-use iris_core::{Cx, Entry, Reply};
+use iris_core::{Cx, Entry, Reply, Utterance};
 use serde_json::Value;
 
 /// The answer to a request that leaves something out ("Lösche alles außer Milch"). What is left out is not understood here:
@@ -71,6 +71,47 @@ pub(crate) fn doubt(cx: &mut Cx, does: Does, used: &[bool]) -> Option<Reply> {
     }
     cx.ask(UNSURE, Value::Null);
     Some(Reply::question(cx.lang.messages.get("negation_unclear", &[])))
+}
+
+/// The answer to a request with a "not" about the things it names: "Lösch die Milch nicht" leaves them alone, and where it is
+/// not clear what the "not" is about, it is asked. `of_name`: the words of the names.
+pub(crate) fn refused(cx: &mut Cx, does: Does, of_name: &[bool]) -> Option<Reply> {
+    if !unexplained(cx, does, of_name) {
+        return None;
+    }
+    let rest: String = cx.utt.tokens.iter().zip(of_name).filter(|(_, named)| !**named).map(|(t, _)| format!("{} ", t.norm)).collect();
+    if cx.expr("leave").is_some_and(|re| re.is_match(&rest)) {
+        return Some(Reply::done(cx.msg("left_alone", &[])));
+    }
+    doubt(cx, does, of_name)
+}
+
+/// Whether the answer to a question about a time names one that is not meant ("Nicht um 7"). `used`: the words of the time.
+pub(crate) fn time_denied(cx: &Cx, used: &[bool]) -> bool {
+    ruled_out(cx).is_none() && unexplained(cx, Does::Start, used)
+}
+
+/// Whether a "not" in `text`, which is to be written down, may be about the request instead ("keine Eier").
+pub(crate) fn may_deny(cx: &Cx, text: &str) -> bool {
+    let not = &cx.lang.negation;
+    let text = text.to_lowercase();
+    text.split_whitespace().any(|w| not.word.0.is_match(w)) && !not.harmless.0.is_match(&text)
+}
+
+/// How many words a "no" in front of a request takes that answers something else: "Nein, setz Eier auf die Liste".
+pub(crate) fn leading_no(cx: &Cx) -> usize {
+    let words = cx.utt.norms();
+    let n = words.iter().take_while(|w| cx.lang.dialog.is_no(w)).count();
+    if cx.lang.negation.request.0.is_match(&words[n..].join(" ")) { n } else { 0 }
+}
+
+/// Marks in `of_name` where `phrase` stands in the sentence, whatever punctuation it has.
+pub(crate) fn mark_phrase(utt: &Utterance, phrase: &str, of_name: &mut [bool]) {
+    let words = Utterance::words(phrase);
+    let said = utt.norms();
+    for at in (0..said.len()).filter(|&at| !words.is_empty() && said[at..].iter().zip(&words).filter(|(a, b)| *a == b).count() == words.len()) {
+        of_name[at..at + words.len()].fill(true);
+    }
 }
 
 /// The intent of the answer to [`doubt`].

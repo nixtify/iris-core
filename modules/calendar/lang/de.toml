@@ -8,7 +8,7 @@
 "calendar.show.days" = "Wie viele Tage ab date."
 
 [labels]
-calendar_create = { title = "Termin anlegen …", name = "einen Termin anlegen" }
+calendar_create = { title = "Termin anlegen …", name = "einen Termin anlegen", refused = '^(?:nein )?(?:erstell|leg|mach|füg|trag|setz|schreib|plan)\w* (?:mir )?(?:nichts|nicht)\b|\bnicht (?:(?:in|im) (?:den|meinen|meinem) kalender(?: ein(?:tragen)?)?|ein|an|eintragen|anlegen|erstellen)$|\bkeine?n? (?:neuen? )?(?:termin|eintrag)\b' }
 calendar_query = { title = "Termine", name = "deine Termine" }
 
 [confirm]

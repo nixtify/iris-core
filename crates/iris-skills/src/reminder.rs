@@ -9,7 +9,7 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
+use crate::denied::{self, about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
@@ -53,6 +53,12 @@ impl Skill for Reminder {
                 Some(not_clear(cx, Does::Write).unwrap_or_else(|| create(cx, Draft::default())))
             }
             UNSURE => answered(cx),
+            // "Nicht um 18 Uhr": asked once more
+            "create.time" | "move.time" if denied::time_denied(cx, &scan(&cx.utt.norms(), cx.lang).used) => {
+                let state = cx.state.clone();
+                cx.ask(intent, state);
+                Some(Reply::question(cx.msg("time_unclear", &[])))
+            }
             "create.time" | "create.title" => {
                 let draft: Draft = serde_json::from_value(cx.state.clone()).unwrap_or_default();
                 Some(create(cx, draft))
@@ -60,7 +66,7 @@ impl Skill for Reminder {
             "move" => Some(not_clear(cx, Does::Write).unwrap_or_else(|| shift(cx, None, TimeExpr::default(), false))),
             "move.which" => {
                 let expr: TimeExpr = serde_json::from_value(cx.state["time"].clone()).unwrap_or_default();
-                Some(shift(cx, None, expr, true))
+                Some(not_that_one(cx).unwrap_or_else(|| shift(cx, None, expr, true)))
             }
             "move.time" => {
                 let id = cx.state["id"].as_str().map(str::to_string);
@@ -70,7 +76,7 @@ impl Skill for Reminder {
             "today" => Some(today(cx)),
             "list" => Some(list(cx)),
             "delete" => Some(not_clear(cx, Does::Delete).unwrap_or_else(|| delete(cx, false))),
-            "delete.which" => Some(delete(cx, true)),
+            "delete.which" => Some(not_that_one(cx).unwrap_or_else(|| delete(cx, true))),
             "delete.confirm" => Some(delete_all(cx)),
             "delete.one.confirm" => delete_asked(cx),
             "event.confirm" if cx.lang.dialog.is_no(&cx.utt.norm) => Some(Reply::done(cx.lang.messages.get("cancelled", &[]))),
@@ -88,6 +94,13 @@ fn not_clear(cx: &mut Cx, does: Does) -> Option<Reply> {
     }
     let used = scan(&cx.utt.norms(), cx.lang).used;
     doubt(cx, does, &used)
+}
+
+/// The same for the answer to "which one?": a "not" in the title of a reminder is its name ("Nicht zu rauchen").
+fn not_that_one(cx: &mut Cx) -> Option<Reply> {
+    let mut of_name = scan(&cx.utt.norms(), cx.lang).used;
+    open(cx).iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut of_name));
+    doubt(cx, Does::End, &of_name)
 }
 
 /// A reminder being put together over several turns.

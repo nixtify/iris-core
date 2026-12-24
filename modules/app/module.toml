@@ -3,7 +3,7 @@ id = "app"
 profiles = ["mobile", "desktop"]
 
 [labels]
-open_app = { context = "open app" }
+open_app = { context = "open app", acts = true }
 
 [[action]]
 id = "app.open"

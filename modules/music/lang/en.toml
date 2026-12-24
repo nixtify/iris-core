@@ -8,5 +8,5 @@
 [labels]
 music_next = { title = "Next song", name = "the next song" }
 music_pause = { title = "Pause the music", name = "pausing the music" }
-music_play = { title = "Play music", name = "playing music" }
+music_play = { title = "Play music", name = "playing music", refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never) (?:play|start|put)\b|^play nothing$|^(?:play )?no (?:music|songs?)\b''' }
 music_previous = { title = "Previous song", name = "the previous song" }

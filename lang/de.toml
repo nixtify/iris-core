@@ -210,14 +210,16 @@ re = '^setzt$'
 to = 'setze'
 
 [negation]
-word = '^(?:nicht|kein(?:e[nmrs]?)?|nie|niemals|niemand|weder|nein|nee|nö)$'
+word = '^(?:nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|niemand(?:en|em)?|weder|nein|nee|nö)$'
 harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:gerade|grad|grade|jetzt) nicht$'
-harmless_ending = '\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
+harmless_ending = '\b(?:die|den|das) brauch\w* (?:ich|wir) nicht\b|\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
 harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
-request = '^(?:(?:und|also|dann|sondern) )?(?:stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
+request = '^(?:(?:und|also|dann|sondern) )?(?:füg|schreib|pack|trag|notier|hak|stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
 before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
 not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$'
+# a whole request for something not to happen ("Ruf Anna nicht an", "Öffne keine App")
+refused = '\b(?:nicht|nie|niemals)(?: (?:mehr|an|aus|ein|ab|auf|weiter|zurück|los|\p{L}+en))?$|^(?:nein )?\p{L}+ (?:(?:mir|mich|dich|jetzt|heute) )*(?:nicht|kein\w*|nichts|niemand\w*|nie|niemals)\b'
 not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
 
 [format]
@@ -263,6 +265,7 @@ rhythm = "An welchen Tagen und wie oft das sein soll, verstehe ich ohne Online-K
 exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 # a "not" in the request that may mean the opposite of it
+left_alone = "Okay, ich mache das nicht."
 negation_unclear = "Ich bin nicht sicher, was ich nicht tun soll, und habe nichts geändert. Was soll ich machen?"
 "when.today" = "heute um {time}"
 "when.tomorrow" = "morgen um {time}"

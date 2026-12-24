@@ -2,4 +2,4 @@
 "search.web" = "Eine Websuche im Browser öffnen. Nur wenn der Nutzer suchen will, nicht um eine Wissensfrage zu beantworten."
 
 [labels]
-search_web = { title = "Im Web suchen", name = "eine Websuche" }
+search_web = { title = "Im Web suchen", name = "eine Websuche", refused = '^(?:nein )?(?:such|google|recherchier|schau)\w* (?:(?:im|in) \p{L}+ )?(?:nicht|nichts)\b|\bnicht (?:suchen|googeln|nachschauen|recherchieren)$' }

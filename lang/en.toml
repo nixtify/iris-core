@@ -171,14 +171,16 @@ re = '(?i)\b((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?) ?[-
 to = '${1} to ${2}'
 
 [negation]
-word = '''^(?:not|no|never|none|neither|nobody|dont|cannot|\w+n't)$'''
+word = '''^(?:not|nothing|no|never|none|neither|nobody|dont|cannot|\w+n't)$'''
 harmless = '''\b(?:don't|dont|do not|never|not to) forget\b|\b(?:don't|dont|do not) let me forget\b|\b(?:not|no) (?:only|(?:more|less|longer|later|earlier) than)\b|\bnot (?:longer|later|earlier)\b|\bor not$|\b(?:not|isn't|isnt|aren't|arent) (?:\w+ )?(?:done|ready|cooked|finished)\b|\bi (?:can't|cant|cannot) (?:right )?now$|^no (?:set|start|make|create|wake|remind|stop|cancel|end|turn|delete|remove)\b'''
 harmless_ending = '''\b(?:don't|dont|do not) need (?:it|them|that|(?:the|my) \w+(?: timer| alarm)?)\b'''
 harmless_making = '''^(?:why don't|why dont|can't|couldn't|won't|wouldn't) you\b'''
-request = '^(?:(?:and|so|then|but) )?(?:set|start|make|create|add|wake|remind|let me know|stop|cancel|end|turn|delete|remove|clear|move|extend|pause|snooze|postpone)\b'
+request = '^(?:(?:and|so|then|but) )?(?:put|write|note|check|tick|set|start|make|create|add|wake|remind|let me know|stop|cancel|end|turn|delete|remove|clear|move|extend|pause|snooze|postpone)\b'
 content = '^(?:that|because|since|if|whether|so)$'
 before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
 not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
+# a whole request for something not to happen ("Don't call Anna")
+refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
 
 [format]
@@ -224,6 +226,7 @@ rhythm = "Without the online AI I cannot be sure on which days and how often tha
 exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."
 action_unclear = "That is not clear. I changed nothing."
 # a "not" in the request that may mean the opposite of it
+left_alone = "Okay, I will not do that."
 negation_unclear = "I am not sure what you do not want, so I have not changed anything. What should I do?"
 "when.today" = "today at {time}"
 "when.tomorrow" = "tomorrow at {time}"

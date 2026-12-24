@@ -56,6 +56,15 @@ intent = "more"
 re = '^(?:ja )?(?:und noch|und|noch|dazu|außerdem) (?P<rest>.+)$'
 
 [expressions]
+# "Setz die Eier nicht auf die Liste", "Ich muss keine Eier kaufen": nothing is added
+not_added = '''(?x)
+    \bnicht\ (?:mehr\ )?(?:(?:auf|zu|zur|in)\ (?:(?:die|der|den|meine[nr]?|unsere[nr]?)\ )?\p{L}*(?:liste|zettel)|hinzufügen|eintragen|setzen|schreiben|packen|kaufen|leeren|löschen|entfernen|abhaken)\b
+    |^(?:nein\ )?(?:füg|setz|schreib|pack|trag|tu|nimm)\w*\ nichts\b
+    |^ich\ muss\ (?:kein\w*|nichts|nicht)\b
+    |^(?:und\ )?(?:noch\ )?(?:nichts|nicht)(?:\ mehr)?$
+'''
+# "Lösch die Milch nicht", without the names: only the verb and small words around the "not"
+leave = '^(?:(?:nein|nee|nö|bloß|bitte|ja|du|sollst|darfst|die|den|das|der|von|vom|aus|ab|runter|weg|raus|nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|ist|sind|noch|jetzt) )*(?:(?:lösch|leer|entfern|streich|räum|nimm|nehm|hak|hack|abhak|erledig)\w* )?(?:(?:die|den|das|der|von|vom|aus|ab|runter|weg|raus|bitte|jetzt|nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals) )*$'
 # a target without the word "list", for sentences the network routed ("auf meinen Einkaufskram")
 target = '\b(?:auf|zu|in) (?:meine[nrm]?|die|der|den|dem|unsere[nrm]?) \p{L}+$'
 # the list a sentence names: "Einkaufsliste", "Einkaufszettel", "Liste Spiele"
@@ -116,6 +125,8 @@ not_found = "Das habe ich auf keiner Liste gefunden."
 "confirm_clear_today.other" = "Wirklich alle {n} Einträge von heute löschen?"
 cleared = "Die Liste {list} ist leer."
 cleared_today = "Die Einträge von heute sind gelöscht."
+left_alone = "Okay, ich habe an deinen Listen nichts geändert."
+confirm_add = "Soll wirklich „{items}“ auf die Liste?"
 kept = "Okay, alles bleibt."
 all_checked = "Alles auf der Liste {list} ist abgehakt."
 all_checked_today = "Alle Einträge von heute sind abgehakt."
