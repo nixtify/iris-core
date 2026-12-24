@@ -24,7 +24,7 @@ re = '^(?:(?:turn|switch|activate|enable|put) )?(?:on )?(?:do not disturb|dnd)(?
 
 [[pattern]]
 intent = "dnd"
-re = '^(?:(?:turn|switch) off|(?P<off>disable|deactivate|end)) (?:do not disturb|dnd)(?: mode)?$'
+re = '^(?P<off>(?:turn|switch) off|disable|deactivate|end) (?:do not disturb|dnd)(?: mode)?$'
 
 [[pattern]]
 intent = "sound_mode"

@@ -76,6 +76,12 @@ impl Skill for Timer {
             "set" if !sequence::asked_for(cx, &cx.utt.norms()) => not_clear(cx, Does::Start).or_else(|| set(cx, None)),
             "set" => set(cx, None),
             denied::UNSURE => denied::answered(cx),
+            // "Nicht 5 Minuten": asked once more
+            "set.duration" if denied::time_denied(cx, &vec![false; cx.utt.len()]) => {
+                let state = cx.state.clone();
+                cx.ask("set.duration", state);
+                Some(Reply::question(cx.msg("ask_duration", &[])))
+            }
             "set.duration" => {
                 let name = cx.state["name"].as_str().unwrap_or_default().to_string();
                 set(cx, Some(name))
@@ -93,9 +99,9 @@ impl Skill for Timer {
                 (!timers.is_empty()).then(|| show(cx, timers))
             }
             "sequence" => Some(sequence::not_offline(cx, "needs_model")),
-            "skip" => (!sequence::all_running(cx).is_empty()).then(|| control(cx, intent, false)),
+            "skip" => (!sequence::all_running(cx).is_empty()).then(|| not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             // a bare "weiter" is for a sequence that stands still
-            "go_on" => sequence::all_running(cx).iter().any(stands).then(|| control(cx, intent, false)),
+            "go_on" => sequence::all_running(cx).iter().any(stands).then(|| not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "keep" => Some(Reply::done(cx.msg(if running(cx).is_empty() { "none" } else { "kept" }, &[]))),
             "pause" | "resume" | "extend" | "restart" => Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "control.which" => {
