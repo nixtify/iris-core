@@ -12,4 +12,4 @@ calendar_create = { title = "Termin anlegen …", name = "einen Termin anlegen",
 calendar_query = { title = "Termine", name = "deine Termine" }
 
 [confirm]
-"calendar.event" = { words = ["eintrag", "trag", "termin", "speicher"] }
+"calendar.event" = { words = ["eintrag", "trag", "termin", "speicher"], yes = "Ja, eintragen" }

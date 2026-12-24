@@ -132,7 +132,7 @@ fn decision(s: &Session, arguments: &str) -> Step {
 /// Does what the model decided, as far as the core agrees. `Some`: it was no valid yes, and the user is asked again;
 /// the value says whether for want of a word that names the action.
 fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &Desk, executor: &dyn Executor) -> Option<bool> {
-    match desk.decide(decide, &s.said, &s.lang) {
+    match desk.decide(decide, &s.said, &s.lang, s.imported) {
         Verdict::Run(open) => {
             let result = open.execute(executor);
             let told = open.decided(Some(&result));

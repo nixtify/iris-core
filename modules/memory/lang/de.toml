@@ -14,4 +14,4 @@ memory_remember = { title = "Merken", name = "dir etwas merken", refused = '^(?:
 
 [confirm]
 "memory.forget" = { words = ["vergiss", "vergess", "lösch"], yes = "Ja, vergessen" }
-"memory.remember" = { words = ["merk"] }
+"memory.remember" = { words = ["merk"], yes = "Ja, merk dir das" }

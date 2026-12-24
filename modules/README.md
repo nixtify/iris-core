@@ -125,8 +125,9 @@ timer_set = { title = "Set a timer …", name = "setting a timer" }
 
 `[confirm]`: every action that can wait for the user's yes has an entry. `words` are the beginnings of words that name the
 action when the user agrees in a sentence. `yes` is the sentence the app offers for that, with `{argument}` for a value of
-the question; an action with risk `send`, `delete` or `pay` needs it, and one that sends names who gets it. The tests
-fail when an entry is missing or the core does not accept its own sentence.
+the question; one that sends names who gets it. An action with risk `act` needs it too: while an imported character
+speaks, every yes in words must name the action. The tests fail when an entry is missing or the core does not accept its
+own sentence.
 
 `[labels]`: when the local network is unsure, `title` is a heading to tap (no title: the label is not offered) and
 `name` names the function in a question back ("Do you mean setting a timer or …?"). Every label the network knows
