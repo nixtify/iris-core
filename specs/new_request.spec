@@ -90,3 +90,112 @@
 > Remind me to call Ben
 > How about tomorrow at 9?
 = reminder "Call Ben" 2026-11-11T09:00
+
+## en: "What's" is "What is"
+@lang en
+> Add milk to my shopping list
+> What's on my shopping list?
+< milk
+= count item 1
+> What’s on my shopping list?
+< milk
+> Whats on my shopping list
+< milk
+= count item 1
+> What's the time?
+< It is
+> What's in my notes?
+= count note 0
+
+## en: another reminder is not the answer for the first
+@lang en
+> Remind me to call Ben
+> Remind me at 5 to take out the trash
+= reminder "Take out the trash" 2026-11-10T17:00
+= count reminder 1
+> Remind me to call Ben
+> Remind me to do it tomorrow at 9
+= reminder "Call Ben" 2026-11-11T09:00
+
+## de: another reminder is not the answer for the first
+> Erinnere mich an Oma
+> Erinnere mich um 5 an den Müll
+= reminder "Müll" 2026-11-10T17:00
+= count reminder 1
+> Erinnere mich an Oma
+> Nein, erinnere mich an Ben
+< Ben
+> morgen um 9
+= reminder "Ben" 2026-11-11T09:00
+= count reminder 2
+> Erstelle eine Erinnerung für morgen um 9
+> Erinnere mich um 6 daran, dass Mia kommt
+= reminder "Mia kommt" 2026-11-10T18:00
+= count reminder 3
+
+## de: the same request with the time is the answer
+> Erinnere mich an Oma
+> Erinnere mich morgen um 9 daran
+= reminder "Oma" 2026-11-11T09:00
+> Erinnere mich an Tom
+> Erinnere mich einfach morgen um 10 an ihn
+= reminder "Tom" 2026-11-11T10:00
+> Erinnere mich an Mia
+> Kannst du mich um 5 dran erinnern?
+= reminder "Mia" 2026-11-10T17:00
+> Erinnere mich an die Blumen
+> Erinnere mich morgen um 11, wenn es geht
+= reminder "Blumen" 2026-11-11T11:00
+> Erstelle eine Erinnerung für morgen um 12
+> Erinnere mich an den Zahnarzt
+= reminder "Zahnarzt" 2026-11-11T12:00
+
+## de: when or on what condition is not what it is about
+> Erinnere mich an Oma
+> Erinnere mich um 5 daran, wenn es geht
+= reminder "Oma" 2026-11-10T17:00
+> Erinnere mich an Ben
+> Erinnere mich um 6 daran, falls möglich
+= reminder "Ben" 2026-11-10T18:00
+> Erinnere mich an Mia
+> Erinnere mich an diesem Abend um 7
+= reminder "Mia" 2026-11-10T19:00
+> Erinnere mich an die Blumen
+> Erinnere mich um 8 an die Sache
+= reminder "Blumen" 2026-11-10T20:00
+> Erinnere mich an Tom
+> Erinnere mich um 9 an der Kasse daran
+= reminder "Tom" 2026-11-10T21:00
+= count reminder 5
+
+## de: a title that names a time keeps the time said before
+> Erinnere mich um 5
+> Erinnere mich an den Termin morgen
+< 17:00
+= count reminder 1
+> Erinnere mich um 5
+> Erinnere mich daran, dass das Spiel um 8 anfängt
+< 17:00
+= count reminder 2
+
+## en: "What's" inside a sentence is what was said
+@lang en
+> Put What's Up magazine on the shopping list
+= item "What's Up magazine"
+> Okay, what's on my shopping list?
+< What's Up magazine
+= count item 1
+
+## en: the time alone, however it is said
+@lang en
+> Remind me to call Ben
+> Set the reminder to 5
+= count reminder 0
+> 5 pm
+= reminder "Call Ben" 2026-11-10T17:00
+> Remind me to call Anna
+> Remind me at 6 pm to do so
+= reminder "Call Anna" 2026-11-10T18:00
+> Remind me to call Mia
+> I want to be reminded at 7 pm
+= reminder "Call Mia" 2026-11-10T19:00
