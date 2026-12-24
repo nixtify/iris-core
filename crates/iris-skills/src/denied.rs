@@ -4,6 +4,7 @@
 use iris_core::time::{scan, TimeExpr, Unclear};
 use iris_core::{Cx, Entry, Reply, Utterance};
 use serde_json::Value;
+use std::ops::Range;
 
 /// The answer to a request that leaves something out ("Lösche alles außer Milch"). What is left out is not understood here:
 /// taken as said it would be the only thing named, and the one that is deleted. So nothing changes, and the answer says so.
@@ -79,9 +80,17 @@ pub(crate) fn doubt(cx: &mut Cx, does: Does, used: &[bool]) -> Option<Reply> {
 
 /// The question itself.
 pub(crate) fn ask(cx: &mut Cx) -> Reply {
+    if cx.utt.correction_unclear {
+        return ask_correction(cx);
+    }
     cx.ask(UNSURE, Value::Null);
-    let key = if cx.utt.correction_unclear { "correction_unclear" } else { "negation_unclear" };
-    Reply::question(cx.lang.messages.get(key, &[]))
+    Reply::question(cx.lang.messages.get("negation_unclear", &[]))
+}
+
+/// The question what a "no" in the request corrects.
+pub(crate) fn ask_correction(cx: &mut Cx) -> Reply {
+    cx.ask(UNSURE, Value::Null);
+    Reply::question(cx.lang.messages.get("correction_unclear", &[]))
 }
 
 /// Where the sentence goes on behind a part that says what not to do: "Lösch die Milch nicht, lösch das Brot" goes on with
@@ -141,6 +150,37 @@ pub(crate) fn leading_no(cx: &Cx) -> usize {
     let words = cx.utt.norms();
     let n = words.iter().take_while(|w| cx.lang.dialog.is_no(w)).count();
     if cx.lang.negation.request.0.is_match(&words[n..].join(" ")) { n } else { 0 }
+}
+
+/// Which words are in a clause that says what is to stay as it is: "Lass die Milch drauf, lösch das Brot".
+pub(crate) fn stays(cx: &Cx) -> Vec<bool> {
+    let (not, words) = (&cx.lang.negation, cx.utt.norms());
+    let requests = |part: &Range<usize>| not.request.0.is_match(&words[part.clone()].join(" "));
+    let says = |part: &Range<usize>| not.stays.0.is_match(&words[part.clone()].join(" ")) && !requests(part);
+    let mut stays = vec![false; words.len()];
+    // up to the next request: "Behalte die Milch, das Brot und die Eier, lösch die Butter"
+    let mut goes_on = false;
+    for clause in parts(0..words.len(), |i| cx.utt.tokens[i].sep) {
+        let joined = parts(clause.clone(), |i| words.get(i + 1).is_some_and(|w| cx.lang.dialog.joiners.iter().any(|j| j == w)));
+        // "Die Milch und das Brot bleiben und lösch die Eier": also what stands in front of "bleiben"
+        let first_request = joined.iter().position(requests).unwrap_or(joined.len());
+        let whole = says(&clause) || joined[..first_request].iter().any(says);
+        for (n, part) in joined.iter().enumerate() {
+            goes_on = !requests(part) && (goes_on || says(part) || whole && n < first_request);
+            stays[part.clone()].fill(goes_on);
+        }
+    }
+    stays
+}
+
+/// `range` in parts that end where `ends` says so.
+pub(crate) fn parts(range: Range<usize>, ends: impl Fn(usize) -> bool) -> Vec<Range<usize>> {
+    let (mut from, mut found) = (range.start, Vec::new());
+    for to in range.clone().filter(|&i| ends(i) || i + 1 == range.end).map(|i| i + 1) {
+        found.push(from..to);
+        from = to;
+    }
+    found
 }
 
 /// Marks in `of_name` where `phrase` stands in the sentence, whatever punctuation it has.

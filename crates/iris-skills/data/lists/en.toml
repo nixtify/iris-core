@@ -62,6 +62,9 @@ target = '\b(?:to|on|onto|in) (?:my|the|our) \p{L}+$'
 list_name = '\b(?P<a>\p{L}+) list\b'
 list_phrase = '\b(?:(?:to|on|onto|from|off|in) )?(?:(?:my|the|our) )?\p{L}+ list\b'
 
+# in a sentence that adds something: how a part ends that says what is to stay ("…, the bread stays")
+stays_on = '\b(?:stays?|remains?|on it|there)$'
+
 # "Delete all timers": what stands behind the "all"
 all_of = '\b(?:all|every) (?:(?:of|my|the|these|those|your|our|other|active|running|open|saved|single) )*(?P<what>\p{L}+)'
 
@@ -77,12 +80,17 @@ list = "Shopping"
 school = ["homework"]
 sentence_start = ["what", "which", "when", "who", "where", "how", "show", "read", "can", "could", "set", "remind", "delete", "remove", "check"]
 list_stop = ["my", "the", "a", "our", "this", "that", "new"]
-drop = ["can you", "could you", "do not forget", "i need", "please"]
+drop = ["can you", "could you", "do not forget", "don't forget", "dont forget", "i need", "please"]
 lead = ["add", "put", "write", "note", "me", "yes", "and", "then", "also", "ok", "okay", "so"]
 trail = ["to", "on", "too"]
 separators = ["and", "plus"]
 placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry", "a new item", "a thing"]
 entry_words = ["entry", "entries", "item", "items", "list"]
+but = ["but"]
+# answers to "Which list?" that name none, and are no name for a new one
+not_a_list = ["both", "both of them", "on both", "all", "all of them", "on all of them", "the first", "the first one", "the second", "the second one", "the last one", "the other one", "what", "huh", "how", "thanks", "thank you", "hello"]
+# answers that leave it to Iris
+any_list = ["whatever", "whichever", "any", "any list", "any of them", "either", "i don't care", "i dont care", "doesn't matter", "it doesn't matter", "you choose", "you decide"]
 all = ["all", "everything", "every"]
 today = ["today", "from today", "today's"]
 # the answer to "which entry do you mean?" that means every entry in it

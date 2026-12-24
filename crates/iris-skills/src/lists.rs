@@ -5,11 +5,13 @@
 //! Käse" and "lösche Milch" need no name.
 
 mod emptying;
+mod names;
 mod similar;
 mod target;
 
 use crate::{join, strip};
 use crate::denied::{self, exception, refused, Does};
+use names::named_in;
 use iris_core::actions::Args;
 use iris_core::text::capitalise;
 use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill, Target};
@@ -63,7 +65,7 @@ impl Skill for Lists {
         let state_list = cx.state["list"].as_str().map(str::to_string);
         match intent {
             denied::UNSURE => denied::answered(cx),
-            "add" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) => Some(Reply::done(cx.msg("left_alone", &[]))),
+            "add" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) || denied::stays(cx).iter().all(|s| *s) => Some(Reply::done(cx.msg("left_alone", &[]))),
             "add" | "put" => Some(add(cx, None, false)),
             "add.confirm" => add_confirmed(cx),
             // "Ich muss Milch kaufen": the shopping list, without asking
@@ -87,9 +89,9 @@ impl Skill for Lists {
                 cx.ask("add.list", json!({}));
                 Some(Reply::question(cx.msg("ask_list", &[])))
             }
-            // "Nicht auf die Einkaufsliste" and "Ja": asked once more
-            "add.list" if cx.lang.dialog.is_yes(&cx.utt.norm) || denied::denies(cx, &vec![false; cx.utt.len()]) => {
-                if named(cx).is_none() && !cx.lang.dialog.is_yes(&cx.utt.norm) {
+            // "Nicht auf die Einkaufsliste", "Ja" and "Beide": asked once more
+            "add.list" if names_no_list(cx) || (!cx.list("any_list").contains(&cx.utt.norm) && denied::denies(cx, &vec![false; cx.utt.len()])) => {
+                if named(cx).is_none() && !names_no_list(cx) {
                     return Some(Reply::done(cx.msg("left_alone", &[])));
                 }
                 let state = cx.state.clone();
@@ -97,7 +99,8 @@ impl Skill for Lists {
                 Some(Reply::question(cx.msg("ask_list", &[])))
             }
             "add.list" => {
-                let list = named(cx).or_else(|| cx.utt.tokens.last().map(|t| canonical(cx, &t.norm)))?;
+                let any = || cx.list("any_list").contains(&cx.utt.norm).then(|| any_list(cx)).flatten();
+                let list = any().or_else(|| named(cx)).or_else(|| cx.utt.tokens.last().map(|t| canonical(cx, &t.norm)))?;
                 // the entries said before the question are put on the list that was just named
                 let kept: Vec<String> = cx.state["items"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
                 if !kept.is_empty() {
@@ -166,7 +169,13 @@ fn canonical(cx: &Cx, stem: &str) -> String {
 /// The list the sentence names, if it names one.
 fn named(cx: &Cx) -> Option<String> {
     let re = cx.expr("list_name")?;
-    re.captures_iter(&cx.utt.norm).filter_map(|c| c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string())).find(|stem| !cx.list("list_stop").contains(stem)).map(|stem| canonical(cx, &stem))
+    let own = |c: &regex::Captures| c.name("b").is_none_or(|b| !begins_anew(cx, cx.utt.token_range(b.range()).start));
+    re.captures_iter(&cx.utt.norm).filter(own).filter_map(|c| c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string())).find(|stem| !cx.list("list_stop").contains(stem)).map(|stem| canonical(cx, &stem))
+}
+
+/// Whether the word at `i` is no name of the list in front of it: "auf die Liste, Eier", "auf die Liste keine Eier".
+fn begins_anew(cx: &Cx, i: usize) -> bool {
+    i > 0 && (cx.utt.tokens[i - 1].sep || cx.lang.negation.word.0.is_match(&cx.utt.tokens[i].norm))
 }
 
 /// The list meant when none is named: the recent one, the only one, or for a first entry the default.
@@ -182,30 +191,62 @@ fn implied(cx: &Cx) -> Option<String> {
     }
 }
 
+/// Whether the answer to "Auf welche Liste?" is none: "Ja", "Beide", "Welche gibt es?".
+fn names_no_list(cx: &Cx) -> bool {
+    let asks = || cx.utt.tokens.first().is_some_and(|t| cx.list("sentence_start").contains(&t.norm)) && !cx.list("any_list").contains(&cx.utt.norm);
+    cx.lang.dialog.is_yes(&cx.utt.norm) || cx.list("not_a_list").contains(&cx.utt.norm) || (named(cx).is_none() && asks())
+}
+
+/// The list for "Ist egal": the usual one, unless there are others only. Then the fullest.
+fn any_list(cx: &Cx) -> Option<String> {
+    let (all, usual) = (collections(cx), cx.table("defaults", "list").map(str::to_string));
+    usual.filter(|u| all.is_empty() || all.contains(u)).or_else(|| all.into_iter().next())
+}
+
 fn in_list_phrase(cx: &Cx) -> Vec<bool> {
     let mut hit = vec![false; cx.utt.len()];
     if let Some(re) = cx.expr("list_phrase") {
         for m in re.find_iter(&cx.utt.norm) {
-            for i in cx.utt.token_range(m.range()) {
-                hit[i] = true;
-            }
+            let phrase = cx.utt.token_range(m.range());
+            let last = phrase.end - 1;
+            hit[phrase.clone()].fill(true);
+            hit[last] = last == phrase.start || !begins_anew(cx, last);
         }
     }
     hit
 }
 
+/// Which words say what is to stay on a list. "Keep cups" is that only when it names an entry or ends like it ("… stays").
+fn kept(cx: &Cx) -> Vec<bool> {
+    let (mut kept, words) = (denied::stays(cx), cx.utt.norms());
+    let runs: Vec<_> = denied::parts(0..kept.len(), |i| i + 1 < kept.len() && kept[i] != kept[i + 1]);
+    for run in runs {
+        let said = &words[run.clone()];
+        if named_in(cx, None, said).is_empty() && !cx.expr("stays_on").is_some_and(|re| re.is_match(&said.join(" "))) {
+            kept[run].fill(false);
+        }
+    }
+    kept
+}
+
 /// The entries a sentence names: split at "und" and commas, without the list's name and the verbs around it.
 fn said_items(cx: &Cx) -> Vec<String> {
-    let skip = in_list_phrase(cx);
+    // "…, die Milch bleibt" says nothing about what comes on the list
+    let skip: Vec<bool> = in_list_phrase(cx).iter().zip(kept(cx)).map(|(phrase, kept)| *phrase || kept).collect();
     let separators = cx.list("separators");
     let from = denied::leading_no(cx);
     let mut groups: Vec<Vec<usize>> = vec![Vec::new()];
     for i in cx.span("rest") {
+        let token = &cx.utt.tokens[i];
         if skip[i] || i < from {
+            if token.sep {
+                groups.push(Vec::new());
+            }
             continue;
         }
-        let token = &cx.utt.tokens[i];
-        if separators.contains(&token.norm) {
+        // "Käse, aber keine Eier"
+        let but = cx.list("but").contains(&token.norm) && cx.utt.tokens.get(i + 1).is_some_and(|t| cx.lang.negation.word.0.is_match(&t.norm));
+        if separators.contains(&token.norm) || but {
             groups.push(Vec::new());
             continue;
         }
@@ -225,12 +266,24 @@ fn said_items(cx: &Cx) -> Vec<String> {
             }
         }
     }
-    groups
-        .into_iter()
-        .map(|g| strip(cx.utt, g, cx.list("drop"), cx.list("lead"), cx.list("trail")))
-        .filter(|g| !g.is_empty() && !cx.list("placeholder").contains(&g.iter().map(|i| cx.utt.tokens[*i].norm.as_str()).collect::<Vec<_>>().join(" ")))
-        .map(|g| cx.rewrite(&join(cx.utt, &g)))
-        .collect()
+    let said = |g: &[usize]| g.iter().map(|i| cx.utt.tokens[*i].norm.as_str()).collect::<Vec<_>>().join(" ");
+    let is_no = |item: &str| cx.lang.dialog.is_no(&item.to_lowercase());
+    let mut items: Vec<String> = Vec::new();
+    for g in groups.into_iter().map(|g| strip(cx.utt, g, cx.list("drop"), cx.list("lead"), cx.list("trail"))) {
+        let words = said(&g);
+        // "Setz Käse auf die Liste, keine Eier": what comes behind another entry and begins with a "not" is none
+        // ("und no salt crackers" may be a name)
+        let a_name = || g.len() > 2 && g[0] > 0 && separators.contains(&cx.utt.tokens[g[0] - 1].norm);
+        let ruled_out = || !a_name() && items.iter().any(|item| !is_no(item)) && cx.lang.negation.word.0.is_match(&cx.utt.tokens[g[0]].norm) && denied::may_deny(cx, &words);
+        if !g.is_empty() && !cx.list("placeholder").contains(&words) && !ruled_out() {
+            items.push(cx.rewrite(&join(cx.utt, &g)));
+        }
+    }
+    // "Nein, keine Eier auf die Liste"
+    if items.len() > 1 && is_no(&items[0]) {
+        items.remove(0);
+    }
+    items
 }
 
 fn spoken(cx: &Cx, titles: &[String]) -> String {
@@ -247,6 +300,10 @@ fn looks_like_a_new_sentence(cx: &Cx) -> bool {
 
 fn add(cx: &mut Cx, list: Option<String>, guided: bool) -> Reply {
     let items = said_items(cx);
+    // "Setz Milch auf die Liste, nein, Brot": instead of the milk, or of something before it?
+    if items.iter().skip(1).any(|item| cx.lang.dialog.is_no(&item.to_lowercase())) {
+        return denied::ask_correction(cx);
+    }
     if items.iter().any(|title| denied::may_deny(cx, title)) {
         // "Setz keine Eier auf die Liste": or is there a "not" in the name of the entry?
         let question = cx.msg("confirm_add", &[("items", &spoken(cx, &items))]);
@@ -333,17 +390,14 @@ fn refers_to_a_list(cx: &Cx) -> bool {
     named(cx).is_some() || cx.utt.tokens.iter().any(|t| cx.list("entry_words").contains(&t.norm))
 }
 
-/// The open entries (on `list` when given) that `words` name.
-fn named_in(cx: &Cx, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
-    let said = format!(" {} ", words.join(" "));
-    open(cx).into_iter().filter(|e| list.is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).collect()
-}
-
 /// Ticks off (`done`) or removes the entries the sentence names. Not ours when it names none and no list either.
 fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
     let list = named(cx);
     let words = cx.utt.norms();
-    let mut hits = named_in(cx, list.as_ref(), &words);
+    // "Lass die Milch drauf, lösch das Brot": the milk is none of what is asked for
+    let stays = denied::stays(cx);
+    let wanted = |from: usize| (from..words.len()).map(|i| if stays[i] { "," } else { words[i] }).collect::<Vec<_>>();
+    let mut hits = named_in(cx, list.as_ref(), &wanted(0));
     if let Some(reply) = exception(cx, &hits).filter(|_| !hits.is_empty()) {
         return Some(reply);
     }
@@ -359,7 +413,7 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
         }
         // "Lösch die Milch nicht, lösch das Brot": only what is named behind the comma
         if let Some(from) = denied::goes_on(cx, &of_name) {
-            hits = named_in(cx, list.as_ref(), &words[from..]);
+            hits = named_in(cx, list.as_ref(), &wanted(from));
             if hits.is_empty() {
                 return Some(denied::ask(cx));
             }

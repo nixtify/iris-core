@@ -17,11 +17,13 @@ pub(super) fn answer(label: &str, utt: &Utterance, lang: &LangPack) -> Option<Re
         return None;
     }
     let text = |c: usize| utt.norms()[clauses[c].clone()].join(" ");
+    // "Spiel gerade nichts" as "Spiel nichts"
+    let says = |p: &Pattern, c: usize| p.0.is_match(&text(c)) || p.0.is_match(lang.negation.filler.0.replace_all(&text(c), "").trim());
     let own = labels::refused(label, &lang.code);
     let refused = match own {
-        Some(own) => !is_quoted(utt, lang) && denied.iter().any(|&c| own.0.is_match(&text(c))),
+        Some(own) => !is_quoted(utt, lang) && denied.iter().any(|&c| says(own, c)),
         // "Ruf Anna nicht an, ruf Ben an": there is something left to do
-        None => denied.len() == clauses.len() && lang.negation.refused.0.is_match(&text(0)),
+        None => denied.len() == clauses.len() && says(&lang.negation.refused, 0),
     };
     // "Spiel Musik, lieber nicht"
     let taken_back = denied.iter().any(|&c| c > 0 && (lang.dialog.is_no(&text(c)) || lang.dialog.is_cancel(&text(c))));
@@ -77,7 +79,7 @@ fn clauses(utt: &Utterance, lang: &LangPack) -> Vec<Range<usize>> {
 fn has_not(clause: &Range<usize>, utt: &Utterance, lang: &LangPack, reasons: bool) -> bool {
     let not = &lang.negation;
     let covers = |p: &Pattern, i: usize| p.0.find_iter(&utt.norm).any(|m| utt.token_range(m.range()).contains(&i));
-    clause.clone().any(|i| not.word.0.is_match(&utt.tokens[i].norm) && !covers(&not.harmless, i) && !covers(&not.harmless_making, i) && !(reasons && covers(&not.harmless_ending, i)))
+    clause.clone().any(|i| not.word.0.is_match(&utt.tokens[i].norm) && !covers(&not.harmless, i) && !covers(&not.harmless_making, i) && !covers(&not.asks_why, i) && !(reasons && covers(&not.harmless_ending, i)))
 }
 
 /// The clauses with a "not". One that only gives the reason for the others is none of them ("Mach lauter, ich höre nichts").

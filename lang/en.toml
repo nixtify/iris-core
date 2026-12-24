@@ -189,7 +189,7 @@ lead = ["on", "in", "after", "before", "from"]
 
 [dialog]
 fillers = ["please", "um", "uh", "hey", "iris", "just"]
-cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now", "rather not", "not at all", "none", "none of them", "neither"]
+cancel = ["nowhere", "cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now", "rather not", "not at all", "none", "none of them", "neither"]
 soft = ["oh", "no", "nope", "ok", "okay", "so", "then", "please", "now", "well", "yes"]
 say_again = ["say that again", "repeat that", "what did you say", "pardon"]
 repeat = ["do that again", "once more", "again"]
@@ -198,6 +198,8 @@ yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "do it", "right", "correct"]
 no = ["no", "nope", "do not", "wrong"]
 done = ["no", "nope", "that is all", "that's all", "that is it", "that's it", "done", "nothing", "nothing else", "thanks", "no thanks", "enough"]
 joiners = ["and"]
+# what may stand before the request and is none of it ("No problem, turn on the light")
+opening = '^(?:(?P<opening>(?:(?:oh|okay|ok) )?(?:no (?:problem|worries|biggie|stress)|not (?:so |too )?bad|(?:doesn.t|does not) matter))|(?P<unsure>no idea|i (?:don.t|dont|do not) know) (?:play|turn|set|start|call|open|show|search|wake|remind)) '
 # how the answer to "When?" or "How long?" begins, besides with a time; whatever begins otherwise can be a new request
 time_answer = '''^(?:right (?:after|before|at)|at|on|in|by|until|till|for|from|after|before|around|about|between|next|this|the|an?|just|maybe|perhaps|probably|preferably|roughly|approximately|sometime|some time|as soon as|once|if|whenever|better|rather|make (?:it|that)|do (?:it|that|\d+|\w+ (?:minutes?|hours?|seconds?))|let s say|lets say|say|not|it|that|when (?:i|you|we|he|she|it|they|the|my)|i (?:d|would|think|guess|say)|i'd|(?:can|could) (?:you|we) (?:do|make|say)|is \d+|as (?:usual|always)|like)\b'''
 # the same for what says so only with a time right behind it: "How about 9", but not "What about the weather"
@@ -228,6 +230,8 @@ word = '''^(?:not|nothing|no|never|none|neither|nobody|dont|cannot|\w+n't)$'''
 harmless = '''\b(?:don't|dont|do not|never|not to) forget\b|\b(?:don't|dont|do not) let me forget\b|\b(?:not|no) (?:only|(?:more|less|longer|later|earlier) than)\b|\bnot (?:longer|later|earlier)\b|\bor not$|\b(?:not|isn't|isnt|aren't|arent) (?:\w+ )?(?:done|ready|cooked|finished)\b|\bi (?:can't|cant|cannot) (?:right )?now$|^no (?:set|start|make|create|wake|remind|stop|cancel|end|turn|delete|remove)\b'''
 harmless_ending = '''\b(?:don't|dont|do not) need (?:it|them|that|(?:the|my) \w+(?: timer| alarm)?)\b'''
 harmless_making = '''^(?:why don't|why dont|can't|couldn't|won't|wouldn't) you\b'''
+# asks why something has not been done, and wants it done ("Why aren't you playing music")
+asks_why = '''^why (?:don't|dont|aren't|arent|didn't|didnt) you\b'''
 request = '^(?:(?:and|so|then|but) )?(?:put|write|note|check|tick|set|start|make|create|add|wake|remind|let me know|stop|cancel|end|turn|delete|remove|clear|move|extend|pause|snooze|postpone)\b'
 content = '^(?:that|because|since|if|whether|so)$'
 before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
@@ -237,7 +241,10 @@ refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
 # an answer to "which one?" that names the wrong one
 not_this_one = '^(?:any|every)(?:thing|one|body) but\b|^(?:all|any) but\b|^without\b|^forget the \S+(?: one)?$|^leave out\b|\b(?:is|was) (?:wrong|the wrong one)$'
 # a clause that gives the reason for a request beside it ("Turn it up, I can't hear anything")
-reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)'''
+reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need|want to (?:miss|wait|oversleep|forget|lose|disturb|be late)))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)|^(?:it's|its|it is|that's|that is) not \w+ enough$|^if (?:it's|it is) not too much\b'''
+filler = '\b(?:please|just|now|right now|today|tonight|tomorrow|later|yet|for now|at the moment|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|(?:this|next) week) ?\b'
+# a clause that says what is to stay ("Leave the milk, delete the bread")
+stays = '^(?:(?:and|but|no|then) )*(?:keep .+|leave (?:only )?(?:(?:(?:the|my) )?\w+|.+ (?:there|on|on it|(?:on|in) (?:the|my) .+)))$|^(?:(?:and|but) )?.+ (?:stays|stay|remains)(?: (?:there|on it|(?:on|in) .+))?$'
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
 
 # "Wake me at 7, no, at 8": what is said last counts
