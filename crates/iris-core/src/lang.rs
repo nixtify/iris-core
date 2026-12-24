@@ -3,6 +3,9 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
+mod repeat;
+pub use repeat::RepeatWords;
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct LangPack {
     pub code: String,
@@ -123,13 +126,6 @@ pub struct Periods {
     pub afternoon: Vec<String>,
     pub evening: Vec<String>,
     pub night: Vec<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct RepeatWords {
-    pub daily: Vec<String>,
-    pub weekdays: Vec<String>,
-    pub weekly: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -295,6 +291,10 @@ impl LangPack {
         for r in &pack.repairs {
             let re = regex::Regex::new(&r.re).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("repair {:?}: {e}", r.re)))?;
             pack.repair_rx.push((re, r.to.clone()));
+        }
+        if let Some(other) = &pack.time.repeat.other {
+            let re = regex::Regex::new(other).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("time.repeat.other: {e}")))?;
+            pack.time.repeat.other_rx = Some(re);
         }
         Ok(pack)
     }

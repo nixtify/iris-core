@@ -1,7 +1,7 @@
 //! "Not": sentences that name a thing and a time as a request does, and ask for the opposite. The words are the
 //! language's, as expressions of the skill (`[expressions]` in its TOML).
 
-use iris_core::time::{scan, TimeExpr};
+use iris_core::time::{scan, TimeExpr, Unclear};
 use iris_core::{Cx, Entry, Reply};
 
 /// The answer to a request that leaves something out ("Lösche alles außer Milch"). What is left out is not understood here:
@@ -9,7 +9,16 @@ use iris_core::{Cx, Entry, Reply};
 /// `entries` are those whose title the sentence may say word for word.
 pub(crate) fn exception(cx: &Cx, entries: &[Entry]) -> Option<Reply> {
     let titles: Vec<&str> = entries.iter().map(|e| e.title.as_str()).collect();
-    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| Reply::failed(cx.lang.messages.get("exception", &[])))
+    cx.lang.dialog.has_exception(&cx.utt.norm, &titles).then(|| unclear(cx, Unclear::Exception))
+}
+
+/// The answer when it is not clear on which days something repeats. A guess would ring on the wrong day, so nothing changes.
+pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
+    let key = match why {
+        Unclear::Exception => "exception",
+        Unclear::Rhythm => "rhythm",
+    };
+    Reply::failed(cx.lang.messages.get(key, &[]))
 }
 
 /// The time in a sentence that asks for `what`, `None` when it asks for something else. What is left of the sentence

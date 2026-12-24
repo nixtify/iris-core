@@ -102,8 +102,50 @@ evening = ["in the evening", "this evening", "tonight", "evening"]
 night = ["at night", "night"]
 [time.repeat]
 daily = ["daily", "every day", "each day"]
-weekdays = ["every weekday", "on weekdays", "weekdays"]
+weekdays = ["every weekday", "each weekday", "on weekdays", "weekdays", "every workday", "every working day", "on workdays"]
 weekly = ["weekly", "every week"]
+# "every day except Sunday", "but not on weekends", "not on Sundays"
+except = ["except for", "except", "excluding", "with the exception of", "other than", "apart from", "aside from", "but not"]
+but = ["but", "without"]
+not = ["not"]
+except_behind = ["excluded", "excepted"]
+except_lead = ["but", "just"]
+day_fillers = ["on", "the", "at"]
+day_endings = ["s"]
+weekend = ["weekend"]
+# without "every": "on Mondays", "on weekends", "Monday to Friday", "always on Monday"
+weekends = ["weekends"]
+all_endings = ["s"]
+from = ["from"]
+through = ["to", "through", "thru", "till", "until"]
+always = ["always"]
+# "every day until Friday", "every Monday in December", "every day from Monday"
+until = ["until", "till", "through"]
+within = ["in", "from", "starting"]
+starting = ["from", "starting", "beginning"]
+# what a reminder is about: "tomorrow to …", "that …"
+about = ["to", "about"]
+clause = ["that"]
+# noticed, so that nothing wrong is set
+other = '''(?x)\b(?:
+  (?:every|each)\ (?:other|first|second|third|fourth|fifth|last|alternate|\d+(?:st|nd|rd|th))\ (?:(?:mon|tues|wednes|thurs|fri|satur|sun|week|work)?day|week|weekend|month|year|hour|morning|evening|night)s?
+ |(?:every|each)\ (?:few|couple\ of|\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty)\ (?:minutes|hours|days|weeks|months|years)
+ |(?:every|each)\ (?:month|year|quarter|hour|half\ hour|minute|fortnight|holiday|school\ day)
+ |bi-?weekly|fortnightly
+ |at\ [\d:]+(?:\ (?:am|pm|a\.m\.|p\.m\.))?\ and\ (?:at\ )?[\d:]+\ (?:am|pm)
+ |(?:for\ the\ )?next\ \w+\ (?:days|weeks)
+ |of\ (?:every|each)\ month
+ |(?:once|twice|(?:two|three|four|five|six)\ times)\ (?:a|per|every|each)\ (?:day|week|month|year)
+ |(?:monthly|yearly|annually|hourly|quarterly)(?:\ (?:alarm|reminder|at|on)\b|$)|me\ (?:monthly|yearly|annually|hourly|quarterly)
+ |(?:next|this)\ week\b.*\b(?:to|through|until|till)\ (?:mon|tues|wednes|thurs|fri|satur|sun)day
+)\b'''
+# "every morning"
+[time.repeat.parts]
+morning = "morning"
+noon = "noon"
+afternoon = "afternoon"
+evening = "evening"
+night = "night"
 
 [dialog]
 fillers = ["please", "um", "uh", "hey", "iris", "just"]
@@ -122,6 +164,11 @@ joiners = ["and"]
 words = ["except", "excepting", "excluding", "with the exception", "other than", "apart from", "aside from", "besides", "all the other", "all other", "save for"]
 first = ["all", "both", "every", "everything", "but"]
 then = ["but", "without", "only", "not", "don't", "keep", "leave", "keeps"]
+
+[[normalize]]
+# "Monday-Friday"
+re = '(?i)\b((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?) ?[-–] ?((?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?)\b'
+to = '${1} to ${2}'
 
 [format]
 clock = "{h}:{mm}"
@@ -143,6 +190,7 @@ cancelled = "Okay, cancelled."
 not_understood = "I did not understand that."
 action_denied = "The permission for that is missing."
 action_unavailable = "That does not work on this device right now."
+rhythm = "Without the online AI I cannot be sure on which days and how often that should be. I have not changed anything."
 exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."
 action_unclear = "That is not clear. I changed nothing."
 "when.today" = "today at {time}"
@@ -164,6 +212,8 @@ action_unclear = "That is not clear. I changed nothing."
 "repeat.daily" = "every day"
 "repeat.weekdays" = "on weekdays"
 "repeat.weekly" = "every week"
+"repeat.days" = "every {days}"
+"repeat.daily_except" = "every day except {days}"
 # the Markdown export: its two directories, a file without a title, and the point in "1.5 kg"
 "export.notes" = "Notes"
 "export.lists" = "Lists"
