@@ -11,6 +11,8 @@ pub const NOW: i64 = 1_795_006_800_000;
 
 /// Answers `Phone::call` or `Phone::prepare` in place of the fixed answer.
 pub type OnCall = Arc<dyn Fn(&str, &Value) -> Value + Send + Sync>;
+/// Does something when `Phone::agent_event` comes.
+pub type OnEvent = Arc<dyn Fn(&Value) + Send + Sync>;
 /// The model's reply to the messages of a request, with the HTTP status.
 pub type Model = Arc<dyn Fn(&[Value]) -> (u16, Value) + Send + Sync>;
 
@@ -52,6 +54,8 @@ pub struct World {
     pub sse: bool,
     /// What `agent_event` reported, in order.
     pub events: Vec<Value>,
+    /// What the app does at an event, after it has noted it.
+    pub on_event: Option<OnEvent>,
     /// The app throws an exception at every event, after it has noted it.
     pub fails_at_events: bool,
 }
@@ -137,11 +141,15 @@ impl Phone for Fake {
     }
     fn unschedule(&self, _id: String) {}
     fn agent_event(&self, event: String) {
-        let fails = {
+        let event: Value = serde_json::from_str(&event).unwrap();
+        let (fails, does) = {
             let mut w = self.0.lock().unwrap();
-            w.events.push(serde_json::from_str(&event).unwrap());
-            w.fails_at_events
+            w.events.push(event.clone());
+            (w.fails_at_events, w.on_event.clone())
         };
+        if let Some(does) = does {
+            does(&event);
+        }
         assert!(!fails, "an exception of the app");
     }
     fn has_capability(&self, name: String) -> bool {

@@ -5,6 +5,8 @@ use super::room::LOAD_MORE;
 use super::{Done, Executor, Prepared, Session};
 use crate::confirm::words::{Decide, DECIDE};
 use crate::days;
+use crate::events::STOPPED;
+use crate::inbox::{self, End};
 use crate::provider::{Message, ToolCall};
 use crate::say::{self, SAY};
 use crate::select;
@@ -16,6 +18,8 @@ use serde_json::{json, Map, Value};
 enum Step {
     /// Not carried out; the model gets this result.
     Refuse(Value),
+    /// Not carried out, because the user has said something since the model called it.
+    Interrupted,
     Load,
     /// A sentence for the user.
     Say(String),
@@ -42,9 +46,16 @@ pub(super) enum Pause {
 /// one group; every other call is a border that nothing crosses, so what stands before an action is finished before it
 /// runs. An error or a no concerns only its own call. Stops at a call that needs the user's yes: the calls behind it
 /// stay queued.
+///
+/// What the user says meanwhile counts at once: after a stop no call begins any more, and after a sentence only lookups
+/// do. The model hears of the others and calls them again if the user still wants them.
 pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor) -> Option<Pause> {
     let mut reads = Vec::new();
     while let Some(call) = s.queue.pop_front() {
+        // the lookups before it end first: the user may speak or stop meanwhile, and that decides about this call too
+        if !looks_up(s, &call) {
+            run_reads(s, std::mem::take(&mut reads), executor);
+        }
         let step = step(s, &call, executor);
         if !matches!(step, Step::Read(_)) {
             run_reads(s, std::mem::take(&mut reads), executor);
@@ -52,6 +63,7 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
         match step {
             Step::Read(checked) => reads.push((call, checked)),
             Step::Refuse(result) => tell(s, &call, &result),
+            Step::Interrupted => interrupted(s, &call),
             Step::Load => {
                 let result = load(s, &call.function.arguments);
                 tell(s, &call, &result);
@@ -71,10 +83,22 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
                 answered(s, &call, content);
             }
             Step::Run(checked) => run(s, &call, checked, executor),
-            Step::Confirm(asking) => return Some(Pause::New { call, asking }),
+            // the question ends the turn, unless the user has said something that the model must read first
+            Step::Confirm(asking) => match s.inbox.close() {
+                End::Now => return Some(Pause::New { call, asking }),
+                End::Spoken => interrupted(s, &call),
+                End::Stopped => tell(s, &call, &stopped()),
+            },
             Step::Decide(decide) => {
                 if let Some(needs_named) = carry_out_decision(s, &call, &decide, desk, executor) {
-                    return Some(Pause::Again { call, id: decide.id, needs_named });
+                    match s.inbox.close() {
+                        End::Now => return Some(Pause::Again { call, id: decide.id, needs_named }),
+                        End::Spoken => {
+                            s.undecided = true;
+                            interrupted(s, &call);
+                        }
+                        End::Stopped => tell(s, &call, &stopped()),
+                    }
                 }
             }
         }
@@ -83,13 +107,25 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
     None
 }
 
+/// Whether `call` names a lookup of the host, which may run together with those before it.
+fn looks_up(s: &Session, call: &ToolCall) -> bool {
+    let tool = s.all.iter().find(|tool| tool.name == call.function.name);
+    tool.is_some_and(|tool| tool.risk == Risk::Read && registry().get(&tool.id).is_some_and(|action| action.exec == "host"))
+}
+
 /// Checks the next call and decides what becomes of it. Nothing is carried out here.
 fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
+    if s.inbox.stopped() {
+        return Step::Refuse(stopped());
+    }
     if s.left == 0 {
         return Step::Refuse(json!({"ok": false, "error": "too_many_calls"}));
     }
     // has a limit of its own, so that talking takes nothing from the work
     if call.function.name == SAY {
+        if s.inbox.spoken() {
+            return Step::Interrupted;
+        }
         return sentence(s, &call.function.arguments);
     }
     s.left -= 1;
@@ -100,6 +136,10 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
         return Step::LoadMore;
     }
     if call.function.name == DECIDE {
+        if s.inbox.spoken() {
+            s.undecided = s.may_decide && s.rounds == 1;
+            return Step::Interrupted;
+        }
         return decision(s, &call.function.arguments);
     }
     if s.veil.as_ref().is_some_and(|v| v.unresolved(&call.function.arguments)) {
@@ -113,6 +153,9 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     let risk = tool.map_or(Risk::Act, |t| t.risk);
     let action = registry().get(&checked.id);
     let after_results = s.informed && action.is_some_and(|a| a.confirm_after_results);
+    if risk != Risk::Read && s.inbox.spoken() {
+        return Step::Interrupted;
+    }
     let written = checked.shown();
     let checked = match executor.prepare(checked, after_results || tool.is_some_and(|t| t.confirm)) {
         Ok(Prepared { action, ask: true, consent }) => {
@@ -127,6 +170,11 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     };
     if action.is_some_and(|a| a.exec == "host") && risk == Risk::Read {
         Step::Read(checked)
+    } else if s.inbox.stopped() {
+        // the phone may have looked for a while what the action is about
+        Step::Refuse(stopped())
+    } else if risk != Risk::Read && s.inbox.spoken() {
+        Step::Interrupted
     } else {
         Step::Run(checked)
     }
@@ -218,6 +266,9 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
     if reads.is_empty() {
         return;
     }
+    if s.inbox.stopped() {
+        return reads.iter().for_each(|(call, _)| tell(s, call, &stopped()));
+    }
     let (calls, actions): (Vec<ToolCall>, Vec<Checked>) = reads.into_iter().unzip();
     // every call gets a result, whatever the executor returns
     let results = executor.execute_reads(&actions, &s.events).into_iter().chain(std::iter::repeat_with(|| json!({"ok": false, "error": "failed"})));
@@ -235,6 +286,20 @@ pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, resul
     s.results |= !action.is_some_and(|a| a.confirm_after_results);
     let risk = action.map_or(Risk::Act, |a| a.risk);
     s.done.push(Done { id: checked.id, risk, args: checked.args, result });
+}
+
+/// What the model reads about a call that was still to come when the user stopped the turn.
+fn stopped() -> Value {
+    json!({"ok": false, "error": STOPPED})
+}
+
+/// Tells the model that `call` was not carried out because the user has said something. What that means is said once.
+fn interrupted(s: &mut Session, call: &ToolCall) {
+    let mut result = json!({"ok": false, "error": "interrupted"});
+    if !std::mem::replace(&mut s.explained, true) {
+        result["hint"] = json!(inbox::words(&s.lang).interrupted);
+    }
+    tell(s, call, &result);
 }
 
 /// What the model reads about a call that did not pass the check: the reason and, where one argument or entry is at

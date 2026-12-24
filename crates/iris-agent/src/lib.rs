@@ -19,6 +19,7 @@ mod days;
 pub mod events;
 pub mod guidance;
 mod history;
+mod inbox;
 pub mod model;
 pub mod persona;
 pub mod prompt;
@@ -35,6 +36,7 @@ pub use agent::{Agent, Begun, Closed, Desk, Done, Executor, Outcome, Prepared, R
 pub use confirm::{Question, Refused};
 pub use events::Events;
 pub use history::{Earlier, MAX_HISTORY};
+pub use inbox::{Inbox, Said};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
 pub use model::{Level, ModelRef, Thinking};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};

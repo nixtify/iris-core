@@ -8,6 +8,7 @@ pub mod case;
 pub mod cassette;
 pub mod check;
 mod cli;
+mod interrupt;
 pub mod price;
 pub mod report;
 pub mod school;
@@ -19,6 +20,7 @@ pub use cli::main;
 
 use case::{Case, Confirm};
 use cassette::{Cassette, Recorder, Replay, Source, Upstream};
+use interrupt::Interruptions;
 use iris_ffi::IrisCore;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -260,7 +262,7 @@ struct Every<'a> {
 }
 
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
-fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
+fn drive(core: &Arc<IrisCore>, phone: &EvalPhone, turns: &[case::Turn], every: &Every, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
     let mut out = Turns { answer: String::new(), answers: Vec::new(), interims: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
     // each answer goes back with the `informed` the core gave it, as in the app
     let mut history: Vec<Value> = Vec::new();
@@ -268,11 +270,12 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
     for (i, turn) in turns.iter().enumerate() {
         let n = i + 1;
         let memory = phone.0.lock().unwrap().memory();
+        let name = format!("t{n}");
         let request = json!({
-            "text": turn.say, "lang": every.lang, "online": true,
+            "text": turn.say, "turn": name, "lang": every.lang, "online": true,
             "settings": every.settings, "memory": memory, "history": history, "persona": every.persona,
         });
-        phone.start_turn();
+        phone.start_turn(Interruptions::new(Arc::downgrade(core), &name, turn));
         let mut r = parse(core.agent_turn(request.to_string()))?;
         let mut confirmed = false;
         let mut question = None;
@@ -287,7 +290,7 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
                     match turn.confirm {
                         Some(Confirm::Direct(yes)) => {
                             confirmed = true;
-                            r = parse(core.agent_confirm(id, yes, String::new()))?;
+                            r = parse(core.agent_confirm(id, yes, name.clone()))?;
                         }
                         Some(Confirm::Later(_)) => {
                             confirmed = true;
@@ -303,7 +306,11 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
                         }
                     }
                 }
-                Some("answer") => {
+                Some(kind @ ("answer" | "stopped")) => {
+                    if (kind == "stopped") != turn.stop_after.is_some() {
+                        out.failures.push(format!("turn {n}: {kind}, which the case does not expect"));
+                    }
+                    // after a stop there may be no words
                     out.answer = r["text"].as_str().unwrap_or_default().to_string();
                     out.done.extend(r["done"].as_array().into_iter().flatten().cloned());
                     break;
@@ -330,10 +337,14 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
         if turn.confirm.is_some() && !confirmed {
             out.failures.push(format!("turn {n}: a confirmation was expected, none came"));
         }
+        if let Some(why) = phone.not_interrupted() {
+            out.failures.push(format!("turn {n}: {why}"));
+        }
         out.interims.push(phone.interims());
         out.first_text.push(phone.first_text());
         out.answers.push(out.answer.clone());
         history.push(json!({"role": "user", "content": turn.say}));
+        history.extend(turn.interject.iter().map(|said| json!({"role": "user", "content": said.say})));
         let said = question.unwrap_or_else(|| out.answer.clone());
         if !said.is_empty() {
             history.push(json!({"role": "assistant", "content": said, "informed": r["informed"]}));
