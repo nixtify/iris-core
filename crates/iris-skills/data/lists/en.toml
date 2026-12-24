@@ -82,7 +82,8 @@ placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry
 entry_words = ["entry", "entries", "item", "items", "list"]
 all = ["all", "everything", "every"]
 today = ["today", "from today", "today's"]
-verbs = ["delete", "remove", "take", "check", "tick", "cross", "off", "is done", "are done", "from", "the", "my"]
+# in a sentence that deletes an entry: no part of its name
+remove_noise = ["delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
 
 [messages]
 moved = "{item} is now on the list {list} instead of {from}."
@@ -107,6 +108,10 @@ no_lists = "You have no list yet."
 "removed.other" = "{items} are off the list."
 nothing_in_common = "Nothing on the {list} list is also on the {other} list."
 not_found = "I did not find that on any list."
+ask_which = "Which entry do you mean: {items}?"
+confirm_one = "Should I delete “{item}” from the {list} list?"
+kept_one = "Okay, the entry stays."
+which_clear = "Which list should I empty? There are {lists}."
 "confirm_clear.one" = "Really delete the entry on the {list} list?"
 "confirm_clear.other" = "Really delete all {n} entries on the {list} list?"
 "confirm_clear_today.one" = "Really delete today's entry?"

@@ -4,6 +4,8 @@
 //! the list "Einkauf". The list talked about last is remembered for ten minutes, so "und noch
 //! Käse" and "lösche Milch" need no name.
 
+mod emptying;
+mod similar;
 mod target;
 
 use crate::{join, strip};
@@ -116,10 +118,12 @@ impl Skill for Lists {
             "read" | "peek" => Some(read(cx)),
             "read_all" => Some(read_all(cx)),
             "check" => mark(cx, true),
-            "remove" => mark(cx, false),
+            "remove" | "remove.which" => mark(cx, false),
+            "remove.confirm" => similar::answered(cx),
             "check_all" => everything(cx, true),
             "clear" => everything(cx, false),
-            "clear.confirm" => Some(clear_confirmed(cx)),
+            "clear.which" => emptying::which(cx),
+            "clear.confirm" => Some(emptying::confirmed(cx)),
             _ => None,
         }
     }
@@ -361,6 +365,9 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
         if cx.utt.tokens.iter().any(|t| cx.list("school").contains(&t.norm)) {
             return Some(Reply::failed(cx.msg("school_items", &[])));
         }
+        if let Some(question) = if done { None } else { similar::ask(cx) } {
+            return Some(question);
+        }
         return refers_to_a_list(cx).then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
     }
     // the same name on two lists: the recent list decides
@@ -456,6 +463,13 @@ fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
     if !today && list.is_none() && !tick && !refers_to_a_list(cx) {
         return None;
     }
+    // "Leere die Gartenliste" when there is only "Kindergarten": the question has the real name
+    let real = list.as_ref().filter(|_| !tick).map(|l| emptying::real(cx, l)).unwrap_or_default();
+    if real.len() > 1 {
+        let of_name = in_list_phrase(cx);
+        return Some(exception(cx, &[]).or_else(|| refused(cx, Does::End, &of_name)).unwrap_or_else(|| emptying::ask_which(cx, &real)));
+    }
+    let list = real.into_iter().next().or(list);
     let items: Vec<Entry> = open(cx).into_iter().filter(|e| if today || list.is_none() { today && made_today(cx, e) || (!today && list.is_none()) } else { Some(&e.collection) == list.as_ref() }).collect();
     let name = list.clone().unwrap_or_default();
     if items.is_empty() {
@@ -475,23 +489,7 @@ fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
         }
         return Some(Reply::done(if today { cx.msg("all_checked_today", &[]) } else { cx.msg("all_checked", &[("list", &name)]) }));
     }
-    cx.ask("clear.confirm", json!({ "list": list, "today": today }));
-    let key = if today { "confirm_clear_today" } else { "confirm_clear" };
-    Some(Reply::question(cx.messages.plural(key, items.len() as i64, &[("list", &name)])))
-}
-
-fn clear_confirmed(cx: &mut Cx) -> Reply {
-    if !cx.lang.dialog.is_yes(&cx.utt.norm) {
-        return Reply::done(cx.msg("kept", &[]));
-    }
-    let today = cx.state["today"].as_bool().unwrap_or(false);
-    let list = cx.state["list"].as_str().unwrap_or_default().to_string();
-    for e in cx.store.all(Some(EntryKind::ListItem)) {
-        if (today && made_today(cx, &e)) || (!today && e.collection == list) {
-            cx.store.delete(&e.id);
-        }
-    }
-    Reply::done(if today { cx.msg("cleared_today", &[]) } else { cx.msg("cleared", &[("list", &list)]) })
+    Some(emptying::ask(cx, list, today))
 }
 
 /// Every list with what is open on it.
