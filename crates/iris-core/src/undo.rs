@@ -31,6 +31,8 @@ pub(crate) struct Trace {
     last: u64,
     /// A timer sequence that went on by itself between two of the changes: no moment is left to go back to.
     moved: bool,
+    /// The step made it, and somebody else changed it before the step did again. Taking it back would delete that along.
+    others: bool,
 }
 
 /// How many entries are named, and how much of each title: emptying a long list is one change.
@@ -120,6 +122,9 @@ pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Resu
 /// The entry, when it is no longer as the step has left it. Putting it back would take that change along. One that the
 /// step made and that is gone by now needs nothing.
 fn changed_by_others(t: &Trace, now: Option<Entry>) -> Option<Entry> {
+    if t.others && now.is_some() {
+        return now;
+    }
     // a sequence that the step made goes on by itself
     let runs_on = t.after.as_ref().is_some_and(|after| after.sequence.is_some());
     if runs_on || now == t.after || now.is_none() && t.before.is_none() {
@@ -223,7 +228,7 @@ mod tests {
     #[test]
     fn an_entry_that_stays_silent_is_named_even_in_a_long_list() {
         let entry = |i: usize| Entry::new(format!("e{i}"), EntryKind::Reminder, format!("Ding {i}"), 0, "Europe/Berlin");
-        let journal: Journal = (1..=12).map(|i| Trace { id: format!("e{i}"), before: Some(entry(i)), after: None, since_ms: 0, last: 1, moved: false }).collect();
+        let journal: Journal = (1..=12).map(|i| Trace { id: format!("e{i}"), before: Some(entry(i)), after: None, since_ms: 0, last: 1, moved: false, others: false }).collect();
         let changes = changes(&journal, &MemoryStore::new());
         let rings = [("e3".to_string(), Ring::MayBeLate), ("e12".to_string(), Ring::Silent(HostError::Denied))];
         assert_eq!(worst(&rings), &rings[1].1);
