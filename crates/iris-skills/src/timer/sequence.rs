@@ -7,7 +7,7 @@ use crate::data;
 use iris_core::actions::Args;
 use iris_core::sequence::{self, Limit};
 use iris_core::text::capitalise;
-use iris_core::time::{describe_duration, scan_duration};
+use iris_core::time::describe_duration;
 use iris_core::{lengths, ring, Card, Cx, Entry, EntryKind, HostError, Reply, Ring, Sequence, Step};
 use serde_json::{json, Value};
 
@@ -83,14 +83,6 @@ pub(super) fn not_offline(cx: &Cx, key: &str) -> Reply {
 /// The sentence speaks of a sequence by that word.
 pub(super) fn is_meant(cx: &Cx) -> bool {
     cx.utt.tokens.iter().any(|t| cx.list("sequence").contains(&t.norm))
-}
-
-/// Whether something is left of the sentence besides a length of time and the words of a command: a name, perhaps.
-pub(super) fn names_something(cx: &Cx) -> bool {
-    let norms = cx.utt.norms();
-    let used = scan_duration(&norms, cx.lang).map_or_else(|| vec![false; norms.len()], |(_, used)| used);
-    let command = |word: &str| ["noise", "commands", "sequence", "all"].iter().any(|list| cx.list(list).iter().any(|w| w == word));
-    norms.iter().zip(used).any(|(word, used)| !used && cx.lang.number(word).is_none() && !command(word))
 }
 
 pub(super) fn all_running(cx: &Cx) -> Vec<Entry> {
