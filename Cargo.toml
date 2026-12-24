@@ -16,6 +16,12 @@ jiff = { version = "0.2", features = ["serde"] }
 iris-core = { path = "crates/iris-core" }
 iris-skills = { path = "crates/iris-skills" }
 
+# What the app ships: smaller by about a fifth. `lto` only counts for a target built as nothing but a cdylib or a program:
+# build-android.sh asks for that. `panic` stays at unwind, because uniffi turns a panic into an error of the call.
+[profile.release]
+lto = true
+codegen-units = 1
+
 # no debug info: the network crate pulls in a large dependency tree and the target directory gets big
 [profile.dev]
 debug = false
