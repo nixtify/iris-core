@@ -19,6 +19,9 @@ id = "remove"
 id = "remove.which"
 
 [[intent]]
+id = "remove.confirm"
+
+[[intent]]
 id = "clear.confirm"
 
 [[intent]]

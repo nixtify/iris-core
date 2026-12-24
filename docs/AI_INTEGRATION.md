@@ -648,9 +648,9 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
 | `note.remove` | (a sentence until 2.1d) | `not_found` with `notes`: `[{text}]`, at most 10, `more`; `ambiguous` with `choices` (notes). A long text is cut after 199 characters and still names its note |
-| `note.clear` | `deleted`: how many | |
+| `note.clear` | `deleted`: how many; `left`: how many stay, because they came or were changed after the question | `not_found` with `notes` when none is as it was at the question |
 | `list.remove` | (a sentence until 2.4b) | `not_found` with `items`: `[{item, list}]`, those of `list` when given, or with `lists`: `[{list}]` when there is no such list; `ambiguous` with `choices` (entries, or lists). At most 10, `more` |
-| `list.clear` | `list`, `deleted`: how many | `not_found` with `lists`: a list without entries does not exist; `ambiguous` with `choices` (lists) |
+| `list.clear` | `list`, `deleted`, `left?` as for notes | `not_found` with `lists`: a list without entries does not exist, or nothing on it is as it was at the question; `ambiguous` with `choices` (lists) |
 | `task.create` | `title, date?, list` | |
 | `calendar.event` | `title, at, minutes, calendar` | |
 | `stopwatch.*` | `seconds, running` | |

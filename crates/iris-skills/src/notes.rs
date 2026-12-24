@@ -1,9 +1,10 @@
 //! Notes: write one down, read them back.
 
+mod spoken;
 mod target;
 
 use crate::denied::{self, refused, Does};
-use crate::{join, strip};
+use crate::{join, meant, strip};
 use iris_core::actions::Args;
 use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill, Target, Utterance};
 use serde_json::json;
@@ -73,6 +74,7 @@ impl Skill for Notes {
             }
             "read" => Some(read(cx)),
             "remove" | "remove.which" => Some(remove(cx, intent == "remove.which")),
+            "remove.confirm" => spoken::answered(cx),
             "clear.confirm" => Some(clear_confirmed(cx)),
             _ => None,
         }
@@ -110,36 +112,34 @@ fn remove(cx: &mut Cx, answering: bool) -> Reply {
         return reply;
     }
     if cx.utt.tokens.iter().any(|t| cx.list("all").contains(&t.norm)) {
-        cx.ask("clear.confirm", json!({}));
+        cx.ask("clear.confirm", json!({"asked": notes.iter().map(meant::as_asked).collect::<Vec<_>>()}));
         return Reply::question(cx.messages.plural("confirm_all", notes.len() as i64, &[]));
     }
-    // the notes that contain every word the user said besides the verb ("Lösche die Notiz Milch")
-    let noise = cx.list("remove_noise");
-    let query: Vec<&str> = cx.utt.tokens.iter().map(|t| t.norm.as_str()).filter(|w| !noise.iter().any(|n| n == w)).collect();
-    let matching: Vec<Entry> = notes.iter().filter(|n| !query.is_empty() && query.iter().all(|q| n.title.to_lowercase().contains(q))).cloned().collect();
-    let hit = if matching.len() == 1 { matching.first().cloned() } else { None };
-    if matching.len() > 1 && !answering {
-        cx.ask("remove.which", json!({}));
-        return Reply::question(cx.msg("ask_which", &[])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: matching });
+    let matching = match spoken::find(cx, &notes) {
+        spoken::Spoken::Certain(note) => return delete(cx, &note),
+        spoken::Spoken::Perhaps(note) => return spoken::ask(cx, note),
+        spoken::Spoken::Several(matching) => matching,
+    };
+    if answering {
+        return Reply::failed(cx.msg("not_found", &[]));
     }
-    match hit {
-        Some(note) => {
-            cx.store.delete(&note.id);
-            Reply::done(cx.msg("removed", &[("title", &note.title)]))
-        }
-        None if answering => Reply::failed(cx.msg("not_found", &[])),
-        None => {
-            cx.ask("remove.which", json!({}));
-            Reply::question(cx.msg("ask_which", &[])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: notes })
-        }
-    }
+    cx.ask("remove.which", json!({}));
+    let items = if matching.is_empty() { notes } else { matching };
+    Reply::question(cx.msg("ask_which", &[])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items })
 }
 
+fn delete(cx: &mut Cx, note: &Entry) -> Reply {
+    cx.store.delete(&note.id);
+    Reply::done(cx.msg("removed", &[("title", &note.title)]))
+}
+
+/// The yes is for the notes that were there at the question, as they were.
 fn clear_confirmed(cx: &mut Cx) -> Reply {
     if !cx.lang.dialog.is_yes(&cx.utt.norm) {
         return Reply::done(cx.msg("kept", &[]));
     }
-    let notes = cx.store.all(Some(EntryKind::Note));
+    let asked = cx.state["asked"].as_array().cloned().unwrap_or_default();
+    let notes: Vec<Entry> = cx.store.all(Some(EntryKind::Note)).into_iter().filter(|n| asked.iter().any(|a| *a == meant::as_asked(n))).collect();
     for n in &notes {
         cx.store.delete(&n.id);
     }

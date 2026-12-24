@@ -24,6 +24,12 @@ pub trait Skill: Send + Sync {
     fn language(&self, code: &str) -> Option<&'static str>;
     /// Carries out `intent`. `None` means "not mine after all": the engine tries the next candidate.
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply>;
+
+    /// A sentence that matches a pattern of `intent` and that no skill took: what it may mean all the same, as a question.
+    /// "Lösch die Milch" may mean the "Hafermilch" on a list, but "Lösch den Timer" is for the timers first.
+    fn guess(&self, _intent: &str, _cx: &mut Cx) -> Option<Reply> {
+        None
+    }
     /// Carries out an action of a module (`modules/<id>/module.toml`) with its checked arguments. The values arrive as
     /// the plan checked them, not as a sentence: nothing is read again. `None`: this skill does not know the action.
     fn act(&self, _action: &str, _args: &crate::actions::Args, _cx: &mut Cx) -> Option<Reply> {
