@@ -3,6 +3,7 @@
 mod back;
 mod conflicts;
 mod crash;
+mod diff;
 mod direct;
 mod merged;
 mod random;

@@ -9,10 +9,10 @@
 mod act;
 mod spoken;
 
-use crate::denied::{about, exception, ruled_out};
+use crate::denied::{about, exception, ruled_out, unclear};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, HalfDay, Resolved, TimeError, TimeExpr};
+use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target};
 use serde_json::{json, Value};
 use spoken::Spoken;
@@ -93,6 +93,9 @@ struct Draft {
 fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     let norms = cx.utt.norms();
     let mut found = scan(&norms, cx.lang);
+    if let Some(why) = found.unclear {
+        return unclear(cx, why);
+    }
     if let Some(end) = ruled_out(cx) {
         // with the time ruled out it asks; what it is about stands behind the other time
         found.expr = TimeExpr::default();
@@ -199,7 +202,7 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         (_, false, true) => "created",
         (_, false, false) => "created_repeat",
     };
-    let every = cx.lang.messages.get(&format!("repeat.{}", if repeat.starts_with("days:") { "weekly" } else { repeat.as_str() }), &[]);
+    let every = at.repeat.as_ref().map(|r| r.spoken(cx.lang)).unwrap_or_default();
     let mut text = told(cx, &ring, key, &[("title", title), ("when", &when), ("repeat", &every)]);
     if let Some(app) = unreachable {
         text = format!("{} {text}", cx.msg(&format!("unreachable.{app}"), &[]));
@@ -330,6 +333,10 @@ fn delete_all(cx: &mut Cx) -> Reply {
 /// when this utterance answers one of the skill's own questions.
 fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -> Reply {
     let found = scan(&cx.utt.norms(), cx.lang);
+    if let Some(why) = found.unclear {
+        return unclear(cx, why);
+    }
+    let repeat = found.expr.repeat.as_ref().map(Repeat::code);
     if id.is_none() || cx.state.is_null() || expr.is_empty() {
         expr.merge(found.expr.clone());
     }
@@ -352,6 +359,10 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
         cx.ask("move.which", json!({ "time": expr }));
         return Reply::question(cx.msg("which_move", &[])).with_card(Card::Entries { title: cx.msg("card_title", &[]), items });
     };
+    // moving changes the time and not the days it repeats on
+    if repeat.is_some_and(|code| code != target.repeat) {
+        return unclear(cx, Unclear::Rhythm);
+    }
     let resolved = match resolve(&expr, &cx.now, HalfDay::Nearest) {
         Ok(r) => r,
         Err(error) => {
