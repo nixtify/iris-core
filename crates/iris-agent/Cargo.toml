@@ -1,6 +1,6 @@
 [package]
 name = "iris-agent"
-description = "The Iris agent loop: OpenAI-compatible providers with native tool calling, the tool loop with confirmation for risky tools, model tiers."
+description = "The Iris agent loop: OpenAI-compatible providers with native tool calling, the tool loop with confirmation for risky tools, routing with a reasoning level."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

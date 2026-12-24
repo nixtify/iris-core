@@ -17,7 +17,7 @@ fn turn(tool: &str, args: Value, refuses: bool, missing: &[&'static str]) -> (Va
     }
     let request = json!({
         "text": "Timer für 10 Minuten", "lang": "de", "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"standard": {"provider": {"kind": "open_router"}, "model": "std", "private": false}}},
+        "settings": {"mode": "only_ai", "model": {"provider": {"kind": "open_router"}, "model": "std"}, "thinking": "off"},
     });
     let result: Value = serde_json::from_str(&core.agent_turn(request.to_string())).unwrap();
     assert_eq!(result["kind"], "answer", "{result}");
