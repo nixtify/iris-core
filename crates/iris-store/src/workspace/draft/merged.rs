@@ -1,7 +1,7 @@
 //! What a draft deletes, and what it only merged. A note that went into another one is not lost as long as its words
 //! still stand there; the store looks for them, nobody has to be believed.
 
-use super::{changes, Named, OpenDraft};
+use super::{changes, standing, Named, OpenDraft};
 use crate::text::unix;
 use crate::workspace::{journal, DraftFault, Edit, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
@@ -49,6 +49,11 @@ impl OpenDraft {
                         None => r.name_of(line.table, old)?,
                     };
                     gone.push(Named { table: line.table, name, id: line.id });
+                }
+            }
+            for one in standing::gone(r, &self.step, &self.standing)? {
+                if !gone.contains(&one) {
+                    gone.push(one);
                 }
             }
             Ok(gone)
