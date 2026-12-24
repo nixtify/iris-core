@@ -161,6 +161,7 @@ pub struct Cx<'a> {
     pub(crate) restore: Vec<String>,
     pub(crate) lasting: Vec<serde_json::Value>,
     pub(crate) confirmed: bool,
+    pub(crate) first_half: bool,
     pub(crate) target: Option<&'a [String]>,
 }
 
@@ -182,6 +183,12 @@ impl Cx<'_> {
     /// things only: one that is gone is not replaced by another, whatever its name.
     pub fn target(&self) -> Option<&[String]> {
         self.target
+    }
+
+    /// Another request follows in the same sentence ("… und stell einen Timer"). A question now would drop that one, so what can
+    /// be said without asking is only said.
+    pub fn more_follows(&self) -> bool {
+        self.first_half
     }
 
     /// Park a question: the next utterance comes back to this skill as `intent`, with `state`.

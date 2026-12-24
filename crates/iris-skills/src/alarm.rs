@@ -190,7 +190,7 @@ fn set(cx: &mut Cx) -> Reply {
     };
     let z = resolved.at.to_zoned(cx.now.time_zone().clone());
     let reply = request(cx, resolved.at, (z.hour() as u8, z.minute() as u8), resolved.repeat);
-    if reply.error == Some(ONLY_NEXT_TIME) {
+    if reply.error == Some(ONLY_NEXT_TIME) && !cx.more_follows() {
         return offer_reminder(cx, resolved.at, &reply.text);
     }
     reply

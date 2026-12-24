@@ -12,7 +12,7 @@ mod spoken;
 use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
+use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target};
 use serde_json::{json, Value};
 use spoken::Spoken;
@@ -155,22 +155,31 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
     save(cx, &draft, &resolved)
 }
 
-/// The answer to a reminder that was offered in place of something else, such as an alarm the clock app cannot take.
+/// The answer to a reminder that was offered in place of something else, such as an alarm the clock app cannot take. It may
+/// name another time: "Ja, aber um 8" is the offered day at eight.
 fn create_offered(cx: &mut Cx) -> Option<Reply> {
     if cx.lang.dialog.is_no(&cx.utt.norm) {
         return Some(Reply::done(cx.lang.messages.get("cancelled", &[])));
     }
     // neither yes nor no: a new request, the offer is dropped
-    if !cx.lang.dialog.is_yes(&cx.utt.norm) {
-        return None;
-    }
+    let mut time = if cx.lang.dialog.is_yes(&cx.utt.norm) { TimeExpr::default() } else { about(cx, "accept")? };
     let at = jiff::Timestamp::from_millisecond(cx.state["at_ms"].as_i64()?).ok()?;
     let draft = Draft { title: cx.state["title"].as_str()?.to_string(), ..Draft::default() };
-    if at <= cx.now.timestamp() {
+    let offered = Resolved { at, date_only: false, assumed_half_day: false, repeat: None };
+    let resolved = if time.is_empty() {
+        offered
+    } else {
+        if time.day.is_none() && time.relative_secs.is_none() {
+            let day = at.to_zoned(cx.now.time_zone().clone()).date();
+            time.day = Some(DayRef::Date { day: day.day() as u8, month: day.month() as u8, year: Some(day.year()) });
+        }
+        resolve(&time, &cx.now, HalfDay::AsSaid).ok()?
+    };
+    if resolved.at <= cx.now.timestamp() {
         cx.ask("create.time", json!(Draft { awaiting: "time".into(), ..draft }));
         return Some(Reply::question(cx.msg("time_past", &[])));
     }
-    Some(save(cx, &draft, &Resolved { at, date_only: false, assumed_half_day: false, repeat: None }))
+    Some(save(cx, &draft, &resolved))
 }
 
 fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
@@ -263,7 +272,7 @@ fn list(cx: &mut Cx) -> Reply {
     let mut items = open(cx);
     let norms = cx.utt.norms();
     // "for tomorrow": only that day
-    if let Some(iris_core::time::DayRef::Offset(days)) = scan(&norms, cx.lang).expr.day {
+    if let Some(DayRef::Offset(days)) = scan(&norms, cx.lang).expr.day {
         let day = cx.now.date().checked_add(jiff::ToSpan::days(days as i64)).unwrap_or(cx.now.date());
         items.retain(|e| e.due_at.and_then(|d| jiff::Timestamp::from_millisecond(d).ok()).is_some_and(|t| t.to_zoned(cx.now.time_zone().clone()).date() == day));
     }

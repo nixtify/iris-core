@@ -138,3 +138,138 @@
 > Set an alarm for Friday at 7
 = kind question
 = alarms 0
+
+## a yes: Ja, erinnere mich
+> Weck mich am 24.12. um 7
+> Ja, erinnere mich
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Ja, erinnere mich stattdessen
+> Weck mich am 24.12. um 7
+> Ja, erinnere mich stattdessen
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Ja, mach das
+> Weck mich am 24.12. um 7
+> Ja, mach das
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Gerne
+> Weck mich am 24.12. um 7
+> Gerne
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Ja, gerne
+> Weck mich am 24.12. um 7
+> Ja, gerne
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Ja, dann erinnere mich bitte
+> Weck mich am 24.12. um 7
+> Ja, dann erinnere mich bitte
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Dann erinnere mich
+> Weck mich am 24.12. um 7
+> Dann erinnere mich
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Ja, mach eine Erinnerung
+> Weck mich am 24.12. um 7
+> Ja, mach eine Erinnerung
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes: Ja, erinnere mich am 24.12. um 7
+> Weck mich am 24.12. um 7
+> Ja, erinnere mich am 24.12. um 7
+= reminder "Wecker" 2026-12-24T07:00
+= count reminder 1
+
+## a yes, English: Yes, remind me
+@lang en
+> Wake me on December 24 at 7
+> Yes, remind me
+= reminder "Alarm" 2026-12-24T07:00
+= count reminder 1
+
+## a yes, English: Yes, remind me instead
+@lang en
+> Wake me on December 24 at 7
+> Yes, remind me instead
+= reminder "Alarm" 2026-12-24T07:00
+= count reminder 1
+
+## a yes, English: Yes, do that
+@lang en
+> Wake me on December 24 at 7
+> Yes, do that
+= reminder "Alarm" 2026-12-24T07:00
+= count reminder 1
+
+## a yes, English: Sure
+@lang en
+> Wake me on December 24 at 7
+> Sure
+= reminder "Alarm" 2026-12-24T07:00
+= count reminder 1
+
+## a yes, English: Yes please
+@lang en
+> Wake me on December 24 at 7
+> Yes please
+= reminder "Alarm" 2026-12-24T07:00
+= count reminder 1
+
+## a yes with another time keeps the day
+> Weck mich am 24.12. um 7
+> Ja, aber um 8
+= reminder "Wecker" 2026-12-24T08:00
+
+## a yes with another time keeps the day, English
+@lang en
+> Wake me on December 24 at 7
+> Yes, but at 8
+= reminder "Alarm" 2026-12-24T08:00
+
+## a reminder about something is a new request
+> Weck mich am 24.12. um 7
+> Erinnere mich um 18 Uhr an Tee
+= reminder "Tee" 2026-11-10T18:00
+= count reminder 1
+
+# ---- another request in the same sentence is not lost ----
+
+## a timer
+> Weck mich am Freitag um 7 und stell einen Timer auf 5 Minuten
+< Ich habe keinen gestellt.
+= count timer 1
+= alarms 0
+
+## a reminder
+> Weck mich am 24.12. um 7 Uhr und erinnere mich um 8 an Tee
+< Ich habe keinen gestellt.
+= reminder "Tee" 2026-11-10T20:00
+= count reminder 1
+= alarms 0
+
+## the alarm is the second one: it can still offer
+> Stell einen Timer auf 5 Minuten und weck mich am Freitag um 7
+< Soll ich dich stattdessen am Freitag um 7:00 Uhr erinnern?
+> Ja
+= count timer 1
+= reminder "Wecker" 2026-11-13T07:00
+
+## English
+@lang en
+> Wake me on Friday at 7 and set a timer for 5 minutes
+< I have not set one.
+= count timer 1
+= alarms 0
