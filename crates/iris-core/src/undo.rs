@@ -58,18 +58,49 @@ pub(crate) fn changes(journal: &Journal, store: &dyn Store) -> Vec<Change> {
         .collect()
 }
 
-/// The entries of `journal` as they are to be put back at `now_ms`; `None`: there was none. The error is the entry that
-/// cannot go back any more. Then nothing is put back.
-pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Box<Entry>> {
+/// An action that nobody can take back, for the model: its id as `did`, beside what tells it from others.
+pub(crate) fn lasting(action: &str, facts: Value) -> Value {
+    let mut fact = json!({"did": action});
+    for (name, value) in facts.as_object().into_iter().flatten().filter(|(_, value)| !value.is_null()) {
+        fact[name] = value.as_str().map_or_else(|| value.clone(), |text| cut(text).into());
+    }
+    fact
+}
+
+/// Why an entry cannot go back.
+pub(crate) enum Blocked {
+    /// Somebody else has changed or deleted it since: the person in the app, or the phone when it rang.
+    Changed(Box<Entry>),
+    /// A timer sequence that has gone on.
+    MovedOn(Box<Entry>),
+}
+
+/// The entries of `journal` as they are to be put back at `now_ms`; `None`: there was none. When one of them cannot go
+/// back, nothing is put back.
+pub(crate) fn earlier(journal: &Journal, store: &dyn Store, now_ms: i64) -> Result<Vec<(String, Option<Entry>)>, Blocked> {
     let back = |t: &Trace| match &t.before {
         Some(before) if before.sequence.is_some() => {
             let entry = if t.moved { None } else { sequence_back(before.clone(), t.after.as_ref(), store.get(&t.id), t.since_ms, now_ms) };
-            let entry = entry.ok_or_else(|| Box::new(before.clone()))?;
+            let entry = entry.ok_or_else(|| Blocked::MovedOn(Box::new(before.clone())))?;
             Ok((t.id.clone(), Some(entry)))
         }
-        before => Ok((t.id.clone(), before.clone())),
+        before => match changed_by_others(t, store.get(&t.id)) {
+            Some(entry) => Err(Blocked::Changed(Box::new(entry))),
+            None => Ok((t.id.clone(), before.clone())),
+        },
     };
     journal.iter().map(back).collect()
+}
+
+/// The entry, when it is no longer as the step has left it. Putting it back would take that change along. One that the
+/// step made and that is gone by now needs nothing.
+fn changed_by_others(t: &Trace, now: Option<Entry>) -> Option<Entry> {
+    // a sequence that the step made goes on by itself
+    let runs_on = t.after.as_ref().is_some_and(|after| after.sequence.is_some());
+    if runs_on || now == t.after || now.is_none() && t.before.is_none() {
+        return None;
+    }
+    now.or_else(|| t.after.clone())
 }
 
 /// A timer sequence goes on by itself, so the time it had when it was changed may have passed by now. A change to it is
@@ -106,7 +137,11 @@ pub(crate) fn in_the_way(entry: &Entry) -> Value {
 }
 
 fn title(entry: &Entry) -> String {
-    entry.title.chars().take(TITLE_CHARS).collect()
+    cut(&entry.title)
+}
+
+fn cut(text: &str) -> String {
+    text.chars().take(TITLE_CHARS).collect()
 }
 
 /// `undone` names the entries of `changes`, `more` counts those not named. `rings`: what became of the alerts of those

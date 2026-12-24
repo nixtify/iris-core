@@ -132,6 +132,20 @@ list_and = "and"
 
 [messages]
 undone = "Okay, undone."
+cannot_undo = "I can't take that back: {what}. I changed nothing."
+undone_except = "This stays, though: {what}."
+undo_changed_since = "That has changed since, so I leave it as it is."
+# what cannot be taken back, by the family of its action
+"lasting.alarm" = "the alarm"
+"lasting.calendar" = "the event"
+"lasting.task" = "the task"
+"lasting.notification" = "the message"
+"lasting.call" = "the call"
+"lasting.search" = "the web search"
+"lasting.stopwatch" = "the stopwatch"
+"lasting.device" = "the phone setting"
+"lasting.memory" = "what I remembered or forgot"
+"lasting.other" = "what happened on the phone"
 undo_failed = "Undo failed."
 undo_moved_on = "I can no longer take that back: the step is over by now."
 # added when a timer or reminder is back, but the phone will not ring for it, or not on time

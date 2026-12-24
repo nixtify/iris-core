@@ -435,17 +435,18 @@ impl Engine {
         let tz = TimeZone::get(&self.host.zone()).unwrap_or(TimeZone::UTC);
         let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(tz);
         let recording = RecordingStore::new(self.store.as_ref());
-        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
+        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, target: self.target.as_deref() };
         let handled = call(reg.skill.as_ref(), &mut cx);
         let asked = cx.ask.take();
         let restore = std::mem::take(&mut cx.restore);
+        let lasting = std::mem::take(&mut cx.lasting);
         drop(cx);
         let journal = recording.into_journal();
         let mut reply = handled?;
         reply.skill = reg.manifest.id.clone();
         reply.intent = intent.to_string();
         let step = self.step.unwrap_or_else(|| self.steps.begin());
-        self.steps.add(step, now_ms, journal, restore);
+        self.steps.add(step, now_ms, journal, restore, lasting);
         if let Some((next, state)) = asked {
             reply.kind = ReplyKind::Question;
             self.pending = Some(Pending { skill: index, intent: next, state, at_ms: now_ms });

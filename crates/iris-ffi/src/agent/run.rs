@@ -6,6 +6,7 @@ use super::{reads, AgentSlot};
 use crate::Phone;
 use iris_agent::{Executor, Prepared};
 use iris_core::actions::{registry, Action, Checked};
+use iris_core::tool::Risk;
 use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -71,7 +72,13 @@ impl Run<'_> {
     fn carry_out(&self, action: &Checked, consent: Option<&str>, step: impl FnOnce(&Engine) -> StepId) -> Value {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
         if def.exec == "host" {
-            return call(self.phone, action, consent);
+            let result = call(self.phone, action, consent);
+            if result["ok"] == json!(true) && def.risk != Risk::Read {
+                let mut engine = self.engine.lock().unwrap();
+                let step = step(&engine);
+                engine.did(step, &action.id, &action.args);
+            }
+            return result;
         }
         // the tool loop carries out an action that needs confirmation only after the user said yes: the skill does
         // not ask a second time

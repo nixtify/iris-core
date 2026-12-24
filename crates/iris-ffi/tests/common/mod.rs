@@ -24,6 +24,8 @@ pub struct World {
     /// The phone plans no alert: `schedule` answers false.
     pub refuses_alerts: bool,
     pub entries: Vec<Value>,
+    /// What the core has the phone keep (`Host::keep`), by key.
+    pub kept: std::collections::BTreeMap<String, String>,
     pub calls: Vec<(String, Value)>,
     /// The `consent` of each of `calls`.
     pub consents: Vec<Option<String>>,
@@ -119,8 +121,8 @@ impl Phone for Fake {
     fn zone(&self) -> String {
         "Europe/Berlin".into()
     }
-    fn setting(&self, _key: String) -> Option<String> {
-        None
+    fn setting(&self, key: String) -> Option<String> {
+        self.0.lock().unwrap().kept.get(&key).cloned()
     }
     fn schedule(&self, _entry: String) -> bool {
         !self.0.lock().unwrap().refuses_alerts
@@ -177,7 +179,13 @@ impl Phone for Fake {
     fn show_alarms(&self) -> bool {
         self.can()
     }
-    fn keep(&self, _key: String, _value: Option<String>) {}
+    fn keep(&self, key: String, value: Option<String>) {
+        let kept = &mut self.0.lock().unwrap().kept;
+        match value {
+            Some(value) => kept.insert(key, value),
+            None => kept.remove(&key),
+        };
+    }
     fn device(&self, action: String) -> String {
         self.0.lock().unwrap().device.push(serde_json::from_str(&action).unwrap());
         if self.can() { json!({"ok": true}) } else { json!({"ok": false, "error": "missing"}) }.to_string()

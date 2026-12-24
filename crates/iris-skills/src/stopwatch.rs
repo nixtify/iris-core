@@ -38,6 +38,7 @@ impl Skill for Stopwatch {
         // a start in the future means the clock was set back: the stopwatch cannot know how long it ran
         let mut started = cx.host.setting(STARTED).and_then(|v| v.parse::<i64>().ok()).filter(|t| *t <= now);
         let mut elapsed = cx.host.setting(ELAPSED).and_then(|v| v.parse::<i64>().ok()).unwrap_or(0).max(0);
+        let before = (started, elapsed);
         match intent {
             "start" => {
                 if started.is_none() {
@@ -55,6 +56,9 @@ impl Skill for Stopwatch {
             }
             "read" => {}
             _ => return None,
+        }
+        if (started, elapsed) != before {
+            cx.lasting(&format!("stopwatch.{intent}"), json!({}));
         }
         cx.host.keep(STARTED, started.map(|t| t.to_string()).as_deref());
         cx.host.keep(ELAPSED, Some(&elapsed.to_string()));

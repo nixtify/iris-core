@@ -171,3 +171,55 @@ fn a_turn_that_writes_and_takes_back_means_the_request_before() {
     assert_eq!(r["done"][2]["result"]["error"], "nothing_to_undo", "{r}");
     assert_eq!(titles(&fake), ["Tee"]);
 }
+
+#[test]
+fn a_call_stays_the_last_request_also_after_its_yes() {
+    // (together with an entry in one request)
+    for together in [false, true] {
+        let (core, fake) = setup_with(Vec::new(), true);
+        let call = ("call_start", json!({"contact": "Alex"}));
+        let made = if together { vec![item("Milch"), call] } else { vec![call] };
+        if !together {
+            request(&core, &fake, &[item("Milch")]);
+        }
+        fake.replies(vec![calls(&made), text("Gut.")]);
+        assert_eq!(say(&core, "Bitte", &[])["kind"], "confirm");
+        assert_eq!(yes(&core)["kind"], "answer");
+        let result = undo(&core, &fake);
+        let stays = json!([{"did": "call.start", "contact": "Alex"}]);
+        assert_eq!(result["not_undone"], stays, "{result}");
+        if together {
+            assert_eq!((&result["ok"], &result["undone"][0]["title"]), (&json!(true), &json!("Milch")));
+            assert_eq!(titles(&fake), [""; 0]);
+        } else {
+            assert_eq!(result, json!({"ok": false, "error": "cannot_undo", "not_undone": stays}));
+            assert_eq!(titles(&fake), ["Milch"]);
+        }
+    }
+}
+
+#[test]
+fn what_the_phone_refused_or_only_looked_up_is_not_the_last_change() {
+    let (core, fake) = setup_with(Vec::new(), true);
+    request(&core, &fake, &[item("Milch")]);
+    request(&core, &fake, &[("lyrics_show", json!({"song": "Yesterday"}))]);
+    // also when the user had to agree to the service first
+    fake.on_prepare(|action, _| if action == "lyrics.show" { json!({"ask": true}) } else { json!({}) });
+    assert_eq!(request(&core, &fake, &[("lyrics_show", json!({"song": "Yesterday"}))])["kind"], "confirm");
+    assert_eq!(yes(&core)["done"][0]["result"]["ok"], true);
+    fake.on_call(|_, _| json!({"ok": false, "error": "not_found"}));
+    request(&core, &fake, &[("app_open", json!({"app": "Musik"}))]);
+    assert_eq!(undone(&core, &fake), ["Milch"]);
+}
+
+#[test]
+fn a_call_after_a_spoken_yes_belongs_to_the_request_that_asked() {
+    let (core, fake) = setup_with(Vec::new(), true);
+    fake.replies(vec![calls(&[item("Milch"), ("call_start", json!({"contact": "Alex"}))])]);
+    let asked = say(&core, "Setz Milch auf die Liste und ruf Alex an", &[]);
+    fake.replies(vec![agrees(&asked["id"], "call_start"), text("Gut.")]);
+    let r = say(&core, "Ja, ruf Alex an", &[]);
+    assert_eq!(r["done"][0]["result"]["ok"], true, "{r}");
+    let result = undo(&core, &fake);
+    assert_eq!((&result["undone"][0]["title"], &result["not_undone"][0]["did"]), (&json!("Milch"), &json!("call.start")), "{result}");
+}

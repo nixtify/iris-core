@@ -588,7 +588,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `music.playing` | `title, artist?` | `no_title`; `unavailable` with `may_need_permission: "notifications"` |
 | `notification.read` | `notifications`: `[{from, text}]`, at most 10; `more`: how many are left out | |
 | `notification.reply` | `to`, `confirmed: false` | `not_found`, after an `id` with the `choices` there are; `ambiguous` with `choices`: `[{id, from, app, text?}]`, at most 20, `more` |
-| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true` | `nothing_to_undo`, `setting_not_restored`, `moved_on` or `changed_since` with `kind, title` |
+| `entry.undo` | `undone`: `[{kind, title, was}]` (`created`, `deleted`, `changed`), with `will_ring: false` or `may_ring_late` where it applies, at most 10, `more`; `phone_settings: true`; `not_undone`: `[{did, …}]`, what stays | `nothing_to_undo`, `cannot_undo` with `not_undone`, `setting_not_restored`, `moved_on` or `changed_since` with `kind, title` |
 
 #### Inventory: everything Iris does today, and how the assistant reaches it
 
@@ -670,9 +670,19 @@ back. What a request changed can be taken back for ten minutes after its last ch
 - **Across a confirmation.** What is done after the yes, ticked or said in a later turn, belongs to the request that
   asked, and so does what the model still does after a no. If a later request has changed or taken back something by then,
   the yes begins a step of its own.
-- **All or nothing.** An entry that cannot go back (`moved_on`) keeps the whole step from going back, and the step stays
-  the next one to be taken back.
-- What the app carries out by itself (`exec = "host"`) has no way back and is no part of a step.
+- **All or nothing.** An entry that cannot go back keeps the whole step from going back: a timer sequence that went on
+  (`moved_on`), or an entry that is no longer as the step left it, because the user changed or deleted it in the app or
+  because it rang (`changed_since`). Nothing of the user's own is ever deleted along.
+- **Always the last request.** What has no way back is a part of the step too: an alarm in the clock app, a message, an
+  event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
+  its risk is `read`. A step of nothing else changes nothing: the error is `cannot_undo`, and `not_undone` names what
+  stays (`[{did, …}]`: the action, with what tells it from others). When the request did other things as well, those go back and
+  `not_undone` stands beside `undone`.
+- **An older request is never taken in its place.** A step that cannot go back, or of which nothing is left
+  (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant until its ten minutes are over.
+- What the app does without the core, such as an answer of its own local mode, is not known here.
+
+A skill that does something for which the host gives no way back says so with `Cx::lasting`.
 
 ## Memory (`iris-cloud::memory`)
 

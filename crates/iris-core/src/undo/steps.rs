@@ -5,6 +5,7 @@ use super::{Journal, Trace};
 use crate::entry::Entry;
 use crate::sequence::Moved;
 use crate::store::Touched;
+use serde_json::Value;
 
 /// One request. A later one is greater.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -18,6 +19,8 @@ pub(crate) struct Step {
     pub journal: Journal,
     /// Settings of the phone, as tokens for `Host::restore`, oldest first.
     pub restore: Vec<String>,
+    /// What it did that nobody can take back ([`super::lasting`]).
+    pub lasting: Vec<Value>,
 }
 
 /// The steps that can still be taken back; the one that changed something last stands last.
@@ -43,22 +46,23 @@ impl Steps {
     }
 
     /// Adds a change made at `now_ms` to what `step` did before.
-    pub fn add(&mut self, step: StepId, now_ms: i64, touched: Vec<Touched>, restore: Vec<String>) {
-        if touched.is_empty() && restore.is_empty() {
+    pub fn add(&mut self, step: StepId, now_ms: i64, touched: Vec<Touched>, restore: Vec<String>, lasting: Vec<Value>) {
+        if touched.is_empty() && restore.is_empty() && lasting.is_empty() {
             return;
         }
         self.last = Some(step);
         self.changes += 1;
         let mut changed = match self.kept.iter().position(|s| s.id == step) {
             Some(at) => self.kept.remove(at),
-            None => Step { id: step, at: now_ms, journal: Vec::new(), restore: Vec::new() },
+            None => Step { id: step, at: now_ms, journal: Vec::new(), restore: Vec::new(), lasting: Vec::new() },
         };
         changed.at = now_ms;
         changed.restore.extend(restore);
+        changed.lasting.extend(lasting);
         for t in touched {
             note(&mut changed.journal, t, now_ms, self.changes);
         }
-        if !changed.journal.is_empty() || !changed.restore.is_empty() {
+        if !changed.journal.is_empty() || !changed.restore.is_empty() || !changed.lasting.is_empty() {
             self.kept.push(changed);
         }
     }

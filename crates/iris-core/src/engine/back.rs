@@ -1,12 +1,12 @@
 //! One request is one step, and "undo" takes back a whole step.
 
 use super::Engine;
-use crate::entry::EntryKind;
+use crate::entry::{Entry, EntryKind};
 use crate::lang::LangPack;
 use crate::reply::Reply;
 use crate::ring;
-use crate::undo::{self, StepId};
-use serde_json::json;
+use crate::undo::{self, Blocked, StepId};
+use serde_json::{json, Map, Value};
 
 impl Engine {
     /// Begins a request that carries out several actions, such as a turn of the agent. One that changes nothing needs
@@ -30,24 +30,43 @@ impl Engine {
         done
     }
 
-    /// Takes back the latest step, all of it or nothing. The request that asks for it is not meant, whatever it has
-    /// changed itself by then.
+    /// The host has carried out one of its own actions as a part of `step`, and gives no way to take it back. `args` are
+    /// those of the call.
+    pub fn did(&mut self, step: StepId, action: &str, args: &Map<String, Value>) {
+        let now_ms = self.host.now_ms();
+        self.steps.add(step, now_ms, Vec::new(), Vec::new(), vec![undo::lasting(action, Value::Object(args.clone()))]);
+    }
+
+    /// Takes back the latest step, all of it or nothing. What nobody can take back stays and is named; when the step did
+    /// nothing else, nothing changes: an older step is never taken in its place. The request that asks for it is not
+    /// meant, whatever it has changed itself by then.
     pub(super) fn take_back(&mut self, lang: &LangPack, now_ms: i64) -> Reply {
         self.steps.forget(now_ms, self.undo_ttl_ms);
+        let nothing = || Reply::done(lang.messages.get("nothing_to_undo", &[])).with_error("nothing_to_undo", json!({}));
         let Some(step) = self.steps.latest(self.step) else {
-            return Reply::done(lang.messages.get("nothing_to_undo", &[])).with_error("nothing_to_undo", json!({}));
+            return nothing();
         };
+        let changed = |entry: &Entry| Reply::failed(lang.messages.get("undo_changed_since", &[])).with_error("changed_since", undo::in_the_way(entry));
         if let Some(entry) = self.steps.changed_since(step) {
-            return Reply::failed(lang.messages.get("undo_failed", &[])).with_error("changed_since", undo::in_the_way(entry));
+            return changed(entry);
         }
         let earlier = match undo::earlier(&step.journal, self.store.as_ref(), now_ms) {
             Ok(entries) => entries,
-            Err(entry) => return Reply::failed(lang.messages.get("undo_moved_on", &[])).with_error("moved_on", undo::in_the_way(&entry)),
+            Err(Blocked::Changed(entry)) => return changed(&entry),
+            Err(Blocked::MovedOn(entry)) => return Reply::failed(lang.messages.get("undo_moved_on", &[])).with_error("moved_on", undo::in_the_way(&entry)),
         };
         let changes = undo::changes(&step.journal, self.store.as_ref());
+        if changes.is_empty() && step.restore.is_empty() {
+            if step.lasting.is_empty() {
+                // a timer that was set has rung and is gone
+                return nothing();
+            }
+            let what = lasting_words(lang, &step.lasting);
+            return Reply::failed(lang.messages.get("cannot_undo", &[("what", &what)])).with_error("cannot_undo", json!({"not_undone": step.lasting}));
+        }
         let id = step.id();
         let by = self.step.unwrap_or_else(|| self.steps.begin());
-        let restore = self.steps.take(id, by).map(|step| step.restore).unwrap_or_default();
+        let (restore, lasting) = self.steps.take(id, by).map(|step| (step.restore, step.lasting)).unwrap_or_default();
         let mut rings = Vec::new();
         let mut restored = true;
         for token in restore.iter().rev() {
@@ -67,13 +86,32 @@ impl Engine {
                 }
             }
         }
-        let data = undo::data(changes, &rings, !restore.is_empty());
+        let mut data = undo::data(changes, &rings, !restore.is_empty());
+        if !lasting.is_empty() {
+            data["not_undone"] = json!(lasting);
+        }
         let told = |key: &str| undo::worst(&rings).told(lang.messages.get(key, &[]), |key| lang.messages.get(key, &[]));
-        if restored {
-            Reply::done(told("undone")).with_data(data)
-        } else {
+        if !restored {
             // the entries are back as they were, the phone's setting is not
-            Reply::failed(told("undo_failed")).with_error("setting_not_restored", data)
+            return Reply::failed(told("undo_failed")).with_error("setting_not_restored", data);
+        }
+        let mut text = told("undone");
+        if !lasting.is_empty() {
+            text = format!("{text} {}", lang.messages.get("undone_except", &[("what", &lasting_words(lang, &lasting))]));
+        }
+        Reply::done(text).with_data(data)
+    }
+}
+
+/// What cannot be taken back, in the words of the language: "der Wecker, der Anruf".
+fn lasting_words(lang: &LangPack, lasting: &[Value]) -> String {
+    let mut words: Vec<String> = Vec::new();
+    for fact in lasting {
+        let family = fact["did"].as_str().and_then(|action| action.split('.').next()).unwrap_or_default();
+        let word = lang.messages.find(&format!("lasting.{family}")).unwrap_or_else(|| lang.messages.get("lasting.other", &[]));
+        if !words.contains(&word) {
+            words.push(word);
         }
     }
+    words.join(", ")
 }

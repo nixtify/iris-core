@@ -3,7 +3,7 @@
 
 use iris_cli::Session;
 use iris_core::actions::registry;
-use iris_core::{ReplyKind, StepId};
+use iris_core::{Entry, EntryKind, ReplyKind, StepId};
 use jiff::Zoned;
 use serde_json::{json, Value};
 
@@ -236,4 +236,192 @@ fn an_extension_goes_off_what_is_left_after_a_pause_was_taken_back() {
     // ten minutes were left without the extension, however long the pause was
     assert_eq!(undo(&mut s)["ok"], true);
     assert_eq!(left(&s), 10 * MINUTE);
+}
+
+/// The user changes an entry in the app, without Iris.
+fn in_the_app(s: &Session, title: &str, change: impl FnOnce(&mut Entry)) {
+    let mut entry = s.store.all(None).into_iter().find(|e| e.title == title).unwrap();
+    change(&mut entry);
+    s.store.put(entry);
+}
+
+#[test]
+fn a_repeated_request_is_a_step_of_its_own() {
+    for (code, said, again, undo) in [("de", "Stell einen Timer auf 5 Minuten", "Wiederhole das", "Rückgängig"), ("en", "Set a timer for 5 minutes", "Do that again", "Undo that")] {
+        let mut s = session();
+        s.lang = code.into();
+        s.say(said);
+        s.say(again);
+        assert_eq!(titles(&s).len(), 2, "{again}");
+        assert_eq!(s.say(undo).kind, ReplyKind::Done);
+        assert_eq!(titles(&s).len(), 1, "{again}: only the repeated one goes back");
+    }
+}
+
+#[test]
+fn what_has_no_way_back_is_named_and_nothing_older_goes_back() {
+    let task = |s: &mut Session| {
+        s.host.0.lock().unwrap().settings.insert("reminder.destination".into(), "tasks".into());
+    };
+    for (code, before, said, undo, action, names) in [
+        ("de", "Setz Milch auf die Einkaufsliste", "Weck mich um 7", "Rückgängig", "alarm.set", "der Wecker"),
+        ("de", "Setz Milch auf die Einkaufsliste", "Erinnere mich morgen um 8 an Müll", "Rückgängig", "task.create", "die Aufgabe"),
+        ("de", "Setz Milch auf die Einkaufsliste", "Starte die Stoppuhr", "Rückgängig", "stopwatch.start", "die Stoppuhr"),
+        ("en", "Add milk to my shopping list", "Wake me up at 7", "Undo that", "alarm.set", "the alarm"),
+    ] {
+        let mut s = session();
+        s.lang = code.into();
+        task(&mut s);
+        s.say(before);
+        let there = s.store.all(None);
+        assert_eq!(there.len(), 1, "{before}");
+        assert_eq!(s.say(said).kind, ReplyKind::Done, "{said}");
+        // said twice, it is still the last request that is meant
+        for _ in 0..2 {
+            let r = s.say(undo);
+            assert_eq!((r.kind, r.error), (ReplyKind::Failed, Some("cannot_undo")), "{said}: {}", r.text);
+            assert!(r.text.contains(names), "{said}: {}", r.text);
+            assert_eq!(r.data.unwrap()["not_undone"][0]["did"], action, "{said}");
+            assert_eq!(s.store.all(None), there, "{said}");
+        }
+        // after its ten minutes the request before is just as old
+        later(&s, 11 * MINUTE);
+        assert_eq!(s.say(undo).error, Some("nothing_to_undo"));
+        assert_eq!(s.store.all(None), there, "{said}");
+    }
+}
+
+#[test]
+fn the_rest_of_a_request_goes_back_and_what_stays_is_named() {
+    let mut s = session();
+    s.say("Weck mich um 7 und setz Milch auf die Einkaufsliste");
+    assert_eq!(titles(&s), ["Milch"]);
+    let r = s.say("Rückgängig");
+    assert_eq!((r.kind, r.text.as_str()), (ReplyKind::Done, "Okay, rückgängig gemacht. Das bleibt aber: der Wecker."));
+    assert_eq!(r.data.unwrap()["not_undone"], json!([{"did": "alarm.set", "time": "07:00"}]));
+    assert_eq!(titles(&s), [""; 0]);
+    assert_eq!(s.say("Rückgängig").error, Some("nothing_to_undo"), "the alarm was named already");
+}
+
+#[test]
+fn a_change_of_the_phone_without_a_way_back_is_named_too() {
+    // the phone's own actions, as the host reports them
+    let mut s = session();
+    let first = s.engine.begin_step();
+    add(&mut s, first, "Milch");
+    let step = s.engine.begin_step();
+    let long = "sehr ".repeat(60);
+    s.engine.did(step, "call.start", json!({"contact": "Alex", "note": long, "none": null}).as_object().unwrap());
+    let said = undo(&mut s);
+    assert_eq!((&said["error"], &said["not_undone"][0]["contact"]), (&json!("cannot_undo"), &json!("Alex")));
+    assert_eq!(said["not_undone"][0]["note"].as_str().unwrap().chars().count(), 80, "long texts are cut");
+    assert!(said["not_undone"][0].get("none").is_none());
+    assert_eq!(titles(&s), ["Milch"]);
+    // two calls are one kind of thing to name in a sentence
+    s.engine.did(step, "call.start", json!({"contact": "Kim"}).as_object().unwrap());
+    let r = s.say("Rückgängig");
+    assert_eq!(r.text, "Das kann ich nicht zurücknehmen: der Anruf. Ich habe nichts geändert.");
+    assert_eq!(r.data.unwrap()["not_undone"].as_array().unwrap().len(), 2);
+    // a setting that can go back does, and what the language has no word for is named in general
+    s.engine.did(step, "music.control", json!({"action": "next"}).as_object().unwrap());
+    act(&mut s, step, "device.volume", json!({"change": "set", "percent": 20}));
+    let r = s.say("Rückgängig");
+    assert_eq!(r.text, "Okay, rückgängig gemacht. Das bleibt aber: der Anruf, was dabei am Handy passiert ist.");
+    assert_eq!(r.data.unwrap()["phone_settings"], true);
+    assert_eq!(titles(&s), ["Milch"]);
+    // it is the last thing that happened: a yes to the first request begins a new step
+    let new = s.engine.begin_step();
+    assert_eq!(s.engine.go_on(first, new), new);
+}
+
+#[test]
+fn a_stopwatch_that_goes_on_as_before_is_no_change() {
+    let mut s = session();
+    s.say("Starte die Stoppuhr");
+    later(&s, 11 * MINUTE);
+    s.say("Setz Milch auf die Einkaufsliste");
+    s.say("Starte die Stoppuhr");
+    assert_eq!(s.say("Rückgängig").kind, ReplyKind::Done);
+    assert_eq!(titles(&s), [""; 0]);
+}
+
+#[test]
+fn what_the_user_changed_in_the_app_stays() {
+    // made by Iris, then extended, ticked off
+    let mut s = session();
+    s.say("Notiz: Kuchen backen");
+    in_the_app(&s, "Kuchen backen", |e| e.title = "Kuchen backen mit drei Eiern".into());
+    let r = s.say("Rückgängig");
+    assert_eq!((r.kind, r.error), (ReplyKind::Failed, Some("changed_since")), "{}", r.text);
+    assert_eq!(r.text, "Das hat sich seitdem geändert, deshalb lasse ich es, wie es ist.");
+    assert_eq!(titles(&s), ["Kuchen backen mit drei Eiern"]);
+
+    let mut s = session();
+    s.say("Setz Milch auf die Einkaufsliste");
+    in_the_app(&s, "Milch", |e| e.pending = false);
+    assert_eq!(s.say("Rückgängig").error, Some("changed_since"));
+
+    // changed by Iris, then in the app: neither change is lost
+    let mut s = session();
+    s.say("Erinnere mich um 18 Uhr an Oma");
+    s.say("Verschiebe die Erinnerung Oma auf 20 Uhr");
+    in_the_app(&s, "Oma", |e| e.title = "Oma anrufen".into());
+    let there = s.store.all(None);
+    assert_eq!(s.say("Rückgängig").error, Some("changed_since"));
+    assert_eq!(s.store.all(None), there);
+
+    // changed by Iris, then deleted in the app: it does not come back
+    let id = there[0].id.clone();
+    s.store.delete(&id);
+    assert_eq!(s.say("Rückgängig").error, Some("changed_since"));
+    assert_eq!(titles(&s), [""; 0]);
+}
+
+#[test]
+fn all_of_a_request_stays_when_the_user_changed_one_of_its_entries() {
+    let mut s = session();
+    let step = s.engine.begin_step();
+    add(&mut s, step, "Milch");
+    act(&mut s, step, "note.add", json!({"text": "Idee"}));
+    in_the_app(&s, "Idee", |e| e.title = "Idee für den Garten".into());
+    assert_eq!(undo(&mut s), json!({"ok": false, "error": "changed_since", "kind": "note", "title": "Idee für den Garten"}));
+    assert_eq!(titles(&s), ["Idee für den Garten", "Milch"]);
+}
+
+#[test]
+fn what_is_gone_already_is_nothing_to_undo_and_nothing_older_goes_back() {
+    let mut s = session();
+    s.say("Setz Milch auf die Einkaufsliste");
+    s.say("Stell einen Nudeltimer auf 1 Minute");
+    let timer = s.store.all(Some(EntryKind::Timer)).remove(0);
+    later(&s, MINUTE);
+    s.engine.fired(&timer.id);
+    for _ in 0..2 {
+        assert_eq!(s.say("Rückgängig").error, Some("nothing_to_undo"));
+        assert_eq!(titles(&s), ["Milch"]);
+    }
+}
+
+#[test]
+fn a_reminder_that_went_to_two_apps_is_named_in_both() {
+    let mut s = session();
+    s.host.0.lock().unwrap().settings.insert("reminder.destination".into(), "both".into());
+    s.say("Setz Milch auf die Einkaufsliste");
+    s.say("Erinnere mich morgen um 8 an Müll");
+    let r = s.say("Rückgängig");
+    assert_eq!(r.data.unwrap()["not_undone"], json!([{"did": "task.create", "title": "Müll"}, {"did": "calendar.event", "title": "Müll"}]));
+    assert_eq!(r.text, "Das kann ich nicht zurücknehmen: die Aufgabe, der Termin. Ich habe nichts geändert.");
+    assert_eq!(titles(&s), ["Milch"]);
+}
+
+#[test]
+fn a_sequence_that_a_request_made_goes_back_although_it_has_gone_on() {
+    let mut s = session();
+    cooking(&mut s);
+    let timer = s.store.all(None).remove(0);
+    later(&s, 10 * MINUTE);
+    s.engine.fired(&timer.id);
+    assert_ne!(s.store.all(None), [timer], "the second step runs");
+    assert_eq!(names(&undo(&mut s)), [("Kochen", "created")]);
+    assert_eq!(titles(&s), [""; 0]);
 }

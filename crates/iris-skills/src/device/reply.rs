@@ -151,7 +151,10 @@ pub(super) fn confirm(cx: &mut Cx) -> Option<Reply> {
 /// Hands `message` to the app of the notification `key` from `to`; whether it arrives, that app alone knows.
 fn send_reply(cx: &mut Cx, key: &str, to: &str, message: &str) -> Reply {
     match cx.host.reply_to(key, message) {
-        Ok(()) => Reply::done(cx.msg("replied", &[])).with_data(json!({"to": to, "confirmed": false})),
+        Ok(()) => {
+            cx.lasting("notification.reply", json!({"to": to}));
+            Reply::done(cx.msg("replied", &[])).with_data(json!({"to": to, "confirmed": false}))
+        }
         Err(HostError::Unavailable) => Reply::failed(cx.msg("reply_gone", &[])).with_error("not_found", json!({"to": to})),
         Err(error) => Reply::failed(cx.msg("reply_failed", &[])).with_error(data::host_error(&error), json!({"to": to})),
     }

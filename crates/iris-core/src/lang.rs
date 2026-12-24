@@ -259,6 +259,11 @@ pub struct Messages(pub HashMap<String, String>);
 
 impl Messages {
     /// The text for `key` with its placeholders filled. A missing key yields the key itself, so a gap is visible, not silent.
+    /// The message as it stands, `None` when the language has none of that name.
+    pub fn find(&self, key: &str) -> Option<String> {
+        self.0.get(key).cloned()
+    }
+
     pub fn get(&self, key: &str, args: &[(&str, &str)]) -> String {
         let mut out = self.0.get(key).cloned().unwrap_or_else(|| format!("⟨{key}⟩"));
         for (name, value) in args {

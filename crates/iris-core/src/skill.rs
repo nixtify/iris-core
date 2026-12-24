@@ -159,6 +159,7 @@ pub struct Cx<'a> {
     pub(crate) ask: Option<(String, serde_json::Value)>,
     pub(crate) ids: &'a mut u64,
     pub(crate) restore: Vec<String>,
+    pub(crate) lasting: Vec<serde_json::Value>,
     pub(crate) confirmed: bool,
     pub(crate) target: Option<&'a [String]>,
 }
@@ -188,6 +189,13 @@ impl Cx<'_> {
     /// "Rückgängig" should also hand `token` back to [`Host::restore`] (a change to the phone, not to the store).
     pub fn undoable(&mut self, token: String) {
         self.restore.push(token);
+    }
+
+    /// Something was done that "rückgängig" cannot take back, because the host gives no way: an alarm in the clock app, a
+    /// message that was sent. "Undo" then says so, instead of taking back what came before. `action` is the id of the
+    /// action that does this, `facts` (an object) tells this one from others.
+    pub fn lasting(&mut self, action: &str, facts: serde_json::Value) {
+        self.lasting.push(crate::undo::lasting(action, facts));
     }
 
     /// A word list from the skill's language file; empty when the file has none of that name.
