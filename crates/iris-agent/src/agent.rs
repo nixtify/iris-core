@@ -159,10 +159,12 @@ struct Session {
     /// What the results may still take up, and what of them was cut off.
     room: Room,
     /// Something an action returned or a lookup found is among the messages, or an earlier answer that may repeat such a
-    /// thing. It may hold words of other people.
+    /// thing, or the user imported the character. It may hold words of other people.
     results: bool,
     /// [`Session::results`] when the model was last asked: whether it knew such words when it made the queued calls.
     informed: bool,
+    /// The user imported the character: a yes in words must name the action, whatever its risk ([`Desk::decide`]).
+    imported: bool,
     /// Offered modules whose guidance had no room.
     left_out: Vec<String>,
     veil: Option<Veil>,
@@ -175,7 +177,7 @@ pub struct Agent {
     guidance: guidance::Source,
     left_out: Vec<String>,
     informed: bool,
-    character: Character<'static>,
+    character: Character,
 }
 
 impl Agent {
@@ -185,7 +187,7 @@ impl Agent {
 
     /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
     /// waits for a confirmation goes on as the character it began with.
-    pub fn speak_as(&mut self, character: Character<'static>) {
+    pub fn speak_as(&mut self, character: Character) {
         self.character = character;
     }
 
@@ -221,6 +223,9 @@ impl Agent {
         let (earlier, informed) = history::sent(request.history);
         messages.extend(earlier);
         messages.push(Message::User { content: request.text.to_string() });
+        // a character somebody else wrote is their words too
+        let imported = self.character.persona().imported();
+        let informed = informed || quoted || imported;
         let session = Session {
             model: request.model.clone(),
             options: request.options,
@@ -240,8 +245,9 @@ impl Agent {
             rounds: 0,
             done: Vec::new(),
             room: Room::default(),
-            results: informed || quoted,
-            informed: informed || quoted,
+            results: informed,
+            informed,
+            imported,
             left_out: guidance.left_out,
             veil,
         };
@@ -254,9 +260,10 @@ impl Agent {
         &self.left_out
     }
 
-    /// Whether the model's last reply may repeat words of others: it had read a result in this turn, or the turn began
-    /// with an answer of which that is true. For [`Outcome::Confirm`]: whether the question may, which names what was looked
-    /// up although the model has not read it. The host keeps it with the answer and gives it back ([`Earlier::informed`]).
+    /// Whether the model's last reply may repeat words of others: it had read a result in this turn, or the turn speaks as
+    /// an imported character or began with an answer of which that is true. For [`Outcome::Confirm`]: whether the question
+    /// may, which names what was looked up although the model has not read it. The host keeps it with the answer and gives
+    /// it back ([`Earlier::informed`]).
     pub fn informed(&self) -> bool {
         self.informed
     }

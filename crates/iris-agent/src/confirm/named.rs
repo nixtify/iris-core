@@ -133,10 +133,11 @@ mod tests {
     }
 
     #[test]
-    fn every_action_that_needs_a_named_yes_offers_one_and_accepts_it_whatever_the_name() {
+    fn every_action_that_can_wait_offers_a_yes_that_names_it_and_accepts_it_whatever_the_name() {
         let names = ["Sam", "Jörg Müller-Lüdenscheidt", "Mu\u{308}ller", "Max 🎉", "🎉🎉", "Ja", "Senden", "An", "Falls Wenn", "Nein Nicht", "Stop, But", "Li", "Die", "Dr. O'Neil (Mobil)", "Klasse 10b", "СЕРГЕЙ", "李雷", "Max\nMuster", " ", "{from}"];
         let mut checked = 0;
-        for action in registry().all().iter().filter(|a| needs_naming(a.risk)) {
+        // one with words waits at times, and an imported character needs a yes that names it then too
+        for action in registry().all().iter().filter(|a| needs_naming(a.risk) || confirm_words(&a.id, "en").is_some()) {
             for lang in ["de", "en"] {
                 for name in names {
                     // every text the action takes is the name
@@ -147,7 +148,7 @@ mod tests {
                 }
             }
         }
-        assert!(checked >= 10 * 2 * names.len());
+        assert!(checked >= 15 * 2 * names.len());
     }
 
     #[test]

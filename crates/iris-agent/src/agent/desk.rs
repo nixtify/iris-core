@@ -279,7 +279,7 @@ impl Desk {
         let args = checked.shown();
         let question = Question {
             id: p.new_id(now),
-            yes_text: needs_naming(risk).then(|| yes_text(&checked.id, &args, &session.lang)).flatten(),
+            yes_text: (session.imported || needs_naming(risk)).then(|| yes_text(&checked.id, &args, &session.lang)).flatten(),
             action: checked.id.clone(),
             args,
             risk,
@@ -305,8 +305,9 @@ impl Desk {
         question
     }
 
-    /// What the model's decision comes to. `said` is the user's own sentence, in `lang`.
-    pub(super) fn decide(&self, decide: &Decide, said: &str, lang: &str) -> Verdict {
+    /// What the model's decision comes to. `said` is the user's own sentence, in `lang`. `imported`: a character somebody
+    /// else wrote decides. It may want a yes to everything, so only the user's own words that name the action are one.
+    pub(super) fn decide(&self, decide: &Decide, said: &str, lang: &str, imported: bool) -> Verdict {
         let mut p = self.papers();
         let at = match p.find(&decide.id) {
             Ok(at) => at,
@@ -328,7 +329,7 @@ impl Desk {
         let named = claimed && heard.names;
         // a yes to something Iris did not ask last counts only when it can mean nothing else
         let meant = open.was_asked || (named && open.question.consent.is_none() && p.open.iter().filter(|o| !o.lapsed && o.heard(said, lang).names).count() == 1);
-        let must_name = needs_naming(open.question.risk);
+        let must_name = imported || needs_naming(open.question.risk);
         // the model may take a no for a yes: where that cannot be taken back, the sentence must not hold one
         let final_step = must_name || open.question.consent.is_some();
         if meant && (named || !must_name) && !heard.doubtful && !(final_step && heard.against) {
@@ -352,7 +353,7 @@ impl Desk {
         open.lang.clone_from(&session.lang);
         open.question.asked = true;
         open.question.needs_named = needs_named;
-        if open.question.yes_text.is_some() {
+        if needs_named || open.question.yes_text.is_some() {
             open.question.yes_text = yes_text(&open.question.action, &open.question.args, &open.lang);
         }
         open.paused = Paused { session, call, stale: false };

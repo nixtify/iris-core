@@ -240,3 +240,25 @@ fn two_spellings_become_one_tag_and_undo_brings_both_back() {
     assert_eq!(refused(&ws, |e| merge(e, &right, "weg")), Refusal::not_found("into", "weg"));
     assert_eq!(refused(&ws, |e| merge(e, "weg", &right)), Refusal::not_found("id", "weg"));
 }
+
+#[test]
+fn tags_are_counted_among_some_notes() {
+    let ws = workspace();
+    let other = change(&ws, |e| {
+        add(e, Owner::Note, "Referat", "Deutsch")?;
+        let other = e.insert(Table::Note, row([("id", "Plan"), ("title", "Plan")]))?;
+        add(e, Owner::Note, &other, "Deutsch")?;
+        add(e, Owner::Note, &other, "Bio")?;
+        create(e, "Alt", "")?;
+        Ok(other)
+    });
+    let found = |notes: &[&str]| -> Vec<(String, usize)> {
+        let notes: Vec<String> = notes.iter().map(|id| id.to_string()).collect();
+        ws.try_read(|r| usage_among(r, &notes)).unwrap().into_iter().map(|(tag, count)| (tag.name, count)).collect()
+    };
+    let counted = |bio, german| vec![("Alt".to_string(), 0), ("Bio".to_string(), bio), ("Deutsch".to_string(), german)];
+    assert_eq!(found(&["Referat", &other]), counted(1, 2));
+    assert_eq!(found(&["Referat", "Referat"]), counted(0, 1));
+    assert_eq!(found(&[]), counted(0, 0));
+    assert!(ws.try_read(|r| usage_among(r, &["weg".to_string()])).is_err());
+}

@@ -1,7 +1,7 @@
 //! The character the user chose in the app, as it comes with a request. An update can take away a pack, a dial or a step
 //! the user had chosen. That never costs an answer: the default takes its place, and the app is told.
 
-use super::{get, standard, Address, Character, NoSuchChoice};
+use super::{get, imported, standard, Address, Character, NoSuchChoice};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -29,20 +29,21 @@ pub struct Fallback {
     pub id: Option<String>,
 }
 
-impl Character<'static> {
+impl Character {
     /// The character of `{"id", "address", "dials": {"<id>": <step>}}`. Every field may be missing: the standard pack, its
     /// form of address, the default of the dial. So may the whole choice (`null`).
     pub fn chosen(choice: &Value) -> (Self, Vec<Fallback>) {
         let mut lost = Vec::new();
         let mut fell = |what, id: Option<&str>| lost.push(Fallback { what, id: id.map(str::to_string) });
         let id = &choice["id"];
-        let pack = if id.is_null() { Some(standard()) } else { id.as_str().and_then(get) };
+        let named = |id: &str| get(id).cloned().or_else(|| imported::get(id));
+        let pack = if id.is_null() { Some(standard().clone()) } else { id.as_str().and_then(named) };
         let Some(pack) = pack.filter(|_| choice.is_null() || choice.is_object()) else {
             // the rest of the choice was made for another character
             fell(Part::Persona, id.as_str());
             return (Self::new(standard()), lost);
         };
-        let mut character = Self::new(pack);
+        let mut character = Self::new(&pack);
         match &choice["address"] {
             Value::Null => {}
             address => match Address::deserialize(address) {

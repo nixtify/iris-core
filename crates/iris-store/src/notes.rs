@@ -21,7 +21,7 @@ mod search;
 mod tree;
 
 pub use import::{import, inbox, known_inbox, title_of};
-pub use listing::{all, contents, get, names, sort_of, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
+pub use listing::{all, contents, folders, get, names, sort_of, Folder, FolderLine, Listing, Note, NoteLine, Sort, SortBy};
 pub use merge::merge;
 pub use preview::preview;
 pub use search::{hits, hits_tagged, search, tagged};
