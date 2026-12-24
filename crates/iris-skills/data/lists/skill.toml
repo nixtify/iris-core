@@ -4,6 +4,18 @@ priority = 15
 [[intent]]
 id = "put"
 
+# "Brot von der Einkaufsliste": the end of "Lösch Milch und …"; alone it is asked about
+[[intent]]
+id = "off"
+interrupts = false
+completes = true
+
+# "Brot auf der Einkaufsliste": the end of "Hak Milch und … ab"; alone it adds
+[[intent]]
+id = "there"
+interrupts = false
+completes = true
+
 [[intent]]
 id = "add"
 # its patterns also fit answers to other questions

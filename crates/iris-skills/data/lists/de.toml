@@ -48,6 +48,14 @@ intent = "put"
 re = '^(?:setz\w*|füg\w*|schreib\w*|pack\w*|trag\w*|tu|tue|nimm)\b.*\b(?:auf|zu|zur|in) (?:die |meine |der |den |unsere |meinen )?\p{L}*(?:liste|zettel)\b'
 
 [[pattern]]
+intent = "off"
+re = '^.+ (?:von|vom|aus) (?:(?:der|dem|den|meine[rmn]|unsere[rmn]) )?\p{L}*(?:liste|zettel)(?: \p{L}+)?$'
+
+[[pattern]]
+intent = "there"
+re = '^(?:(?:die|das|den|der) )?\p{L}+(?: \p{L}+)? auf (?:der|dem|meine[rm]|unsere[rm]) \p{L}*(?:liste|zettel)$'
+
+[[pattern]]
 intent = "add"
 re = '\b\p{L}*(?:liste|zettel)\b'
 

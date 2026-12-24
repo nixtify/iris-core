@@ -24,7 +24,6 @@ pub trait Skill: Send + Sync {
     fn language(&self, code: &str) -> Option<&'static str>;
     /// Carries out `intent`. `None` means "not mine after all": the engine tries the next candidate.
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply>;
-
     /// A sentence that matches a pattern of `intent` and that no skill took: what it may mean all the same, as a question.
     /// "Lösch die Milch" may mean the "Hafermilch" on a list, but "Lösch den Timer" is for the timers first.
     fn guess(&self, _intent: &str, _cx: &mut Cx) -> Option<Reply> {
@@ -69,6 +68,10 @@ pub struct Intent {
     /// ("Einkaufsliste mitnehmen" as the title of a reminder is not a list request).
     #[serde(default = "yes")]
     pub interrupts: bool,
+    /// Behind "und", such a part is the end of a request of the same skill and none of its own: "Brot von der Einkaufsliste"
+    /// in "Lösch Milch und Brot von der Einkaufsliste".
+    #[serde(default)]
+    pub completes: bool,
 }
 
 fn yes() -> bool {
