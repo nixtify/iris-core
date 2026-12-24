@@ -91,6 +91,11 @@ fn an_alarm_reports_when_it_rings_and_whether_the_clock_app_confirmed_it() {
     s.host.0.lock().unwrap().alarms_unconfirmed = true;
     assert_eq!(call(&mut s, "alarm.set", json!({"time": "06:30", "repeat": "weekdays"})), json!({"ok": true, "time": "06:30", "repeat": "weekdays", "confirmed": false}));
     assert_eq!(call(&mut s, "alarm.set", json!({"time": "09:00", "date": "2026-11-21", "repeat": "weekly"})), json!({"ok": true, "time": "09:00", "repeat": "weekly", "days": ["sat"], "confirmed": false}));
+    assert_eq!(call(&mut s, "alarm.set", json!({"time": "05:30", "days": ["mon", "wed"]})), json!({"ok": true, "time": "05:30", "repeat": "weekly", "days": ["mon", "wed"], "confirmed": false}));
+    assert_eq!(
+        call(&mut s, "alarm.set", json!({"time": "07:00", "date": "2026-12-07", "days": ["mon"]})),
+        json!({"ok": false, "error": "no_start_day", "would_ring": "2026-11-23T07:00"})
+    );
     assert_eq!(call(&mut s, "alarm.dismiss", json!({"time": "07:05"})), json!({"ok": true, "time": "07:05", "confirmed": false}));
     assert_eq!(call(&mut s, "alarm.dismiss", json!({})), json!({"ok": true, "confirmed": false}));
     assert_eq!(result(&mut s, "alarm.dismiss", json!({"time": "07:05"}), false), json!({"ok": false, "error": "needs_confirmation", "time": "07:05"}));

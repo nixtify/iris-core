@@ -1,8 +1,10 @@
 //! "Not": sentences that name a thing and a time as a request does, and ask for the opposite. The words are the
 //! language's, as expressions of the skill (`[expressions]` in its TOML).
 
+use iris_core::lang::Pattern;
 use iris_core::time::{scan, TimeExpr, Unclear};
 use iris_core::{Cx, Entry, Reply};
+use serde_json::Value;
 
 /// The answer to a request that leaves something out ("Lösche alles außer Milch"). What is left out is not understood here:
 /// taken as said it would be the only thing named, and the one that is deleted. So nothing changes, and the answer says so.
@@ -39,10 +41,87 @@ pub(crate) fn is_about(cx: &Cx, what: &str, words: &[&str], used: &[bool]) -> bo
     cx.expr(what).is_some_and(|re| re.is_match(&rest.join(" ")))
 }
 
-/// "nicht auf 7 sondern auf 8": when the first time in the sentence, the one `scan` takes, is the one not meant, how many
+/// "nicht auf 7 sondern auf 8", "nicht heute sondern morgen": when the first time in the sentence, the one `scan` takes, is the one not meant, how many
 /// words there are up to the end of "sondern".
 pub(crate) fn ruled_out(cx: &Cx) -> Option<usize> {
     let said = cx.expr("not_this_time")?.captures(&cx.utt.norm)?;
-    let has_time = |part: &str| said.name(part).is_some_and(|m| scan(&m.as_str().split_whitespace().collect::<Vec<_>>(), cx.lang).expr.clock.is_some());
-    (!has_time("before") && has_time("ruled_out")).then(|| said[0].split_whitespace().count())
+    let time = |part: &str| said.name(part).map(|m| scan(&m.as_str().split_whitespace().collect::<Vec<_>>(), cx.lang).expr);
+    let (before, ruled_out) = (time("before")?, time("ruled_out")?);
+    (before.clock.is_none() && (ruled_out.clock.is_some() || ruled_out.day.is_some())).then(|| said[0].split_whitespace().count())
+}
+
+/// What a request does to the thing it names.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Does {
+    /// Starts or sets it. Whatever the sentence says is about the thing itself.
+    Start,
+    /// Makes or changes something with words of its own, in which a "not" may stand ("an Milch nicht vergessen").
+    Write,
+    /// Deletes something with words of its own.
+    Delete,
+    /// Ends it, or changes how it runs.
+    End,
+}
+
+/// The question what is meant, when a "not" may ask for the opposite of the request and no expression of the skill explains
+/// it: rather a question too many than the opposite of what was said. `used`: the words of the time.
+pub(crate) fn doubt(cx: &mut Cx, does: Does, used: &[bool]) -> Option<Reply> {
+    if !unexplained(cx, does, used) {
+        return None;
+    }
+    cx.ask(UNSURE, Value::Null);
+    Some(Reply::question(cx.lang.messages.get("negation_unclear", &[])))
+}
+
+/// The intent of the answer to [`doubt`].
+pub(crate) const UNSURE: &str = "unsure";
+
+/// The answer: nothing is to be done. `None` for everything else, which is a request of its own.
+pub(crate) fn answered(cx: &Cx) -> Option<Reply> {
+    let dialog = &cx.lang.dialog;
+    (dialog.is_no(&cx.utt.norm) || dialog.is_done(&cx.utt.norm)).then(|| Reply::done(cx.lang.messages.get("cancelled", &[])))
+}
+
+/// Which words are in a phrase that denies nothing of a request to end or change something ("noch nicht fertig"), and which in
+/// a clause beside the request that has such a phrase and only gives the reason ("…, die Nudeln sind noch nicht fertig").
+pub(crate) fn reasons(cx: &Cx) -> (Vec<bool>, Vec<bool>) {
+    let (not, words) = (&cx.lang.negation, cx.utt.norms());
+    let (mut phrase, mut beside) = (vec![false; words.len()], vec![false; words.len()]);
+    let (mut from, mut at) = (0, 0);
+    for to in (0..words.len()).filter(|&i| cx.utt.tokens[i].sep || i + 1 == words.len()).map(|i| i + 1) {
+        // each clause for itself: a phrase may be one only at the end of it
+        let clause = words[from..to].join(" ");
+        for found in [&not.harmless, &not.harmless_ending].into_iter().flat_map(|p| p.0.find_iter(&clause)) {
+            phrase[cx.utt.token_range(at + found.start()..at + found.end())].fill(true);
+        }
+        let requests = not.request.0.is_match(&clause) || cx.expr("subject").is_none_or(|re| re.is_match(&clause));
+        beside[from..to].fill(!requests && phrase[from..to].contains(&true));
+        (from, at) = (to, at + clause.len() + 1);
+    }
+    (phrase, beside)
+}
+
+fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
+    let (not, norm, words) = (&cx.lang.negation, cx.utt.norm.as_str(), cx.utt.norms());
+    let covers = |phrases: &Pattern, i: usize| phrases.0.find_iter(norm).any(|m| cx.utt.token_range(m.range()).contains(&i));
+    let harmless = |i: usize| covers(&not.harmless, i) || covers(if matches!(does, Does::End | Does::Delete) { &not.harmless_ending } else { &not.harmless_making }, i);
+    // without a word for the thing the whole sentence is the request
+    let named = cx.expr("subject").and_then(|re| re.find(norm)).map_or(words.len(), |m| cx.utt.token_range(m.range()).start);
+    // "…, stell einen Timer": the clause that names the thing is a request of its own
+    let request = (0..named).rev().find(|&i| cx.utt.tokens[i].sep).map(|i| i + 1).filter(|&from| not.request.0.is_match(&words[from..].join(" "))).unwrap_or(0);
+    let last_of_time = used.iter().rposition(|u| *u).unwrap_or(words.len());
+    let denies = |i: usize| {
+        if i < named {
+            return i >= request;
+        }
+        let of_content = words[named..i].iter().any(|w| not.content.0.is_match(w));
+        let denies_time = || (i + 1..words.len()).find(|&n| used[n] || !not.before_time.0.is_match(words[n])).is_some_and(|n| used[n]);
+        !of_content && (i + 1 == words.len() || not.not_wanted.0.is_match(norm) || match does {
+            Does::End => true,
+            Does::Start => i < last_of_time || not.not_made.0.is_match(norm),
+            Does::Write | Does::Delete => denies_time(),
+        })
+    };
+    // "jeden Tag um 7, sonntags nicht": a "not" that the time has understood is explained
+    (0..words.len()).any(|i| not.word.0.is_match(words[i]) && !used[i] && !harmless(i) && denies(i))
 }

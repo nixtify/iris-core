@@ -14,7 +14,7 @@ risk = "act"
 exec = "skill:alarm"
 need = ["alarm"]
 moment = ["date", "time", true]
-args = [{ name = "time", kind = "time", required = true }, { name = "date", kind = "date" }, { name = "repeat", kind = "enum", values = ["daily", "weekdays", "weekly"] }]
+args = [{ name = "time", kind = "time", required = true }, { name = "date", kind = "date" }, { name = "repeat", kind = "enum", values = ["daily", "weekdays", "weekly"] }, { name = "days", kind = "weekdays" }]
 
 [[action]]
 id = "alarm.next"

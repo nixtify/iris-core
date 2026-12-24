@@ -23,6 +23,8 @@ intent = "create"
 re = '\bremind\w*\b|\b(?:set|create|add|make|schedule)\b.*\breminder\b|\blet me know\b'
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\b(?:remind\w*|let me know)\b'
 # a request to leave the reminders as they are, once the time is taken out of the sentence
 leave = '''(?x)
   ^(?:please\ )?(?:don't|dont|do\ not|never)\ remind\ me(?:\ (?:again|later|anymore|any\ more))?(?:\ (?:about|of|to|that)\b.*)?$

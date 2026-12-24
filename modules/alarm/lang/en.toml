@@ -6,6 +6,8 @@
 
 [args]
 "alarm.set.date" = "Only when the alarm is not for the next time this hour comes."
+"alarm.set.repeat" = "Repetition; for certain weekdays use days instead."
+"alarm.set.days" = "Only for a repetition on certain weekdays, then without date."
 "alarm.dismiss.time" = "Which alarm; without it the next one."
 
 [labels]

@@ -129,6 +129,8 @@ The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/
 for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the
 joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
 
+`wecker_wochentage` checks that an alarm repeats on the days that were said and the answer names them.
+
 The cases `abfolge_*` check when several times are one sequence: one after the other or in rounds, never at the same time.
 
 `max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one

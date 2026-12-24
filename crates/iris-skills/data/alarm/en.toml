@@ -24,6 +24,8 @@ intent = "off"
 re = '''^(?:(?:can|could|would) you )?(?:please )?(?:(?:don't|dont|do not|never) )?(?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove|clear|get rid of)\b.*\balarm\b|\balarm\b.*\boff$|\bneed\b.*\balarm\b|^no\b.*\balarm\b'''
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\b(?:alarms?|wake me|wake up call)\b'
 # a request to turn an alarm off, once the time is taken out of the sentence
 off = '''(?x)
   ^(?:(?:can|could|would)\ you\ )?(?:please\ )?
@@ -39,6 +41,7 @@ leave = '''(?x)
    (?:(?:the|my|this|next|an|any)\ )*alarms?(?:\ off)?$
  |^(?:please\ )?(?:don't|dont|do\ not|never)\ wake\ me(?:\ up)?$
  |^(?:please\ )?(?:leave|keep)\ (?:(?:the|my|this|next)\ )*alarm(?:\ for)?(?:\ on)?$
+ |^(?:i\ want\ )?(?:(?:the|my|this|next)\ )*alarm(?:\ for)?\ (?:stays|(?:should|must|has\ to|is\ to|to|can)\ (?:stay|remain))\ on$
  |^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove)\b.*\balarms?\b.*\bbut\b
 '''
 # "not for 7 but for 8"
@@ -73,9 +76,7 @@ dismiss_other_next = "The alarm I asked about is no longer the next one. I have 
 dismissed_at = "I asked the clock app to turn off that alarm. Please check it there; only the clock app can delete it."
 dismissed = "I asked the clock app to turn off the alarm. Please check it there."
 repeating_when = "{repeat} at {time}"
-"repeat.daily" = "daily"
-"repeat.weekdays" = "on weekdays"
-"repeat.weekly" = "weekly"
+no_start_day = "The clock app knows no later start for a repeating alarm, it would ring {when} already. I have not set one. A reminder could start later."
 list_opened = "I opened the alarm list in the clock app. Android only shares the next alarm with me."
 
 [words]
