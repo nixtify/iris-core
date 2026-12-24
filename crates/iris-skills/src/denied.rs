@@ -73,6 +73,25 @@ pub(crate) fn answered(cx: &Cx) -> Option<Reply> {
     (dialog.is_no(&cx.utt.norm) || dialog.is_done(&cx.utt.norm)).then(|| Reply::done(cx.lang.messages.get("cancelled", &[])))
 }
 
+/// Which words are in a phrase that denies nothing of a request to end or change something ("noch nicht fertig"), and which in
+/// a clause beside the request that has such a phrase and only gives the reason ("…, die Nudeln sind noch nicht fertig").
+pub(crate) fn reasons(cx: &Cx) -> (Vec<bool>, Vec<bool>) {
+    let (not, words) = (&cx.lang.negation, cx.utt.norms());
+    let (mut phrase, mut beside) = (vec![false; words.len()], vec![false; words.len()]);
+    let (mut from, mut at) = (0, 0);
+    for to in (0..words.len()).filter(|&i| cx.utt.tokens[i].sep || i + 1 == words.len()).map(|i| i + 1) {
+        // each clause for itself: a phrase may be one only at the end of it
+        let clause = words[from..to].join(" ");
+        for found in [&not.harmless, &not.harmless_ending].into_iter().flat_map(|p| p.0.find_iter(&clause)) {
+            phrase[cx.utt.token_range(at + found.start()..at + found.end())].fill(true);
+        }
+        let requests = not.request.0.is_match(&clause) || cx.expr("subject").is_none_or(|re| re.is_match(&clause));
+        beside[from..to].fill(!requests && phrase[from..to].contains(&true));
+        (from, at) = (to, at + clause.len() + 1);
+    }
+    (phrase, beside)
+}
+
 fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
     let (not, norm, words) = (&cx.lang.negation, cx.utt.norm.as_str(), cx.utt.norms());
     let covers = |phrases: &Pattern, i: usize| phrases.0.find_iter(norm).any(|m| cx.utt.token_range(m.range()).contains(&i));
