@@ -217,6 +217,20 @@ The reminder points at the task, not the task at the reminder, so a task can hav
 a field, not a type; random and location reminders are not taken. Deleting a task, list or note deletes its reminders
 in the same step, and `changed` tells the host to cancel their alarms.
 
+**Addendum (2026-12-24, package 2.6a).** The table differs from the paragraph above in four points; the rules are in
+`crates/iris-store/REMINDERS.md`.
+
+- `task_id`, `list_id` and `note_id` instead of `target_kind` and `target_id`, at most one of them set. SQLite then keeps
+  the reference like every other, and undo and drafts need no rule of their own for it.
+- `state` (`open`, `held`, `over`) instead of `pending`. Whether a reminder is silent because it has rung or because its
+  task is done makes a difference once the task is open again.
+- `next_at`, the moment that is planned. Without it, whoever asks for the due reminders would have to work out all of
+  them, and a time that was missed while the phone was off could not be told from one that has rung.
+- `title` may be empty. The reminder is then called like what it is about.
+
+`state`, `next_at` and `snoozed_until` are written by the store alone. That a reminder rings is no change of its content, so
+it stands in the way of neither an undo nor a draft.
+
 ### 5. Changes by the agent: draft, preview, confirmation, undo
 
 **Nothing the user has to confirm is ever confirmed by silence.** A preview follows the rules of the open confirmation

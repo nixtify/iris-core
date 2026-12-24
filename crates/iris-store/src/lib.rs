@@ -1,7 +1,7 @@
-//! The core's own data in SQLite. [`Workspace`] holds notes and task lists, with undo; [`notes`] and [`lists`] are what
-//! one does with them, [`tags`] what the two share, [`search`] what a search shows, [`export`] what turns them into files,
-//! [`refusal`] how they say no, and [`text`] what names have in common. [`History`] holds the conversations, in
-//! a file of its own.
+//! The core's own data in SQLite. [`Workspace`] holds notes, task lists and reminders, with undo; [`notes`], [`lists`]
+//! and [`reminders`] are what one does with them, [`tags`] what notes and items share, [`search`] what a search shows,
+//! [`export`] what turns them into files, [`refusal`] how they say no, and [`text`] what names have in common.
+//! [`History`] holds the conversations, in a file of its own.
 //! [`SqliteStore`] is the older store of entries for the desktop: its table is the one of the Android app (`entries`,
 //! version 3), so a database written by either side can be read by the other. `sequence` (the steps of a timer sequence as
 //! JSON, empty for everything else) came later: [`SqliteStore::open`] adds it to a table without it.
@@ -15,6 +15,7 @@ pub mod history;
 pub mod lists;
 pub mod notes;
 pub mod refusal;
+pub mod reminders;
 mod rows;
 pub mod search;
 pub mod steps;

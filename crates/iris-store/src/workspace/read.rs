@@ -1,6 +1,6 @@
 //! Reading rows.
 
-use super::{draft, DraftFault, Error, Problem, Reason, Result, Row, Table};
+use super::{draft, journal, DraftFault, Error, Problem, Reason, Result, Row, Table};
 use rusqlite::types::{ToSql, ToSqlOutput, ValueRef};
 use rusqlite::{params_from_iter, Connection, OptionalExtension, Params};
 use serde_json::Value;
@@ -80,9 +80,19 @@ impl<'a> Reader<'a> {
         Ok(self.rows("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))?.pop())
     }
 
+    /// What a person knows a row by. A reminder without a title is called like what it is about, also when that is gone.
+    pub(super) fn name_of(&self, table: Table, row: &Row) -> Result<String> {
+        let own = table.label_of(row);
+        let Some((to, id)) = table.about(row).filter(|_| own.is_empty()) else { return Ok(own) };
+        match self.get(to, id)? {
+            Some(target) => Ok(to.label_of(&target)),
+            None => Ok(journal::last_name(self.conn, to, id)?.unwrap_or_default()),
+        }
+    }
+
     /// `reason` about a row, with the name it has now.
     pub(super) fn problem(&self, table: Table, id: &str, reason: Reason) -> Result<Problem> {
-        let name = self.get(table, id)?.map(|row| table.label_of(&row)).unwrap_or_default();
+        let name = self.get(table, id)?.map(|row| self.name_of(table, &row)).transpose()?.unwrap_or_default();
         Ok(Problem { table, id: id.to_string(), name, reason })
     }
 }

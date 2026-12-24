@@ -70,8 +70,8 @@ A refusal is `draft_conflicts` with one entry per row, up to 20, and the number 
 the present name and the reason (`Reason::code`). What only follows from another entry is left out, and a link to a tag goes
 by its note or item. The draft stays, and the same yes works once the way is free.
 
-Reminders come with package 2.6. The fields the system writes in them (`pending`, the next time) must not count as a change
-either; the place for that is `Left::write` in `replay.rs`.
+How far a reminder has come (`state`, `next_at`, `snoozed_until`) is never a conflict either: it goes on ringing while the
+preview waits. `REMINDERS.md` says what the yes makes of that.
 
 ## Without a decision
 
@@ -106,7 +106,8 @@ nothing of the change when
 - the step would have changed more than **3** rows that were there before it. The change is made, counted and rolled back,
   so what a call would touch need not be guessed. Counted is what the whole step has changed, each row once: title, text,
   folder, list, section, parent, tags (as a change of the note or the item), pin, fields of an item, deletion. New rows,
-  ticks and the manual order are not counted, nor are subtasks that go along when their item moves to another list;
+  ticks and the manual order are not counted, nor are subtasks that go along when their item moves to another list, nor
+  reminders, unless one is deleted and what it was about is not;
 - `note::replace` gets an old passage of more than **1,024 bytes**, about a paragraph or two, or of more than half of the
   text. The half does not matter in a text of up to **200 characters**: a preview for "Milch" to "Hafermilch" would only
   be in the way, and undo takes it back;
@@ -120,7 +121,7 @@ is always the same: `begin_draft`, then the same change in the draft.
 
 `deletions` names every row that was there before the step and is gone after the yes. With any of them the draft is of
 the class `delete` and the yes has to name the deletion, otherwise it is of the class `act`. A tag taken from something
-that stays is no deletion.
+that stays is no deletion, nor is a reminder that goes with what it is about.
 
 A merged note is none either, as long as its title and its text, as they were before the step, stand word for word in the
 note it went into. If that one was merged too, the next one counts, and so on. The table `merged` in the draft's file has
@@ -134,9 +135,9 @@ that took nothing in may be rewritten freely, that is a change.
 
 ## What the person sees
 
-`diff` has one row for each folder, note, list, section, item, tag and place that is another one after the yes, and the
-counts per table. It is worked out from the draft's file alone, so what the person has changed meanwhile is not in it; the
-commit checks that.
+`diff` has one row for each folder, note, list, section, item, reminder, tag and place that is another one after the
+yes, and the counts per table. It is worked out from the draft's file alone, so what the person has changed meanwhile is
+not in it; the commit checks that.
 
 - **Order:** the tree as it is in the draft, by the manual order. What is gone stands where it was. Whatever a row lies in
   comes first, if it is listed at all: `path` has the names either way.
@@ -144,8 +145,9 @@ commit checks that.
   one row. `from` is the old path, if it lay in something else.
 - **`loses`** marks a kept note that took others in and lost words of its own. Together with the removed rows these are what
   `deletions` names.
-- **Not listed** is what only follows: the notes in a folder that moved, the subtasks of an item that changed its list, the
-  notes that carried a tag that is gone. The same goes for a row that looks as before.
+- **Not listed** is what only follows: the notes in a folder that moved, the subtasks of an item that changed its list,
+  the notes that carried a tag that is gone, the reminders of something that is gone or due at another time. The same
+  goes for a row that looks as before.
 - **Values:** `was` and `now` have the columns that differ, a place by its name. Tags given and taken are names.
 - **Text:** the row only has the number of lines that differ. `compare` gives them when the person opens the row: line by
   line, the words that differ marked, three lines around each change. How a line ends is no difference. If that takes more
@@ -158,6 +160,7 @@ commit checks that.
 
 Above the limit below, a draft holds one folder with everything under it, or one list (`near` says which). It also has all
 folders, lists, sections, tags and places, so that things can move out of the part, and the rows the step changed before.
+Reminders come with the note or the item they are about; those of a list or of nothing are always there.
 The table `outside` in its file names what it does not know in full.
 
 - Changing, moving or deleting something outside, or reading what lies in it, returns `draft_scope`. A query of its own that
