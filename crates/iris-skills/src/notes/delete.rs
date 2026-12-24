@@ -20,6 +20,9 @@ struct Doomed {
     /// What the message calls it.
     name: String,
     facts: Value,
+    /// This is the inbox: only what it holds goes. Notes without a folder make a new one of the same name, and undoing the
+    /// deletion of the old one would find the name taken.
+    stays: bool,
 }
 
 pub(super) fn resolve(store: &Access, action: &str, args: &Args) -> Option<Outcome<Target>> {
@@ -29,9 +32,9 @@ pub(super) fn resolve(store: &Access, action: &str, args: &Args) -> Option<Outco
     Some(store.read(|r| look(r, args)).map(|doomed| Target::new(vec![doomed.id.clone(), doomed.state.clone()], real(&doomed), doomed.facts)))
 }
 
-/// Deletes what was asked about. Without a question before it, which only a test leaves out, what the arguments name.
-pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Option<Outcome<Did>> {
-    let look = looker(action)?;
+/// Deletes what was asked about. Without a question before it nothing is deleted.
+pub(super) fn act(store: &Access, action: &str, cx: &mut Cx) -> Option<Outcome<Did>> {
+    looker(action)?;
     let target = cx.target().map(<[String]>::to_vec);
     let deleted = store.write(cx, |e| {
         let doomed = match target.as_deref() {
@@ -39,17 +42,26 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
                 Some(now) if now.state == *state => now,
                 now => return Ok(Err(now.is_some())),
             },
-            _ => look(e, args)?,
+            _ => return Ok(Err(true)),
         };
         if action == "note.delete" {
             note::delete(e, &doomed.id)?;
+        } else if doomed.stays {
+            folder::empty(e, &doomed.id, true)?;
         } else {
             folder::delete(e, &doomed.id, true)?;
         }
         Ok(Ok(doomed))
     });
     Some(match deleted {
-        Ok(Ok(doomed)) => Ok(Did::wrote(if action == "note.delete" { "removed" } else { "folder_removed" }, doomed.name, doomed.facts)),
+        Ok(Ok(doomed)) => {
+            let message = match action {
+                "note.delete" => "removed",
+                _ if doomed.stays => "folder_emptied",
+                _ => "folder_removed",
+            };
+            Ok(Did::wrote(message, doomed.name, doomed.facts))
+        }
         // it is there and different, or gone
         Ok(Err(there)) => Err(No::new(if there { "changed" } else { "not_found" }, json!({}))),
         Err(no) => Err(no),
@@ -81,7 +93,7 @@ fn a_note(r: &Reader, id: String) -> Result<Doomed> {
     let state = state(&(&note.title, &text, &folder));
     let start = Some(notes::preview(&note.title, &text)).filter(|start| !start.is_empty());
     let facts = known(json!({"title": note.title, "folder": folder, "text": start}));
-    Ok(Doomed { id, state, name: note.title, facts })
+    Ok(Doomed { id, state, name: note.title, facts, stays: false })
 }
 
 fn a_folder(r: &Reader, id: String) -> Result<Doomed> {
@@ -99,12 +111,13 @@ fn a_folder(r: &Reader, id: String) -> Result<Doomed> {
     }
     content.sort_unstable();
     let name = tree.path.join("/");
-    let facts = known(json!({"folder": name, "notes": tree.total, "folders": (folders > 0).then_some(folders)}));
-    Ok(Doomed { state: state(&(&name, content)), id, name, facts })
+    let stays = notes::known_inbox(r)?.is_some_and(|inbox| inbox == id);
+    let facts = known(json!({"folder": name, "notes": tree.total, "folders": (folders > 0).then_some(folders), "stays": stays.then_some(true)}));
+    Ok(Doomed { state: state(&(&name, content)), id, name, facts, stays })
 }
 
 /// Only compared with another one of the same process.
-fn state(of: &impl Hash) -> String {
+pub(super) fn state(of: &impl Hash) -> String {
     let mut hasher = DefaultHasher::new();
     of.hash(&mut hasher);
     format!("{:x}", hasher.finish())

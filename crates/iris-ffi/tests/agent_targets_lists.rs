@@ -52,6 +52,19 @@ fn tells(core: &IrisCore, fake: &Fake, r: &Value, result: Value) {
 }
 
 #[test]
+fn what_was_changed_after_the_question_about_all_stays() {
+    let (core, fake, _) = call("list_clear", json!({"list": "Einkauf"}), &[item("l1", "Einkauf", "Milch"), item("l2", "Einkauf", "Brot")]);
+    keep(&fake, &[item("l1", "Einkauf", "Milch 2 Liter"), item("l2", "Einkauf", "Brot")]);
+    yes(&core);
+    assert_eq!((ids(&fake), told(&fake)), (vec!["l1".to_string()], json!({"ok": true, "list": "Einkauf", "deleted": 1, "left": 1})));
+    // the list has another name by now
+    let (core, fake, _) = call("list_clear", json!({"list": "Einkauf"}), &[item("l1", "Einkauf", "Milch")]);
+    keep(&fake, &[item("l1", "Wocheneinkauf", "Milch")]);
+    yes(&core);
+    assert_eq!((ids(&fake).len(), told(&fake)), (1, json!({"ok": false, "error": "not_found", "lists": [{"list": "Wocheneinkauf"}]})));
+}
+
+#[test]
 fn an_entry_is_asked_about_with_its_whole_name_and_its_list() {
     let entries = [item("l1", "Einkaufsliste", "Hafermilch"), item("l2", "Baumarkt", "Schrauben"), ticked(item("l3", "Einkaufsliste", "Milch"))];
     for args in [json!({"item": "milch"}), json!({"item": "milch", "list": "Einkaufsliste"}), json!({"item": "milch", "list": "einkauf"})] {
@@ -113,7 +126,7 @@ fn emptying_a_list_names_the_real_one_says_how_many_and_spares_a_later_entry() {
         fake.0.lock().unwrap().entries.push(item("l4", "Einkaufsliste", "Eier"));
         yes(&core);
         assert_eq!(ids(&fake), ["l3", "l4"], "{said}");
-        assert_eq!(told(&fake), json!({"ok": true, "list": "Einkaufsliste", "deleted": 2}));
+        assert_eq!(told(&fake), json!({"ok": true, "list": "Einkaufsliste", "deleted": 2, "left": 1}));
     }
     // an entry that is on another list now stays
     let (core, fake, _) = call("list_clear", json!({"list": "Einkaufsliste"}), &entries);

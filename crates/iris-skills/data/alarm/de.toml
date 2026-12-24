@@ -41,7 +41,7 @@ off = '''(?x)
 leave = '''(?x)
   ^(?:schalt|mach|stell|dreh|nimm|brich|lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:mir\ )?
    (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
- |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
+ |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ mehr)?(?:\ auf)?$
  |^(?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?(?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:schalten|machen|stellen)|deaktivieren|löschen|entfernen|beenden|stoppen|stellen)$
  |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an(?:\ sein)?$
  |^(?:(?:der|mein|nächste)\ )*wecker\ (?:(?:für|von)\ )?(?:bleibt\ an|(?:soll|sollte|muss|darf)\ (?:ruhig\ )?an\ ?bleiben)$
@@ -60,6 +60,7 @@ left_alone = "Ich habe an deinen Weckern nichts geändert."
 set = "Der Wecker steht auf {when}."
 handed_over = "Wecker für {when} an die Uhr-App übergeben. Android hat ihn noch nicht bestätigt."
 ask_time = "Für wann soll der Wecker klingeln?"
+ask_day = "Welchen Tag du meinst, verstehe ich ohne Online-KI nicht sicher. An welchem Datum soll der Wecker klingeln?"
 time_unclear = "Diese Zeit kann ich nicht eindeutig übergeben. Für wann soll der Wecker klingeln?"
 no_clock = "Es ist keine Uhr-App installiert, die Wecker annimmt. Es wurde kein Wecker angefordert."
 next = "Dein nächster Wecker klingelt {when}."

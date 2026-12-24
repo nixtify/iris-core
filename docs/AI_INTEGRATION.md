@@ -226,7 +226,7 @@ beginning did, and a phone number is not cut in two, since its halves would no l
    | `reminder.delete` | `title`: the real one, `at`, `repeat?`, `days?` |
    | `reminder.clear` | `count`; none there: `deleted: 0` without a question |
    | `note.delete` | `title`, `folder?`: its path, `text?`: how it begins |
-   | `note.delete_folder` | `folder`: the real path, `notes`: how many are in it at any depth, `folders?`: how many lie below it |
+   | `note.delete_folder` | `folder`: the real path, `notes`: how many are in it at any depth, `folders?`: how many lie below it, `stays?`: it is the inbox, and only what it holds goes |
    | `tag.delete` | `tags`: the real names, `used`: `[{tag, notes?, items?}]`, on how much each one is |
    | `list.remove` | `item`: the real one, `list` |
    | `list.clear` | `list`: its real name, `count` with the entries that are ticked off, because they go too |
@@ -610,7 +610,7 @@ part of the request's step, so `entry.undo` takes it back with the rest.
 | `note.create`, `note.append`, `note.edit`, `note.rename`, `note.move`, `note.reorder`, `note.pin`, `note.tag`, `note.delete` | the note as it is then, without its text. `was`: the old title or folder. `new_tags`: tags nobody had before. `sorted_by`: the folder shows its notes in another order than the one just made |
 | `note.create_folder` | `folder`, `also_created?`: folders above it that were missing |
 | `note.rename_folder`, `note.move_folder`, `note.sort_folder` | `folder`, `was?`, `by` and `descending` of a sorting |
-| `note.delete_folder` | `folder`, `notes`, `folders?` |
+| `note.delete_folder` | `folder`, `notes`, `folders?`; `stays: true` for the inbox, which is emptied and never deleted |
 | `tag.list` | `tags`: `[{tag, notes?, items?}]`, at most 50, `more?` |
 | `tag.rename` | `tag`, `was`, `merged?`, `notes?`, `items?` |
 | `tag.delete` | `tags`, as in `tag.list` |
@@ -690,7 +690,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
 | `list.remove` | (a sentence until 2.4b) | `not_found` with `items`: `[{item, list}]`, those of `list` when given, or with `lists`: `[{list}]` when there is no such list; `ambiguous` with `choices` (entries, or lists). At most 10, `more` |
-| `list.clear` | `list`, `deleted`: how many | `not_found` with `lists`: a list without entries does not exist; `ambiguous` with `choices` (lists) |
+| `list.clear` | `list`, `deleted`, `left?` as for notes | `not_found` with `lists`: a list without entries does not exist, or nothing on it is as it was at the question; `ambiguous` with `choices` (lists) |
 | `task.create` | `title, date?, list` | |
 | `calendar.event` | `title, at, minutes, calendar` | |
 | `stopwatch.*` | `seconds, running` | |

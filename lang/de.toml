@@ -47,6 +47,7 @@ in_words = ["in"]
 and_words = ["und", "sowie"]
 clock_markers = ["um", "gegen", "ab", "auf"]
 oclock = ["uhr"]
+moved_to = ["auf"]          # von 7 auf 8
 half = ["halb"]
 half_means = "before"     # halb fünf = 4:30
 quarter_past = ["viertel nach"]
@@ -55,7 +56,7 @@ past = ["nach"]
 to = ["vor"]
 am = []
 pm = []
-date_fillers = ["am", "den", "dem", "vom"]
+date_fillers = ["am", "den", "dem", "vom", "diesen"]
 date_joiners = []
 next_words = ["nächsten", "nächste", "nächster", "kommenden", "kommende"]
 every_words = ["jeden", "jede", "jedes", "jedem", "jeder"]
@@ -79,6 +80,7 @@ week = ["woche", "wochen"]
 heute = 0
 morgen = 1
 "übermorgen" = 2
+"überübermorgen" = 3
 [time.period_after_day]
 morgen = "morning"        # "heute morgen" is this morning, not tomorrow
 [time.weekdays]
@@ -119,8 +121,8 @@ weekly = ["wöchentlich", "jede woche", "wöchentlichen wecker", "wöchentliche 
 # "jeden Tag außer Sonntag", "aber nicht am Wochenende", "sonntags nicht"
 except = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme von", "aber nicht", "nur nicht"]
 but = ["ohne"]
-not = ["nicht"]
-except_behind = ["ausgenommen", "ausgeschlossen"]
+not = ["nicht", "nicht mehr"]
+except_behind = ["ausgenommen", "ausgeschlossen", "nicht", "nicht mehr", "bitte nicht", "bitte nicht mehr", "aber nicht", "aber nicht mehr", "aber bitte nicht", "lieber nicht"]
 except_lead = ["aber", "nur"]
 day_fillers = ["am", "an", "den", "dem", "der", "zum"]
 day_endings = ["s", "e", "en"]
@@ -163,6 +165,43 @@ mittag = "noon"
 nachmittag = "afternoon"
 abend = "evening"
 nacht = "night"
+
+# a day that is named and not known, so that it is asked about and not read past
+[time.unknown]
+day = '''(?x)(?:^|\ )(?P<day>
+  (?:(?:in\ der|im|am|ab|für|auf|erst)\ )?(?:über)*(?:nächste|kommende|folgende)[nrsm]?\ (?:woche|monat|jahr|tag|wochenende|werktag|arbeitstag|schultag|feiertag|ferientag|mal)s?
+ |(?:(?:am|den|ab)\ )?(?:über)+nächste[nrsm]?
+ |(?:am\ )?(?:erste|zweite|dritte|vierte|vorletzte|letzte)[nrsm]?\ (?:·|tag|werktag|schultag|arbeitstag|ferientag|feiertag|weihnachtstag|weihnachtsfeiertag|advent|woche)(?:\ (?:im|des|in\ der|der)\ (?:monats?|jahre?s?|ferien|woche|januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember))?
+ |(?:(?:am|den|ab|zum|bis)\ )(?:\d{1,2}|(?:(?:ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun)und)?(?:zwanzig|dreißig)sten|ersten|zweiten|dritten|vierten|fünften|sechsten|siebten|siebenten|achten|neunten|zehnten|elften|zwölften|(?:drei|vier|fünf|sech|sieb|acht|neun)zehnten)(?:\ (?:januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|des\ monats))?
+ |(?:(?:im|ab|seit|bis|anfang|mitte|ende)\ )+(?:nächsten\ )?(?:januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember)
+ |(?:am\ )?(?:anfang|mitte|ende|beginn)\ (?:des|der|dieses|dieser|nächster|nächsten)\ (?:monats|woche|jahres|ferien)
+ |(?:monatsende|monatsanfang|jahresende|wochenanfang|wochenmitte)
+ |(?:(?:an|zu|zum|zur|ab|am|für|nach|vor|über|bis)\ )?(?:(?:den|dem|die|der)\ )?(?:heiligabend|heilige?n?\ abend|(?:heilige?n?\ )?drei\ ?könig\w*|(?:weihnacht\w{0,2}|silvester|sylvester|neujahrs?|oster\w{0,2}|pfingst\w{0,2}|karfreitags?|gründonnerstags?|karsamstags?|nikolaus|halloween|fasching|karneval|fastnacht|rosenmontags?|faschings?dienstags?|aschermittwochs?|muttertags?|vatertags?|allerheiligen|allerseelen|fronleichnam|himmelfahrts?|christi\ himmelfahrt|feiertags?|advents?)(?:tag|feiertag|morgen|vormittag|mittag|nachmittag|abend|nacht|früh|sonntag|montag|dienstag|samstag)?s?|(?:valentins|martins|reformations)tag|tag\ der\ (?:arbeit|(?:deutschen\ )?einheit|befreiung)|monats(?:ersten?|letzten?|mitte)|jahres?(?:wechsel|wende)|\w*(?:schul|ferien|semester|urlaubs|kita|winter|sommer|frühlings|herbst)(?:beginn|anfang|start|ende))
+ |(?:nach|vor|in|ab|seit)\ (?:den\ |meinen\ |dem\ |meinem\ )?(?:\w*ferien|urlaub)
+ |(?:an|zu)\ (?:(?:mein|dein|sein|ihr|unser|euer)\w*|(?:de[mnr]\ )?\w+s)\ geburtstag
+ |in\ \S+\ (?:monat|monaten|jahr|jahren)
+ |in\ (?:ein\ paar|paar|einigen|mehreren|wenigen|etlichen|anderthalb|eineinhalb|zweieinhalb)\ (?:tagen|wochen|monaten|jahren)
+ |(?:im\ (?:neuen|kommenden|nächsten|folgenden)\ jahr|zwischen\ den\ (?:jahren|feiertagen)|(?:in\ )?(?:der\ )?(?:kw|kalenderwoche)\ \d+)
+ |(?:in\ der\ )?(?:ersten|zweiten|dritten|vierten|letzten)\ (?:januar|jänner|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|ferien|advents)woche
+ |(?:am\ )?tag\ (?:danach|darauf|davor|vorher|drauf)
+ |\S+\ (?:tage|wochen|tag|woche)\ (?:nach|später|vor|vorher|danach|drauf)
+ |(?:am|dieses|kommendes|nächstes|übernächstes|übers)\ (?:nächsten\ |kommenden\ )?wochenende
+ |irgendwann|demnächst
+)(?:\ |$)'''
+plain = '''(?x)^(?:
+  ge?weckt?\w*|weck\w*|aufgeweckt|aufwecken|aufwachen|aufstehen|mich|mir|uns|sie|dich|du|ich|wir|es|er
+ |stell\w*|gestellt|einstellen|setz\w*|erstell\w*|mach\w*|richt\w*|programmier\w*|leg\w*|schalt\w*|aktivier\w*|gib|füg\w*|hinzu|plan\w*
+ |neue?[nrms]?|ein|eine[nrms]?|kein\w*|einfach|de[nrms]|die|das|mein\w*|\S*wecker\w*|\S*alarm\w*|weckruf|klingel\w*|läute\w*|klingeln
+ |für|auf|um|ab|an|am|zu|gegen|von|bis|in|so|circa|ca|zirka|etwa|ungefähr|rund|punkt|pünktlich|genau|exakt|spätestens|frühestens|schon|erst|bereits|nur|auch|noch|nochmal|wieder|immer|extra
+ |bitte|danke|iris|hey|hallo|hi|ok|okay|ja|also|dann|und|aber|mal|eben|gleich|kurz|vor|nach
+ |kannst|könntest|würdest|kann|könnte|möchte|will|wollte|muss|müsste|soll\w*|brauch\w*|hätte|habe|bin|gern\w*|werden|werde|wird|sein|ist|lass|lassen
+ |verschieb\w*|\w*verleg\w*|änder\w*|umstell\w*|umgestellt|später|früher|stunden?|minuten?
+ |ganz|frühen?|rechtzeitig|dringend|ruhig|einmal|diesmal|ausnahmsweise|zuverlässig|allerspätestens|allerfrühestens|hause|arbeit|frühstück|feierabend|mittagsschlaf|mittagessen
+ |alter|schatz|schatzi|liebling|digga|bro|kumpel|leute|computer|nee|nein|ne|nö|ach|oh|ähm|hm|na|jo|klar|unbedingt|lieber|vielleicht|besten|sanft|leise|laut|uhr|früh|raus|los|hoch|fit|wach|damit|diese[nrms]?|zeit|jetzt|nicht|sondern|oder|weil
+)$'''
+purpose = ["zum", "zur", "für", "wegen", "mit", "namens", "als", "damit", "weil", "denn", "wenn", "falls", "sonst"]
+request = ["erinnere", "erinner", "erinnern", "erinnert", "erinnerst", "erinnerung", "mich", "mir", "uns", "bitte", "danke", "werden", "möchte", "will", "ich", "du", "kannst", "könntest", "würdest", "sollst", "mal", "iris", "hey", "hallo", "ok", "okay", "eine", "neue", "erstell", "erstelle", "stell", "stelle", "setz", "setze", "gern", "gerne", "doch", "auch", "noch", "und", "um"]
+lead = ["an", "am", "zu", "im", "nach", "vor", "ab"]
 
 [dialog]
 fillers = ["bitte", "mal", "ähm", "äh", "hm", "doch", "eben", "halt", "iris", "hey", "hallo", "hi"]
@@ -219,13 +258,13 @@ to = 'setze'
 
 [negation]
 word = '^(?:nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|nimmer|niemand(?:en|em)?|weder|nein|nee|nö|net|ned)$'
-harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:gerade|grad|grade|jetzt) nicht$'
+harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:(?:gerade|grad|grade|jetzt) nicht|nicht mehr)$'
 harmless_ending = '\bbrauch\w* (?:ich|wir) nicht\b|\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
 harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
 request = '^(?:(?:und|also|dann|sondern) )?(?:füg|schreib|pack|trag|notier|hak|stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
 before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
-not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$'
+not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$|\bnicht mehr$'
 # a whole request for something not to happen ("Ruf Anna nicht an", "Öffne keine App")
 refused = '\b(?:nicht|nie|niemals)(?: (?:mehr|an|aus|ein|ab|auf|weiter|zurück|los|\p{L}+en))?$|^(?:nein )?\p{L}+ (?:(?:mir|mich|dich|jetzt|heute) )*(?:nicht|kein\w*|nichts|niemand\w*|nie|niemals)\b'
 # an answer to "which one?" that names the wrong one
@@ -233,6 +272,19 @@ not_this_one = '^(?:alle[ns]? |jede[nrs]? )?ohne\b|^vergiss (?:die|den|das) \S+$
 # a clause that gives the reason for a request beside it ("Mach lauter, ich höre nichts")
 reason = '^(?:(?:weil|denn|da) )?(?:(?:ich|wir|man) (?:kann|können|konnte|seh|sieht|hör|find|hab|weiß|wissen|versteh|mag|mögen|kenn|schlaf|komm)\w*\b|(?:das|die|den|der|es|sie|er) (?:mag|mögen|kenn|brauch|find|gefällt|gefallen|passt|geht|läuft|klappt|hört|antwortet|kommt|schläft)\w*\b)'
 not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
+
+# "Weck mich um 7, nein, lieber um 8": what is said last counts
+[correction]
+# says that something before it was wrong: when the correction is not understood, nothing is done
+marker = '\b(?:(?:ach|oh|ah|warte|moment) )*(?:nein|nee|nö|quatsch|korrektur|besser gesagt|(?:das heißt|also|ich) (?:meine|meinte)|ich (?:meine|meinte))(?: (?:warte|moment|quatsch|falsch))*\b'
+# may say so, and counts only with a time behind it
+soft = '\b(?:lieber|besser|vielmehr|warte|moment|sorry|falsch|stimmt nicht)\b'
+# the word in front of it when it is a part of what is said ("daran, Nein zu sagen")
+said = '^(?:daran|dass|dazu|zu|ein|das|dein|mein|sagen|sage|sag|sagt|ihm|ihr|ihnen|namens|heißt|genannt|name|was|wie)$'
+# words of a correction that say nothing themselves ("stell ihn lieber auf 8")
+fill = '^(?:lieber|besser|eher|dann|erst|schon|also|jetzt|sondern|stattdessen|okay|ok|danke|mach|mache|machs|stell|stelle|setz|setze|nimm|ihn|sie|es|das|draus|daraus)$'
+# a request that says nothing but a time
+bare = '^(?:(?:kannst|könntest) du )?(?:mich )?(?:erinner[et]?|weck[et]?|(?:stell|mach|setz|start|erstell)[et]?)?(?: ?mich| ?mir)?(?: ?(?:eine?n?|den|die) )? ?(?:timer|wecker|erinnerung)?(?: (?:stellen|wecken|erinnern))?$'
 
 [format]
 clock = "{h}:{mm} Uhr"
@@ -287,11 +339,19 @@ not_understood = "Das habe ich nicht verstanden."
 action_denied = "Dafür fehlt die Erlaubnis."
 action_unavailable = "Das geht auf diesem Gerät gerade nicht."
 action_failed = "Das hat nicht geklappt. Ich habe nichts geändert."
+day_unknown = "Welchen Tag du meinst, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert. Nenn mir bitte das Datum."
 rhythm = "An welchen Tagen und wie oft das sein soll, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
+nothing_repeats = "Ich weiß nicht, welche Tage du sonst meinst, und habe nichts geändert. Sag zum Beispiel „jeden Tag außer Sonntag“."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 # a "not" in the request that may mean the opposite of it
 left_alone = "Okay, ich mache das nicht."
+correction_unclear = "Ich bin nicht sicher, was du ändern möchtest, und habe nichts geändert. Sag mir bitte noch einmal alles zusammen."
+# a correction in a sentence of its own, when what was done before cannot be taken back
+correction_stays = "Von vorhin bleibt aber: {what}."
+correction_stays_at = "Von vorhin bleibt aber: {what} um {time}."
+# when the new time cannot be set
+correction_kept = "Es bleibt, wie es war."
 negation_unclear = "Ich bin nicht sicher, was ich nicht tun soll, und habe nichts geändert. Was soll ich machen?"
 "when.today" = "heute um {time}"
 "when.tomorrow" = "morgen um {time}"

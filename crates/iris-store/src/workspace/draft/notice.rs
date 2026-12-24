@@ -4,7 +4,7 @@
 
 use crate::workspace::journal::Entry;
 use crate::workspace::undo::linked;
-use crate::workspace::{Error, Reader, Result, Row, Table, Workspace};
+use crate::workspace::{Error, Reader, Result, Table, Workspace};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 
@@ -115,9 +115,14 @@ pub(in crate::workspace) fn named<'a>(conn: &Connection, lines: impl Iterator<It
             continue;
         }
         let now = Reader::new(conn).get(table, &id)?;
-        let of_line = |row: &Option<Row>| row.as_ref().filter(|_| table == line.table).map(|row| table.label_of(row)).filter(|name| !name.is_empty());
-        let name = now.map(|row| table.label_of(&row)).or_else(|| of_line(&line.before)).or_else(|| of_line(&line.after));
-        rows.push(Named { table, id, name: name.unwrap_or_default() });
+        let line = [&line.before, &line.after].into_iter().flatten().filter(|_| table == line.table);
+        let mut name = String::new();
+        for row in now.iter().chain(line) {
+            if name.is_empty() {
+                name = Reader::new(conn).name_of(table, row)?;
+            }
+        }
+        rows.push(Named { table, id, name });
     }
     Ok(rows)
 }

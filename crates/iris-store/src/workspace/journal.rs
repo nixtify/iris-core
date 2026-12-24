@@ -1,7 +1,7 @@
 //! The journal: one line per row that a step wrote. Undo works from it alone.
 
 use super::table::same;
-use super::{Result, Row, Table};
+use super::{Reader, Result, Row, Table};
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// The column that says when the content of a row last changed. The journal keeps it beside what changed, but it never
@@ -37,7 +37,10 @@ impl Entry {
     pub fn of(table: Table, id: &str, before: Option<Row>, after: Option<Row>, moved: bool, stood: Option<Place>) -> Option<Self> {
         let (before, after) = match (before, after) {
             (Some(mut before), Some(mut after)) => {
-                let changed = |c: &str| moved && c == "position" || !same(&before[c], &after[c]);
+                let differs = |c: &str| !same(&before[c], &after[c]);
+                // how far a reminder has come is one thing in several columns, and whoever undoes needs to see it whole
+                let went_on = before.keys().any(|c| table.is_course(c) && differs(c));
+                let changed = |c: &str| moved && c == "position" || differs(c) || went_on && table.is_course(c);
                 let columns: Vec<String> = before.keys().filter(|c| changed(c)).cloned().collect();
                 if columns.is_empty() {
                     return None;
@@ -131,5 +134,6 @@ pub(super) fn last_name(conn: &Connection, table: Table, id: &str) -> Result<Opt
         )?
         .query_row([table.name(), id], |r| r.get(0))
         .optional()?;
-    Ok(deleted.map(|json| serde_json::from_str(&json)).transpose()?.map(|row| table.label_of(&row)))
+    let row = deleted.map(|json| serde_json::from_str(&json)).transpose()?;
+    row.map(|row| Reader::new(conn).name_of(table, &row)).transpose()
 }

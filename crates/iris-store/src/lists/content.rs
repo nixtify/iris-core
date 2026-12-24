@@ -1,10 +1,9 @@
 //! What a person writes into an item.
 
 use crate::refusal::{Refusal, Result};
-use crate::rows::columns;
+use crate::rows::{columns, known_zone};
 use crate::text::{clean_name, NameFault};
 use crate::workspace::Row;
-use jiff::tz::TimeZone;
 use serde_json::Value;
 
 pub(super) const TITLE_MAX: usize = 500;
@@ -67,7 +66,7 @@ impl Content {
             ("description", description.into()),
             ("due_date", self.due.as_ref().map(|due| due.date.as_str()).into()),
             ("due_time", time.map(|t| t.time.as_str()).into()),
-            ("due_zone", time.map(|t| zone(&t.zone)).transpose()?.into()),
+            ("due_zone", time.map(|t| known_zone(&t.zone, "due_zone")).transpose()?.into()),
             ("priority", self.priority.into()),
             ("place_id", self.place_id.as_deref().into()),
             ("quantity", self.quantity.into()),
@@ -75,12 +74,6 @@ impl Content {
             ("remark", optional(&self.remark, REMARK_MAX, "remark")?),
         ]))
     }
-}
-
-/// A zone under the name the database of zones has for it; a zone it does not know would make the moment unknowable.
-fn zone(name: &str) -> Result<String> {
-    let zone = TimeZone::get(name).ok();
-    Ok(zone.as_ref().and_then(TimeZone::iana_name).ok_or_else(|| Refusal::invalid("due_zone"))?.to_string())
 }
 
 /// A line that may be left out.

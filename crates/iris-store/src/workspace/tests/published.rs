@@ -12,7 +12,7 @@ fn checksum(script: &str) -> u64 {
 
 #[test]
 fn a_published_script_stays_as_it_is() {
-    let published = [0x0a7c_da5e_af32_587a, 0x6b8d_725c_8400_b598, 0x4928_8d41_f307_7b03];
+    let published = [0x0a7c_da5e_af32_587a, 0x6b8d_725c_8400_b598, 0x4928_8d41_f307_7b03, 0x9b5a_7303_f3ad_2d0c];
     let sums: Vec<u64> = MIGRATIONS.iter().map(|script| checksum(script)).collect();
     assert_eq!(sums, published, "a change goes into a script of its own, with a new version; for that one, add its sum here");
 }

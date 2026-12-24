@@ -9,6 +9,7 @@
 
 mod again;
 mod back;
+mod correct;
 mod refused;
 mod target;
 
@@ -114,6 +115,8 @@ pub struct Engine {
     history: Vec<String>,
     last_reply: Option<String>,
     last_request: Option<(String, String)>,
+    /// The last request, as long as "nein, um 8" can correct it.
+    correctable: Option<correct::Correctable>,
     last_turn_ms: i64,
     memory: HashMap<String, (String, i64)>,
     ids: u64,
@@ -128,7 +131,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
         let langs = LangPack::builtin().into_iter().map(|p| (p.code.clone(), Arc::new(p))).collect();
-        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, correctable: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -311,6 +314,9 @@ impl Engine {
             return r;
         }
         // 1. an open question
+        // "um 7, nein, um 8" is "um 8" from here on
+        let heard = utt;
+        let utt = self.meant(&heard, &lang).unwrap_or_else(|| heard.clone());
         let matches = self.grammar(&utt, &lang);
         if let Some(p) = self.pending.take() {
             if now_ms - p.at_ms <= self.question_ttl_ms {
@@ -337,7 +343,9 @@ impl Engine {
                         return r;
                     }
                 }
-                if let Some(r) = self.run(p.skill, &p.intent, &utt, Slots::default(), &lang, p.state) {
+                // "Nein, stell einen Timer" is a "no" for the question, whatever follows
+                let answer = if lang.dialog.only_no(&words[..1]) { &heard } else { &utt };
+                if let Some(r) = self.run(p.skill, &p.intent, answer, Slots::default(), &lang, p.state) {
                     return r;
                 }
             }
@@ -347,8 +355,13 @@ impl Engine {
             return r;
         }
         // 2. grammar
+        for (index, intent, slots) in &matches {
+            if let Some(r) = self.run(*index, intent, &utt, slots.clone(), &lang, serde_json::Value::Null) {
+                return r;
+            }
+        }
         for (index, intent, slots) in matches {
-            if let Some(r) = self.run(index, &intent, &utt, slots, &lang, serde_json::Value::Null) {
+            if let Some(r) = self.run_with(index, &intent, &utt, slots, &lang, serde_json::Value::Null, |skill, cx| skill.guess(&intent, cx)) {
                 return r;
             }
         }

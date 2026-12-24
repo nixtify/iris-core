@@ -34,10 +34,14 @@ fn checked(actions: Value) -> Vec<Checked> {
     actions.as_array().unwrap().iter().map(|a| registry().check(a, &all, &zoned()).unwrap_or_else(|e| panic!("not valid: {a}: {e:?}"))).collect()
 }
 
-/// Carries out the actions the typed way and returns the replies. `confirmed`: the user already said yes.
+/// Carries out the actions the typed way and returns the replies. `confirmed`: the user was asked about them and said yes.
 fn run_as(s: &mut Session, actions: Value, confirmed: bool) -> Vec<Reply> {
     let lang = s.lang.clone();
-    checked(actions).iter().map(|a| s.engine.execute(&a.id, &a.args, &lang, confirmed)).collect()
+    let mut run = |action: Checked| match if confirmed { s.engine.resolve(action, &lang) } else { Ok(action) } {
+        Ok(asked) => s.engine.execute_checked(&asked, &lang, confirmed),
+        Err(nothing_to_ask) => *nothing_to_ask,
+    };
+    checked(actions).into_iter().map(&mut run).collect()
 }
 
 fn run(s: &mut Session, actions: Value) -> Vec<Reply> {

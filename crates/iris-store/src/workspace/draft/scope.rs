@@ -1,6 +1,6 @@
 //! Drafts of a part. A workspace too large to be copied is rebuilt one folder or one list at a time. Such a draft has all
 //! folders, lists, sections, tags and places, so that things can move out of its part, but the notes and items of that
-//! part only. The table `outside` in its file says what it does not know in full.
+//! part only, with their reminders. The table `outside` in its file says what it does not know in full.
 
 use super::build;
 use crate::workspace::journal::Entry;
@@ -63,8 +63,15 @@ pub(super) fn mark(from: &Connection, scope: &Scope, step: &str) -> Result<()> {
         let count = stmt.parameter_count();
         stmt.execute(rusqlite::params_from_iter([root].into_iter().take(count)))?;
     }
-    // what the step added has nothing in it that the draft would not know, and nothing lies in a note
+    // what the step added has nothing in it that the draft would not know, and in a note lie only its reminders
     from.execute("INSERT OR IGNORE INTO inside SELECT table_name, row_id FROM journal WHERE step_id = ?1 AND (before IS NULL OR table_name = 'note')", [step])?;
+    // a reminder is gone, or about something else now, but its line still speaks of what it was about
+    for (target, table) in [("note", "inside"), ("task", "held")] {
+        let of = |image: &str| format!("SELECT {image} ->> '{target}_id' AS id FROM journal WHERE step_id = ?1 AND table_name = 'reminder'");
+        let now = format!("SELECT {target}_id FROM reminder WHERE id IN (SELECT row_id FROM journal WHERE step_id = ?1 AND table_name = 'reminder')");
+        let ids = [of("before"), of("after"), now].join(" UNION ");
+        from.execute(&format!("INSERT OR IGNORE INTO {table} SELECT '{target}', {target}.id FROM {target} JOIN ({ids}) USING (id)"), [step])?;
+    }
     from.execute("INSERT OR IGNORE INTO inside SELECT 'note', row_id ->> 0 FROM journal WHERE step_id = ?1 AND table_name = 'note_tag'", [step])?;
     from.execute_batch("INSERT INTO held SELECT * FROM inside WHERE table_name IN ('note', 'task')")?;
     from.execute("INSERT OR IGNORE INTO held SELECT 'task', row_id FROM journal WHERE step_id = ?1 AND table_name = 'task'", [step])?;
@@ -85,6 +92,8 @@ pub(super) fn held(table: Table) -> &'static str {
         Table::NoteTag => "note_id IN (SELECT row_id FROM held WHERE table_name = 'note')",
         Table::Task => "id IN (SELECT row_id FROM held WHERE table_name = 'task')",
         Table::TaskTag => "task_id IN (SELECT row_id FROM held WHERE table_name = 'task')",
+        Table::Reminder => "CASE WHEN task_id IS NOT NULL THEN task_id IN (SELECT row_id FROM held WHERE table_name = 'task')
+            WHEN note_id IS NOT NULL THEN note_id IN (SELECT row_id FROM held WHERE table_name = 'note') ELSE 1 END",
         Table::Folder | Table::Tag | Table::List | Table::Section | Table::Place => "1",
     }
 }
@@ -113,6 +122,8 @@ pub(super) fn note_outside(from: &Connection, to: &Connection) -> Result<()> {
     from.execute_batch(
         "INSERT OR IGNORE INTO outside SELECT 'tag', tag_id FROM note_tag WHERE note_id IN (SELECT row_id FROM outside WHERE table_name = 'note');
          INSERT OR IGNORE INTO outside SELECT 'tag', tag_id FROM task_tag WHERE task_id IN (SELECT row_id FROM outside WHERE table_name = 'task');
+         INSERT OR IGNORE INTO outside SELECT 'reminder', id FROM reminder WHERE note_id IN (SELECT row_id FROM outside WHERE table_name = 'note')
+             OR task_id IN (SELECT row_id FROM outside WHERE table_name = 'task');
          INSERT OR IGNORE INTO outside SELECT 'place', place_id FROM task WHERE place_id IS NOT NULL AND id IN (SELECT row_id FROM outside WHERE table_name = 'task');",
     )?;
     to.execute_batch("CREATE TABLE outside(table_name TEXT NOT NULL, row_id TEXT NOT NULL, PRIMARY KEY (table_name, row_id)) STRICT, WITHOUT ROWID")?;

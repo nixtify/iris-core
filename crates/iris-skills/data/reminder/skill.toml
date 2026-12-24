@@ -1,6 +1,8 @@
 id = "reminder"
 priority = 20
 capabilities = ["schedule", "tasks", "calendar"]
+# "um 7, nein, um 8": the time in a request can be corrected
+corrections = true
 
 [[intent]]
 id = "create"
