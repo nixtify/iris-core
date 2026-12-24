@@ -45,3 +45,7 @@ id = "move.time"
 
 [[intent]]
 id = "today"
+
+# the answer to what a "not" in the request means
+[[intent]]
+id = "unsure"

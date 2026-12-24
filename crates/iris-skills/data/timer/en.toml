@@ -17,6 +17,11 @@ re = '''(?x)
  |^(?:(?:the|my|this)\ )*(?:\S+\ )?(?:timers?|sequences?)\ not\ off$
 '''
 
+# a timer that is called "pause"
+[[pattern]]
+intent = "cancel"
+re = '^(?:please )?(?:cancel|stop|end|delete|remove|kill|clear) (?:the |my )?pause timer$'
+
 [[pattern]]
 intent = "pause"
 re = '\b(?:pause|hold|halt)\b.*\b(?:timers?|sequences?)\b'
@@ -60,14 +65,18 @@ rounds = ["rounds", "sets"]
 then = ["then"]
 but = ["but"]
 # what a sentence about a running timer consists of besides a name: none of these is one
-commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning"]
+commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning", "anymore"]
 # the same for several words that count only together, because one of them alone changes what is meant
-asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right"]
+asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right", "for the moment"]
 # a word is the same one with such an ending and without it: "egg", "eggs"
 name_endings = ["s"]
 all = ["all", "every", "both", "everything"]
 
 [expressions]
+# the word for the thing: a "not" in front of it is about the request
+subject = '\b(?:timers?|countdown)\b'
+# where a word of `commands` is the name of a timer: right behind the word for the thing, or between it and an article
+command_as_name = '\b(?:timer|countdown) (?:(?:named|called) |for (?:(?:the|my) )?)?(pause|moment|end|step|start|stop)\b|\b(?:the|my|this) (pause|moment|end|step|start|stop|run|hold|reset|switch) (?:timer|countdown)\b'
 # without its duration: a request to set none, to set another one, and to leave a running one alone
 none = '''(?x)
   ^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:set|start|make|create|add)\ (?:me\ )?(?:(?:a|an|any|the|another|new)\ )*(?:\S+\ )?timers?(?:\ (?:for|of|to|with))?$
