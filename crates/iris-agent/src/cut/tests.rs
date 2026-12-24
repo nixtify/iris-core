@@ -250,3 +250,17 @@ fn with_little_room_nothing_is_lost_either() {
         assert!(expected == there, "seed {seed}: {shown}");
     }
 }
+
+#[test]
+fn a_short_name_is_not_taken_apart() {
+    for name in ["Li Wu", "Bo Ek"] {
+        for before in 0..60 {
+            let text = format!("{} hat {name} angerufen und {}", "x".repeat(20 + before), "wort ".repeat(40));
+            let (begin, rest) = split(&text, 60).unwrap();
+            assert!(begin.contains(name) || rest.contains(name), "{begin}|{rest}");
+        }
+    }
+    // a text of nothing else is still cut
+    let names = "Li Wu ".repeat(40);
+    assert!(split(&names, 60).is_some_and(|(begin, rest)| !begin.is_empty() && !rest.is_empty()));
+}
