@@ -34,6 +34,12 @@ fn object(answer: &str) -> Value {
     serde_json::from_str::<Value>(answer).ok().filter(Value::is_object).unwrap_or_else(|| json!({"ok": false, "error": "failed"}))
 }
 
+/// Whether the phone has done what it was called for, or cannot tell: `failed` is no refusal, the action may have broken
+/// off halfway. "Undo" must then not take something older.
+fn may_have_acted(result: &Value) -> bool {
+    result["ok"] != json!(false) || result["error"] == json!("failed")
+}
+
 /// The answer of [`Phone::prepare`] when there is something to do.
 #[derive(Deserialize)]
 struct PreparedJson {
@@ -73,7 +79,7 @@ impl Run<'_> {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
         if def.exec == "host" {
             let result = call(self.phone, action, consent);
-            if result["ok"] == json!(true) && def.risk != Risk::Read {
+            if def.risk != Risk::Read && may_have_acted(&result) {
                 let mut engine = self.engine.lock().unwrap();
                 let step = step(&engine);
                 engine.did(step, &action.id, &action.args);

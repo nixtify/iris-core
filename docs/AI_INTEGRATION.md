@@ -477,7 +477,9 @@ answers `denied` before anything is sent. A spoken yes to a service counts only 
 The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
 (the app shows its own card at the same time); `{"ok": false, "error": "<code>"}` says why not. Common codes: `denied`
 (a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
-`failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
+`failed`. For an action that does something, `failed` means that the app cannot tell whether it was done, because it took
+too long or broke off: "undo" then says that it cannot take it back. When surely nothing was done, the app says why with
+another code. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
 are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
 
 The app sends dates only, never a weekday or "tomorrow": the core adds the day beside every date before the model reads
@@ -755,8 +757,8 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   request made itself then does not go back (`changed_since`). The workspace refuses in the same
   way: `changed_since` with `rows` (`{"kind","title","reason"}`), `draft_open`, `busy` or `failed`.
 - **Always the last request.** What has no way back is a part of the step too: an alarm in the clock app, a message, an
-  event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
-  its risk is `read`. Entries and settings have none after their ten minutes. A step of nothing else changes nothing: the
+  event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true` or with
+  `failed`, unless its risk is `read`. Entries and settings have none after their ten minutes. A step of nothing else changes nothing: the
   error is `cannot_undo`, and `not_undone` names what stays. When the request did other things as well, those go back and
   `not_undone` stands beside `undone`. It names ten entries and ten actions at most, one of each sort first; a last
   `{"more": n}` counts the others.
