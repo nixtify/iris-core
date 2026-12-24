@@ -64,9 +64,10 @@ request says what was chosen: `"persona":{"id":"iris","address":"formal","dials"
 from 0. Without the field, and for each part that is missing, the default holds. **A choice never stops a turn:** a pack,
 a dial or a step that does not exist (any more) falls back on its default, and the result says so:
 `"persona_fallback":[{"what":"step","id":"humor"}]`, with `what` one of `persona`, `address`, `dial`, `step`. When the
-pack itself is gone, the standard one speaks with its own defaults and only `persona` is named. An open confirmation
-goes on as the character that asked. The choice changes the wording only: what needs a yes and what the arguments may be
-is decided in the code.
+pack itself is gone, the standard one speaks with its own defaults and only `persona` is named. Where no
+character speaks (`kind` `local`), nothing is named, so a missing field does not say that the choice is valid.
+`agent_confirm` goes on as the character that asked; a yes in words is a new `agent_turn` and answered by the one it
+names. The choice changes the wording only: what needs a yes and what the arguments may be is decided in the code.
 
 **Which tools are sent** (`iris_agent::select`). Of the actions the phone can carry out now
 (`Engine::available_actions`), a request sends the base modules (`base = true` in module.toml: memory, entry), the
