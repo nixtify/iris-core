@@ -6,7 +6,7 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
+use crate::denied::{about, answered, doubt, exception, ruled_out, time_denied, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr, Unclear};
@@ -66,6 +66,11 @@ impl Skill for Alarm {
             // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
             "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
             "set" => Some(turn_off(cx).or_else(|| not_clear(cx, Does::Start)).unwrap_or_else(|| set(cx))),
+            // "Nicht um 7": asked once more
+            "set.time" if time_denied(cx, &scan(&cx.utt.norms(), cx.lang).used) => {
+                cx.ask("set.time", json!({}));
+                Some(Reply::question(cx.msg("time_unclear", &[])))
+            }
             "set.time" => Some(set(cx)),
             "off" => turn_off(cx),
             "next" => Some(next(cx)),

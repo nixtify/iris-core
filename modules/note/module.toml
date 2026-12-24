@@ -3,7 +3,7 @@ id = "note"
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
-note_add = {}
+note_add = { acts = true }
 note_read = {}
 
 [[action]]
