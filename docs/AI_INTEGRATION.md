@@ -746,7 +746,9 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   or the user has taken the step back on the screen, the yes begins a step of its own.
 - **All or nothing.** An entry that cannot go back keeps the whole step from going back: a timer sequence that went on
   (`moved_on`), or an entry that is no longer as the step left it, because the user changed or deleted it in the app or
-  because it rang (`changed_since`). Nothing of the user's own is ever deleted along. The workspace refuses in the same
+  because it rang (`changed_since`). Nothing of the user's own is ever deleted along. What the user changed between two
+  changes of the same request stays: a name or a list by itself, everything about the time together. An entry that the
+  request made itself then does not go back (`changed_since`). The workspace refuses in the same
   way: `changed_since` with `rows` (`{"kind","title","reason"}`), `draft_open`, `busy` or `failed`.
 - **Always the last request.** What has no way back is a part of the step too: an alarm in the clock app, a message, an
   event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
