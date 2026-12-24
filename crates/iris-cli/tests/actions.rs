@@ -66,14 +66,14 @@ fn done(reply: &Reply) {
 fn the_shoe_store_evening_creates_a_reminder_an_alarm_and_a_list_entry() {
     let mut s = session("de");
     let replies = run(&mut s, json!([
-        {"type":"reminder.create","title":"Schuhhaus Müller","date":"2026-11-19","time":"16:00"},
-        {"type":"alarm.set","time":"15:40","date":"2026-11-19"},
+        {"type":"reminder.create","title":"Schuhhaus Müller","date":"2026-11-18","time":"16:00"},
+        {"type":"alarm.set","time":"15:40","date":"2026-11-18"},
         {"type":"list.add","list":"Einkauf","items":["Schuhe"]}]));
     replies.iter().for_each(done);
     let reminders = all(&s, EntryKind::Reminder);
-    assert_eq!((reminders.len(), reminders[0].title.as_str(), reminders[0].due_at), (1, "Schuhhaus Müller", Some(ms("2026-11-19T16:00"))));
+    assert_eq!((reminders.len(), reminders[0].title.as_str(), reminders[0].due_at), (1, "Schuhhaus Müller", Some(ms("2026-11-18T16:00"))));
     let alarms = s.host.0.lock().unwrap().alarms.clone();
-    assert_eq!((alarms.len(), alarms[0].at_ms), (1, ms("2026-11-19T15:40")));
+    assert_eq!((alarms.len(), alarms[0].at_ms), (1, ms("2026-11-18T15:40")));
     let items = all(&s, EntryKind::ListItem);
     assert_eq!((items[0].title.as_str(), items[0].collection.as_str()), ("Schuhe", "Einkauf"));
 }
@@ -152,14 +152,31 @@ fn dismissing_a_question_drops_only_the_question() {
 // ---- alarms -----------------------------------------------------------------------------------------------
 
 #[test]
-fn an_alarm_is_set_with_a_date_or_for_the_next_time_the_clock_shows_it() {
+fn an_alarm_is_set_for_the_next_time_the_clock_shows_it_with_and_without_its_date() {
     let mut s = session("en");
-    done(&one(&mut s, json!({"type":"alarm.set","time":"07:00","date":"2026-11-20"})));
+    done(&one(&mut s, json!({"type":"alarm.set","time":"07:00","date":"2026-11-19"})));
     done(&one(&mut s, json!({"type":"alarm.set","time":"13:00"})));
     done(&one(&mut s, json!({"type":"alarm.set","time":"15:00"})));
+    done(&one(&mut s, json!({"type":"alarm.set","time":"15:00","date":"2026-11-18"})));
     let at: Vec<i64> = s.host.0.lock().unwrap().alarms.iter().map(|a| a.at_ms).collect();
     // 13:00 has passed on this day: tomorrow; 15:00 is still ahead: today
-    assert_eq!(at, vec![ms("2026-11-20T07:00"), ms("2026-11-19T13:00"), ms("2026-11-18T15:00")]);
+    assert_eq!(at, vec![ms("2026-11-19T07:00"), ms("2026-11-19T13:00"), ms("2026-11-18T15:00"), ms("2026-11-18T15:00")]);
+}
+
+/// The clock app takes no date. An alarm for another day would ring on the wrong one, so none is set. No question stays open
+/// in the core: the model asks, and its next call must go through.
+#[test]
+fn an_alarm_for_a_later_day_is_not_set_and_a_reminder_can_take_its_place() {
+    for lang in ["de", "en"] {
+        let mut s = session(lang);
+        for (time, date) in [("07:00", "2026-11-20"), ("15:40", "2026-11-19"), ("07:00", "2026-12-24")] {
+            let reply = one(&mut s, json!({"type":"alarm.set","time":time,"date":date}));
+            assert_eq!((reply.kind, reply.error), (ReplyKind::Failed, Some("only_next_time")), "{lang}: {}", reply.text);
+        }
+        assert!(s.host.0.lock().unwrap().alarms.is_empty(), "{lang}");
+        done(&one(&mut s, json!({"type":"reminder.create","title":"Aufstehen","date":"2026-12-24","time":"07:00"})));
+        assert_eq!(all(&s, EntryKind::Reminder)[0].due_at, Some(ms("2026-12-24T07:00")));
+    }
 }
 
 #[test]

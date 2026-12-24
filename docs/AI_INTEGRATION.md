@@ -567,7 +567,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `timer.skip` | the sequence as below, or `label?, finished: true` after the last step | as `timer.pause`, with sequences only |
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
-| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | `no_start_day` with `would_ring`: a repetition that should begin later than the clock app would ring it first |
+| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | `no_start_day` with `would_ring`: a repetition that should begin later than the clock app would ring it first; `only_next_time` with `at, would_ring`: a single alarm for another day than the clock app would ring it on. Android hands it no date |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm, or with `hidden_by_timer: true` cannot show it | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |

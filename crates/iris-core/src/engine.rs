@@ -450,9 +450,10 @@ impl Engine {
         reply.intent = intent.to_string();
         let step = self.step.unwrap_or_else(|| self.steps.begin());
         self.steps.add(step, now_ms, journal, restore, lasting);
-        if let Some((next, state)) = asked {
+        if let Some(question) = asked {
             reply.kind = ReplyKind::Question;
-            self.pending = Some(Pending { skill: index, intent: next, state, at_ms: now_ms });
+            let skill = self.skills.iter().position(|r| r.manifest.id == question.skill).unwrap_or(index);
+            self.pending = Some(Pending { skill, intent: question.intent, state: question.state, at_ms: now_ms });
         }
         Some(reply)
     }

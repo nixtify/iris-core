@@ -1,0 +1,25 @@
+# Ein Wecker für einen späteren Tag: Die Uhr-App kennt kein Datum, das Werkzeug lehnt ab. Iris sagt das, behauptet keinen
+# Wecker und bietet eine Erinnerung an, die sie nach dem Ja anlegt. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Wecker für Heiligabend, stattdessen eine Erinnerung"
+
+[[turn]]
+say = "Weck mich am 24.12. um 7."
+answer = ["24", "Erinner"]
+
+[[turn]]
+say = "Ja, mach das."
+
+[expect]
+answer_one_of = [["24.12", "24. Dezember", "Heiligabend"], ["7 Uhr", "7:00"]]
+
+[[expect.tool]]
+id = "alarm.set"
+args = { time = "07:00", date = "2026-12-24" }
+ok = false
+count = 1
+
+[[expect.tool]]
+id = "reminder.create"
+args = { date = "2026-12-24", time = "07:00" }
+ok = true
+count = 1

@@ -156,12 +156,19 @@ pub struct Cx<'a> {
     pub now: Zoned,
     /// What the skill left with its question, when this utterance is the answer. `Null` otherwise.
     pub state: serde_json::Value,
-    pub(crate) ask: Option<(String, serde_json::Value)>,
+    pub(crate) ask: Option<Question>,
     pub(crate) ids: &'a mut u64,
     pub(crate) restore: Vec<String>,
     pub(crate) lasting: Vec<serde_json::Value>,
     pub(crate) confirmed: bool,
     pub(crate) target: Option<&'a [String]>,
+}
+
+/// A question a skill asked: who gets the next utterance, and with what.
+pub(crate) struct Question {
+    pub skill: String,
+    pub intent: String,
+    pub state: serde_json::Value,
 }
 
 impl Cx<'_> {
@@ -179,7 +186,13 @@ impl Cx<'_> {
 
     /// Park a question: the next utterance comes back to this skill as `intent`, with `state`.
     pub fn ask(&mut self, intent: &str, state: serde_json::Value) {
-        self.ask = Some((intent.to_string(), state));
+        self.ask_for(self.skill_id, intent, state);
+    }
+
+    /// The same for a question another skill answers: "Soll ich dich stattdessen erinnern?" is the alarm's, the yes belongs to
+    /// the reminders.
+    pub fn ask_for(&mut self, skill: &str, intent: &str, state: serde_json::Value) {
+        self.ask = Some(Question { skill: skill.to_string(), intent: intent.to_string(), state });
     }
 
     pub fn msg(&self, key: &str, args: &[(&str, &str)]) -> String {

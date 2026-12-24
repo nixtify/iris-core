@@ -57,6 +57,7 @@ impl Skill for Reminder {
                 let draft: Draft = serde_json::from_value(cx.state.clone()).unwrap_or_default();
                 Some(create(cx, draft))
             }
+            "create.offered.confirm" => create_offered(cx),
             "move" => Some(not_clear(cx, Does::Write).unwrap_or_else(|| shift(cx, None, TimeExpr::default(), false))),
             "move.which" => {
                 let expr: TimeExpr = serde_json::from_value(cx.state["time"].clone()).unwrap_or_default();
@@ -152,6 +153,24 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
         return Reply::question(cx.msg("ask_title", &[]));
     }
     save(cx, &draft, &resolved)
+}
+
+/// The answer to a reminder that was offered in place of something else, such as an alarm the clock app cannot take.
+fn create_offered(cx: &mut Cx) -> Option<Reply> {
+    if cx.lang.dialog.is_no(&cx.utt.norm) {
+        return Some(Reply::done(cx.lang.messages.get("cancelled", &[])));
+    }
+    // neither yes nor no: a new request, the offer is dropped
+    if !cx.lang.dialog.is_yes(&cx.utt.norm) {
+        return None;
+    }
+    let at = jiff::Timestamp::from_millisecond(cx.state["at_ms"].as_i64()?).ok()?;
+    let draft = Draft { title: cx.state["title"].as_str()?.to_string(), ..Draft::default() };
+    if at <= cx.now.timestamp() {
+        cx.ask("create.time", json!(Draft { awaiting: "time".into(), ..draft }));
+        return Some(Reply::question(cx.msg("time_past", &[])));
+    }
+    Some(save(cx, &draft, &Resolved { at, date_only: false, assumed_half_day: false, repeat: None }))
 }
 
 fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {

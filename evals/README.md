@@ -130,6 +130,7 @@ for is carried out at once and still confirmed, and a brief answer keeps the dat
 joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
 
 `wecker_wochentage` checks that an alarm repeats on the days that were said and the answer names them.
+`wecker_datum` asks for an alarm weeks ahead, which the clock app cannot take: the answer says so and offers a reminder.
 
 The cases `abfolge_*` check when several times are one sequence: one after the other or in rounds, never at the same time.
 
