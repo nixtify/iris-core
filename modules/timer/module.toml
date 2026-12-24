@@ -4,9 +4,9 @@ group = "clock"
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
-timer_cancel = {}
+timer_cancel = { acts = true }
 timer_query = {}
-timer_set = { context = "timer set" }
+timer_set = { context = "timer set", acts = true }
 
 [[action]]
 id = "timer.set"

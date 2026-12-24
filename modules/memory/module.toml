@@ -5,7 +5,7 @@ profiles = ["mobile", "desktop", "server"]
 
 [labels]
 memory_recall = {}
-memory_remember = {}
+memory_remember = { acts = true }
 
 [[action]]
 id = "memory.remember"

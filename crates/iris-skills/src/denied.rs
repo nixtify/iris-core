@@ -1,9 +1,8 @@
 //! "Not": sentences that name a thing and a time as a request does, and ask for the opposite. The words are the
 //! language's, as expressions of the skill (`[expressions]` in its TOML).
 
-use iris_core::lang::Pattern;
 use iris_core::time::{scan, TimeExpr, Unclear};
-use iris_core::{Cx, Entry, Reply};
+use iris_core::{Cx, Entry, Reply, Utterance};
 use serde_json::Value;
 
 /// The answer to a request that leaves something out ("Lösche alles außer Milch"). What is left out is not understood here:
@@ -69,8 +68,81 @@ pub(crate) fn doubt(cx: &mut Cx, does: Does, used: &[bool]) -> Option<Reply> {
     if !unexplained(cx, does, used) {
         return None;
     }
+    Some(ask(cx))
+}
+
+/// The question itself.
+pub(crate) fn ask(cx: &mut Cx) -> Reply {
     cx.ask(UNSURE, Value::Null);
-    Some(Reply::question(cx.lang.messages.get("negation_unclear", &[])))
+    Reply::question(cx.lang.messages.get("negation_unclear", &[]))
+}
+
+/// Where the sentence goes on behind a part that says what not to do: "Lösch die Milch nicht, lösch das Brot" goes on with
+/// the bread, and the milk is none of what is asked for. `of_name` as in [`refused`]. `None` when there is no such part.
+pub(crate) fn goes_on(cx: &Cx, of_name: &[bool]) -> Option<usize> {
+    let not = (0..own_request(cx, cx.utt.len())).rev().find(|&i| cx.lang.negation.word.0.is_match(&cx.utt.tokens[i].norm) && !of_name[i] && !harmless(cx, Does::End, i))?;
+    // "Nein, lösch die Milch"
+    let only_no = cx.utt.tokens[not].sep && cx.utt.tokens[..=not].iter().all(|t| cx.lang.dialog.is_no(&t.norm));
+    (not..cx.utt.len()).find(|&i| cx.utt.tokens[i].sep).map(|i| i + 1).filter(|_| !only_no)
+}
+
+/// Whether the answer to a question says no to something: "Nicht auf die Einkaufsliste". `of_name`: the words of a name.
+pub(crate) fn denies(cx: &Cx, of_name: &[bool]) -> bool {
+    (0..cx.utt.len()).any(|i| cx.lang.negation.word.0.is_match(&cx.utt.tokens[i].norm) && !of_name[i] && !harmless(cx, Does::End, i))
+}
+
+/// Whether the "not" at `i` stands in a phrase that denies nothing of such a request.
+fn harmless(cx: &Cx, does: Does, i: usize) -> bool {
+    let not = &cx.lang.negation;
+    let of_kind = if matches!(does, Does::End | Does::Delete) { &not.harmless_ending } else { &not.harmless_making };
+    [&not.harmless, of_kind].into_iter().any(|p| p.0.find_iter(&cx.utt.norm).any(|m| cx.utt.token_range(m.range()).contains(&i)))
+}
+
+/// Where the last clause in front of `named` begins that is a request of its own ("…, stell einen Timer"), or else 0.
+fn own_request(cx: &Cx, named: usize) -> usize {
+    let words = cx.utt.norms();
+    (0..named).rev().find(|&i| cx.utt.tokens[i].sep).map(|i| i + 1).filter(|&from| cx.lang.negation.request.0.is_match(&words[from..].join(" "))).unwrap_or(0)
+}
+
+/// The answer to a request with a "not" about the things it names: "Lösch die Milch nicht" leaves them alone, and where it is
+/// not clear what the "not" is about, it is asked. `of_name`: the words of the names.
+pub(crate) fn refused(cx: &mut Cx, does: Does, of_name: &[bool]) -> Option<Reply> {
+    if !unexplained(cx, does, of_name) {
+        return None;
+    }
+    let rest: String = cx.utt.tokens.iter().zip(of_name).filter(|(_, named)| !**named).map(|(t, _)| format!("{} ", t.norm)).collect();
+    if cx.expr("leave").is_some_and(|re| re.is_match(&rest)) {
+        return Some(Reply::done(cx.msg("left_alone", &[])));
+    }
+    doubt(cx, does, of_name)
+}
+
+/// Whether the answer to a question about a time names one that is not meant ("Nicht um 7"). `used`: the words of the time.
+pub(crate) fn time_denied(cx: &Cx, used: &[bool]) -> bool {
+    ruled_out(cx).is_none() && unexplained(cx, Does::Start, used)
+}
+
+/// Whether a "not" in `text`, which is to be written down, may be about the request instead ("keine Eier").
+pub(crate) fn may_deny(cx: &Cx, text: &str) -> bool {
+    let not = &cx.lang.negation;
+    let text = text.to_lowercase();
+    text.split_whitespace().any(|w| not.word.0.is_match(w)) && !not.harmless.0.is_match(&text)
+}
+
+/// How many words a "no" in front of a request takes that answers something else: "Nein, setz Eier auf die Liste".
+pub(crate) fn leading_no(cx: &Cx) -> usize {
+    let words = cx.utt.norms();
+    let n = words.iter().take_while(|w| cx.lang.dialog.is_no(w)).count();
+    if cx.lang.negation.request.0.is_match(&words[n..].join(" ")) { n } else { 0 }
+}
+
+/// Marks in `of_name` where `phrase` stands in the sentence, whatever punctuation it has.
+pub(crate) fn mark_phrase(utt: &Utterance, phrase: &str, of_name: &mut [bool]) {
+    let words = Utterance::words(phrase);
+    let said = utt.norms();
+    for at in (0..said.len()).filter(|&at| !words.is_empty() && said[at..].iter().zip(&words).filter(|(a, b)| *a == b).count() == words.len()) {
+        of_name[at..at + words.len()].fill(true);
+    }
 }
 
 /// The intent of the answer to [`doubt`].
@@ -103,12 +175,9 @@ pub(crate) fn reasons(cx: &Cx) -> (Vec<bool>, Vec<bool>) {
 
 fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
     let (not, norm, words) = (&cx.lang.negation, cx.utt.norm.as_str(), cx.utt.norms());
-    let covers = |phrases: &Pattern, i: usize| phrases.0.find_iter(norm).any(|m| cx.utt.token_range(m.range()).contains(&i));
-    let harmless = |i: usize| covers(&not.harmless, i) || covers(if matches!(does, Does::End | Does::Delete) { &not.harmless_ending } else { &not.harmless_making }, i);
     // without a word for the thing the whole sentence is the request
     let named = cx.expr("subject").and_then(|re| re.find(norm)).map_or(words.len(), |m| cx.utt.token_range(m.range()).start);
-    // "…, stell einen Timer": the clause that names the thing is a request of its own
-    let request = (0..named).rev().find(|&i| cx.utt.tokens[i].sep).map(|i| i + 1).filter(|&from| not.request.0.is_match(&words[from..].join(" "))).unwrap_or(0);
+    let request = own_request(cx, named);
     let last_of_time = used.iter().rposition(|u| *u).unwrap_or(words.len());
     let denies = |i: usize| {
         if i < named {
@@ -123,5 +192,5 @@ fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
         })
     };
     // "jeden Tag um 7, sonntags nicht": a "not" that the time has understood is explained
-    (0..words.len()).any(|i| not.word.0.is_match(words[i]) && !used[i] && !harmless(i) && denies(i))
+    (0..words.len()).any(|i| not.word.0.is_match(words[i]) && !used[i] && !harmless(cx, does, i) && denies(i))
 }

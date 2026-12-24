@@ -3,7 +3,7 @@ id = "call"
 profiles = ["mobile"]
 
 [labels]
-call = { context = "call" }
+call = { context = "call", acts = true }
 
 [[action]]
 id = "call.start"

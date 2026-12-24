@@ -4,7 +4,7 @@ plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
-reminder_create = {}
+reminder_create = { acts = true }
 
 [[action]]
 id = "reminder.create"

@@ -4,10 +4,10 @@ plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
-list_add = {}
-list_check = {}
+list_add = { acts = true }
+list_check = { acts = true }
 list_read = {}
-list_remove = {}
+list_remove = { acts = true }
 
 [[action]]
 id = "list.add"

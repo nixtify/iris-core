@@ -10,7 +10,7 @@
 
 [labels]
 memory_recall = { title = "Gemerktes abrufen", name = "dein Gedächtnis abfragen" }
-memory_remember = { title = "Merken", name = "dir etwas merken" }
+memory_remember = { title = "Merken", name = "dir etwas merken", refused = '^(?:nein )?(?:merk|speicher|notier)\w* (?:dir |es dir )?(?:(?:das|es|dies) )?(?:(?:bitte|jetzt|heute|lieber|bloß|gar|erstmal|erst|mal|noch|doch|ja|besser|hier|auf (?:gar )?keinen fall) )*(?:nicht|nichts)\b|^(?:(?:nein|das|es|dies|dir|du|sollst|musst|brauchst|bitte|lieber|bloß|jetzt) )*nicht (?:zu )?(?:merken|speichern)$|\bauf (?:gar )?keinen fall(?: dass\b.*)?$' }
 
 [confirm]
 "memory.forget" = { words = ["vergiss", "vergess", "lösch"], yes = "Ja, vergessen" }

@@ -7,6 +7,7 @@
 mod reply;
 
 use crate::data;
+use crate::denied::{answered, doubt, Does, UNSURE};
 use iris_core::actions::Args;
 use iris_core::{Cx, DeviceAction, HostError, LevelChange, Notice, Reply, Skill, SoundMode, Target};
 use serde_json::{json, Value};
@@ -107,8 +108,17 @@ impl Skill for Device {
             "send_message" => Some(Reply::failed(cx.msg("cannot_send", &[]))),
             "playing" => Some(playing(cx)),
             "notifications" => Some(read_notifications(cx)),
-            "reply" => Some(reply::start(cx)),
-            "reply.pick" => Some(reply::pick(cx)),
+            UNSURE => answered(cx),
+            "reply" => {
+                // what is written may have a "not" in it
+                let message = cx.slots.get("message").unwrap_or(0..0);
+                let of_message: Vec<bool> = (0..cx.utt.len()).map(|i| message.contains(&i)).collect();
+                Some(doubt(cx, Does::End, &of_message).unwrap_or_else(|| reply::start(cx)))
+            }
+            "reply.pick" => {
+                let nothing_named = vec![false; cx.utt.len()];
+                Some(doubt(cx, Does::End, &nothing_named).unwrap_or_else(|| reply::pick(cx)))
+            }
             "reply.confirm" => reply::confirm(cx),
             _ => None,
         }

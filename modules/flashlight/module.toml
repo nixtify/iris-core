@@ -3,8 +3,8 @@ id = "flashlight"
 profiles = ["mobile"]
 
 [labels]
-flashlight_off = { context = "flashlight off" }
-flashlight_on = { context = "flashlight on" }
+flashlight_off = { context = "flashlight off", acts = true }
+flashlight_on = { context = "flashlight on", acts = true }
 
 [[action]]
 id = "flashlight.set"
