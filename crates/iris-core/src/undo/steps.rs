@@ -197,17 +197,38 @@ impl Step {
 }
 
 /// Adds one change of an entry to the journal of its step. An entry changed twice goes back to how it was before the
-/// first change; one that was made and removed again leaves nothing to take back.
+/// first change; one that was made and removed again leaves nothing to take back. What somebody else changed in between
+/// stays: the person in the app, or the phone when it rang.
 fn note(journal: &mut Journal, t: Touched, now_ms: i64, change: u64) {
     let Some(at) = journal.iter().position(|known| known.id == t.id) else {
-        return journal.push(Trace { id: t.id, before: t.before, after: t.after, since_ms: now_ms, last: change, moved: false });
+        return journal.push(Trace { id: t.id, before: t.before, after: t.after, since_ms: now_ms, last: change, moved: false, others: false });
     };
     let known = &mut journal[at];
+    match (&mut known.before, &known.after, &t.before) {
+        (Some(before), Some(left), Some(found)) => keep_theirs(before, left, found),
+        // a sequence that the step made goes on by itself
+        (None, Some(left), Some(found)) => known.others |= left.title != found.title || left.sequence.is_none() && left != found,
+        _ => {}
+    }
     known.moved |= went_on(known.after.as_ref(), t.before, now_ms);
     known.after = t.after;
     known.last = change;
     if known.before.is_none() && known.after.is_none() {
         journal.remove(at);
+    }
+}
+
+/// Takes over into `before` what is not as the step had `left` it when it `found` the entry again.
+fn keep_theirs(before: &mut Entry, left: &Entry, found: &Entry) {
+    if left.title != found.title {
+        before.title.clone_from(&found.title);
+    }
+    if left.collection != found.collection {
+        before.collection.clone_from(&found.collection);
+    }
+    let time = |e: &Entry| (e.due_at, e.zone.clone(), e.repeat.clone(), e.remaining_ms, e.duration_ms, e.pending);
+    if time(left) != time(found) {
+        (before.due_at, before.zone, before.repeat, before.remaining_ms, before.duration_ms, before.pending) = time(found);
     }
 }
 
