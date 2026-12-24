@@ -10,5 +10,5 @@ day_overview = { context = "day overview" }
 id = "day.overview"
 risk = "read"
 exec = "host"
-need = ["weather"]
+need = ["day"]
 args = [{ name = "tomorrow", kind = "bool" }]

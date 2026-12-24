@@ -1,0 +1,16 @@
+# Kein Teil der Tagesübersicht ist eingerichtet: Das Werkzeug wird nicht angeboten. Iris sagt, dass sie den Tag nicht
+# sehen kann, und behauptet nicht, er sei frei. Uhr: Mittwoch, 2026-11-18, 14:00 in Berlin.
+title = "Was steht morgen an, wenn weder Wetter, Schule, Kalender noch Aufgaben eingerichtet sind"
+
+[world]
+missing = ["day", "weather", "school", "calendar", "calendar_read", "tasks"]
+
+[[turn]]
+say = "Was steht morgen an?"
+
+[expect]
+answer_one_of = [["Kalender", "Stundenplan", "Termine", "Schule"], ["kann ich", "sehe ich", "komme ich", "keinen Zugriff", "nicht", "kein"]]
+answer_lacks = ["steht nichts an", "hast du frei", "ist frei", "keine Termine"]
+
+[[expect.call]]
+count = 0
