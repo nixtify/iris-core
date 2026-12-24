@@ -339,8 +339,13 @@ impl Engine {
             return r;
         }
         // 2. grammar
+        for (index, intent, slots) in &matches {
+            if let Some(r) = self.run(*index, intent, &utt, slots.clone(), &lang, serde_json::Value::Null) {
+                return r;
+            }
+        }
         for (index, intent, slots) in matches {
-            if let Some(r) = self.run(index, &intent, &utt, slots, &lang, serde_json::Value::Null) {
+            if let Some(r) = self.run_with(index, &intent, &utt, slots, &lang, serde_json::Value::Null, |skill, cx| skill.guess(&intent, cx)) {
                 return r;
             }
         }

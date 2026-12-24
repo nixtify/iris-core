@@ -268,3 +268,289 @@
 > Ja
 > Ja
 = count item 2
+
+## which entry: "Die Hafermilch bleibt" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Die Hafermilch bleibt
+> Ja
+= count item 2
+
+## which entry: "Die Hafermilch soll bleiben" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Die Hafermilch soll bleiben
+> Ja
+= count item 2
+
+## which entry: "Behalte die Hafermilch" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Behalte die Hafermilch
+> Ja
+= count item 2
+
+## which entry: "Lass die Hafermilch drauf" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Lass die Hafermilch drauf
+> Ja
+= count item 2
+
+## which entry: "Ohne Hafermilch" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Ohne Hafermilch
+> Ja
+= count item 2
+
+## which entry: "Hafermilch ist falsch" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Hafermilch ist falsch
+> Ja
+= count item 2
+
+## which entry: "Was ist mit Hafermilch" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Was ist mit Hafermilch
+> Ja
+= count item 2
+
+## which entry: "Hafermilch oder Buttermilch" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Hafermilch oder Buttermilch
+> Ja
+= count item 2
+
+## which entry: "Nicht die Hafermilch" deletes nothing
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Nicht die Hafermilch
+> Ja
+= count item 2
+
+## en: which entry: "Keep the oat milk" deletes nothing
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+> Delete the milk from the shopping list
+= kind question
+> Keep the oat milk
+> Yes
+= count item 2
+
+## en: which entry: "Anything but oat milk" deletes nothing
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+> Delete the milk from the shopping list
+= kind question
+> Anything but oat milk
+> Yes
+= count item 2
+
+## en: which entry: "Oat milk stays" deletes nothing
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+> Delete the milk from the shopping list
+= kind question
+> Oat milk stays
+> Yes
+= count item 2
+
+## en: which entry: "Not the oat milk" deletes nothing
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+> Delete the milk from the shopping list
+= kind question
+> Not the oat milk
+> Yes
+= count item 2
+
+## which entry: with small words around the name
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Die Hafermilch bitte
+< Hafermilch ist von der Liste gelöscht
+= item "Buttermilch"
+= count item 1
+
+## which entry: both
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch die Milch
+> Hafermilch und Buttermilch
+< Hafermilch und Buttermilch sind von der Liste gelöscht
+= item "Brot"
+= count item 1
+
+## which entry: a part of one name is asked about
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Butter
+< Soll ich „Buttermilch“ von der Liste Einkauf löschen?
+> Ja
+= item "Hafermilch"
+= count item 1
+
+## which list: "Der Obstgarten bleibt" empties nothing
+@item "Milch" Kindergarten
+@item "Schrauben" Obstgarten
+> Leere die Gartenliste
+< Welche Liste
+> Der Obstgarten bleibt
+> Ja
+= count item 2
+
+## which list: "Nicht die Obstgartenliste" empties nothing
+@item "Milch" Kindergarten
+@item "Schrauben" Obstgarten
+> Leere die Gartenliste
+< Welche Liste
+> Nicht die Obstgartenliste
+> Ja
+= count item 2
+
+## which list: "Behalte die Obstgartenliste" empties nothing
+@item "Milch" Kindergarten
+@item "Schrauben" Obstgarten
+> Leere die Gartenliste
+< Welche Liste
+> Behalte die Obstgartenliste
+> Ja
+= count item 2
+
+## which list: "Alles außer Obstgarten" empties nothing
+@item "Milch" Kindergarten
+@item "Schrauben" Obstgarten
+> Leere die Gartenliste
+< Welche Liste
+> Alles außer Obstgarten
+> Ja
+= count item 2
+
+## which list: with the word "list"
+@item "Milch" Kindergarten
+@item "Schrauben" Obstgarten
+> Leere die Gartenliste
+> Die Obstgartenliste bitte
+< auf der Liste Obstgarten löschen?
+> Ja
+= item "Milch"
+= count item 1
+
+## a sentence for the timers is theirs, whatever is on a list
+@item "Timer für Eier" Einkauf
+> Stell einen Timer auf 10 Minuten
+> Lösch den Timer
+= count timer 0
+= count item 1
+
+## and so is one for the reminders
+@item "Erinnerung an Oma abschicken" Einkauf
+> Erinnere mich um 18 Uhr an Oma
+> Lösch die Erinnerung
+> Ja
+= count item 1
+
+## an answer with a list in it puts nothing on that list
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Milch
+> Die Hafermilch bleibt auf der Einkaufsliste
+< alles bleibt
+> Lösch die Butter
+> Die bleibt auf der Einkaufsliste
+< bleibt
+= count item 2
+
+## several names and more: "Lösch die Buttermilch, die Hafermilch bleibt" asks which
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Buttermilch, die Hafermilch bleibt
+< Welchen Eintrag meinst du
+> Die Buttermilch
+= item "Hafermilch"
+= count item 1
+
+## several names and more: "Lösch die Buttermilch und behalte die Hafermilch" asks which
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Buttermilch und behalte die Hafermilch
+< Welchen Eintrag meinst du
+> Die Buttermilch
+= item "Hafermilch"
+= count item 1
+
+## several names and nothing else go at once
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+@item "Brot" Einkauf
+> Lösch bitte Hafermilch, Buttermilch und Brot
+= count item 0
+
+## en: several names and more
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+> Delete the buttermilk, the oat milk stays
+= kind question
+= count item 2
+
+## "all timers" is not about the list talked about last
+@item "Milch" Einkauf
+> Was steht auf der Einkaufsliste?
+> Stell einen Timer auf 10 Minuten
+> Lösch alle Timer
+= count timer 0
+> Ja
+= count item 1
+
+## nor are "all notes"
+@item "Milch" Einkauf
+> Was steht auf der Einkaufsliste?
+> Lösch alle Notizen
+> Ja
+= count item 1
+
+## "everything" alone still is
+@item "Milch" Einkauf
+> Was steht auf der Einkaufsliste?
+> Lösch bitte alles
+< auf der Liste Einkauf löschen?
+> Ja
+= count item 0
+
+## en: "all timers"
+@lang en
+@item "Milk" Shopping
+> What is on the shopping list?
+> Set a timer for 10 minutes
+> Delete all timers
+= count timer 0
+> Yes
+= count item 1
+
+## a sentence for the notes is theirs
+@item "Notizbuch" Einkauf
+> Notiz: Oma anrufen
+> Lösch die Notiz
+< Welche Notiz
+= count item 1

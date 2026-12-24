@@ -118,7 +118,8 @@ impl Skill for Lists {
             "read" | "peek" => Some(read(cx)),
             "read_all" => Some(read_all(cx)),
             "check" => mark(cx, true),
-            "remove" | "remove.which" => mark(cx, false),
+            "remove" => mark(cx, false),
+            "remove.which" => similar::which(cx),
             "remove.confirm" => similar::answered(cx),
             "check_all" => everything(cx, true),
             "clear" => everything(cx, false),
@@ -126,6 +127,10 @@ impl Skill for Lists {
             "clear.confirm" => Some(emptying::confirmed(cx)),
             _ => None,
         }
+    }
+
+    fn guess(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
+        if intent == "remove" { similar::ask(cx) } else { None }
     }
 }
 
@@ -365,7 +370,8 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
         if cx.utt.tokens.iter().any(|t| cx.list("school").contains(&t.norm)) {
             return Some(Reply::failed(cx.msg("school_items", &[])));
         }
-        if let Some(question) = if done { None } else { similar::ask(cx) } {
+        // a sentence that names no list may be for another skill, which goes first ([`Skill::guess`])
+        if let Some(question) = if done || !refers_to_a_list(cx) { None } else { similar::ask(cx) } {
             return Some(question);
         }
         return refers_to_a_list(cx).then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
@@ -373,6 +379,9 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
     // the same name on two lists: the recent list decides
     if let Some(recent) = cx.recall("list", RECENT_MS).filter(|r| hits.iter().any(|e| e.collection == *r)) {
         hits.retain(|e| e.collection == recent);
+    }
+    if !done && similar::more_said(cx, &hits) {
+        return similar::ask_about(cx, &hits);
     }
     for entry in &hits {
         if done {
@@ -455,12 +464,23 @@ fn made_today(cx: &Cx, entry: &Entry) -> bool {
     jiff::Timestamp::from_millisecond(entry.created_at).is_ok_and(|t| t.to_zoned(cx.now.time_zone().clone()).date() == cx.now.date())
 }
 
+/// What stands behind the "alle" of a sentence: "timer" in "Lösch alle Timer".
+fn all_of_what(cx: &Cx) -> Option<String> {
+    let what = cx.expr("all_of")?.captures(&cx.utt.norm)?.name("what")?;
+    Some(what.as_str().to_string())
+}
+
 /// All entries of a list, or all of today's: tick them off, or (after asking) delete them.
 fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
     let today = today_only(cx);
     // "Hake alles ab": the list talked about last, the only list, or else every list
     let list = if today { None } else { named(cx).or_else(|| cx.recall("list", RECENT_MS)).or_else(|| implied(cx)) };
     if !today && list.is_none() && !tick && !refers_to_a_list(cx) {
+        return None;
+    }
+    // "Lösch alle Timer" is not about the list that was talked about last
+    let other = !tick && !refers_to_a_list(cx) && all_of_what(cx).is_some_and(|w| !cx.list("all_noise").contains(&w) && !cx.list("remove_noise").contains(&w));
+    if other {
         return None;
     }
     // "Leere die Gartenliste" when there is only "Kindergarten": the question has the real name

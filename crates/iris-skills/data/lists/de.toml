@@ -72,6 +72,9 @@ list_name = '\bliste (?P<b>\p{L}+)\b|\b(?P<a>\p{L}+?)s?(?:liste|zettel)\b'
 # the whole phrase that names it, to take it out of the entry
 list_phrase = '\b(?:(?:auf|zu|zur|in|von|aus|an) )?(?:(?:meine[rnm]?|die|der|den|dem|unsere[rnm]?) )?(?:liste \p{L}+|\p{L}*liste|\p{L}*zettel)\b'
 
+# "Lösch alle Timer": what stands behind the "alle"
+all_of = '\b(?:alle|sämtliche) (?:(?:meine|die|diese|deine|unsere|anderen|aktiven|laufenden|offenen|gestellten|gespeicherten) )*(?P<what>\p{L}+)'
+
 [tables.list_alias]
 einkauf = "Einkauf"
 einkaufs = "Einkauf"
@@ -94,8 +97,11 @@ entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
 all = ["alle", "alles", "komplett", "sämtliche"]
 today = ["heute", "von heute", "heutigen"]
 
+# behind "alle": still about the list
+all_noise = ["sachen", "dinge", "davon", "drauf", "darauf", "draufstehen", "jetzt", "einfach", "sofort", "heute", "heutigen", "einträge", "punkte", "artikel", "produkte", "lebensmittel", "einkäufe"]
+
 # in a sentence that deletes an entry: no part of its name
-remove_noise = ["lösche", "lösch", "löschen", "streich", "streiche", "streichen", "entferne", "entfern", "entfernen", "nimm", "von", "vom", "aus", "ab", "runter", "raus", "weg", "der", "die", "das", "den", "dem", "meine", "meinen", "meiner", "bitte", "mal", "eintrag", "punkt", "liste"]
+remove_noise = ["leere", "leer", "leeren", "lösche", "lösch", "löschen", "streich", "streiche", "streichen", "entferne", "entfern", "entfernen", "nimm", "von", "vom", "aus", "ab", "runter", "raus", "weg", "der", "die", "das", "den", "dem", "meine", "meinen", "meiner", "bitte", "mal", "eintrag", "punkt", "liste"]
 
 [messages]
 moved = "{item} steht jetzt auf der Liste {list} statt {from}."

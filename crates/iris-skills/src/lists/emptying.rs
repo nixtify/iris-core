@@ -1,7 +1,6 @@
 //! "Leere die Einkaufsliste", without a model: which list, the question, and after the yes exactly what it was about.
 
-use super::{collections, in_list_phrase, made_today, named, similar, spoken};
-use crate::denied::{self, refused, Does};
+use super::{collections, made_today, named, similar, spoken};
 use crate::meant;
 use iris_core::{Cx, Entry, EntryKind, Reply};
 use serde_json::json;
@@ -37,23 +36,23 @@ pub(super) fn ask_which(cx: &mut Cx, lists: &[String]) -> Reply {
     Reply::question(cx.msg("which_clear", &[("lists", &lists)]))
 }
 
-/// The answer to "which list?". `None` when it names none there is: then it is a request of its own.
+/// The answer to "which list?": its name, or a part that only one has, and nothing else, because "Das Obst bleibt" names
+/// one too. `None` for another sentence, which is then a request of its own; with a list in it ("Die Obstliste bleibt") it
+/// would be one to add something, so there everything stays.
 pub(super) fn which(cx: &mut Cx) -> Option<Reply> {
-    let (said, named) = (format!(" {} ", cx.utt.norm), named(cx));
-    let whole = collections(cx).into_iter().filter(|l| named.as_ref() == Some(l) || said.contains(&format!(" {} ", l.to_lowercase()))).max_by_key(String::len);
-    // "Obst" for "Obstgarten", but not "ja" for "Jahresplan"
-    let part = || Some(&cx.utt.norm).filter(|said| said.chars().count() >= similar::SHORTEST && !cx.lang.dialog.is_yes(said)).map(|said| real(cx, said)).unwrap_or_default();
-    let list = whole.or_else(|| match part().as_slice() {
-        [one] => Some(one.clone()),
-        _ => None,
-    })?;
-    // "Nicht die Einkaufsliste"
-    let mut of_name = in_list_phrase(cx);
-    denied::mark_phrase(cx.utt, &list, &mut of_name);
-    if let Some(reply) = refused(cx, Does::End, &of_name) {
-        return Some(reply);
+    let kept = named(cx).map(|_| Reply::done(cx.msg("kept", &[])));
+    let said = similar::said(cx).join(" ");
+    let name = match (said.is_empty(), named(cx)) {
+        (true, name) => name?,
+        (false, None) if said.chars().count() >= similar::SHORTEST => said,
+        _ => return kept,
+    };
+    let list = collections(cx).into_iter().find(|l| l.to_lowercase() == name.to_lowercase());
+    match (list, real(cx, &name).as_slice()) {
+        (Some(list), _) => Some(ask(cx, Some(list), false)),
+        (None, [one]) => Some(ask(cx, Some(one.clone()), false)),
+        _ => kept,
     }
-    Some(ask(cx, Some(list), false))
 }
 
 /// The answer to "really delete them?". An entry that came or was changed after the question was not

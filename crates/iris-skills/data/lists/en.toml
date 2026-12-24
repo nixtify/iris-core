@@ -62,6 +62,9 @@ target = '\b(?:to|on|onto|in) (?:my|the|our) \p{L}+$'
 list_name = '\b(?P<a>\p{L}+) list\b'
 list_phrase = '\b(?:(?:to|on|onto|from|off|in) )?(?:(?:my|the|our) )?\p{L}+ list\b'
 
+# "Delete all timers": what stands behind the "all"
+all_of = '\b(?:all|every) (?:(?:of|my|the|these|those|your|our|other|active|running|open|saved|single) )*(?P<what>\p{L}+)'
+
 [tables.list_alias]
 shopping = "Shopping"
 grocery = "Shopping"
@@ -82,8 +85,11 @@ placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry
 entry_words = ["entry", "entries", "item", "items", "list"]
 all = ["all", "everything", "every"]
 today = ["today", "from today", "today's"]
+# behind "all": still about the list
+all_noise = ["them", "it", "this", "that", "things", "thing", "stuff", "on", "now", "right", "today", "today's", "entries", "items", "points", "groceries", "products"]
+
 # in a sentence that deletes an entry: no part of its name
-remove_noise = ["delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
+remove_noise = ["empty", "clear", "delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
 
 [messages]
 moved = "{item} is now on the list {list} instead of {from}."
