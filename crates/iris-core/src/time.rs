@@ -316,7 +316,8 @@ impl Scanner<'_> {
             if let Some(n) = LangPack::phrase_at(self.t, j, list) {
                 if let Some((h, k)) = self.num(j + n) {
                     if (1..=12).contains(&h) && self.set_clock(if back { (h + 23) % 24 } else { h }, minute, false) {
-                        return j + n + k - i + self.meridiem(j + n + k);
+                        let end = j + n + k + usize::from(follows_oclock(j + n + k));
+                        return end - i + self.meridiem(end);
                     }
                 }
             }
@@ -329,7 +330,8 @@ impl Scanner<'_> {
                 if let Some((h, k)) = self.num(behind + 1) {
                     let (hour, minute) = if back { ((h + 23) % 24, 60 - first) } else { (h, first) };
                     if (1..=12).contains(&h) && self.set_clock(hour, minute, false) {
-                        return behind + 1 + k - i + self.meridiem(behind + 1 + k);
+                        let end = behind + 1 + k + usize::from(follows_oclock(behind + 1 + k));
+                        return end - i + self.meridiem(end);
                     }
                 }
             }

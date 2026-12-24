@@ -43,8 +43,12 @@ impl Scanner<'_> {
         if !self.heard.whole || !self.word(i, &w.moved_by) {
             return None;
         }
-        // "um einen Tag" is about the day
-        let (_, n) = duration_at(self.t, i + 1, self.lang).filter(|(secs, _)| secs % DAY != 0)?;
+        let (secs, n) = duration_at(self.t, i + 1, self.lang)?;
+        // "um 7 um einen Tag" leaves the day open and not the time
+        if secs % DAY == 0 {
+            self.heard.moved_days = true;
+            return None;
+        }
         let end = i + 1 + n;
         // "um 5 Minuten nach 7"
         if self.word(end, &w.past) || self.word(end, &w.to) {

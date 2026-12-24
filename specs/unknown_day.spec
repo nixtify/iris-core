@@ -276,7 +276,7 @@
 
 ## … by another word, de
 > Verleg den Wecker auf 8 Uhr
-< Dein bisheriger Wecker steht noch in der Uhr-App
+< Steht dein bisheriger Wecker noch in der Uhr-App, klingelt er auch
 = alarm 2026-11-11T08:00
 
 ## a new alarm says nothing of an old one, de
@@ -347,3 +347,39 @@
 ## three quarters in a word, de
 > Weck mich um dreiviertel acht
 = alarm 2026-11-11T07:45
+
+## an alarm moved by a day asks for the date and keeps the time, de
+> Verschieb den Wecker um 7 um einen Tag
+< An welchem Datum soll der Wecker klingeln?
+= alarms 0
+> morgen
+< Steht dein bisheriger Wecker noch in der Uhr-App, klingelt er auch
+= alarm 2026-11-11T07:00
+
+## … by two days, and by a week, de
+> Verschieb den Wecker um 7 um zwei Tage
+< An welchem Datum
+> Verschieb den Wecker um 7 Uhr um eine Woche
+< An welchem Datum
+= alarms 0
+
+## one time instead of another, de
+> Stell den Wecker auf 8 statt auf 7
+< Steht dein bisheriger Wecker noch in der Uhr-App
+= alarm 2026-11-11T08:00
+
+## one time instead of another, en
+@lang en
+> Set the alarm at 8 instead of 7
+< If your alarm from before is still in the clock app
+= alarm 2026-11-11T08:00
+
+## a sentence that ends early is no move, de
+> Stell einen Wecker für morgen um
+<! bisheriger
+
+## minutes to the hour with "Uhr", de
+> Erinnere mich 10 Minuten vor 8 Uhr an den Bus
+= reminder "Bus" 2026-11-10T19:50
+> Erinnere mich um viertel vor 8 Uhr an den Zug
+= reminder "Zug" 2026-11-10T19:45

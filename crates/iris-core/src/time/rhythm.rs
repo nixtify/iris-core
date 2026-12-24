@@ -27,6 +27,8 @@ pub(super) struct Heard {
     pub(super) moved_from: Option<Clock>,
     /// An alarm should move by some time.
     pub(super) moved_by: bool,
+    /// … by whole days.
+    pub(super) moved_days: bool,
     /// Where a single day was named.
     day_at: Option<usize>,
     /// Several weekdays without "jeden": every week or once each, which only the rest of the sentence tells.
@@ -67,7 +69,7 @@ fn plain(tokens: &[&str], lang: &LangPack, whole: bool, out: &[bool]) -> Scan {
     s.heard.whole = whole;
     s.heard.behind_clock = out.contains(&true);
     s.run(out);
-    let day_open = s.expr.count_days();
+    let day_open = s.expr.count_days() || s.heard.moved_days;
     s.settle();
     let rhythm = s.heard.unclear || s.other_rhythm() || s.second_time(out) || (whole && s.left_over(out));
     let unknown = s.unknown_day(out);
