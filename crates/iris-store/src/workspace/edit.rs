@@ -5,6 +5,7 @@ use super::write::Writer;
 use super::{draft, reminder, Copy, DraftFault, Error, Now, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::ops::Deref;
 
 /// One change of a step (see [`super::Workspace::edit`]). It reads like a [`Reader`].
@@ -17,6 +18,8 @@ pub struct Edit<'a> {
     copy: Option<Copy>,
     /// See [`super::Workspace::edit_directly`].
     directly: bool,
+    /// The reminders it was to change, also those that were like that already.
+    pub(super) reminders: BTreeSet<String>,
 }
 
 impl<'a> Deref for Edit<'a> {
@@ -30,7 +33,7 @@ impl<'a> Deref for Edit<'a> {
 impl<'a> Edit<'a> {
     pub(super) fn new(conn: &'a Connection, step: &'a str, at: Now, copy: Option<Copy>, directly: bool) -> Self {
         let reader = Reader::of(conn, copy.is_some_and(|copy| copy.partial));
-        Self { conn, reader, writer: Writer::new(conn, step), at, copy, directly }
+        Self { conn, reader, writer: Writer::new(conn, step), at, copy, directly, reminders: BTreeSet::new() }
     }
 
     /// The last thing before a commit: what follows from the changes, and whether they fit the rest.
@@ -86,6 +89,9 @@ impl<'a> Edit<'a> {
             return Err(Error::Column { table, column: column.clone() });
         }
         self.require_inside(table, Some(id), &changes)?;
+        if table == Table::Reminder {
+            self.reminders.insert(id.to_string());
+        }
         let old = self.need(table, id)?;
         if changes.iter().all(|(c, v)| super::table::same(&old[c], v)) {
             return Ok(());

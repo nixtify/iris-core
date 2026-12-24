@@ -84,6 +84,16 @@ fn what_has_rung_comes_only_when_it_is_recent() {
     assert_eq!(f.next("neu"), OVER);
 }
 
+/// The phone was off for months. What nobody has heard yet is not lost for that.
+#[test]
+fn what_has_still_to_ring_comes_however_late_it_is() {
+    let f = fixture();
+    assert_eq!(bring(&f, &[(old("still", Some("2026-09-01T09:00"), ""), "")]), 1);
+    assert_eq!(f.next("still"), open("2026-09-01T09:00"));
+    let due = f.look(|r| due(r, None, None));
+    assert_eq!(due.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["still"]);
+}
+
 /// It was to ring at 02:30, which the clocks skip on 28 March 2027. In Nuuk they skip the hour before midnight.
 #[test]
 fn a_skipped_time_is_still_the_wish() {
