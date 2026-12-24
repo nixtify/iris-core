@@ -93,6 +93,17 @@ impl Room {
         self.ws.try_read(id).unwrap()
     }
 
+    /// What the model calls the item.
+    pub fn item(&self, title: &str) -> String {
+        let item = iris_cli::lists::all(&self.ws).into_iter().find(|item| item.line.item.content.title == title).unwrap_or_else(|| panic!("no item {title}"));
+        self.ws.try_read(|r| Ok(Ids::of(r, Table::Task)?.short(&item.line.item.id).to_string())).unwrap()
+    }
+
+    /// The items of all lists, each as (list, title, open).
+    pub fn items(&self) -> Vec<(String, String, bool)> {
+        iris_cli::lists::all(&self.ws).into_iter().map(|item| (item.list, item.line.item.content.title, item.line.item.completed_at.is_none())).collect()
+    }
+
     pub fn rename_tag(&mut self, step: StepId, tag: &str, name: &str) {
         assert_eq!(self.act(step, "tag.rename", json!({"tag": tag, "name": name}))["ok"], true);
     }

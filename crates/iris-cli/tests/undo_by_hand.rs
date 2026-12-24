@@ -3,6 +3,7 @@
 mod workspace_room;
 
 use iris_core::{Entry, StepId};
+use iris_store::lists::{self, item, list, Target};
 use serde_json::json;
 use workspace_room::*;
 
@@ -52,19 +53,24 @@ fn a_time_the_person_chose_comes_back() {
     assert_eq!(only(&r), Entry { due_at: chosen, repeat: "daily".into(), ..was });
 }
 
+/// As with every row of the workspace: the undo names what the person has changed and leaves all as it is.
 #[test]
 fn an_item_stays_on_the_list_the_person_moved_it_to() {
     let mut r = room();
     let first = r.step();
-    r.act(first, "list.add", json!({"list": "Einkauf", "items": ["Milch"]}));
+    r.act(first, "list.add", json!({"list": "Einkauf", "items": [{"title": "Milch"}]}));
+    let id = r.item("Milch");
     let step = r.step();
-    r.act(step, "list.check", json!({"list": "Einkauf", "item": "Milch"}));
-    assert!(!only(&r).pending);
-    in_the_app(&r, |e| (e.collection, e.pending) = ("Baumarkt".into(), true));
-    r.act(step, "list.check", json!({"list": "Baumarkt", "item": "Milch"}));
-    assert!(!only(&r).pending);
-    assert_eq!(names(&r.undo()), [("list_item", "Milch", "changed")]);
-    assert_eq!((only(&r).collection.as_str(), only(&r).pending), ("Baumarkt", true));
+    r.act(step, "list.check", json!({"ids": [id]}));
+    r.by_hand(|e| {
+        let other = list::create(e, "Baumarkt", "", Default::default())?;
+        let milk = lists::hits(e, "Milch")?.first.remove(0).row.id;
+        item::reopen(e, &milk)?;
+        item::move_to(e, &milk, Target::List(&other))
+    });
+    assert_eq!(r.act(step, "list.check", json!({"ids": [id]}))["ok"], true);
+    assert_eq!(r.undo(), json!({"ok": false, "error": "changed_since", "rows": [{"kind": "list_item", "title": "Milch", "reason": "changed"}]}));
+    assert_eq!(r.items(), [("Baumarkt".to_string(), "Milch".to_string(), false)]);
 }
 
 #[test]

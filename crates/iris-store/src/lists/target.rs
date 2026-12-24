@@ -61,7 +61,7 @@ impl Target<'_> {
 }
 
 /// The section an item is in, which for a subtask is that of the item at the top.
-pub(super) fn section_of(r: &Reader, item: &str) -> Result<Option<section::Section>> {
+pub fn section_of(r: &Reader, item: &str) -> Result<Option<section::Section>> {
     let Some(top) = tree::upwards(r, item)?.pop() else { return Ok(None) };
     section::of_item(r, &top)
 }

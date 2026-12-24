@@ -146,9 +146,17 @@ pub struct EntrySpec {
     /// `reminder`, `note`, `list_item` or `timer`.
     pub kind: String,
     pub title: String,
-    /// The list of a list item.
+    /// The list of a list item, and the section it is in there; both are made when they are missing.
     #[serde(default)]
     pub list: String,
+    #[serde(default)]
+    pub section: String,
+    #[serde(default)]
+    pub quantity: Option<f64>,
+    #[serde(default)]
+    pub unit: String,
+    #[serde(default)]
+    pub remark: String,
     /// Local date and time.
     #[serde(default)]
     pub due: Option<String>,
@@ -363,6 +371,10 @@ impl Case {
                 return Err(format!("world.entries: unknown kind {:?}", e.kind));
             }
             e.due.as_deref().map(|d| datetime("world.entries.due", d)).transpose()?;
+            let of_an_item = !e.section.is_empty() || e.quantity.is_some() || !e.unit.is_empty() || !e.remark.is_empty();
+            if e.kind != "list_item" && of_an_item {
+                return Err(format!("world.entries: section, quantity, unit and remark belong to a list_item, and {:?} is a {}", e.title, e.kind));
+            }
             let (of_a_note, of_others) = (!e.folder.is_empty() || !e.body.is_empty(), !e.list.is_empty() || e.due.is_some() || e.done);
             if if e.kind == "note" { of_others } else { of_a_note } {
                 return Err(format!("world.entries: a field of {:?} does not belong to a {}: folder and body are a note's, list, due and done are not", e.title, e.kind));

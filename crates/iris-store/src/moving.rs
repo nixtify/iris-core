@@ -1,10 +1,10 @@
-//! The move of the desktop's notes out of the `entries` table ([`SqliteStore`]) into the workspace. Reminders, timers and
-//! lists stay where they are.
+//! The move of the desktop's notes and lists out of the `entries` table ([`SqliteStore`]) into the workspace. Reminders and
+//! timers stay where they are.
 
 use crate::steps::persistent;
-use crate::workspace::{self, Origin};
-use crate::{notes, refusal, SqliteStore, Workspace};
-use iris_core::{Entry, EntryKind};
+use crate::workspace::{self, Edit, Origin};
+use crate::{lists, notes, refusal, SqliteStore, Workspace};
+use iris_core::EntryKind;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, thiserror::Error)]
@@ -16,7 +16,7 @@ pub enum Error {
 }
 
 /// The directory of the workspace that belongs to the database `file`: beside it and named after it, so that two databases
-/// in one directory do not share their notes.
+/// in one directory do not share their notes and lists.
 pub fn workspace_of(file: &Path) -> PathBuf {
     let mut name = file.as_os_str().to_owned();
     name.push(".workspace");
@@ -27,13 +27,19 @@ pub fn workspace_of(file: &Path) -> PathBuf {
 /// is, and the next call goes on where this one ended: a note that is in `new` already is not brought in twice. `inbox`
 /// and `untitled` are the names for the folder and for a note without any text ([`notes::import`]).
 pub fn notes(old: &SqliteStore, new: &Workspace, inbox: &str, untitled: &str) -> Result<usize, Error> {
-    old.hand_over(EntryKind::Note, |entries| import(new, entries, inbox, untitled).map_err(Error::New))
+    old.hand_over(EntryKind::Note, |entries| import(new, |e| notes::import(e, entries, inbox, untitled)).map_err(Error::New))
 }
 
-fn import(ws: &Workspace, entries: &[Entry], inbox: &str, untitled: &str) -> refusal::Result<()> {
+/// Moves every list item of `old` to the list of its name in `new`, by the same rules as [`notes`]. What was done is done,
+/// and the order stays. `unnamed` and `untitled` are the names for a list and for an item without any ([`lists::import`]).
+pub fn lists(old: &SqliteStore, new: &Workspace, unnamed: &str, untitled: &str) -> Result<usize, Error> {
+    old.hand_over(EntryKind::ListItem, |entries| import(new, |e| lists::import(e, entries, unnamed, untitled)).map_err(Error::New))
+}
+
+fn import(ws: &Workspace, bring: impl Fn(&mut Edit) -> refusal::Result<usize>) -> refusal::Result<()> {
     let is_busy = |e: &refusal::Error| matches!(e, refusal::Error::Store(workspace::Error::Busy));
     let step = persistent(|| Ok(ws.begin_step(Origin::Import, None, "")?), is_busy)?;
-    let done = persistent(|| ws.try_edit(&step, |e| notes::import(e, entries, inbox, untitled)), is_busy);
+    let done = persistent(|| ws.try_edit(&step, &bring), is_busy);
     // a step of an import that stays open is in nobody's way
     let _ = ws.end_step(&step);
     done.map(drop)
@@ -42,7 +48,7 @@ fn import(ws: &Workspace, entries: &[Entry], inbox: &str, untitled: &str) -> ref
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iris_core::Store;
+    use iris_core::{Entry, Store};
     use rusqlite::Connection;
 
     fn entry(id: &str, kind: EntryKind, title: &str) -> Entry {
@@ -93,9 +99,39 @@ mod tests {
     }
 
     #[test]
+    fn the_list_items_move_to_the_list_of_their_name() {
+        let (old, new) = (old(), Workspace::in_memory().unwrap());
+        for (id, title, list, done) in [("l2", "Brot", "Einkauf", true), ("l3", "Käse", "Einkauf", false)] {
+            let mut item = entry(id, EntryKind::ListItem, title);
+            (item.collection, item.pending) = (list.into(), !done);
+            old.put(item);
+        }
+        let rest: Vec<Entry> = old.all(None).into_iter().filter(|e| e.kind != EntryKind::ListItem).collect();
+        assert_eq!(lists(&old, &new, "Liste", "Ohne Titel").unwrap(), 3);
+        assert_eq!(old.all(None), rest);
+        let there = |ws: &Workspace| {
+            let zone = jiff::tz::TimeZone::UTC;
+            let line = |line: &crate::lists::Line| (line.item.id.clone(), line.item.content.title.clone(), line.item.completed_at.is_some());
+            let all = |r: &workspace::Reader| {
+                let of = |list: crate::lists::List| Ok((list.name, crate::lists::contents(r, &list.id, &zone, None)?.items.iter().map(line).collect::<Vec<_>>()));
+                crate::lists::list::all(r)?.into_iter().map(of).collect::<refusal::Result<std::collections::BTreeMap<_, _>>>()
+            };
+            ws.try_read(all).unwrap()
+        };
+        let row = |id: &str, title: &str, done| (id.to_string(), title.to_string(), done);
+        let moved = there(&new);
+        assert_eq!(moved["Einkauf"], [row("l2", "Brot", true), row("l3", "Käse", false)]);
+        assert_eq!(moved["Liste"], [row("l", "Milch", false)]);
+        // the next start has nothing to do
+        assert_eq!(lists(&old, &new, "Liste", "Ohne Titel").unwrap(), 0);
+        assert_eq!(there(&new), moved);
+    }
+
+    #[test]
     fn a_program_that_ended_between_the_import_and_the_deletion_goes_on_the_next_time() {
         let (old, new) = (old(), Workspace::in_memory().unwrap());
-        import(&new, &old.export(EntryKind::Note).unwrap(), "Eingang", "Ohne Titel").unwrap();
+        let entries = old.export(EntryKind::Note).unwrap();
+        import(&new, |e| notes::import(e, &entries, "Eingang", "Ohne Titel")).unwrap();
         assert_eq!(run(&old, &new).unwrap(), 2);
         assert_eq!((there(&new), old.export(EntryKind::Note).unwrap().len()), (both(), 0));
     }

@@ -116,6 +116,6 @@ fn a_list_entry_the_network_found_loses_the_target_phrase() {
     // no list is named in the sentence, so the user is asked which one
     assert_eq!(reply.kind, ReplyKind::Question, "{}", reply.text);
     s.say("Einkauf");
-    let items = s.store.all(Some(EntryKind::ListItem));
-    assert_eq!(items.iter().map(|e| e.title.as_str()).collect::<Vec<_>>(), ["Eier"]);
+    let items = iris_cli::lists::all(&s.workspace);
+    assert_eq!(items.iter().map(|item| item.line.item.content.title.as_str()).collect::<Vec<_>>(), ["Eier"]);
 }

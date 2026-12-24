@@ -197,14 +197,13 @@ fn a_name_looked_up_for_a_question_cannot_be_kept_in_the_next_turn_without_a_yes
 #[test]
 fn a_question_is_informed_when_it_comes_with_something_looked_up() {
     let reply = || ("notification_reply", json!({"message": "Ja.", "from": "Alex"}));
-    let remove = || ("list_remove", json!({"item": "Milch"}));
+    let remove = || ("list_delete_items", json!({"list": "Einkauf"}));
     let event = || ("calendar_event", json!({"title": "Kino", "date": "2026-11-20", "time": "20:00"}));
     let read = || ("notification_read", json!({}));
-    // the name or the entry that was found; nothing but the model's own words; what was read in the same reply comes along
+    // the name or the items that were found; nothing but the model's own words; what was read in the same reply comes along
     for (made, informed) in [(vec![reply()], true), (vec![remove()], true), (vec![event()], false), (vec![read(), event()], true)] {
         let chat = Chat::new(vec![calls(&made)]);
-        let milk = iris_core::Entry::new("l1".into(), iris_core::EntryKind::ListItem, "Hafermilch", NOW, "Europe/Berlin");
-        chat.fake.0.lock().unwrap().entries = vec![serde_json::to_value(milk).unwrap()];
+        with_lists(&chat.core, &[("Einkauf", &["Hafermilch"])]);
         let r = say(&chat.core, "Mach das", &[]);
         assert_eq!((&r["kind"], &r["informed"]), (&json!("confirm"), &json!(informed)), "{made:?}: {r}");
     }

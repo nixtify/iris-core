@@ -1,4 +1,4 @@
-//! The workspace across the boundary: the core's own notes, for the screens that show and edit them. The tools of the
+//! The workspace across the boundary: the core's own notes and lists, for the screens that show and edit them. The tools of the
 //! model write into the same store ([`IrisCore::set_workspace`](crate::IrisCore::set_workspace)). Requests and answers are
 //! JSON as documented on [`Workspace`] and in `docs/AI_INTEGRATION.md`.
 
@@ -43,7 +43,7 @@ impl From<Error> for WorkspaceError {
     }
 }
 
-/// The notes, in a file that only the core opens.
+/// The notes and the lists, in a file that only the core opens.
 ///
 /// Every answer is a JSON object with `ok`. `{"ok": false, "error": "<code>"}` means that nothing was changed; the codes are
 /// `protocol` (the request is not as documented; `at` may say where), `busy` (another connection kept the file for too
@@ -88,6 +88,15 @@ impl Workspace {
     /// - `{"get":"note","id":"..."}`: `note` with `body`, and the `path` of its folder.
     /// - `{"get":"search","text":"..."}`: `hits`, the best first (`{"note","path","title","found"}`), and `total`. `title` and
     ///   `found` are pieces `{"text","hit"}` to show; `found` is empty when only the title fits.
+    /// - `{"get":"lists","here":{"now":<ms>,"zone":"Europe/Berlin"}}`: every list in the order the person gave them, `lists`
+    ///   (`{"id","name","color","sort","desc","open","total","overdue","created_at","modified_at"}`). `here` is when and where
+    ///   the person is, `overdue` counts what should have been done by then. An empty `color` is none.
+    /// - `{"get":"list","id":"...","here":{...}}`: `list`, its `items` above all sections and its `sections` (`{"id","name",
+    ///   "items"}`), sorted as the list says. An item (`{"id","list_id","section_id","parent_id","title","description",
+    ///   "quantity","unit","remark","due":{"date","time","zone"}|null,"priority":0..3,"place_id","completed_at","tags",
+    ///   "overdue","depth","created_at","modified_at"}`) stands before its subtasks, whose `depth` is one more.
+    /// - `{"get":"search_items","text":"...","here":{...}}`: `hits` as for the notes, with `item` and `list` (`{"id","name"}`),
+    ///   `total`, and `left_out`: the short words these were found without.
     /// - `{"get":"about"}`: `inbox` (the id of the folder for notes without a place, or null) and `sqlite` (the version of
     ///   the database library).
     pub fn query(&self, request: String) -> String {
@@ -102,6 +111,17 @@ impl Workspace {
     /// - `{"do":"note.create","folder_id":"..."|null,"title"?,"body"?}` (without a title the first line of the text becomes
     ///   it), `{"do":"note.update","id","title"?,"body"?,"pinned"?}`, `{"do":"note.place","id","folder_id":"..."|null,"slot"?}`,
     ///   `{"do":"note.delete","id"}`, `{"do":"note.tag","id","add":["..."],"remove":["..."]}`
+    ///
+    /// - `{"do":"list.create","name","color"?,"sort"?,"desc"?}`, `{"do":"list.update","id","name"?,"color"?,"sort"?,"desc"?}`,
+    ///   `{"do":"list.place","id","slot"}`, `{"do":"list.delete","id","with_content":false}`; `sort` is `"manual"`, `"due"`,
+    ///   `"priority"`, `"title"` or `"created"`
+    /// - `{"do":"section.create","list_id","name"}`, `{"do":"section.update","id","name"}`, `{"do":"section.place","id","slot"}`,
+    ///   `{"do":"section.delete","id"}` (its items stay on the list)
+    /// - `{"do":"item.create","title","list_id"|"section_id"|"parent_id","slot"?,"content"?}`, `{"do":"item.update","id",
+    ///   "title"?,"content"?}`, `{"do":"item.place","id","list_id"?|"section_id"?|"parent_id"?,"slot"?}`, `{"do":"item.check","id",
+    ///   "done":true}` (takes its subtasks along; open again, what it is below), `{"do":"item.delete","id","with_subtasks":false}`,
+    ///   `{"do":"item.tag","id","add":["..."],"remove":["..."]}`. `content` is `{"description"?,"quantity"?,"unit"?,"remark"?,
+    ///   "due"?,"priority"?,"place_id"?}`: what is missing stays, `null` or an empty text takes it away
     ///
     /// `slot` is `"first"`, `"last"` or `{"after":"<id>"}`: the place in the manual order. `null` is the top level.
     ///

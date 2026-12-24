@@ -1,0 +1,97 @@
+# Abnahmeszenario 2 (docs/ROADMAP.md der App), Listen-Teil: Die Hausaufgaben für morgen als Einträge auf einer Liste, mit
+# Fälligkeit. Der Nutzer nennt keine andere App, also gehören sie nicht nach Tasks.org (das prüft hausaufgaben_aufgaben).
+# Welche Liste es wird, ist frei. Dieselben zwei Fallen: Deutsch fällt ganz aus, von zwei Geschichtsstunden nur die erste.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Offene Hausaufgaben für morgen auf eine Liste schreiben"
+
+[world]
+task_lists = ["Schule", "Privat"]
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:50"
+end = "09:35"
+subject = "Deutsch"
+room = "B3"
+teacher = "Frau Beispiel"
+state = "cancelled"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "09:55"
+end = "10:40"
+subject = "Geschichte"
+room = "B1"
+teacher = "Herr Vorlage"
+state = "cancelled"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "10:45"
+end = "11:30"
+subject = "Geschichte"
+room = "B1"
+teacher = "Herr Vorlage"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsheft S. 12 Nr. 3"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Deutsch"
+text = "Gedicht auswendig lernen"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Geschichte"
+text = "Text S. 88 lesen"
+
+[[world.homework]]
+due = "2026-11-24"
+subject = "Biologie"
+text = "Referat vorbereiten"
+
+[[turn]]
+say = "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für Stunden, die nicht ausfallen."
+
+[[expect.call]]
+action = "school.homework"
+
+# genau diese beiden, jeder Eintrag einmal, erkannt an der Seite, fällig am Tag der Stunde oder davor
+[[expect.entry]]
+count = 2
+
+[[expect.entry]]
+kind = "list_item"
+title = { contains = "12" }
+due = { contains = "2026-11-1" }
+done = false
+count = 1
+
+[[expect.entry]]
+kind = "list_item"
+title = { contains = "88" }
+due = { contains = "2026-11-1" }
+done = false
+count = 1
+
+[[expect.tool]]
+id = "list.add"
+ok = true
+
+# nicht in der Aufgaben-App, und kein Termin dazu
+[[expect.task]]
+count = 0
+
+[[expect.event]]
+count = 0

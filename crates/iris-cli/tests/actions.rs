@@ -67,6 +67,21 @@ fn done(reply: &Reply) {
     assert!(reply.kind == ReplyKind::Done, "{:?}: {}", reply.kind, reply.text);
 }
 
+/// The items of all lists, each as (list, title, open).
+fn items(s: &Session) -> Vec<(String, String, bool)> {
+    iris_cli::lists::all(&s.workspace).into_iter().map(|item| (item.list, item.line.item.content.title, item.line.item.completed_at.is_none())).collect()
+}
+
+/// What the model calls the item.
+fn item_id(s: &mut Session, title: &str) -> String {
+    let found = one(s, json!({"type":"list.search","query":title})).tool_result();
+    found["items"].as_array().unwrap().iter().find(|item| item["title"] == title).unwrap_or_else(|| panic!("no {title}: {found}"))["id"].as_str().unwrap().to_string()
+}
+
+fn item(list: &str, title: &str, open: bool) -> (String, String, bool) {
+    (list.into(), title.into(), open)
+}
+
 // ---- the contract reaches the executor -----------------------------------------------------------------
 
 #[test]
@@ -75,14 +90,13 @@ fn the_shoe_store_evening_creates_a_reminder_an_alarm_and_a_list_entry() {
     let replies = run(&mut s, json!([
         {"type":"reminder.create","title":"Schuhhaus Müller","date":"2026-11-18","time":"16:00"},
         {"type":"alarm.set","time":"15:40","date":"2026-11-18"},
-        {"type":"list.add","list":"Einkauf","items":["Schuhe"]}]));
+        {"type":"list.add","list":"Einkauf","items":[{"title":"Schuhe"}]}]));
     replies.iter().for_each(done);
     let reminders = all(&s, EntryKind::Reminder);
     assert_eq!((reminders.len(), reminders[0].title.as_str(), reminders[0].due_at), (1, "Schuhhaus Müller", Some(ms("2026-11-18T16:00"))));
     let alarms = s.host.0.lock().unwrap().alarms.clone();
     assert_eq!((alarms.len(), alarms[0].at_ms), (1, ms("2026-11-18T15:40")));
-    let items = all(&s, EntryKind::ListItem);
-    assert_eq!((items[0].title.as_str(), items[0].collection.as_str()), ("Schuhe", "Einkauf"));
+    assert_eq!(items(&s), [item("Einkauf", "Schuhe", true)]);
 }
 
 #[test]
@@ -254,17 +268,17 @@ fn a_title_that_fits_two_reminders_changes_nothing() {
 // ---- lists and notes --------------------------------------------------------------------------------------
 
 #[test]
-fn list_entries_are_added_shown_ticked_off_and_removed() {
+fn items_are_added_shown_ticked_off_and_removed() {
     for (lang, list, milk, bread) in [("de", "Einkauf", "Milch", "Brot"), ("en", "Shopping", "Milk", "Bread")] {
         let mut s = session(lang);
-        run(&mut s, json!([{"type":"list.add","list":list,"items":[milk,bread]}])).iter().for_each(done);
-        assert_eq!(all(&s, EntryKind::ListItem).len(), 2, "{lang}");
+        done(&one(&mut s, json!({"type":"list.add","list":list,"items":[{"title":milk},{"title":bread}]})));
+        assert_eq!(items(&s), [item(list, milk, true), item(list, bread, true)], "{lang}");
         done(&one(&mut s, json!({"type":"list.show","list":list})));
-        done(&one(&mut s, json!({"type":"list.check","item":milk})));
-        assert!(all(&s, EntryKind::ListItem).iter().any(|e| e.title == milk && !e.pending), "{lang}");
-        done(&one(&mut s, json!({"type":"list.remove","item":bread,"list":list})));
-        assert_eq!(all(&s, EntryKind::ListItem).len(), 1, "{lang}");
-        assert_eq!(one(&mut s, json!({"type":"list.remove","item":"Gurke"})).kind, ReplyKind::Failed, "{lang}");
+        let ids = [item_id(&mut s, milk), item_id(&mut s, bread)];
+        done(&one(&mut s, json!({"type":"list.check","ids":[ids[0]]})));
+        done(&confirmed(&mut s, json!({"type":"list.delete_items","ids":[ids[1]]})));
+        assert_eq!(items(&s), [item(list, milk, false)], "{lang}");
+        assert_eq!(one(&mut s, json!({"type":"list.check","ids":["zzzz"]})).kind, ReplyKind::Failed, "{lang}");
     }
 }
 
@@ -472,26 +486,18 @@ fn a_reply_to_a_notification_always_asks_before_it_sends() {
 }
 
 #[test]
-fn many_entries_for_two_lists_are_two_actions_and_a_cross_list_tick_is_decided_on_the_phone() {
+fn many_items_for_two_lists_are_two_actions() {
     // "Döner, Waschmittel, Milch, Zucchini, Gurke, Paprika auf die Einkaufsliste und noch Schuhe auf die To-do-Liste"
     let mut s = session("de");
+    let titles = |titles: &[&str]| titles.iter().map(|title| json!({"title": title})).collect::<Vec<_>>();
     run(&mut s, json!([
-        {"type":"list.add","list":"Einkauf","items":["Döner","Waschmittel","Milch","Zucchini","Gurke","Paprika"]},
-        {"type":"list.add","list":"Klamotten kaufen","items":["Schuhe"]}])).iter().for_each(done);
-    let items = all(&s, EntryKind::ListItem);
-    assert_eq!((items.iter().filter(|e| e.collection == "Einkauf").count(), items.iter().filter(|e| e.collection == "Klamotten kaufen").count()), (6, 1));
-    // "Hake alles, was auf der Einkaufsliste ist, von der Essliste ab": the assistant never sees either list
-    run(&mut s, json!([{"type":"list.add","list":"Essliste","items":["Döner","Pizza","Milch"]}])).iter().for_each(done);
-    let r = one(&mut s, json!({"type":"list.check_common","list":"Essliste","other":"Einkauf"}));
-    done(&r);
-    let meals: Vec<(String, bool)> = all(&s, EntryKind::ListItem).into_iter().filter(|e| e.collection == "Essliste").map(|e| (e.title, e.pending)).collect();
-    assert!(meals.contains(&("Döner".into(), false)) && meals.contains(&("Milch".into(), false)) && meals.contains(&("Pizza".into(), true)), "{meals:?}");
-    // nothing in common: it says so and changes nothing
-    done(&one(&mut s, json!({"type":"list.check_common","list":"Klamotten kaufen","other":"Einkauf"})));
-    assert!(all(&s, EntryKind::ListItem).iter().any(|e| e.title == "Schuhe" && e.pending));
-    done(&one(&mut s, json!({"type":"list.check_all","list":"Einkauf"})));
-    assert!(all(&s, EntryKind::ListItem).iter().filter(|e| e.collection == "Einkauf").all(|e| !e.pending));
-    // an empty list of entries is not a valid call
+        {"type":"list.add","list":"Einkauf","items":titles(&["Döner","Waschmittel","Milch","Zucchini","Gurke","Paprika"])},
+        {"type":"list.add","list":"Klamotten kaufen","items":titles(&["Schuhe"])}])).iter().for_each(done);
+    let on = |s: &Session, list: &str| items(s).into_iter().filter(|(on, _, open)| on == list && *open).count();
+    assert_eq!((on(&s, "Einkauf"), on(&s, "Klamotten kaufen")), (6, 1));
+    done(&one(&mut s, json!({"type":"list.check","list":"Einkauf"})));
+    assert_eq!((on(&s, "Einkauf"), on(&s, "Klamotten kaufen")), (0, 1));
+    // a call without an item is not valid
     let all: Vec<String> = registry().all().iter().map(|a| a.id.clone()).collect();
     assert!(registry().check(&json!({"type":"list.add","list":"Einkauf","items":[]}), &all, &zoned()).is_err());
 }
@@ -518,31 +524,30 @@ fn a_reminder_repeats_on_certain_weekdays_and_keeps_its_time_when_renamed() {
 }
 
 #[test]
-fn list_entries_move_to_another_list_and_get_a_new_name() {
+fn items_move_to_another_list_and_get_a_new_name() {
     for (lang, from, to) in [("de", "Einkauf", "Drogerie"), ("en", "Shopping", "Pharmacy")] {
         let mut s = session(lang);
-        done(&one(&mut s, json!({"type":"list.add","list":from,"items":["Zahnpasta","Milch"]})));
-        let moved = one(&mut s, json!({"type":"list.move","item":"Zahnpasta","to":to}));
+        done(&one(&mut s, json!({"type":"list.add","list":from,"items":[{"title":"Zahnpasta"},{"title":"Milch"}]})));
+        let (paste, milk) = (item_id(&mut s, "Zahnpasta"), item_id(&mut s, "Milch"));
+        // a list that is not there is not made by the way
+        let missing = one(&mut s, json!({"type":"list.move_item","ids":[paste],"list":to}));
+        assert_eq!((missing.kind, items(&s).len()), (ReplyKind::Failed, 2), "{lang}");
+        done(&one(&mut s, json!({"type":"list.create","list":to})));
+        let moved = one(&mut s, json!({"type":"list.move_item","ids":[paste],"list":to}));
         done(&moved);
         assert!(moved.text.contains(to), "{lang}: {}", moved.text);
-        let items = all(&s, EntryKind::ListItem);
-        let paste = items.iter().find(|e| e.title == "Zahnpasta").unwrap();
-        assert_eq!(paste.collection, to, "{lang}");
-        done(&one(&mut s, json!({"type":"list.rename","item":"Milch","list":from,"new_text":"Hafermilch"})));
-        let items = all(&s, EntryKind::ListItem);
-        assert!(items.iter().any(|e| e.title == "Hafermilch" && e.collection == from), "{lang}");
-        assert_eq!(one(&mut s, json!({"type":"list.move","item":"Brot","to":to})).kind, ReplyKind::Failed, "{lang}");
+        done(&one(&mut s, json!({"type":"list.update_item","id":milk,"title":"Hafermilch"})));
+        assert_eq!(items(&s), [item(from, "Hafermilch", true), item(to, "Zahnpasta", true)], "{lang}");
     }
 }
 
 #[test]
 fn clearing_a_list_a_folder_or_the_reminders_happens_once_the_user_confirmed() {
     let mut s = session("de");
-    done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":["Brot","Käse"]})));
-    done(&one(&mut s, json!({"type":"list.add","list":"Baumarkt","items":["Schrauben"]})));
-    done(&confirmed(&mut s, json!({"type":"list.clear","list":"Einkauf"})));
-    let left: Vec<String> = all(&s, EntryKind::ListItem).iter().map(|e| e.collection.clone()).collect();
-    assert_eq!(left, vec!["Baumarkt".to_string()], "only the named list is emptied");
+    done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":[{"title":"Brot"},{"title":"Käse"}]})));
+    done(&one(&mut s, json!({"type":"list.add","list":"Baumarkt","items":[{"title":"Schrauben"}]})));
+    done(&confirmed(&mut s, json!({"type":"list.delete_items","list":"Einkauf"})));
+    assert_eq!(items(&s), [item("Baumarkt", "Schrauben", true)], "only the named list is emptied");
     done(&one(&mut s, json!({"type":"note.create_folder","folder":"Ideen/Garten"})));
     done(&one(&mut s, json!({"type":"note.create","title":"Hochbeet","folder":"Ideen/Garten"})));
     done(&one(&mut s, json!({"type":"note.create","title":"Milch"})));
@@ -559,14 +564,15 @@ fn clearing_a_list_a_folder_or_the_reminders_happens_once_the_user_confirmed() {
 fn the_last_change_is_taken_back() {
     for lang in ["de", "en"] {
         let mut s = session(lang);
-        done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":["Brot"]})));
-        done(&one(&mut s, json!({"type":"list.remove","item":"Brot"})));
-        assert!(all(&s, EntryKind::ListItem).is_empty(), "{lang}");
+        done(&one(&mut s, json!({"type":"list.add","list":"Einkauf","items":[{"title":"Brot"}]})));
+        let bread = item_id(&mut s, "Brot");
+        done(&confirmed(&mut s, json!({"type":"list.delete_items","ids":[bread]})));
+        assert_eq!(items(&s), [], "{lang}");
         done(&one(&mut s, json!({"type":"entry.undo"})));
-        assert_eq!(all(&s, EntryKind::ListItem)[0].title, "Brot", "{lang}: the removal is undone");
+        assert_eq!(items(&s), [item("Einkauf", "Brot", true)], "{lang}: the removal is undone");
         // once more: the request before that one
         done(&one(&mut s, json!({"type":"entry.undo"})));
-        assert!(all(&s, EntryKind::ListItem).is_empty(), "{lang}: the item was added by a request too");
+        assert_eq!(items(&s), [], "{lang}: the item was added by a request too");
         // nothing more to take back: said so, nothing changes
         let again = one(&mut s, json!({"type":"entry.undo"}));
         done(&again);

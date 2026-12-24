@@ -5,6 +5,7 @@ use super::answers;
 use super::case::{Notification, World};
 use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask, LangPack, Notice};
 use iris_ffi::{Phone, Workspace};
+use iris_store::lists::{Content, Due, DueTime};
 use iris_store::notes::{self, folder, note, Sort};
 use iris_store::workspace::Origin;
 use jiff::civil::DateTime;
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 pub struct State {
     pub world: World,
     pub now_ms: i64,
-    /// What the phone stores for the core; notes are in the workspace.
+    /// What the phone stores for the core; notes and lists are in the workspace.
     pub entries: Vec<Entry>,
     pub workspace: Arc<Workspace>,
     /// Memory facts, changed by `memory.remember` and `memory.forget`.
@@ -54,8 +55,7 @@ pub fn local_time(ms: i64, zone: &str) -> String {
 fn kind(word: &str) -> EntryKind {
     match word {
         "reminder" => EntryKind::Reminder,
-        "timer" => EntryKind::Timer,
-        _ => EntryKind::ListItem,
+        _ => EntryKind::Timer,
     }
 }
 
@@ -68,8 +68,8 @@ pub fn kind_word(kind: EntryKind) -> &'static str {
     }
 }
 
-/// The notes of the case in a workspace whose ids are the same in every run (`n001`, `n002`), so that a cassette can name
-/// them.
+/// The notes and list items of the case in a workspace whose ids are the same in every run (`n001`, `n002`), so that a
+/// cassette can name them.
 fn workspace(world: &World, now_ms: i64) -> Result<Arc<Workspace>, String> {
     let count = AtomicUsize::new(0);
     let ids = move || format!("n{:03}", count.fetch_add(1, Ordering::Relaxed) + 1);
@@ -91,6 +91,12 @@ fn workspace(world: &World, now_ms: i64) -> Result<Arc<Workspace>, String> {
         };
         store.try_edit(&step, add).map_err(|e| format!("world.entries {:?}: {e}", spec.title))?;
     }
+    for spec in world.entries.iter().filter(|e| e.kind == "list_item") {
+        let due = spec.due.as_deref().and_then(|due| due.split_once('T'));
+        let due = due.map(|(date, time)| Due { date: date.into(), time: Some(DueTime { time: time.into(), zone: world.zone.clone() }) });
+        let content = Content { quantity: spec.quantity, unit: spec.unit.clone(), remark: spec.remark.clone(), due, ..Content::titled(&spec.title) };
+        store.try_edit(&step, |e| crate::lists::put(e, &spec.list, &spec.section, &content, spec.done)).map_err(|e| format!("world.entries {:?}: {e}", spec.title))?;
+    }
     store.end_step(&step).map_err(|e| e.to_string())?;
     Ok(Workspace::over(store))
 }
@@ -100,9 +106,8 @@ impl State {
     pub fn new(world: World) -> Result<Self, String> {
         let now_ms = local_ms(&world.now, &world.zone)?;
         let mut entries = Vec::new();
-        for (i, e) in world.entries.iter().enumerate().filter(|(_, e)| e.kind != "note") {
+        for (i, e) in world.entries.iter().enumerate().filter(|(_, e)| matches!(e.kind.as_str(), "reminder" | "timer")) {
             let mut entry = Entry::new(format!("seed-{i}"), kind(&e.kind), e.title.clone(), now_ms, &world.zone);
-            entry.collection = e.list.clone();
             entry.due_at = e.due.as_deref().map(|d| local_ms(d, &world.zone)).transpose()?;
             entry.pending = !e.done;
             entries.push(entry);

@@ -3,6 +3,7 @@
 
 use super::case::{Check, Expect};
 use super::world::{kind_word, State};
+use crate::lists::Placed;
 use serde_json::{json, Value};
 
 /// The result of the checks: how many there were, and what each failed one found.
@@ -21,7 +22,7 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
         .entries
         .iter()
         .map(|e| {
-            let mut entry = json!({"kind": kind_word(e.kind), "title": e.title, "list": e.collection, "due": e.due_at.map(|t| state.local(t)), "done": !e.pending, "repeat": e.repeat});
+            let mut entry = json!({"kind": kind_word(e.kind), "title": e.title, "due": e.due_at.map(|t| state.local(t)), "done": !e.pending, "repeat": e.repeat});
             if let Some(s) = &e.sequence {
                 entry["steps"] = s.steps.iter().map(|step| json!({"name": step.name, "seconds": step.duration_ms / 1000, "wait": step.wait})).collect();
                 (entry["rounds"], entry["step"]) = (json!(s.rounds), json!(s.at + 1));
@@ -31,6 +32,7 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
         .collect();
     let notes = crate::notes::all(state.workspace.store()).into_iter();
     entries.extend(notes.map(|(note, body, folder)| json!({"kind": "note", "title": note.title, "folder": folder, "body": body, "tags": note.tags, "pinned": note.pinned})));
+    entries.extend(crate::lists::all(state.workspace.store()).iter().map(item));
     let calls: Vec<Value> = state.calls.iter().map(|(action, args)| json!({"action": action, "args": args})).collect();
     let tools: Vec<Value> = done.iter().map(|d| json!({"id": d["id"], "args": d["args"], "ok": d["result"]["ok"]})).collect();
     let events: Vec<Value> = state.events.iter().map(|e| json!({"title": e.title, "start": state.local(e.start_at), "minutes": e.minutes, "repeat": e.repeat})).collect();
@@ -51,6 +53,17 @@ pub fn evaluate(expect: &Expect, state: &State, answer: &str, done: &[Value]) ->
         }
     }
     out
+}
+
+/// An item of a list. `due` is a day, or a day and a time as they were written.
+fn item(placed: &Placed) -> Value {
+    let (item, content) = (&placed.line.item, &placed.line.item.content);
+    let due = content.due.as_ref().map(|due| due.time.as_ref().map_or(due.date.clone(), |at| format!("{}T{}", due.date, at.time)));
+    json!({
+        "kind": "list_item", "title": content.title, "list": placed.list, "section": placed.section, "done": item.completed_at.is_some(),
+        "quantity": content.quantity, "unit": content.unit, "remark": content.remark, "due": due, "priority": content.priority,
+        "description": content.description, "tags": placed.line.tags, "subtask": item.parent_id.is_some(),
+    })
 }
 
 impl Checked {

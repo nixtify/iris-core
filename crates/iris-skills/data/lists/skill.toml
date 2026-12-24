@@ -68,4 +68,7 @@ id = "add.confirm"
 id = "clear.confirm"
 
 [[intent]]
+id = "remove.confirm"
+
+[[intent]]
 id = "unsure"

@@ -1,5 +1,5 @@
 [tools]
-"task.create" = "Create a task in the user's task app."
+"task.create" = "Create a task in Tasks.org. Only when the user names Tasks.org; otherwise it belongs on a list."
 "task.show" = "Look up the tasks in the user's task app."
 
 [args]

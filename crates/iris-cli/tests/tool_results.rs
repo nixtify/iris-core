@@ -250,10 +250,11 @@ fn taking_a_change_back_names_what_it_was() {
     call(&mut s, "device.dnd", json!({"on": true}));
     assert_eq!(call(&mut s, "entry.undo", json!({})), json!({"ok": true, "undone": [], "phone_settings": true}));
     // a long list is one change: ten entries are named, the others counted
-    let items: Vec<String> = (1..=12).map(|i| format!("Ding {i}")).collect();
-    s.engine.execute("list.add", json!({"list": "Einkauf", "items": items}).as_object().unwrap(), "de", true);
+    call(&mut s, "list.create", json!({"list": "Einkauf"}));
+    let items: Vec<Value> = (1..=12).map(|i| json!({"title": format!("Ding {i}")})).collect();
+    call(&mut s, "list.add", json!({"list": "Einkauf", "items": items}));
     let undone = call(&mut s, "entry.undo", json!({}));
-    assert_eq!((undone["undone"].as_array().unwrap().len(), &undone["undone"][0], &undone["more"]), (10, &json!({"kind": "list_item", "title": "Ding 1", "was": "created"}), &json!(2)));
+    assert_eq!((undone["undone"].as_array().unwrap().len(), &undone["undone"][0], &undone["more"]), (10, &json!({"kind": "list_item", "title": "Ding 12", "was": "created"}), &json!(2)));
 }
 
 #[test]

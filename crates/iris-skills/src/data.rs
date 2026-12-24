@@ -63,3 +63,8 @@ pub(crate) fn with(mut object: Value, more: Value) -> Value {
     }
     object
 }
+
+/// The key of a colour as the store has it: `none` takes the colour away.
+pub(crate) fn color(name: &str) -> &str {
+    if name == "none" { "" } else { name }
+}

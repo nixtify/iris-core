@@ -11,6 +11,7 @@ use iris_core::actions::registry;
 use iris_core::tool::{name_of, tool, Risk};
 use iris_core::{Entry, EntryKind};
 use iris_ffi::Workspace;
+use iris_store::lists::{self, contents, item, list, section, Content, Target};
 use iris_store::notes::{self, folder, note, Extent, Sort};
 use iris_store::short::Ids;
 use iris_store::tags::{self, Owner};
@@ -43,7 +44,7 @@ fn de() -> String {
     "de".into()
 }
 
-/// The notes, folders and tags that the examples speak of.
+/// The notes, folders, tags and lists that the examples speak of.
 fn workspace() -> Arc<Workspace> {
     let ws = Workspace::over(iris_store::Workspace::in_memory().unwrap().with_clock(|| NOW));
     let store = ws.store();
@@ -59,7 +60,16 @@ fn workspace() -> Arc<Workspace> {
         for (note, tag) in [(&tour, "draußen"), (&tour, "Lad"), (&lamp, "Laden")] {
             tags::add(e, Owner::Note, note, tag)?;
         }
-        tags::create(e, "alt", "").map(drop)
+        tags::create(e, "alt", "")?;
+        let shopping = list::create(e, "Einkauf", "", lists::Sort::default())?;
+        for name in ["Getränke", "Drogerie"] {
+            section::create(e, &shopping, name)?;
+        }
+        let hardware = list::create(e, "Baumarkt", "", lists::Sort::default())?;
+        for (list, title) in [(&shopping, "Milch"), (&shopping, "Brot"), (&hardware, "Schrauben")] {
+            item::create(e, Target::AboveSections(list), &Content { title: title.into(), ..Content::default() })?;
+        }
+        Ok(())
     });
     made.unwrap();
     store.end_step(&user).unwrap();
@@ -71,23 +81,30 @@ fn seen(ws: &Workspace) -> String {
     let seen = ws.store().try_read(|r| {
         let notes: Vec<_> = notes::all(r)?.into_iter().map(|(n, text)| (n.title, text, n.folder_id, n.pinned, n.tags)).collect();
         let tree = notes::tree(r, None, Sort::default(), Extent { depth: 9, lines: 999, skip: 0 })?;
-        Ok(format!("{notes:?} {tree:?} {:?}", tags::all(r)?))
+        let lists = list::all(r)?;
+        let items = lists.iter().map(|list| contents(r, &list.id, &jiff::tz::TimeZone::UTC, None)).collect::<iris_store::refusal::Result<Vec<_>>>()?;
+        Ok(format!("{notes:?} {tree:?} {:?} {lists:?} {items:?}", tags::all(r)?))
     });
     seen.unwrap()
 }
 
-/// `args` with the short id of a note in the place of `<its title>`.
+/// `args` with the short id of a note or an item in the place of `<its title>`.
 fn with_ids(ws: &Workspace, args: Value) -> Value {
     let id = |title: &str| {
         let short = ws.store().try_read(|r| {
-            let note = notes::all(r)?.into_iter().find(|(n, _)| n.title == title).unwrap_or_else(|| panic!("no note {title}")).0;
-            Ok(Ids::of(r, Table::Note)?.short(&note.id).to_string())
+            if let Some((note, _)) = notes::all(r)?.into_iter().find(|(n, _)| n.title == title) {
+                return Ok(Ids::of(r, Table::Note)?.short(&note.id).to_string());
+            }
+            let item = lists::hits(r, title)?.first.into_iter().find(|hit| hit.row.content.title == title).unwrap_or_else(|| panic!("nothing is called {title}"));
+            Ok(Ids::of(r, Table::Task)?.short(&item.row.id).to_string())
         });
         json!(short.unwrap())
     };
     let title = |v: &Value| v.as_str().and_then(|s| s.strip_prefix('<')?.strip_suffix('>').map(str::to_string));
+    let named = |v: Value| title(&v).map_or(v, |t| id(&t));
     let Value::Object(args) = args else { panic!("arguments are an object") };
-    args.into_iter().map(|(name, v)| (name, title(&v).map_or(v, |t| id(&t)))).collect()
+    let each = |v| if let Value::Array(all) = v { all.into_iter().map(named).collect() } else { named(v) };
+    args.into_iter().map(|(name, v)| (name, each(v))).collect()
 }
 
 /// Every module's `specs.toml`, found on disk like the modules themselves, and the sentences without a tool.
@@ -129,12 +146,10 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         answers.push((200, text("Erledigt.")));
         let (core, fake) = setup_with(answers, true);
         core.set_workspace(ws);
-        // what the examples delete is there: nobody is asked about a reminder, an entry or an alarm that does not exist
+        // what the examples delete is there: nobody is asked about a reminder or an alarm that does not exist
         let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
         dentist.due_at = Some(NOW + 86_400_000);
-        let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
-        bread.collection = "Einkauf".into();
-        fake.0.lock().unwrap().entries = [dentist, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+        fake.0.lock().unwrap().entries = vec![serde_json::to_value(dentist).unwrap()];
         fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
         let mut r: Value = serde_json::from_str(&core.agent_turn(request(&case.text, &case.lang))).unwrap();
         let mut phone_calls = Vec::new();
@@ -170,15 +185,14 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         assert_eq!(done, ids.iter().map(String::as_str).collect::<Vec<_>>(), "{}: {r}", case.text);
         for d in r["done"].as_array().unwrap() {
             assert_ne!(d["result"]["error"], "unavailable", "{}: {} is unknown to its executor", case.text, d["id"]);
-            // the core's own actions give the model data, never a sentence to repeat (lists follow with their new store,
-            // roadmap 2.4b)
+            // the core's own actions give the model data, never a sentence to repeat
             let exec = registry().get(d["id"].as_str().unwrap()).unwrap().exec.as_str();
-            if matches!(exec, "skill:notes" | "skill:tags") {
+            if matches!(exec, "skill:lists" | "skill:notes" | "skill:tags") {
                 assert_eq!(d["result"]["ok"], true, "{}: {d}", case.text);
             }
             // the text of a note is data
             let has_a_text = d["id"] == "note.read" || d["id"] == "note.delete";
-            if !matches!(exec, "host" | "skill:lists") && !has_a_text {
+            if exec != "host" && !has_a_text {
                 assert!(d["result"]["text"].is_null() && d["result"]["question"].is_null(), "{}: {d}", case.text);
             }
         }
@@ -206,9 +220,7 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
             core.set_workspace(ws.clone());
             let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
             dentist.due_at = Some(NOW + 86_400_000);
-            let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
-            bread.collection = "Einkauf".into();
-            fake.0.lock().unwrap().entries = [dentist, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+            fake.0.lock().unwrap().entries = vec![serde_json::to_value(dentist).unwrap()];
             fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
             let ask = |tool: &str, args: Value| {
                 fake.replies(vec![calls(&[(tool, args)]), text("Gut."), text("Gut.")]);
@@ -221,14 +233,11 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
                 "timer.resume" => drop(ask("timer_pause", json!({}))),
                 "timer.skip" => drop(ask("timer_sequence", json!({"label": "workout", "steps": [{"seconds": 60}, {"seconds": 60}]}))),
                 "stopwatch.stop" | "stopwatch.reset" => drop(ask("stopwatch_start", json!({}))),
-                "list.check_common" => drop(ask("list_add", json!({"list": "Vorrat", "items": ["Milch"]}))),
                 _ => {}
             }
             ask("reminder_create", json!({"title": "Oma", "date": "2026-11-19", "time": "16:00"}));
             ask("note_create", json!({"title": "Zahnarzt fragen"}));
-            for (list, items) in [("Shopping", json!(["Milk"])), ("Einkauf", json!(["Milch", "Brot", "Zahnpasta"]))] {
-                ask("list_add", json!({"list": list, "items": items}));
-            }
+            ask("list_add", json!({"list": "Garten", "items": [{"title": "Rosen schneiden"}]}));
             let there = |fake: &Fake| {
                 let mut entries = fake.0.lock().unwrap().entries.clone();
                 entries.sort_by_key(|e| e["id"].to_string());

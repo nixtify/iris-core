@@ -38,12 +38,34 @@ fn the_notes_of_an_older_version_are_read_out_as_before() {
     for _ in 0..2 {
         let mut s = open(&file);
         assert_eq!(s.say("Was steht in meinen Notizen?").text, "Deine 2 Notizen: Fahrradlampe, Hochbeet.");
-        assert_eq!(s.store.all(None).into_iter().map(|e| e.title).collect::<Vec<_>>(), ["Milch"]);
+        assert_eq!(s.store.all(None), []);
     }
     let mut s = open(&file);
     s.say("Notiere Gießkanne");
     drop(s);
     assert_eq!(titles(&open(&file)), ["Fahrradlampe", "Gießkanne", "Hochbeet"]);
+}
+
+/// Every item goes to its list in the workspace, once, with whether it is done.
+#[test]
+fn the_lists_of_an_older_version_are_there_as_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("iris.db");
+    let store = SqliteStore::open(&file).unwrap();
+    for (n, (list, title, open)) in [("Einkauf", "Milch", true), ("Einkauf", "Brot", false), ("Baumarkt", "Schrauben", true)].into_iter().enumerate() {
+        let mut item = Entry::new(format!("e{n}"), EntryKind::ListItem, title, NOW - 1_000 + n as i64, "Europe/Berlin");
+        (item.collection, item.pending) = (list.into(), open);
+        store.put(item);
+    }
+    drop(store);
+    for _ in 0..2 {
+        let mut s = open(&file);
+        let mut items: Vec<_> = iris_cli::lists::all(&s.workspace).into_iter().map(|item| (item.list, item.line.item.content.title, item.line.item.completed_at.is_none())).collect();
+        items.sort();
+        assert_eq!(items, [("Baumarkt".into(), "Schrauben".into(), true), ("Einkauf".into(), "Brot".into(), false), ("Einkauf".into(), "Milch".to_string(), true)]);
+        assert_eq!(s.store.all(None), []);
+        assert_eq!(s.say("Was steht auf der Einkaufsliste?").text, "Auf der Liste Einkauf steht: Milch.");
+    }
 }
 
 #[test]

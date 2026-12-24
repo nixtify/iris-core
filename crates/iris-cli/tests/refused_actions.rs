@@ -103,7 +103,7 @@ const TOLD: &[&str] = &[
     // "läuft weiter": leaves the timers alone; a sequence is not started here; Iris writes no new messages
     "timer.keep", "timer.sequence", "device.send_message",
 ];
-const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "notes.clear.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
+const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
 const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];
 /// The question about a "not" itself.
 const ABOUT_NOT: &str = "unsure";
@@ -189,7 +189,8 @@ fn state(s: &Session) -> String {
     let mut settings: Vec<_> = phone.settings.iter().collect();
     settings.sort();
     let notes = iris_cli::notes::all(&s.workspace);
-    format!("{:?} {notes:?} {:?} {:?} {:?} {:?} {settings:?} {}", s.store.all(None), phone.alarms, phone.device, phone.replies, phone.restored, phone.events.len() + phone.tasks.len())
+    let items: Vec<_> = iris_cli::lists::all(&s.workspace).into_iter().map(|item| (item.list, item.section, item.line)).collect();
+    format!("{:?} {notes:?} {items:?} {:?} {:?} {:?} {:?} {settings:?} {}", s.store.all(None), phone.alarms, phone.device, phone.replies, phone.restored, phone.events.len() + phone.tasks.len())
 }
 
 fn prepared(lang: &str, before: &str) -> Session {

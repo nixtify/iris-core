@@ -82,6 +82,8 @@ einkaufen = "Einkauf"
 list = "Einkauf"
 
 [words]
+# words for a list, in front of its name or at its end, that are no part of what it is called
+list_words = ["liste", "zettel"]
 school = ["hausaufgabe", "hausaufgaben", "hausi", "hausis"]
 sentence_start = ["was", "wie", "wann", "wer", "wo", "welche", "warum", "zeig", "zeige", "lies", "kannst", "könntest", "stell", "stelle", "erinnere", "erinner", "lösche", "hake", "timer", "erstelle", "erstell", "mach", "mache", "starte", "öffne", "ruf", "spiel", "schalte", "sag", "such"]
 list_stop = ["schreiben", "packen", "tun", "eintragen", "hinzufügen", "machen", "stellen", "bringen", "nehmen", "notieren", "meine", "meiner", "die", "der", "eine", "einer", "auf", "zur", "zu", "alle", "alles", "deine", "ab", "hinzu", "noch", "bitte", "setzen", "steht", "ist"]
@@ -97,8 +99,6 @@ today = ["heute", "von heute", "heutigen"]
 verbs = ["lösche", "lösch", "streich", "streiche", "entferne", "entfern", "nimm", "hake", "hak", "hacke", "hack", "ab", "abhaken", "ist erledigt", "sind erledigt", "von", "der", "die", "das", "den"]
 
 [messages]
-moved = "{item} steht jetzt auf der Liste {list} statt {from}."
-renamed = "Auf der Liste {list} steht jetzt {item} statt {old}."
 school_items = "Die Hausaufgaben kommen aus Untis, die kann ich nicht abhaken."
 card_title = "Listen"
 read_all_line = "{list}: {items}."
@@ -117,7 +117,6 @@ no_lists = "Du hast noch keine Liste."
 "checked.other" = "{items} sind abgehakt."
 "removed.one" = "{items} ist von der Liste gelöscht."
 "removed.other" = "{items} sind von der Liste gelöscht."
-nothing_in_common = "Auf der Liste {list} steht nichts, was auch auf der Liste {other} steht."
 not_found = "Das habe ich auf keiner Liste gefunden."
 "confirm_clear.one" = "Wirklich den Eintrag auf der Liste {list} löschen?"
 "confirm_clear.other" = "Wirklich alle {n} Einträge auf der Liste {list} löschen?"
@@ -130,6 +129,25 @@ confirm_add = "Soll wirklich „{items}“ auf die Liste?"
 kept = "Okay, alles bleibt."
 all_checked = "Alles auf der Liste {list} ist abgehakt."
 all_checked_today = "Alle Einträge von heute sind abgehakt."
+"moved.one" = "{items} steht jetzt auf der Liste {list}."
+"moved.other" = "{items} stehen jetzt auf der Liste {list}."
+item_changed = "Geändert: {item}."
+changed = "Die Liste {list} ist geändert."
+created = "Die Liste {list} ist angelegt."
+list_removed = "Die Liste {list} ist gelöscht."
+"reopened.one" = "{items} ist wieder offen."
+"reopened.other" = "{items} sind wieder offen."
+nothing_to_do = "Da gab es nichts zu tun."
+all_empty = "Auf deinen Listen steht nichts Offenes."
+confirm_remove = "Wirklich {items} löschen? Das sind {n} Einträge."
+"confirm_clear_all.one" = "Wirklich den Eintrag auf deinen Listen löschen?"
+"confirm_clear_all.other" = "Wirklich alle {n} Einträge auf allen Listen löschen?"
+"removed_all.one" = "Der Eintrag ist gelöscht."
+"removed_all.other" = "{n} Einträge sind gelöscht."
+# how much of something, in front of it, and the remark behind it: "1,5 kg Mehl (Type 405)"
+decimal = ","
+with_amount = "{amount} {item}"
+with_remark = "{item} ({remark})"
 
 [training]
 add = ["füge {item} zur {list}liste hinzu", "setz {item} auf die {list}liste", "schreib {item} auf meinen einkaufszettel", "pack {item} auf die liste {list}"]

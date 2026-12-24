@@ -109,8 +109,9 @@ with its id in front; for a module it loads, in the result of that call:
 module without guidance adds nothing, one whose actions the phone cannot carry out now is not on offer and brings none.
 In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
-those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (181 tokens by
-that count), `reminder` (141), `day` (70) and `note` (248) have guidance, so nothing is ever left out.
+those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `list` (290 tokens by
+that count), `note` (248), `school` (178), `reminder` (137) and `day` (68) have guidance. Only a request for which notes,
+lists and school are all likely leaves the least likely ones out.
 
 ### Names the model does not read (`iris_agent`, `veil.rs`)
 
@@ -228,17 +229,18 @@ beginning did, and a phone number is not cut in two, since its halves would no l
    | `note.delete` | `title`, `folder?`: its path, `text?`: how it begins |
    | `note.delete_folder` | `folder`: the real path, `notes`: how many are in it at any depth, `folders?`: how many lie below it |
    | `tag.delete` | `tags`: the real names, `used`: `[{tag, notes?, items?}]`, on how much each one is |
-   | `list.remove` | `item`: the real one, `list` |
-   | `list.clear` | `list`: its real name, `count` with the entries that are ticked off, because they go too |
+   | `list.delete` | `list`: its real name, `count` with the items that are ticked off, because they go too, `sections?`: how many |
+   | `list.delete_section` | `list`, `section`: the real names, `items_stay`: how many items stay on the list without it |
+   | `list.delete_items` | `count` with everything below the items, `items`: the first ten titles, `more?`, `list?`, `section?`; nothing there: `deleted: 0` without a question |
    | `alarm.dismiss` | `time?`, `at?`: when it rings, if the phone tells; while something rings `ringing: true` with `next?`, `other_app?`, `app_unknown?` instead of `at` |
 
    After the yes the action is carried out on exactly this thing, by its full key, which stays in the core
    (`Checked::target`). When it is gone, has another name or sender, or (for an alarm) is not as it was at the question,
-   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. Two
-   entries of one list that read the same are the same to the user: the first is taken. A
-   note, a folder and a tag must also be as they were at the question (the text of the note, everything in the folder, how
-   much has the tag): otherwise the result is `changed`, nothing is deleted, and the model calls again, which asks anew. The
-   successors of the list tools (roadmap 2.4b) keep all this (`crates/iris-ffi/tests/agent_targets_lists.rs`). What an action of
+   the result is `not_found` and nothing is sent or deleted. Something new that fits the name better changes nothing. A
+   note, a folder, a tag and a list must also be as they were at the question (the text of the note, everything in the
+   folder or on the list, how much has the tag): otherwise the result is `changed`, nothing is deleted, and the model calls
+   again, which asks anew. Of several items those go that are still as they were; what was added since then stays, and
+   `changed_meanwhile` counts the ones that stayed (`crates/iris-ffi/tests/agent_targets_lists.rs`). What an action of
    the phone (`call.start`, `memory.forget`, `anime.progress`, `anime.status`, a favorite marked "ask first") is about only
    the phone knows, so it says so before the question ("Before the question" below), and the app still keeps the yes to its
    target ("Only what was confirmed" below).
@@ -374,12 +376,21 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `reminder.show` | – | reminder | – | read |
 | `reminder.delete` | title, id? | reminder | schedule | delete |
 | `reminder.move` | title, id?, date, time | reminder | schedule | act |
-| `list.add` | list, items | lists | – | act |
-| `list.show` | list? | lists | – | read |
-| `list.check` | item, list? | lists | – | act |
-| `list.remove` | item, list? | lists | – | delete |
-| `list.check_all` | list | lists | – | act |
-| `list.check_common` | list, other | lists | – | act |
+| `list.lists` | skip? | lists | workspace | read |
+| `list.show` | list or id, done?, skip? | lists | workspace | read |
+| `list.search` | query?, tag? (one of them) | lists | workspace | read |
+| `list.create` | list | lists | workspace | act |
+| `list.update` | list, name?, color?, sort_by?, descending? (one of them) | lists | workspace | act |
+| `list.delete` | list | lists | workspace | delete |
+| `list.add_section` | list, section | lists | workspace | act |
+| `list.rename_section` | list, section, name | lists | workspace | act |
+| `list.move_section` | list, section, after? | lists | workspace | act |
+| `list.delete_section` | list, section | lists | workspace | delete |
+| `list.add` | list, section? or parent, items: `[{title, quantity?, unit?, remark?, due_date?, due_time?, priority?}]`, at most 20 | lists | workspace | act |
+| `list.update_item` | id, title?, quantity?, unit?, remark?, due_date?, due_time?, priority?, description?, clear?, add_tags?, remove_tags? (one of them) | lists | workspace | act |
+| `list.move_item` | ids, list?, section?, no_section?, parent?, after?, first? | lists | workspace | act |
+| `list.check` | ids, or list and section?; done? | lists | workspace | act |
+| `list.delete_items` | ids, or list and section?; only_done? | lists | workspace | delete |
 | `note.tree` | folder?, depth?, skip? | notes | workspace | read |
 | `note.search` | query?, tag? (one of them) | notes | workspace | read |
 | `note.read` | id, first? | notes | workspace | read |
@@ -458,9 +469,6 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `memory.recall` | about? | host (`Phone::call`) | memory | read |
 | `memory.forget` | fact | host (`Phone::call`) | memory | delete |
 | `reminder.rename` | title, id?, new_title | reminder | – | act |
-| `list.move` | item, list?, to | lists | – | act |
-| `list.rename` | item, list?, new_text | lists | – | act |
-| `list.clear` | list | lists | – | delete |
 | `reminder.clear` | – | reminder | schedule | delete |
 | `entry.undo` | – | engine | – | act |
 
@@ -577,8 +585,7 @@ The model gets facts and writes the answer itself; the skill's sentence and card
 of the phone's actions: `{"ok": true, ...}` or `{"ok": false, "error": "<code>", ...}`, no field that says nothing.
 Times are local, `YYYY-MM-DDTHH:MM`, or `HH:MM` where no day belongs to them; weekdays are the codes of the arguments
 (`mon`). A skill does not give the weekday of a date, the core adds it (above). `confirmed: false`: handed to another
-app that does not say whether it did it. A skill that gives no data still sends its sentence as `text`; those are
-`list.*`, until their new store (roadmap 2.4b).
+app that does not say whether it did it. A skill that gives no data still sends its sentence as `text`.
 
 `permission` names a permission that is missing for certain; it stands beside `denied` or `will_ring: false`.
 `may_need_permission` names one that may be the cause: the phone cannot tell a missing permission from another reason.
@@ -620,6 +627,36 @@ with `name`, `long_line` with `line`, `invalid` with `reason?`, `changed_since`,
 `note.create` into one that is missing is `not_found`, so a misheard name does not become a folder; `note.create_folder` makes
 a path. A note without a folder goes to the inbox ("Eingang"), which the core makes in a step of its own, so undoing the first
 note leaves it there. There is no tool that deletes all notes at once. What the user says offline still can, after a question.
+
+**Lists** (`iris-skills`, `lists/`). A list and a section are named by their names, an item by its short `id`. "Einkauf"
+and "Einkaufsliste" are the same list; a part of a name is enough when only one fits. Otherwise `not_found` carries the
+`lists` (or `sections`) there are and `ambiguous` the `choices`. As with the notes, every call is one change and a part of the
+request's step.
+
+An item reads the same everywhere: `{id, title, done?, quantity?, unit?, remark?, due?, priority?, tags?}`, in a call that is
+about more than one place also `list`, `section?` and `parent?` (the `id` of the item it is below). `due` is a day, or a day
+and a time on the user's clock.
+
+| Tool | `ok: true` carries |
+|---|---|
+| `list.lists` | `lists`: `[{list, open, done?, overdue?, color?, sorted_by?, descending?, sections?}]`, at most 100, `more?`; `sections` are names |
+| `list.show` with `list` | the list as above, `items?`: those above all sections, `sections?`: `[{section, items?}]`, also the empty ones, `more?`; the open items unless `done` is true, at most 100. An item stands before those below it, with `overdue?`, the first 80 characters of its `description?` and `description_cut?` |
+| `list.show` with `id` | the item with its whole `description?`, `overdue?`, `items?`: everything below it, done or not |
+| `list.search` | `items`, done or not, at most 20, `found?`: a piece of the text around the words, `more?`, `left_out?` as with the notes |
+| `list.create`, `list.update` | the list as above, `was?`: the old name |
+| `list.add_section`, `list.rename_section`, `list.move_section` | `list`, `sections`: all names in their order, `was?` |
+| `list.add` | `list`, `section?`, `parent?`, `items`: `[{id, title}]`, `already?`: the items that are open there under the same title and were not added again, `list_created?`, `section_created?`. All entries are added or none |
+| `list.update_item` | the item, `was?`: the old title, `new_tags?` |
+| `list.move_item` | `items` as they are then; `list`, `section` and `parent` once beside them when all share them; `sorted_by?` as with the notes |
+| `list.check` | `done`, `items`: `[{id, title}]` that were changed, at most 50, `more?`, `list?`, `section?`. What is below a finished item is finished with it, and an opened one opens those above it |
+| `list.delete` | `list`, `deleted`: how many items, `sections?` |
+| `list.delete_section` | `list`, `section`, `items_stay` |
+| `list.delete_items` | `deleted` with everything below them, `items`: the first ten titles, `changed_meanwhile?`, `list?`, `section?` |
+
+Refusals are those of the notes. `list.create` does not make a second list whose name differs only in the word for a list
+(`name_taken` with the `name` that is there). `list.add` makes a missing list or section, and says so. A `due_time` needs a
+day: without one it is `missing_field` at `items[1].due_date`. Offline the user can name lists and items in a sentence but no
+sections, amounts or days.
 
 **Whether it will ring.** The phone can refuse an alert, or take one that nobody would hear (`Phone::schedule` answers
 false). The core then asks `has_capability("ring_timer")` or `has_capability("ring_reminder")`, by the kind of the entry,
@@ -688,8 +725,6 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `reminder.delete` | the deleted reminder | the same |
 | `reminder.snooze` | the reminder, `seconds`; `will_ring: false` or `may_ring_late` | `not_found` |
 | `reminder.clear` | `deleted`: how many | |
-| `list.remove` | (a sentence until 2.4b) | `not_found` with `items`: `[{item, list}]`, those of `list` when given, or with `lists`: `[{list}]` when there is no such list; `ambiguous` with `choices` (entries, or lists). At most 10, `more` |
-| `list.clear` | `list`, `deleted`: how many | `not_found` with `lists`: a list without entries does not exist; `ambiguous` with `choices` (lists) |
 | `task.create` | `title, date?, list` | |
 | `calendar.event` | `title, at, minutes, calendar` | |
 | `stopwatch.*` | `seconds, running` | |
@@ -710,12 +745,13 @@ Iris knows. The first four also come at once, without a question, the others onl
 | timer set / query / cancel / pause / resume / extend / next step of a sequence | yes | `timer.*` | setting up a sequence needs the model |
 | alarm set / next / list / dismiss | yes | `alarm.*` | dismissing asks first |
 | reminder create / list / delete / move / snooze / rename / delete all | yes | `reminder.*` | repeats daily, on weekdays, weekly or on certain weekdays (`days`); snooze acts on the reminder that rang last |
-| lists: add / read / check / remove / check all / check common / move / rename / empty | yes | `list.*` | removing and emptying ask first |
+| lists: add / read / check / remove / check all / check common / move / rename / empty | yes | `list.*` | offline one named entry goes at once, several and emptying ask first; the tools always ask before deleting |
+| lists: sections, amounts, remarks, days, priority, tags, subtasks, order, search | – | `list.*` | |
 | notes: add / read / remove | yes | `note.*` | what is said offline names a note by its words and reads the latest 20; deleting asks first |
 | notes: folders, order, tags, search, changing a passage | – | `note.*`, `tag.*` | |
 | notes: delete all | yes | `note.delete_folder`, per folder | asks first; offline only what was there at the question |
 | undo the last request | yes | `entry.undo` | the engine's own steps, as for "mach das rückgängig" |
-| tidy up entries ("Ordne meine Erinnerungen") | – | `reminder.show`, `list.show`, `note.tree` + `reminder.rename`, `list.move`, `list.rename`, `note.create_folder`, `note.move`, `note.rename` | the model proposes in its answer and changes only after a yes (system prompt) |
+| tidy up entries ("Ordne meine Erinnerungen") | – | `reminder.show`, `list.show`, `note.tree` + `reminder.rename`, `list.move_item`, `list.update_item`, `note.create_folder`, `note.move`, `note.rename` | the model proposes in its answer and changes only after a yes (system prompt) |
 | time, date | yes | `clock.time`, `clock.date` | |
 | stopwatch | yes | `stopwatch.*` | |
 | unit conversion | yes | `convert.units` | units as words of the user's language |
