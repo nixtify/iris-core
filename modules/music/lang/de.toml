@@ -8,5 +8,5 @@
 [labels]
 music_next = { title = "Nächstes Lied", name = "das nächste Lied" }
 music_pause = { title = "Musik pausieren", name = "die Musik pausieren" }
-music_play = { title = "Musik abspielen", name = "Musik abspielen", refused = '^(?:nein )?(?:spiel|mach|start|leg)\w* (?:mir )?(?:(?:bitte|jetzt|heute|lieber|bloß|gar|erstmal|erst|mal|noch|doch|ja|besser|hier|auf (?:gar )?keinen fall) )*(?:kein\w* (?:musik|lied\w*|songs?|titel)\b|nichts\b|nicht\b)|\b(?:musik|lied|song|titel|das|es) (?:(?:bitte|jetzt|heute|lieber|bloß|gar|erstmal|erst|mal|noch|doch|ja|besser|hier|auf (?:gar )?keinen fall) )*nicht(?: (?:ab|an|starten))?$|^(?:nein )?keine musik\b|\bnicht (?:ab)?spielen$|^(?:nein )?(?:spiel|mach|start|leg)\w* auf (?:gar )?keinen fall\b' }
+music_play = { title = "Musik abspielen", name = "Musik abspielen", refused = '^(?:nein )?(?:spiel|mach|start|leg)\w* (?:mir )?(?:kein\w* (?:musik|lied\w*|songs?|titel)\b|nichts\b|nicht\b)|\b(?:musik|lied|song|titel|das|es) nicht(?: (?:ab|an|starten))?$|^(?:nein )?keine musik\b|\bnicht (?:ab)?spielen$|^(?:nein )?(?:spiel|mach|start|leg)\w* auf (?:gar )?keinen fall\b' }
 music_previous = { title = "Vorheriges Lied", name = "das vorherige Lied" }

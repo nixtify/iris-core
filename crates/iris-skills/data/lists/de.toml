@@ -92,8 +92,13 @@ drop = ["hin zu", "hinzufügen", "hinzu", "dazu", "drauf", "vergiss nicht", "zu 
 lead = ["ich möchte gerne", "ich möchte", "ich will", "gerne", "gern", "nimm", "hinzufügen", "füge", "füg", "setze", "setz", "schreibe", "schreib", "packe", "pack", "tu", "tue", "trage", "trag", "notiere", "notier", "mir", "ja", "und", "dann", "auch", "noch", "ich muss", "außerdem", "ok", "okay", "also"]
 trail = ["ein", "auf", "noch", "setzen", "rauf", "drauf"]
 separators = ["und", "sowie", "plus"]
-placeholder = ["danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt"]
+placeholder = ["nicht vergessen", "danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt"]
 entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
+but = ["aber"]
+# answers to "Auf welche Liste?" that name none, and are no name for a new one
+not_a_list = ["beide", "beides", "auf beide", "auf beiden", "alle", "auf alle", "auf allen", "die erste", "auf die erste", "die zweite", "auf die zweite", "die letzte", "die andere", "hä", "was", "wie", "danke", "gerne", "hallo"]
+# answers that leave it to Iris
+any_list = ["egal", "ist egal", "ist mir egal", "das ist egal", "das ist mir egal", "mir egal", "egal welche", "egal auf welche", "irgendwo", "irgendeine", "auf irgendeine", "such dir eine aus", "entscheide du", "entscheid du"]
 all = ["alle", "alles", "komplett", "sämtliche"]
 today = ["heute", "von heute", "heutigen"]
 

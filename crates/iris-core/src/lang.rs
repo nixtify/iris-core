@@ -4,6 +4,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 mod correction;
+mod opening;
 mod repeat;
 pub use correction::CorrectionWords;
 pub use repeat::RepeatWords;
@@ -180,6 +181,9 @@ pub struct DialogWords {
     pub joiners: Vec<String>,
     #[serde(default)]
     pub exception: ExceptionWords,
+    /// What a sentence may begin with before it comes to the request, as the group `opening`: "Kein Problem, mach das Licht an".
+    #[serde(default)]
+    pub opening: Option<Pattern>,
 }
 
 /// How a language says "all of them, but not this one".
@@ -278,7 +282,9 @@ pub struct Negation {
     pub harmless: Pattern,
     /// The same for a request that starts or makes something ("kannst du nicht einen Timer stellen").
     pub harmless_making: Pattern,
-    /// The same for a request that ends or deletes something ("ich brauche ihn nicht mehr").
+    /// A question why it has not been done, about what the app does: it is to be done ("Warum machst du das Licht nicht an").
+    pub asks_why: Pattern,
+    /// The same as `harmless` for a request that ends or deletes something ("ich brauche ihn nicht mehr").
     pub harmless_ending: Pattern,
     /// How a clause begins that is a request itself. A "not" in the clause before it is not about that request.
     pub request: Pattern,
@@ -294,6 +300,10 @@ pub struct Negation {
     pub not_this_one: Pattern,
     /// A clause that says why something is to be done ("…, ich höre nichts").
     pub reason: Pattern,
+    /// Small words, and when it is to be ("gerade", "am Montag"), that say nothing about whether it is to be done.
+    pub filler: Pattern,
+    /// A clause that says what is to stay as it is ("Lass die Milch drauf, …").
+    pub stays: Pattern,
     /// The end of a sentence that says the thing is not wanted ("eine Erinnerung ist nicht nötig").
     pub not_wanted: Pattern,
 }

@@ -205,7 +205,7 @@ lead = ["an", "am", "zu", "im", "nach", "vor", "ab"]
 
 [dialog]
 fillers = ["bitte", "mal", "ähm", "äh", "hm", "doch", "eben", "halt", "iris", "hey", "hallo", "hi"]
-cancel = ["abbrechen", "abbruch", "stopp", "stop", "halt", "vergiss es", "vergiss das", "lass das", "lass mal", "lass es", "lass gut sein", "schon gut", "egal", "nein danke", "doch nicht", "brich ab", "das reicht", "reicht", "genug", "lieber nicht", "gar nicht", "gar nichts", "keine", "keinen", "keins", "auf keine", "auf keinen", "auf gar keine", "auf gar keinen", "cancel", "never mind", "nevermind"]
+cancel = ["abbrechen", "abbruch", "stopp", "stop", "halt", "vergiss es", "vergiss das", "lass das", "lass mal", "lass es", "lass gut sein", "schon gut", "egal", "nein danke", "doch nicht", "brich ab", "das reicht", "reicht", "genug", "lieber nicht", "gar nicht", "gar nichts", "nirgends", "nirgendwo", "nirgendwohin", "keine", "keinen", "keins", "auf keine", "auf keinen", "auf gar keine", "auf gar keinen", "cancel", "never mind", "nevermind"]
 soft = ["ach", "nein", "nee", "nö", "ne", "ok", "okay", "also", "dann", "bitte", "jetzt", "na", "ja"]
 say_again = ["sag das nochmal", "sag das noch mal", "sag es nochmal", "wie bitte", "was hast du gesagt", "noch mal bitte", "nochmal bitte"]
 repeat = ["wiederhole das", "wiederhole es", "mach das nochmal", "mach das noch mal", "noch einmal", "nochmal", "das gleiche nochmal"]
@@ -214,6 +214,8 @@ yes = ["ja", "jo", "jep", "klar", "genau", "mach das", "ja bitte", "okay", "ok",
 no = ["nein", "nö", "ne", "nicht", "lieber nicht", "falsch"]
 done = ["nein", "nö", "das war's", "das wars", "das war alles", "reicht", "das reicht", "fertig", "nichts mehr", "nichts", "danke", "nein danke", "passt"]
 joiners = ["und"]
+# what may stand before the request and is none of it ("Kein Problem, mach das Licht an")
+opening = '^(?:(?P<opening>(?:(?:ach|ja|oh|okay|ok) )?(?:kein (?:problem|ding|thema|stress)|keine (?:sorge|ursache|panik)|macht(?: doch| ja)? nichts|nicht (?:so )?(?:schlecht|übel|schlimm|tragisch|wild)))|(?P<unsure>keine ahnung|weiß (?:ich )?nicht) (?:mach|spiel|stell|setz|ruf|öffne|schalt|zeig|such|start|weck|erinner)\w*) '
 # "alles außer Milch": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("alle Timer, nur die Nudeln nicht", "aber nicht die Milch")
 [dialog.exception]
@@ -261,6 +263,8 @@ word = '^(?:nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|nimmer|niemand(?:en|em)?|
 harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:(?:gerade|grad|grade|jetzt) nicht|nicht mehr)$'
 harmless_ending = '\bbrauch\w* (?:ich|wir) nicht\b|\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
 harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
+# asks why something has not been done, and wants it done ("Warum machst du das Licht nicht an")
+asks_why = '^(?:warum|wieso) (?:machst|spielst|rufst|öffnest|schreibst|suchst|schaltest|zeigst|startest) du (?:(?:mir|mich|uns) )?(?:(?:(?:der|die|das|den|dem|mein\w*) )?\p{L}+ )?(?:nicht|nichts|kein\w*)\b'
 request = '^(?:(?:und|also|dann|sondern) )?(?:füg|schreib|pack|trag|notier|hak|stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
 before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
@@ -270,7 +274,10 @@ refused = '\b(?:nicht|nie|niemals)(?: (?:mehr|an|aus|ein|ab|auf|weiter|zurück|l
 # an answer to "which one?" that names the wrong one
 not_this_one = '^(?:alle[ns]? |jede[nrs]? )?ohne\b|^vergiss (?:die|den|das) \S+$|^lass (?:die|den|das) \S+ weg$|\b(?:ist|war|wäre) (?:falsch|verkehrt|die falsche|der falsche|das falsche)$'
 # a clause that gives the reason for a request beside it ("Mach lauter, ich höre nichts")
-reason = '^(?:(?:weil|denn|da) )?(?:(?:ich|wir|man) (?:kann|können|konnte|seh|sieht|hör|find|hab|weiß|wissen|versteh|mag|mögen|kenn|schlaf|komm)\w*\b|(?:das|die|den|der|es|sie|er) (?:mag|mögen|kenn|brauch|find|gefällt|gefallen|passt|geht|läuft|klappt|hört|antwortet|kommt|schläft)\w*\b)'
+reason = '^(?:(?:weil|denn|da) )?(?:(?:ich|wir|man) (?:kann|können|konnte|seh|sieht|hör|find|hab|weiß|wissen|versteh|mag|mögen|kenn|schlaf|komm)\w*\b|(?:das|die|den|der|es|sie|er) (?:mag|mögen|kenn|brauch|find|gefällt|gefallen|passt|geht|läuft|klappt|hört|antwortet|kommt|schläft)\w*\b)|^(?:(?:weil|denn|da) )?(?:es|das|die|der|sie|er) (?:ist|sind) (?:\w+ )?nicht \w+ genug$|^(?:ich|wir) (?:will|wollen|möchte|möchten|darf|dürfen) (?:\w+ ){0,4}(?:nicht|nichts|kein\w*) (?:\w+ ){0,3}(?:verpassen|verschlafen|warten|vergessen|verlieren|stören|wecken|zu spät kommen)$|^wenn es (?:dich |dir )?nicht (?:stört|ausmacht|zu viel ist)$'
+filler = '\b(?:bitte|jetzt|heute(?: (?:früh|morgen|mittag|nachmittag|abend|nacht))?|morgen(?: (?:früh|mittag|abend))?|lieber|bloß|gar|erstmal|erst|mal|noch|doch|ja|besser|hier|gerade|grade?|momentan|vorerst|vorläufig|später|nachher|gleich|im (?:moment|augenblick)|am (?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende)|(?:diese|nächste) woche) ?\b'
+# a clause that says what is to stay ("Lass die Milch drauf, lösch nur das Brot")
+stays = '^(?:(?:und|aber|nein|ja|dann) )*(?:(?:behalt|behalte) .+|(?:lass|lasse) (?:nur )?(?:(?:(?:die|den|das|der|mein\w*) )?\p{L}+|.+ (?:drauf|stehen|da|dort|drin|(?:auf|in) (?:der|dem|meiner|meinem) \p{L}+)))$|^(?:(?:und|aber) )?.+ (?:bleibt|bleiben|soll bleiben|sollen bleiben)(?: (?:drauf|stehen|da|dort|drin|(?:auf|in) .+))?$'
 not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
 
 # "Weck mich um 7, nein, lieber um 8": what is said last counts

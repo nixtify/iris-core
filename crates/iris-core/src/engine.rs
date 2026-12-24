@@ -287,6 +287,8 @@ impl Engine {
         let Some(lang) = self.langs.get(code).or_else(|| self.langs.get("en")).cloned() else {
             return Reply::new(ReplyKind::Unhandled, "");
         };
+        // an answer may be any text, so it loses its beginning only in front of a request
+        let text = lang.without_opening(text, self.pending.is_none());
         let utt = Utterance::new(text, &lang);
         let unhandled = || {
             let mut r = Reply::new(ReplyKind::Unhandled, lang.messages.get("not_understood", &[]));
@@ -323,7 +325,7 @@ impl Engine {
                 let words = Utterance::words(text);
                 // the skill's own answer to its question wins over a cancel word ("egal" = "no name" for a timer's name,
                 // "nein danke" = "nothing more" after "Noch etwas?")
-                let skill_answer = self.skills[p.skill].langs.get(&lang.code).and_then(|l| l.words.get("no_name")).is_some_and(|list| p.intent.ends_with(".name") && list.contains(&words.join(" ")))
+                let skill_answer = self.skills[p.skill].langs.get(&lang.code).is_some_and(|l| [(".name", "no_name"), (".list", "any_list")].iter().any(|(of, list)| p.intent.ends_with(of) && l.words.get(*list).is_some_and(|list| list.contains(&words.join(" ")))))
                     || (p.intent.ends_with(".more") && lang.dialog.is_done(&words.join(" ")));
                 if !skill_answer && (lang.dialog.cancels(&words) || lang.dialog.is_cancel(&utt.norm) || (!skill_answers_no && lang.dialog.only_no(&words))) {
                     let mut r = Reply::done(lang.messages.get("cancelled", &[]));

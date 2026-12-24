@@ -481,21 +481,26 @@
 < bleibt
 = count item 2
 
-## several names and more: "Lösch die Buttermilch, die Hafermilch bleibt" asks which
+## several names and more: "Lösch die Buttermilch, die Hafermilch brauchen wir noch" asks which
 @item "Hafermilch" Einkauf
 @item "Buttermilch" Einkauf
-> Lösch die Buttermilch, die Hafermilch bleibt
+> Lösch die Buttermilch, die Hafermilch brauchen wir noch
 < Welchen Eintrag meinst du
 > Die Buttermilch
 = item "Hafermilch"
 = count item 1
 
-## several names and more: "Lösch die Buttermilch und behalte die Hafermilch" asks which
+## several names, and one stays: "Lösch die Buttermilch, die Hafermilch bleibt" deletes the other
+@item "Hafermilch" Einkauf
+@item "Buttermilch" Einkauf
+> Lösch die Buttermilch, die Hafermilch bleibt
+= item "Hafermilch"
+= count item 1
+
+## several names and more: "Lösch die Buttermilch und behalte die Hafermilch" deletes the other
 @item "Hafermilch" Einkauf
 @item "Buttermilch" Einkauf
 > Lösch die Buttermilch und behalte die Hafermilch
-< Welchen Eintrag meinst du
-> Die Buttermilch
 = item "Hafermilch"
 = count item 1
 
@@ -510,9 +515,17 @@
 @lang en
 @item "Oat milk" Shopping
 @item "Buttermilk" Shopping
-> Delete the buttermilk, the oat milk stays
+> Delete the buttermilk, the oat milk is still needed
 = kind question
 = count item 2
+
+## en: several names, and one stays
+@lang en
+@item "Oat milk" Shopping
+@item "Buttermilk" Shopping
+> Delete the buttermilk, the oat milk stays
+= item "Oat milk"
+= count item 1
 
 ## "all timers" is not about the list talked about last
 @item "Milch" Einkauf
