@@ -2,6 +2,8 @@
 # It decides by difficulty, not by topic.
 code = "en"
 reference = '(?i)\b(why|how come|what did i (?:say|mean|want)|what do you mean|explain\w*)\b'
+# a sentence of nothing but these words is a short answer: a yes, a no, a thank you
+short = '(?i)^\W*(?:(?:yes|yeah|yep|yup|no|nope|nah|ok|okay|sure|right|exactly|correct|fine|good|great|cool|perfect|sounds|looks|please|thanks|thank|you|do|don|t|it|that|not|all|agreed|h?mm*|aha|oh|haha|iris)(?:\W+|$))+$'
 multi = [
   '(?i)\b(and then|after that|afterwards|then also|and also)\b',
   '(?i)\band\s+(?:also\s+)?(?:set|turn|make|put|write|send|call|remind|show|play|open|delete|tell|add|wake|start)\b',

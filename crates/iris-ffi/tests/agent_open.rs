@@ -73,11 +73,11 @@ fn whatever_came_between_a_plain_yes_is_no_answer_to_it() {
             say(core, "Wie wird das Wetter", &[])
         }),
         ("the phone, offline", &|core, _| {
-            let r = json!({"text": "Stell einen Timer auf fünf Minuten", "lang": "de", "online": false, "settings": {"mode": "only_ai", "tier": "auto", "models": {}}});
+            let r = json!({"text": "Stell einen Timer auf fünf Minuten", "lang": "de", "online": false, "settings": {"mode": "only_ai", "model": null, "thinking": "off"}});
             serde_json::from_str(&core.agent_turn(r.to_string())).unwrap()
         }),
         ("the phone, by its mode", &|core, _| {
-            let r = json!({"text": "Stell einen Timer auf fünf Minuten", "lang": "de", "online": true, "settings": {"mode": "local", "tier": "auto", "models": {}}});
+            let r = json!({"text": "Stell einen Timer auf fünf Minuten", "lang": "de", "online": true, "settings": {"mode": "local", "model": null, "thinking": "off"}});
             serde_json::from_str(&core.agent_turn(r.to_string())).unwrap()
         }),
         ("a request that is none", &|core, _| serde_json::from_str(&core.agent_turn("{}".into())).unwrap()),

@@ -1,8 +1,8 @@
 //! The example sentences of `specs/router.toml`, read with the shipped network (`models/brain`, or IRIS_BRAIN_DIR).
 
 use iris_agent::provider::Provider;
-use iris_agent::router::{self, Difficulty, Mode, Models, Route, Settings, Signals, TierChoice};
-use iris_agent::ModelRef;
+use iris_agent::router::{self, Difficulty, Mode, Route, Settings, Signals};
+use iris_agent::{ModelRef, Thinking};
 use iris_core::Classifier;
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -21,8 +21,8 @@ struct Case {
 }
 
 fn settings(mode: Mode) -> Settings {
-    let m = |name: &str| Some(ModelRef { provider: Provider::OpenRouter, model: name.into(), private: false });
-    Settings { mode, tier: TierChoice::Auto, private_only: false, models: Models { blitz: m("fast"), standard: m("std"), max: m("big"), private: None } }
+    let model = ModelRef { provider: Provider::Venice, model: "m".into(), thinks: true, levels: vec!["low".into(), "high".into()] };
+    Settings { mode, model: Some(model), thinking: Thinking::Auto }
 }
 
 #[test]
@@ -43,10 +43,18 @@ fn the_example_sentences_go_where_the_spec_says() {
             failures.push(format!("{}: difficulty {got:?}, expected {:?} (network: {:?})", case.text, case.difficulty, predictions.first()));
         }
         for mode in [Mode::Local, Mode::Balanced, Mode::AiFirst, Mode::MostlyAi, Mode::OnlyAi] {
-            let local = matches!(router::route(&settings(mode), &signals).route, Route::Local { .. });
+            let route = router::route(&settings(mode), &signals).route;
+            let local = matches!(route, Route::Local { .. });
             let expected = mode == Mode::Local || case.local.contains(&mode);
             if local != expected {
                 failures.push(format!("{}: in {mode:?} local={local}, expected {expected}", case.text));
+            }
+            // only a hard request makes the model think
+            let level = if case.difficulty == Difficulty::Hard { "low" } else { "off" };
+            if let Route::Agent { level: got, .. } = route {
+                if got.name.as_deref() != Some(level) {
+                    failures.push(format!("{}: in {mode:?} level={:?}, expected {level}", case.text, got.name));
+                }
             }
         }
     }

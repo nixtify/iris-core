@@ -8,12 +8,11 @@ use iris_ffi::IrisCore;
 use serde_json::{json, Value};
 
 fn say(core: &IrisCore, words: &str, privacy: Option<Value>) -> Value {
-    let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
     let mut request = json!({
         "text": words,
         "lang": "de",
         "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
+        "settings": {"mode": "only_ai", "model": {"provider": {"kind": "open_router"}, "model": "m"}, "thinking": "off"},
     });
     if let Some(privacy) = privacy {
         request["privacy"] = privacy;

@@ -13,8 +13,8 @@ fn menu(lang: &str) -> Value {
 
 /// A request with this `persona`; `null` stands for an app that sends none.
 fn ask(core: &IrisCore, words: &str, persona: Value) -> Value {
-    let model = json!({"provider": {"kind": "open_router"}, "model": "std", "private": false});
-    let mut request = json!({"text": words, "lang": "de", "online": true, "settings": {"mode": "only_ai", "tier": "auto", "models": {"standard": model}}});
+    let model = json!({"provider": {"kind": "open_router"}, "model": "std"});
+    let mut request = json!({"text": words, "lang": "de", "online": true, "settings": {"mode": "only_ai", "model": model, "thinking": "off"}});
     if !persona.is_null() {
         request["persona"] = persona;
     }
