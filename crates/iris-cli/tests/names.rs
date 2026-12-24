@@ -1,5 +1,5 @@
 //! The name of a place, an app, a sender, a song or a show may hold any punctuation and reaches the one who looks it up
-//! word for word. Where the receiver still reads the value, the argument stays a plain phrase, and the last tests say why.
+//! word for word. A unit stays a plain phrase, and the last test says why.
 //! The names are invented; now is Wednesday, 2026-11-18, 14:00 in Berlin.
 
 use iris_cli::Session;
@@ -55,6 +55,9 @@ fn a_name_reaches_its_receiver_word_for_word() {
         ("navigation.start", "place", "Dr.-Muster-Str. 5, St. Pölten"),
         ("notification.read", "from", "Dr. Muster"),
         ("notification.reply", "from", "Fr. Beispiel: Klasse 9"),
+        ("school.exams", "subject", "Kath. Religion"),
+        ("school.homework", "subject", "Ev. Religion"),
+        ("school.next_lesson", "subject", "Bio."),
         ("search.web", "query", "Was heißt z. B. \"a[0]\" in C++?"),
         ("weather.show", "place", "St. Pölten"),
         ("weather.forecast", "place", "St. Pölten"),
@@ -80,6 +83,19 @@ fn a_sender_is_found_and_answered_by_a_name_with_punctuation() {
     assert_eq!(read["notifications"], json!([{"from": "Dr. Muster: Praxis", "text": "Kommst du?"}]));
     // the exact name goes before the longer one that contains it
     assert_eq!(call(&mut s, "notification.reply", json!({"message": "Ja.", "from": "Dr. Muster"}))["ok"], true);
+    assert_eq!(s.host.0.lock().unwrap().replies, [("a".to_string(), "Ja.".to_string())]);
+}
+
+/// A point at the end may come from the model's sentence and not from the name.
+#[test]
+fn a_sender_is_found_without_the_point_behind_the_name() {
+    let mut s = session();
+    s.host.0.lock().unwrap().notices = vec![notice("a", "Sam"), notice("b", "Kim B.")];
+    for (said, title) in [("Sam.", "Sam"), ("Kim B.", "Kim B.")] {
+        assert_eq!(call(&mut s, "notification.read", json!({"from": said}))["notifications"][0]["from"], title, "{said}");
+    }
+    assert_eq!(call(&mut s, "notification.read", json!({"from": "Alex."}))["notifications"], json!([]));
+    assert_eq!(call(&mut s, "notification.reply", json!({"message": "Ja.", "from": "Sam."}))["ok"], true);
     assert_eq!(s.host.0.lock().unwrap().replies, [("a".to_string(), "Ja.".to_string())]);
 }
 
@@ -112,12 +128,8 @@ fn a_fact_keeps_its_words_and_stays_one_line() {
     }
 }
 
-/// A unit is looked up in a table without punctuation, and the app reads a subject as a sentence, where the point stays on
-/// the word: an abbreviation is only found because its point is taken off here.
+/// A unit is looked up in a table without punctuation: an abbreviation is only found because its point is taken off here.
 #[test]
-fn a_unit_and_a_subject_lose_the_point_of_an_abbreviation() {
+fn a_unit_loses_the_point_of_an_abbreviation() {
     assert_eq!(call(&mut session(), "convert.units", json!({"value": 5, "from": "lbs.", "to": "kg."}))["ok"], true);
-    for action in ["school.next_lesson", "school.homework", "school.exams"] {
-        assert_eq!(received(action, "subject", "Bio."), "Bio", "{action}");
-    }
 }
