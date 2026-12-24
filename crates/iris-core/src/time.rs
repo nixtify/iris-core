@@ -85,6 +85,8 @@ pub struct Scan {
     pub unclear: Option<Unclear>,
     /// The words of the day that is not understood ([`Unclear::Day`]), otherwise empty.
     pub unknown: std::ops::Range<usize>,
+    /// The time an alarm had before the new one: 7 in "von 7 auf 8".
+    pub moved_from: Option<Clock>,
     /// It says by how much an alarm should move ("um eine Stunde"), so the new time is open.
     pub moved_by: bool,
 }
@@ -320,13 +322,14 @@ impl Scanner<'_> {
             }
         }
         let Some((first, n1)) = self.num(j) else { return 0 };
-        // zehn nach acht / ten to six
+        // zehn nach acht / ten to six, zehn Minuten nach acht
+        let behind = j + n1 + usize::from(t.get(j + n1).is_some_and(|x| w.units.seconds(x) == Some(60)));
         for (list, back) in [(&w.past, false), (&w.to, true)] {
-            if self.word(j + n1, list) && (1..60).contains(&first) {
-                if let Some((h, k)) = self.num(j + n1 + 1) {
+            if self.word(behind, list) && (1..60).contains(&first) {
+                if let Some((h, k)) = self.num(behind + 1) {
                     let (hour, minute) = if back { ((h + 23) % 24, 60 - first) } else { (h, first) };
                     if (1..=12).contains(&h) && self.set_clock(hour, minute, false) {
-                        return j + n1 + 1 + k - i + self.meridiem(j + n1 + 1 + k);
+                        return behind + 1 + k - i + self.meridiem(behind + 1 + k);
                     }
                 }
             }
