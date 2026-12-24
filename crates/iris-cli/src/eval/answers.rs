@@ -78,7 +78,7 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
             let end = s.local(s.now_ms - s.now_ms.rem_euclid(3_600_000) + int("hours", 12) * 3_600_000);
             let mut hours: Vec<&super::case::WeatherHour> = w.weather.hours.iter().filter(|h| h.time >= start && h.time < end).collect();
             hours.sort_by_key(|h| h.time.clone());
-            let hours: Vec<Value> = hours.iter().map(|h| json!({"time": h.time.get(11..).unwrap_or(&h.time), "temperature": h.temperature, "condition": h.condition, "rain_chance": h.rain_chance})).collect();
+            let hours: Vec<Value> = hours.iter().map(|h| json!({"time": h.time, "temperature": h.temperature, "condition": h.condition, "rain_chance": h.rain_chance})).collect();
             json!({"ok": true, "place": w.weather.place, "unit": w.weather.unit, "hours": hours})
         }
         "task.show" => {
@@ -259,7 +259,7 @@ text = "Vokabeln"
     fn the_hours_start_with_the_running_hour() {
         let mut s = state("[world.weather]\nplace = \"Musterstadt\"\nunit = \"celsius\"\n[[world.weather.hours]]\ntime = \"2026-11-18T13:00\"\ntemperature = 9.0\ncondition = \"cloudy\"\nrain_chance = 10\n[[world.weather.hours]]\ntime = \"2026-11-18T14:00\"\ntemperature = 8.0\ncondition = \"rain\"\nrain_chance = 80\n[[world.weather.hours]]\ntime = \"2026-11-19T07:00\"\ntemperature = 3.0\ncondition = \"rain\"\nrain_chance = 70\n");
         let a = answer(&mut s, "weather.hourly", &json!({"hours": 2}));
-        assert_eq!(a["hours"], json!([{"time": "14:00", "temperature": 8.0, "condition": "rain", "rain_chance": 80}]));
+        assert_eq!(a["hours"], json!([{"time": "2026-11-18T14:00", "temperature": 8.0, "condition": "rain", "rain_chance": 80}]));
         assert_eq!(answer(&mut s, "weather.hourly", &json!({"hours": 24}))["hours"].as_array().unwrap().len(), 2);
     }
 

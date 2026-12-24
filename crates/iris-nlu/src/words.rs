@@ -47,6 +47,12 @@ pub fn question() -> Arc<Regex> {
     re(RX.get_or_init(|| format!(r"(?iu)^(?:{})\b", alternatives(|p| &p.nlu.question))))
 }
 
+/// A sentence about the battery that asks for its time, not only how full it is.
+pub fn battery_time() -> Arc<Regex> {
+    static RX: OnceLock<String> = OnceLock::new();
+    re(RX.get_or_init(|| format!(r"(?iu)\b(?:{})\b", alternatives(|p| &p.nlu.battery_time))))
+}
+
 /// A sentence that asks for knowledge without a question mark ("erzähl mir ...", "explain ...").
 pub fn explain() -> Arc<Regex> {
     static RX: OnceLock<String> = OnceLock::new();
