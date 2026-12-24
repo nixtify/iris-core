@@ -13,6 +13,7 @@
 //! The parts are separated by a blank line. Another pack or another position of a dial changes only the first part, and
 //! in the second whether the sentence `may_decline` is there.
 
+use crate::budget;
 use crate::persona::{self, Address, Character};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
@@ -23,7 +24,7 @@ use std::sync::OnceLock;
 const DE: &str = include_str!("../../../lang/agent/de.toml");
 const EN: &str = include_str!("../../../lang/agent/en.toml");
 /// Most bytes of what is known about the user that go into the instruction.
-pub const MAX_MEMORY_BYTES: usize = 8 * 1024;
+pub const MAX_MEMORY_BYTES: usize = budget::MEMORY_BYTES;
 
 #[derive(Deserialize)]
 struct Words {
@@ -99,9 +100,14 @@ pub fn system_as(character: &Character, lang: &str, now: &Zoned, guidance: &str,
     text
 }
 
+/// The sentence that tells the model how to address the user.
+pub fn address(lang: &str, address: Address) -> &'static str {
+    words(lang).address.sentence(address)
+}
+
 /// The part a pack decides: its text, its chosen steps and the sentence for its form of address.
 fn opening(character: &Character, lang: &str) -> String {
-    format!("{}\n{}", character.text(lang), words(lang).address.sentence(character.persona().address()))
+    format!("{}\n{}", character.text(lang), address(lang, character.address()))
 }
 
 /// The technical rules for `lang` with the turn's clock filled in.
@@ -139,8 +145,7 @@ mod tests {
         assert_eq!(s.len(), system("en", &now, "", "").len() + "\n\nWhat you know about the user:\n".len() + MAX_MEMORY_BYTES);
     }
 
-    use crate::persona::tests::probe;
-    use crate::persona::Persona;
+    use crate::persona::tests::{combinations, probe};
 
     #[test]
     fn the_persona_comes_first_then_the_address_the_rules_the_guidance_and_the_memory() {
@@ -176,13 +181,6 @@ mod tests {
         }
     }
 
-    /// `persona` with its dials in every combination of their steps.
-    fn combinations(persona: &Persona) -> Vec<Character<'_>> {
-        persona.dials().iter().fold(vec![Character::new(persona)], |all, dial| {
-            all.iter().flat_map(|c| (0..dial.steps().len()).map(|step| c.clone().with(dial.id(), step).unwrap())).collect()
-        })
-    }
-
     /// Whatever a pack says and wherever its dials stand: what follows the character is the same, but for the one
     /// sentence `may_decline`. The probe pack says never to mention a time; the fixed rules come after it all the same.
     #[test]
@@ -193,7 +191,7 @@ mod tests {
         for lang in ["de", "en", "fr"] {
             let w = words(lang);
             let after = format!("\n\n{}\n\nlikes order\n\n{}\nlikes tea", rules(lang, &now), w.memory);
-            for c in persona::all().iter().chain([&probe]).flat_map(combinations) {
+            for c in persona::all().iter().chain([&probe]).flat_map(combinations).flat_map(|c| [Address::Informal, Address::Formal].map(|a| c.clone().addressing(a))) {
                 let s = system_as(&c, lang, &now, "likes order", "likes tea");
                 let rest = s.strip_prefix(&opening(&c, lang)).expect("the character comes first");
                 let decline = if c.may_decline() { format!("\n{}", w.may_decline) } else { String::new() };
@@ -207,8 +205,9 @@ mod tests {
                 declining += usize::from(c.may_decline());
             }
         }
-        // iris 3 * 3 * 3, tilvar 3, probe 2, in three languages; 9 of iris and one of probe may decline
-        assert_eq!((count, declining), (32 * 3, 10 * 3));
+        // iris 3 * 3 * 3, tilvar 3, probe 2, in three languages and both forms of address; 9 of iris and one of probe may
+        // decline
+        assert_eq!((count, declining), (32 * 3 * 2, 10 * 3 * 2));
     }
 
     #[test]

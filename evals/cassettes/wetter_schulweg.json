@@ -232,7 +232,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"place\":\"Musterstadt\",\"unit\":\"celsius\",\"hours\":[{\"time\":\"14:00\",\"temperature\":8.0,\"condition\":\"cloudy\",\"rain_chance\":20},{\"time\":\"20:00\",\"temperature\":5.0,\"condition\":\"cloudy\",\"rain_chance\":30},{\"time\":\"06:00\",\"temperature\":2.0,\"condition\":\"rain\",\"rain_chance\":70},{\"time\":\"07:00\",\"temperature\":3.0,\"condition\":\"rain\",\"rain_chance\":80},{\"time\":\"08:00\",\"temperature\":3.0,\"condition\":\"rain\",\"rain_chance\":75}]}"
+            "content": "{\"ok\":true,\"place\":\"Musterstadt\",\"unit\":\"celsius\",\"hours\":[{\"time\":\"2026-11-18T14:00\",\"time_day\":\"wed today\",\"temperature\":8.0,\"condition\":\"cloudy\",\"rain_chance\":20},{\"time\":\"2026-11-18T20:00\",\"temperature\":5.0,\"condition\":\"cloudy\",\"rain_chance\":30},{\"time\":\"2026-11-19T06:00\",\"time_day\":\"thu tomorrow\",\"temperature\":2.0,\"condition\":\"rain\",\"rain_chance\":70},{\"time\":\"2026-11-19T07:00\",\"temperature\":3.0,\"condition\":\"rain\",\"rain_chance\":80},{\"time\":\"2026-11-19T08:00\",\"temperature\":3.0,\"condition\":\"rain\",\"rain_chance\":75}]}"
           }
         ]
       },
