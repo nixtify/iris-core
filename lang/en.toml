@@ -181,6 +181,8 @@ before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
 not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
 # a whole request for something not to happen ("Don't call Anna")
 refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
+# an answer to "which one?" that names the wrong one
+not_this_one = '^(?:any|every)(?:thing|one|body) but\b|^(?:all|any) but\b|^without\b|^forget the \S+(?: one)?$|^leave out\b|\b(?:is|was) (?:wrong|the wrong one)$'
 # a clause that gives the reason for a request beside it ("Turn it up, I can't hear anything")
 reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)'''
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
