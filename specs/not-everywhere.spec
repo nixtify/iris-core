@@ -770,3 +770,15 @@
 > Antworte Anna mit ich komme nicht
 > Ja
 = replied "ich komme nicht"
+
+# ---- The reminder offered for an alarm the clock app cannot take ----
+
+## a yes with a "not" takes nothing
+> Weck mich am 24.12. um 7
+> Ja, aber nicht um 7
+= count reminder 0
+
+## not that time
+> Weck mich am 24.12. um 7
+> Nicht um 7
+= count reminder 0
