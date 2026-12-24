@@ -39,7 +39,7 @@ off = '''(?x)
 leave = '''(?x)
   ^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:(?:turn|switch|shut)(?:\ off)?|dismiss|stop|cancel|skip|disable|delete|remove|clear|get\ rid\ of|set|create|make|add)\ 
    (?:(?:the|my|this|next|an|any)\ )*alarms?(?:\ off)?$
- |^(?:please\ )?(?:don't|dont|do\ not|never)\ wake\ me(?:\ up)?$
+ |^(?:please\ )?(?:don't|dont|do\ not|never)\ wake\ me(?:\ up)?(?:\ any\ ?more)?$
  |^(?:please\ )?(?:leave|keep)\ (?:(?:the|my|this|next)\ )*alarm(?:\ for)?(?:\ on)?$
  |^(?:i\ want\ )?(?:(?:the|my|this|next)\ )*alarm(?:\ for)?\ (?:stays|(?:should|must|has\ to|is\ to|to|can)\ (?:stay|remain))\ on$
  |^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove)\b.*\balarms?\b.*\bbut\b

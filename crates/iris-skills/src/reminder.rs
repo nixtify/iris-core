@@ -9,7 +9,7 @@
 mod act;
 mod spoken;
 
-use crate::denied::{self, about, answered, doubt, exception, ruled_out, unclear, Does, UNSURE};
+use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
@@ -50,7 +50,7 @@ impl Skill for Reminder {
                 if weak && scan(&cx.utt.norms(), cx.lang).expr.is_empty() {
                     return None;
                 }
-                Some(not_clear(cx, Does::Write).unwrap_or_else(|| create(cx, Draft::default())))
+                Some(nothing_repeats(cx).or_else(|| not_clear(cx, Does::Write)).unwrap_or_else(|| create(cx, Draft::default())))
             }
             UNSURE => answered(cx),
             // "Nicht um 18 Uhr": asked once more

@@ -54,10 +54,15 @@ impl Steps {
         StepId(self.begun)
     }
 
+    /// Whether a request that began after `step` has changed or taken back something.
+    pub fn overtaken(&self, step: StepId) -> bool {
+        self.last.is_some_and(|last| last > step)
+    }
+
     /// Whether nothing more can be added to `step`: a request that began after it has changed or taken back something, or
     /// its step in the workspace has ended.
     pub fn is_over(&self, step: StepId) -> bool {
-        self.last.is_some_and(|last| last > step) || !self.open.contains_key(&step) && self.kept.iter().any(|s| s.id == step && s.workspace.is_some())
+        self.overtaken(step) || !self.open.contains_key(&step) && self.kept.iter().any(|s| s.id == step && s.workspace.is_some())
     }
 
     /// The step of the workspace that `step` writes to.
@@ -166,6 +171,11 @@ impl Steps {
     pub fn changed_since<'a>(&self, step: &'a Step) -> Option<&'a Entry> {
         let later = |t: &Trace| self.kept.iter().filter(|s| s.id != step.id).flat_map(|s| &s.journal).any(|o| o.id == t.id && o.last > t.last);
         step.journal.iter().find(|t| later(t)).and_then(|t| t.before.as_ref().or(t.after.as_ref()))
+    }
+
+    /// Whether `step` did something that nobody can take back.
+    pub fn is_lasting(&self, step: StepId) -> bool {
+        self.kept.iter().any(|s| s.id == step && !s.lasting.is_empty())
     }
 
     /// Hands out `step` because `by` takes it back.

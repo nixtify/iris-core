@@ -108,8 +108,9 @@ weekly = ["weekly", "every week"]
 # "every day except Sunday", "but not on weekends", "not on Sundays"
 except = ["except for", "except", "excluding", "with the exception of", "other than", "apart from", "aside from", "but not"]
 but = ["but", "without"]
-not = ["not"]
-except_behind = ["excluded", "excepted"]
+not = ["not", "no longer", "not anymore", "not any more"]
+not_end = ["anymore", "any more", "any longer"]
+except_behind = ["excluded", "excepted", "not", "no longer", "not anymore", "not any more"]
 except_lead = ["but", "just"]
 day_fillers = ["on", "the", "at"]
 day_endings = ["s"]
@@ -216,7 +217,7 @@ harmless_making = '''^(?:why don't|why dont|can't|couldn't|won't|wouldn't) you\b
 request = '^(?:(?:and|so|then|but) )?(?:put|write|note|check|tick|set|start|make|create|add|wake|remind|let me know|stop|cancel|end|turn|delete|remove|clear|move|extend|pause|snooze|postpone)\b'
 content = '^(?:that|because|since|if|whether|so)$'
 before_time = '^(?:for|at|by|in|on|before|after|until|already|again|the)$'
-not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
+not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$|\b(?:no longer|not any ?more)$'
 # a whole request for something not to happen ("Don't call Anna")
 refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
 # an answer to "which one?" that names the wrong one
@@ -224,6 +225,21 @@ not_this_one = '^(?:any|every)(?:thing|one|body) but\b|^(?:all|any) but\b|^witho
 # a clause that gives the reason for a request beside it ("Turn it up, I can't hear anything")
 reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)'''
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
+
+# "Wake me at 7, no, at 8": what is said last counts
+[correction]
+# says that something before it was wrong: when the correction is not understood, nothing is done
+marker = '\b(?:(?:oh|ah|wait) )*(?:no|nope|scratch that|correction|i mean|i meant)(?: (?:wait|sorry))*\b'
+# may say so, and counts only with a time behind it
+soft = '\b(?:actually|rather|wait|sorry|better|make (?:it|that))\b'
+# the word in front of it when it is a part of what is said ("remind me to say no")
+said = '^(?:to|him|her|them|say|says|said|saying|a|the|with|is|are|there|there\x27s|has|have|called|named|that|what|as|or|by)$'
+# the word behind it that does the same ("no longer on Sundays")
+goes_on = '^(?:longer|more|less|later|earlier|sooner|one|matter|need|problem)$'
+# words of a correction that say nothing themselves ("make that 10")
+fill = '^(?:rather|better|actually|instead|then|sorry|wait|okay|ok|thanks|make|set|it|that|to|be)$'
+# a request that says nothing but a time
+bare = '^(?:(?:can|could) you )?(?:remind me|wake me(?: up)?|(?:(?:set|start|make|create) )?(?:me )?(?:an? |the |my )?(?:timer|alarm|reminder))?$'
 
 [format]
 clock = "{h}:{mm}"
@@ -280,9 +296,16 @@ action_unavailable = "That does not work on this device right now."
 day_unknown = "Without the online AI I cannot be sure which day you mean. I have not changed anything. Please tell me the date."
 rhythm = "Without the online AI I cannot be sure on which days and how often that should be. I have not changed anything."
 exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."
+nothing_repeats = "I do not know which other days you mean, so I have not changed anything. Say “every day except Sunday”, for example."
 action_unclear = "That is not clear. I changed nothing."
 # a "not" in the request that may mean the opposite of it
 left_alone = "Okay, I will not do that."
+correction_unclear = "I am not sure what you want to change, so I have not changed anything. Please tell me the whole thing again."
+# a correction in a sentence of its own, when what was done before cannot be taken back
+correction_stays = "This stays from before, though: {what}."
+correction_stays_at = "This stays from before, though: {what} at {time}."
+# when the new time cannot be set
+correction_kept = "It stays as it was."
 negation_unclear = "I am not sure what you do not want, so I have not changed anything. What should I do?"
 "when.today" = "today at {time}"
 "when.tomorrow" = "tomorrow at {time}"

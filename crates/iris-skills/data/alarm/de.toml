@@ -41,7 +41,7 @@ off = '''(?x)
 leave = '''(?x)
   ^(?:schalt|mach|stell|dreh|nimm|brich|lösch|entfern|streich|verwirf|beende|stopp|deaktivier|überspring|stornier)\w*\ (?:mir\ )?
    (?:nicht\ (?:(?:den|die|meinen|meine|nächsten)\ )*wecker|(?:(?:den|die|meinen|meine|nächsten)\ )*wecker\ (?:(?:für|von)\ )?nicht|keinen\ wecker)(?:\ (?:für|von))?(?:\ (?:aus|ab|weg|raus|an|ein))?$
- |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ auf)?$
+ |^weck\w*\ mich\ (?:bitte\ )?nicht(?:\ mehr)?(?:\ auf)?$
  |^(?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?(?:noch\ )?nicht\ (?:aus|ab|weg|(?:aus|ab)(?:schalten|machen|stellen)|deaktivieren|löschen|entfernen|beenden|stoppen|stellen)$
  |^lass\w*\ (?:(?:den|meinen|nächsten)\ )*wecker\ (?:(?:für|von)\ )?an(?:\ sein)?$
  |^(?:(?:der|mein|nächste)\ )*wecker\ (?:(?:für|von)\ )?(?:bleibt\ an|(?:soll|sollte|muss|darf)\ (?:ruhig\ )?an\ ?bleiben)$

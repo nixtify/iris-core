@@ -3,7 +3,9 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
+mod correction;
 mod repeat;
+pub use correction::CorrectionWords;
 pub use repeat::RepeatWords;
 
 #[derive(Debug, Clone, Deserialize)]
@@ -13,6 +15,7 @@ pub struct LangPack {
     pub time: TimeWords,
     pub dialog: DialogWords,
     pub negation: Negation,
+    pub correction: CorrectionWords,
     pub format: Format,
     #[serde(default)]
     pub messages: Messages,

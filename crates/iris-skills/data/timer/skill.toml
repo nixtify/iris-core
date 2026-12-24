@@ -1,6 +1,8 @@
 id = "timer"
 priority = 10
 capabilities = ["schedule"]
+# "um 7, nein, um 8": the time in a request can be corrected
+corrections = true
 
 [[intent]]
 id = "set"

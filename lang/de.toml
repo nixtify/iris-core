@@ -121,8 +121,8 @@ weekly = ["wöchentlich", "jede woche", "wöchentlichen wecker", "wöchentliche 
 # "jeden Tag außer Sonntag", "aber nicht am Wochenende", "sonntags nicht"
 except = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme von", "aber nicht", "nur nicht"]
 but = ["ohne"]
-not = ["nicht"]
-except_behind = ["ausgenommen", "ausgeschlossen"]
+not = ["nicht", "nicht mehr"]
+except_behind = ["ausgenommen", "ausgeschlossen", "nicht", "nicht mehr", "bitte nicht", "bitte nicht mehr", "aber nicht", "aber nicht mehr", "aber bitte nicht", "lieber nicht"]
 except_lead = ["aber", "nur"]
 day_fillers = ["am", "an", "den", "dem", "der", "zum"]
 day_endings = ["s", "e", "en"]
@@ -258,13 +258,13 @@ to = 'setze'
 
 [negation]
 word = '^(?:nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|nimmer|niemand(?:en|em)?|weder|nein|nee|nö|net|ned)$'
-harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:gerade|grad|grade|jetzt) nicht$'
+harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:(?:gerade|grad|grade|jetzt) nicht|nicht mehr)$'
 harmless_ending = '\bbrauch\w* (?:ich|wir) nicht\b|\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
 harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
 request = '^(?:(?:und|also|dann|sondern) )?(?:füg|schreib|pack|trag|notier|hak|stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
 before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
-not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$'
+not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$|\bnicht mehr$'
 # a whole request for something not to happen ("Ruf Anna nicht an", "Öffne keine App")
 refused = '\b(?:nicht|nie|niemals)(?: (?:mehr|an|aus|ein|ab|auf|weiter|zurück|los|\p{L}+en))?$|^(?:nein )?\p{L}+ (?:(?:mir|mich|dich|jetzt|heute) )*(?:nicht|kein\w*|nichts|niemand\w*|nie|niemals)\b'
 # an answer to "which one?" that names the wrong one
@@ -272,6 +272,19 @@ not_this_one = '^(?:alle[ns]? |jede[nrs]? )?ohne\b|^vergiss (?:die|den|das) \S+$
 # a clause that gives the reason for a request beside it ("Mach lauter, ich höre nichts")
 reason = '^(?:(?:weil|denn|da) )?(?:(?:ich|wir|man) (?:kann|können|konnte|seh|sieht|hör|find|hab|weiß|wissen|versteh|mag|mögen|kenn|schlaf|komm)\w*\b|(?:das|die|den|der|es|sie|er) (?:mag|mögen|kenn|brauch|find|gefällt|gefallen|passt|geht|läuft|klappt|hört|antwortet|kommt|schläft)\w*\b)'
 not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
+
+# "Weck mich um 7, nein, lieber um 8": what is said last counts
+[correction]
+# says that something before it was wrong: when the correction is not understood, nothing is done
+marker = '\b(?:(?:ach|oh|ah|warte|moment) )*(?:nein|nee|nö|quatsch|korrektur|besser gesagt|(?:das heißt|also|ich) (?:meine|meinte)|ich (?:meine|meinte))(?: (?:warte|moment|quatsch|falsch))*\b'
+# may say so, and counts only with a time behind it
+soft = '\b(?:lieber|besser|vielmehr|warte|moment|sorry|falsch|stimmt nicht)\b'
+# the word in front of it when it is a part of what is said ("daran, Nein zu sagen")
+said = '^(?:daran|dass|dazu|zu|ein|das|dein|mein|sagen|sage|sag|sagt|ihm|ihr|ihnen|namens|heißt|genannt|name|was|wie)$'
+# words of a correction that say nothing themselves ("stell ihn lieber auf 8")
+fill = '^(?:lieber|besser|eher|dann|erst|schon|also|jetzt|sondern|stattdessen|okay|ok|danke|mach|mache|machs|stell|stelle|setz|setze|nimm|ihn|sie|es|das|draus|daraus)$'
+# a request that says nothing but a time
+bare = '^(?:(?:kannst|könntest) du )?(?:mich )?(?:erinner[et]?|weck[et]?|(?:stell|mach|setz|start|erstell)[et]?)?(?: ?mich| ?mir)?(?: ?(?:eine?n?|den|die) )? ?(?:timer|wecker|erinnerung)?(?: (?:stellen|wecken|erinnern))?$'
 
 [format]
 clock = "{h}:{mm} Uhr"
@@ -328,9 +341,16 @@ action_unavailable = "Das geht auf diesem Gerät gerade nicht."
 day_unknown = "Welchen Tag du meinst, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert. Nenn mir bitte das Datum."
 rhythm = "An welchen Tagen und wie oft das sein soll, verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
+nothing_repeats = "Ich weiß nicht, welche Tage du sonst meinst, und habe nichts geändert. Sag zum Beispiel „jeden Tag außer Sonntag“."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 # a "not" in the request that may mean the opposite of it
 left_alone = "Okay, ich mache das nicht."
+correction_unclear = "Ich bin nicht sicher, was du ändern möchtest, und habe nichts geändert. Sag mir bitte noch einmal alles zusammen."
+# a correction in a sentence of its own, when what was done before cannot be taken back
+correction_stays = "Von vorhin bleibt aber: {what}."
+correction_stays_at = "Von vorhin bleibt aber: {what} um {time}."
+# when the new time cannot be set
+correction_kept = "Es bleibt, wie es war."
 negation_unclear = "Ich bin nicht sicher, was ich nicht tun soll, und habe nichts geändert. Was soll ich machen?"
 "when.today" = "heute um {time}"
 "when.tomorrow" = "morgen um {time}"
