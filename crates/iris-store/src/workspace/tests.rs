@@ -13,6 +13,7 @@ mod search;
 mod steps;
 mod tags;
 mod undo;
+mod watch;
 
 use super::{link, Edit, Error, LostTag, Origin, Problem, Reason, Result, Row, Slot, State, Table, Workspace};
 use rusqlite::Connection;

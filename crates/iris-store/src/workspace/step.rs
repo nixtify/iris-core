@@ -3,10 +3,16 @@
 use super::{draft, Error, Result, Workspace};
 use rusqlite::{params, Connection, Params};
 use serde_json::Value;
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 
 /// Undo reaches back this far or over this many steps, whichever holds more (ADR 0009, Q6).
 const KEEP_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 const KEEP_STEPS: i64 = 100;
+
+/// The workspaces in which this process has ended the steps of the last one.
+static ENDED: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
 /// Who made a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,6 +208,21 @@ impl Workspace {
         select(&self.lock(), "WHERE state = 'open' ORDER BY n", [])
     }
 
+    /// Ends the steps of the agent that the last run of the app has left open, because it ended in the middle of them; they
+    /// can still be taken back. Only the first call in a process does anything, and it belongs before the first turn:
+    /// later an open step is one that runs or waits for the person. One with a draft stays open.
+    pub fn end_orphans(&self) -> Result<()> {
+        let mut ended = ENDED.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.home.as_ref().is_some_and(|home| ended.contains(home)) {
+            return Ok(());
+        }
+        for step in self.open_steps()?.iter().filter(|step| step.origin == Origin::Agent) {
+            self.end_step(&step.id)?;
+        }
+        ended.extend(self.home.clone());
+        Ok(())
+    }
+
     /// Records what an open step did outside the workspace, replacing what was recorded before.
     pub fn set_effects(&self, id: &str, effects: &Value) -> Result<()> {
         self.transact(|tx| {
@@ -210,6 +231,11 @@ impl Workspace {
             tx.execute("UPDATE step SET effects = ?2 WHERE id = ?1", params![id, json])?;
             Ok(())
         })
+    }
+
+    /// Whether the step has written anything here so far.
+    pub fn step_has_changed(&self, id: &str) -> Result<bool> {
+        Ok(self.lock().query_row("SELECT EXISTS (SELECT 1 FROM journal WHERE step_id = ?1)", [id], |r| r.get(0))?)
     }
 
     pub fn step(&self, id: &str) -> Result<Step> {

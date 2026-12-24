@@ -17,7 +17,8 @@ use crate::host::Host;
 use crate::lang::{LangPack, Messages};
 use crate::reply::{Reply, ReplyKind};
 use crate::sequence::Moved;
-use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slots};
+use crate::skill::{Cx, Manifest, Pattern, Skill, SkillError, SkillLanguage, Slots, StepInUse};
+use crate::steps::StepStore;
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
 use crate::time::next_occurrence;
@@ -105,6 +106,10 @@ pub struct Engine {
     steps: Steps,
     /// The request being carried out ([`Engine::within`]). Without one every call is a request of its own.
     step: Option<StepId>,
+    /// The core's own notes and lists, once the host has opened them.
+    workspace: Option<Arc<dyn StepStore>>,
+    /// When the conversation began: "undo" never reaches back further.
+    began_ms: i64,
     /// The acts of the last turns (newest first), the last answer and the last request, for context and for "say that again".
     history: Vec<String>,
     last_reply: Option<String>,
@@ -123,7 +128,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
         let langs = LangPack::builtin().into_iter().map(|p| (p.code.clone(), Arc::new(p))).collect();
-        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs, skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -193,7 +198,7 @@ impl Engine {
 
     /// The actions the host can carry out now (`actions::registry`, intersected with `Host::has`): the tools on offer.
     pub fn available_actions(&self) -> Vec<&'static crate::actions::Action> {
-        crate::actions::registry().available(self.host.as_ref())
+        crate::actions::registry().available(self.host.profile(), |c| self.has(c))
     }
 
     /// The local network's most likely reading of `text`, with the conversation as context: what the router judges a
@@ -224,7 +229,7 @@ impl Engine {
         let Some(lang) = lang else { return unhandled(String::new()) };
         let nothing = || unhandled(lang.messages.get("not_understood", &[]));
         let Some(def) = crate::actions::registry().get(action) else { return nothing() };
-        if self.pending.is_some() || !def.need.iter().all(|c| self.host.has(*c)) {
+        if self.pending.is_some() || !def.need.iter().all(|c| self.has(*c)) {
             return nothing();
         }
         let reply = match def.skill() {
@@ -446,23 +451,41 @@ impl Engine {
     /// skill asks is parked, and the reply is stamped with the skill and `intent`.
     #[allow(clippy::too_many_arguments)]
     fn run_with(&mut self, index: usize, intent: &str, utt: &Utterance, slots: Slots, lang: &LangPack, state: serde_json::Value, call: impl FnOnce(&dyn Skill, &mut Cx) -> Option<Reply>) -> Option<Reply> {
+        let step = self.step.unwrap_or_else(|| self.steps.begin());
+        self.renew(step);
         let reg = &self.skills[index];
         let loaded = reg.langs.get(&lang.code)?;
         let now_ms = self.host.now_ms();
         let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.phone_zone());
         let recording = RecordingStore::new(self.store.as_ref());
-        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, first_half: self.first_half, target: self.target.as_deref() };
+        let workspace = self.workspace.clone();
+        let in_use = workspace.as_deref().map(|store| StepInUse::new(store, self.steps.open(step)));
+        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, first_half: self.first_half, target: self.target.as_deref(), workspace: in_use };
         let handled = call(reg.skill.as_ref(), &mut cx);
         let asked = cx.ask.take();
         let restore = std::mem::take(&mut cx.restore);
         let lasting = std::mem::take(&mut cx.lasting);
+        let written = cx.workspace.take().and_then(StepInUse::written);
         drop(cx);
         let journal = recording.into_journal();
+        let skill_id = reg.manifest.id.clone();
+        // what is in the workspace stays there, whatever the skill says
+        if let (Some(store), Some(id)) = (&workspace, written) {
+            self.steps.opened(step, id.clone());
+            if store.has_changed(&id) {
+                self.steps.wrote(step, now_ms, id);
+            }
+        }
+        if handled.is_some() {
+            self.steps.add(step, now_ms, journal, restore, lasting);
+            self.record(step);
+        }
+        if self.step.is_none() {
+            self.end_step(step);
+        }
         let mut reply = handled?;
-        reply.skill = reg.manifest.id.clone();
+        reply.skill = skill_id;
         reply.intent = intent.to_string();
-        let step = self.step.unwrap_or_else(|| self.steps.begin());
-        self.steps.add(step, now_ms, journal, restore, lasting);
         if let Some(question) = asked {
             reply.kind = ReplyKind::Question;
             let skill = self.skills.iter().position(|r| r.manifest.id == question.skill).unwrap_or(index);

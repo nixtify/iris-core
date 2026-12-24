@@ -70,9 +70,7 @@ impl Life {
     /// The storage is all that is left: the engine forgets what it could take back, and every alert is planned again.
     /// (A new engine would do the same, but building thousands of them takes minutes.)
     fn restart(&mut self) {
-        let ttl = std::mem::replace(&mut self.engine.undo_ttl_ms, i64::MIN);
-        assert_eq!(self.call("entry.undo", json!({}))["error"], "nothing_to_undo");
-        self.engine.undo_ttl_ms = ttl;
+        self.engine.forget_steps();
         self.phone.alerts.lock().unwrap().clear();
         for timer in self.store.all(None).iter().filter(|t| t.due_at.is_some()) {
             self.phone.schedule(timer).unwrap();

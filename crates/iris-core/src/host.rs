@@ -60,6 +60,9 @@ pub enum Capability {
     Lookups,
     /// What the user asked Iris to remember about them, on the phone.
     Memory,
+    /// The core's own notes and lists (`iris-store`). Not the phone's to answer: it is there as soon as the host has opened
+    /// it ([`crate::Engine::set_workspace`]).
+    Workspace,
     /// The user's own shortcuts (favorites): apps and links under a name of their choice.
     Favorites,
 }

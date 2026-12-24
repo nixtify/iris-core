@@ -4,7 +4,7 @@
 use super::journal::{self, Entry, Place};
 use super::read::Param;
 use super::table::same;
-use super::{check, order, Error, Problem, Reader, Reason, Result, Row, Slot, Table};
+use super::{check, order, watch, Error, Problem, Reader, Reason, Result, Row, Slot, Table};
 use rusqlite::{params_from_iter, Connection};
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -63,6 +63,7 @@ impl<'a> Writer<'a> {
             return Ok(());
         }
         self.touched.insert((table, id.to_string()));
+        watch::note(table);
         // the row as SQLite stored it, defaults and conversions included: undo compares with this
         let after = reader.get(table, id)?;
         match Entry::of(table, id, before, after, moved, stood) {
