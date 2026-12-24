@@ -78,3 +78,12 @@ fn fields_of_an_earlier_version_fail_the_request() {
     }
     assert_eq!(turn(&old("/options", "max_tokens", json!(100))).0["kind"], "answer");
 }
+
+#[test]
+fn on_automatic_a_yes_is_answered_without_thinking() {
+    let mut yes = request(true, &["low"], "auto");
+    yes["text"] = json!("Ja, mach das.");
+    let (result, reasoning) = turn(&yes);
+    assert_eq!((&result["difficulty"], &result["reasoning"]), (&json!("talk"), &json!("off")), "{result}");
+    assert_eq!(reasoning, Some(json!({"enabled": false})));
+}

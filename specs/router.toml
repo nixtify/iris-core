@@ -1,5 +1,5 @@
 # Example sentences of the router (crates/iris-agent/tests/router_spec.rs), read with the shipped network.
-# difficulty: easy, normal or hard (by difficulty, not by topic).
+# difficulty: talk, easy, normal or hard (by difficulty, not by topic).
 # local: the modes in which the sentence stays with the local brain (online, with a model).
 # Sent to the model with thinking on automatic, only a hard sentence makes the model think, at its lowest level.
 # Local mode keeps everything local and is not listed; AI first and Only AI send everything to the model.
@@ -68,7 +68,7 @@ local = ["balanced"]
 [[case]]
 text = "Hallo"
 lang = "de"
-difficulty = "hard"
+difficulty = "talk"
 local = []
 
 [[case]]
@@ -107,5 +107,85 @@ local = []
 [[case]]
 text = "Set a timer for 10, then 5 minutes"
 lang = "en"
+difficulty = "hard"
+local = []
+
+[[case]]
+# small talk and short answers go to the model, which does not think about them
+text = "ja"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Nein, danke"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Ja, mach das"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Danke dir, das war super"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Wie geht es dir"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Gute Nacht, bis morgen"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Wer bist du eigentlich"
+lang = "de"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "yes please"
+lang = "en"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "Sounds good"
+lang = "en"
+difficulty = "talk"
+local = []
+
+[[case]]
+text = "how are you"
+lang = "en"
+difficulty = "talk"
+local = []
+
+[[case]]
+# a yes that asks for something else as well
+text = "Ja, und stell einen Timer auf zehn Minuten"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+text = "Warum geht es dir gut"
+lang = "de"
+difficulty = "hard"
+local = []
+
+[[case]]
+text = "Was hältst du von Quantenmechanik"
+lang = "de"
 difficulty = "hard"
 local = []

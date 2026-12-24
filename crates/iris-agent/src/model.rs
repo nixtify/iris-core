@@ -24,7 +24,7 @@ pub struct ModelRef {
 /// The user's setting for thinking.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Thinking {
-    /// Only for hard requests, and then as little as the model allows.
+    /// Only for hard requests, and then as little as the model allows: not for small talk or a short answer either.
     Auto,
     Off,
     /// As the model does it when nothing is said about it.
@@ -86,7 +86,7 @@ pub fn level(model: &ModelRef, thinking: &Thinking, difficulty: Difficulty) -> L
 #[cfg(test)]
 mod tests {
     use super::*;
-    use Difficulty::{Easy, Hard, Normal};
+    use Difficulty::{Easy, Hard, Normal, Talk};
 
     fn model(thinks: bool, levels: &[&str]) -> ModelRef {
         ModelRef { provider: Provider::Venice, model: "m".into(), thinks, levels: levels.iter().map(|l| l.to_string()).collect() }
@@ -95,6 +95,16 @@ mod tests {
     /// The level's name for an easy, a normal and a hard request.
     fn names(model: &ModelRef, setting: &str) -> [Option<String>; 3] {
         [Easy, Normal, Hard].map(|d| level(model, &Thinking::parse(setting).unwrap(), d).name)
+    }
+
+    #[test]
+    fn talk_is_answered_like_an_easy_request() {
+        for m in [model(true, &["low"]), model(true, &[]), model(false, &[])] {
+            for setting in ["auto", "off", "on", "low"] {
+                let t = Thinking::parse(setting).unwrap();
+                assert_eq!(level(&m, &t, Talk), level(&m, &t, Easy), "{setting}");
+            }
+        }
     }
 
     fn all(name: &str) -> [Option<String>; 3] {

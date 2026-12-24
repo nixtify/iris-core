@@ -37,6 +37,8 @@ last (`Engine::can_repeat`, reason `repeat`): the model knows a private answer o
 the model has answered or asked, or the app has called `answered_elsewhere`, they go the usual way. **Difficulty** (`router::difficulty`) is judged by
 the shape of the request, not its topic: *hard* when it holds several requests, data to look up and combine, a question
 about earlier turns (words in `lang/router/<code>.toml`), or something the network does not read as a local action;
+*talk* when it is small talk (at most 14 words, at least 75 % sure) or a sentence of nothing but a short answer ("ja",
+"ok, danke"; `short` in the same files), which goes where a hard one goes, only without thinking;
 *easy* when it is one action of at most 8 words the network is at least 95 % sure of; *normal* in between (at most 14
 words, at least 75 %). "Zeig mir, wo ich als Nächstes hin muss" is easy; "Zeig mir meinen Stundenplan für die Woche und ob
 ich Hausaufgaben habe" is hard (`specs/router.toml`, tested with the real network).
@@ -46,7 +48,7 @@ request's difficulty does not pick a model, it picks how much the model thinks (
 passes on what the provider's catalog says about the model (`thinks`, `levels`) and the user's setting (`thinking`); the
 core never guesses from a model's name.
 
-| `thinking` | easy, normal | hard |
+| `thinking` | talk, easy, normal | hard |
 |---|---|---|
 | `off` | off | off |
 | `auto` | off | the model's lowest level except `none`; on, when it has no levels |

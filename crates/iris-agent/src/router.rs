@@ -56,6 +56,8 @@ pub struct Settings {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Difficulty {
+    /// Small talk or a short answer ("ja"): the phone has no skill for it, but there is nothing to think about either.
+    Talk,
     /// One action, short, the local network is very sure of it, no data to combine.
     Easy,
     /// One request the local network understood, nothing to combine.
@@ -99,7 +101,7 @@ pub struct Decision {
     pub route: Route,
     pub difficulty: Difficulty,
     /// Why, as a stable code for the log: `mode_local`, `open_question`, `open_confirmation`, `repeat`, `easy`, `understood`,
-    /// `hard`, `ai`, `offline`, `no_model`.
+    /// `talk`, `hard`, `ai`, `offline`, `no_model`.
     pub reason: &'static str,
 }
 
@@ -117,6 +119,7 @@ pub enum Fallback {
 
 struct Words {
     reference: Regex,
+    short: Regex,
     multi: Vec<Regex>,
     combine: Vec<Regex>,
 }
@@ -124,6 +127,7 @@ struct Words {
 #[derive(Deserialize)]
 struct RawWords {
     reference: String,
+    short: String,
     multi: Vec<String>,
     combine: Vec<String>,
 }
@@ -131,7 +135,7 @@ struct RawWords {
 fn compile(source: &str) -> Words {
     let raw: RawWords = toml::from_str(source).expect("router words are valid");
     let re = |s: &str| Regex::new(s).expect("router pattern is valid");
-    Words { reference: re(&raw.reference), multi: raw.multi.iter().map(|s| re(s)).collect(), combine: raw.combine.iter().map(|s| re(s)).collect() }
+    Words { reference: re(&raw.reference), short: re(&raw.short), multi: raw.multi.iter().map(|s| re(s)).collect(), combine: raw.combine.iter().map(|s| re(s)).collect() }
 }
 
 fn words(lang: &str) -> &'static Words {
@@ -140,10 +144,9 @@ fn words(lang: &str) -> &'static Words {
     all.get(lang).unwrap_or_else(|| &all["en"])
 }
 
-/// Labels of the network that are no request the local skills carry out: not understood, chat, and answers to a
-/// question of the dialogue.
-fn local_action(label: &str) -> bool {
-    label != "none" && !label.starts_with("smalltalk") && !label.starts_with("op_")
+/// Labels of the network for chat and for answers to a question of the dialogue: no request the local skills carry out.
+fn talk(label: &str) -> bool {
+    label.starts_with("smalltalk") || label.starts_with("op_")
 }
 
 /// How hard the request is, judged by its form and the network's certainty, not by its topic.
@@ -154,8 +157,18 @@ pub fn difficulty(s: &Signals) -> Difficulty {
     let combine = w.combine.iter().any(|r| r.is_match(s.text));
     let reference = w.reference.is_match(s.text);
     let (label, p) = s.top.map_or(("none", 0.0), |t| (t.label.as_str(), t.p));
-    if several || combine || reference || !local_action(label) {
+    if several || combine || reference {
         return Difficulty::Hard;
+    }
+    // the network reads a sentence without what was said before, so it does not understand a lone "ja"
+    if count <= EASY_WORDS && w.short.is_match(s.text) {
+        return Difficulty::Talk;
+    }
+    if label == "none" {
+        return Difficulty::Hard;
+    }
+    if talk(label) {
+        return if count <= NORMAL_WORDS && p >= NORMAL_P { Difficulty::Talk } else { Difficulty::Hard };
     }
     if count <= EASY_WORDS && p >= EASY_P {
         Difficulty::Easy
@@ -181,8 +194,9 @@ pub fn route(settings: &Settings, s: &Signals) -> Decision {
         _ if s.open_confirmation => "open_confirmation",
         // the model knows a private answer of the phone only as a placeholder
         Mode::Balanced if s.repeat => return local("repeat", false),
-        Mode::Balanced if difficulty != Difficulty::Hard => return local("understood", false),
+        Mode::Balanced if matches!(difficulty, Difficulty::Easy | Difficulty::Normal) => return local("understood", false),
         Mode::MostlyAi if difficulty == Difficulty::Easy => return local("easy", false),
+        Mode::Balanced if difficulty == Difficulty::Talk => "talk",
         Mode::Balanced => "hard",
         _ => "ai",
     };
@@ -269,11 +283,39 @@ mod tests {
         let none = top("none", 1.0);
         assert_eq!(difficulty(&signals("Wer hat die Relativitätstheorie erfunden", &none)), Difficulty::Hard);
         let hi = top("smalltalk_greeting", 1.0);
-        assert_eq!(difficulty(&signals("Hallo", &hi)), Difficulty::Hard);
+        assert_eq!(difficulty(&signals("Hallo", &hi)), Difficulty::Talk);
         let why = top("reminder_create", 0.9);
         assert_eq!(difficulty(&signals("Warum hast du mich um fünf erinnert", &why)), Difficulty::Hard);
         let long = top("list_add", 0.99);
         assert_eq!(difficulty(&signals("Kannst du bitte auf die Einkaufsliste für das Wochenende noch Milch Eier Brot Butter Käse und Äpfel setzen", &long)), Difficulty::Hard);
+    }
+
+    #[test]
+    fn small_talk_and_a_short_answer_are_nothing_to_think_about() {
+        let none = top("none", 1.0);
+        for yes in ["ja", "Ja.", "Nein!", "ok", "Ja bitte, mach das", "Passt so", "gut, danke"] {
+            assert_eq!(difficulty(&signals(yes, &none)), Difficulty::Talk, "{yes}");
+        }
+        // a yes with a request in it, a question of two words, and the word inside another one
+        for more in ["Ja, und stell einen Timer auf zehn Minuten", "Ja, warum", "Hauptstadt Frankreichs", "Jaguar"] {
+            assert_eq!(difficulty(&signals(more, &none)), Difficulty::Hard, "{more}");
+        }
+        let en = Signals { lang: "en", ..signals("Yes please, do it", &none) };
+        assert_eq!(difficulty(&en), Difficulty::Talk);
+        let sad = |p| top("smalltalk_feeling_bad", p);
+        assert_eq!(difficulty(&signals("Ich bin heute ziemlich müde und hatte einen langen Tag", &sad(0.99))), Difficulty::Talk);
+        assert_eq!(difficulty(&signals("Ich bin heute ziemlich müde", &sad(0.5))), Difficulty::Hard, "the network is not sure");
+        let long = "Mir geht es schlecht, weil ich mich gestern mit meiner Schwester gestritten habe und nicht weiß, wie es weitergeht";
+        assert_eq!(difficulty(&signals(long, &sad(0.99))), Difficulty::Hard);
+    }
+
+    #[test]
+    fn talk_goes_where_it_went_but_without_thinking() {
+        let hi = top("smalltalk_greeting", 1.0);
+        for (mode, reason) in [(Mode::Balanced, "talk"), (Mode::MostlyAi, "ai"), (Mode::AiFirst, "ai"), (Mode::OnlyAi, "ai")] {
+            let d = route(&settings(mode), &signals("Hallo", &hi));
+            assert_eq!((sent(&d), d.reason), (Some("off"), reason), "{mode:?}");
+        }
     }
 
     #[test]
@@ -357,7 +399,7 @@ mod tests {
 
     #[test]
     fn balanced_leaves_a_repetition_to_the_phone_that_can_give_it() {
-        // what the shipped network gives for the sentence; every op_ label is hard
+        // what the shipped network gives for the sentence
         let again = top("op_say_again", 1.0);
         let mut sig = signals("Sag das nochmal", &again);
         let model = |s: &Signals, mode| matches!(route(&settings(mode), s).route, Route::Agent { .. });

@@ -75,8 +75,9 @@ with several parts, combines data from several features and writes its own answe
     *Addendum (2026-12):* the catalog lists the chosen model as one that thinks but has no levels, so for it there is
     only on and off. A model with levels gets its lowest one except `none` for hard requests; a model that thinks
     without levels is left to think as it does by itself (the request says nothing about it); a model that cannot think
-    is never told anything. That the chosen model really thinks when nothing is said is not verified yet: only a real
-    run can show it. Until the eval has decided, the app's default is off.
+    is never told anything. Small talk and short answers count as a difficulty of their own, "talk": they go to the
+    model like hard requests and are answered without thinking. That the chosen model really thinks when nothing is said
+    is not verified yet: only a real run can show it. Until the eval has decided, the app's default is off.
 15. **Research is the one tool with its own model.** `research.ask` starts a separate model call with web search and
     citations in its own context, waits, and returns the answer with its sources as data; the assistant words the
     reply. The research model is a setting (the same model by default, a stronger one, or Lumo). Search context never
