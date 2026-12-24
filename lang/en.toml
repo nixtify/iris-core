@@ -193,7 +193,7 @@ marker = '\b(?:(?:oh|ah|wait) )*(?:no|nope|scratch that|correction|i mean|i mean
 # may say so, and counts only with a time behind it
 soft = '\b(?:actually|rather|wait|sorry|better|make (?:it|that))\b'
 # the word in front of it when it is a part of what is said ("remind me to say no")
-said = '^(?:to|say|says|said|saying|a|the|with|is|are|there|there\x27s|has|have|called|named|that|what|as|or|by)$'
+said = '^(?:to|him|her|them|say|says|said|saying|a|the|with|is|are|there|there\x27s|has|have|called|named|that|what|as|or|by)$'
 # the word behind it that does the same ("no longer on Sundays")
 goes_on = '^(?:longer|more|less|later|earlier|sooner|one|matter|need|problem)$'
 # words of a correction that say nothing themselves ("make that 10")
@@ -249,6 +249,9 @@ left_alone = "Okay, I will not do that."
 correction_unclear = "I am not sure what you want to change, so I have not changed anything. Please tell me the whole thing again."
 # a correction in a sentence of its own, when what was done before cannot be taken back
 correction_stays = "This stays from before, though: {what}."
+correction_stays_at = "This stays from before, though: {what} at {time}."
+# when the new time cannot be set
+correction_kept = "It stays as it was."
 negation_unclear = "I am not sure what you do not want, so I have not changed anything. What should I do?"
 "when.today" = "today at {time}"
 "when.tomorrow" = "tomorrow at {time}"

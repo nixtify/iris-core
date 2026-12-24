@@ -4,7 +4,8 @@ use super::Engine;
 use crate::entry::{Entry, EntryKind};
 use crate::lang::LangPack;
 use crate::reply::Reply;
-use crate::ring;
+use crate::ring::{self, Ring};
+use crate::store::Touched;
 use crate::undo::{self, Blocked, StepId};
 use serde_json::{json, Map, Value};
 
@@ -73,18 +74,7 @@ impl Engine {
             restored &= self.host.restore(token).is_ok();
         }
         for (id, before) in earlier.into_iter().rev() {
-            self.host.unschedule(&id);
-            match before {
-                Some(entry) => {
-                    if entry.pending && entry.due_at.is_some() && matches!(entry.kind, EntryKind::Reminder | EntryKind::Timer) {
-                        rings.push((id, ring::plan(self.host.as_ref(), &entry)));
-                    }
-                    self.store.put(entry);
-                }
-                None => {
-                    self.store.delete(&id);
-                }
-            }
+            rings.extend(self.put_back(&id, before).map(|ring| (id, ring)));
         }
         let mut data = undo::data(changes, &rings, !restore.is_empty());
         if !lasting.is_empty() {
@@ -100,6 +90,38 @@ impl Engine {
             text = format!("{text} {}", lang.messages.get("undone_except", &[("what", &lasting_words(lang, &lasting))]));
         }
         Reply::done(text).with_data(data)
+    }
+
+    /// Makes the entry `id` what it was `before` (`None`: it was not there), and what has become of its alert if it has one.
+    fn put_back(&self, id: &str, before: Option<Entry>) -> Option<Ring> {
+        self.host.unschedule(id);
+        let Some(entry) = before else {
+            self.store.delete(id);
+            return None;
+        };
+        let rings = entry.pending && entry.due_at.is_some() && matches!(entry.kind, EntryKind::Reminder | EntryKind::Timer);
+        let ring = rings.then(|| ring::plan(self.host.as_ref(), &entry));
+        self.store.put(entry);
+        ring
+    }
+
+    /// Makes all entries what they were in `before`, as a step of its own that can be taken back. `failed` is a step that did
+    /// not come out: what it changed is no change.
+    pub(super) fn go_back_to(&mut self, before: &[Entry], taken: &[Entry], failed: StepId) -> StepId {
+        let again = self.steps.begin();
+        self.steps.take(failed, again);
+        let of = |all: &[Entry], id: &str| all.iter().find(|e| e.id == id).cloned();
+        let now = self.store.all(None);
+        for entry in now.iter().filter(|e| of(before, &e.id).is_none()) {
+            self.put_back(&entry.id, None);
+        }
+        for entry in before.iter().filter(|e| of(&now, &e.id).as_ref() != Some(*e)) {
+            self.put_back(&entry.id, Some(entry.clone()));
+        }
+        let ids = before.iter().chain(taken).map(|e| e.id.as_str()).collect::<std::collections::BTreeSet<_>>();
+        let touched = ids.into_iter().map(|id| Touched { id: id.to_string(), before: of(taken, id), after: of(before, id) }).filter(|t| t.before != t.after).collect();
+        self.steps.add(again, self.host.now_ms(), touched, Vec::new(), Vec::new());
+        again
     }
 }
 

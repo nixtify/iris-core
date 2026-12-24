@@ -530,3 +530,122 @@
 < not changed anything
 = count reminder 0
 = kind question
+
+# ---- The old one stays until the new one is set ----
+
+## Erinnere mich morgen um 9 an Oma, then: Nein, 10 Minuten
+> Erinnere mich morgen um 9 an Oma
+> Nein, 10 Minuten
+= count reminder 1
+= reminder "Oma" 2026-11-11T09:00
+> Abbrechen
+= count reminder 1
+= reminder "Oma" 2026-11-11T09:00
+
+## and it is taken back with "undo"
+> Erinnere mich morgen um 9 an Oma
+> Nein, 10 Minuten
+> Rückgängig
+= count reminder 0
+
+## and it can be corrected once more
+> Erinnere mich morgen um 9 an Oma
+> Nein, 10 Minuten
+> Nein, um 10
+= count reminder 1
+= reminder "Oma" 2026-11-11T10:00
+
+## and a whole new request does not leave the question open
+> Erinnere mich morgen um 9 an Oma
+> Nein, 10 Minuten
+> Erinnere mich morgen um 11 an Papa
+= count reminder 2
+= reminder "Papa" 2026-11-11T11:00
+
+## Erinnere mich morgen um 9 an Oma, then: Nein, am 31. Februar
+> Erinnere mich morgen um 9 an Oma
+> Nein, am 31. Februar
+= count reminder 1
+= reminder "Oma" 2026-11-11T09:00
+
+## Erinnere mich um 18 Uhr an Oma, then: Nein, nachts
+> Erinnere mich um 18 Uhr an Oma
+> Nein, nachts
+= count reminder 1
+= reminder "Oma" 2026-11-10T18:00
+> Abbrechen
+= count reminder 1
+
+## Stell einen Timer auf 5 Minuten, then: Nein, abends
+> Stell einen Timer auf 5 Minuten
+> Nein, abends
+= count timer 1
+= timer "Timer" 300s
+> Abbrechen
+= count timer 1
+
+## Stell einen Timer auf 5 Minuten, then: Nein, jeden Tag
+> Stell einen Timer auf 5 Minuten
+> Nein, jeden Tag
+= count timer 1
+= timer "Timer" 300s
+
+## Remind me tomorrow at 9 to call mom, then: No, 10 minutes
+@lang en
+> Remind me tomorrow at 9 to call mom
+> No, 10 minutes
+= count reminder 1
+= reminder "Call mom" 2026-11-11T09:00
+> Cancel
+= count reminder 1
+
+## what the clock app has keeps its time in the answer
+> Weck mich um 7
+> Nein, lieber um 8
+< Von vorhin bleibt aber: der Wecker um 7:00 Uhr.
+
+# ---- A number alone is no time of day in place of a length ----
+
+## Timer auf eine halbe Stunde, nein, auf 20
+> Timer auf eine halbe Stunde, nein, auf 20
+= kind question
+= count timer 0
+
+## Timer auf anderthalb Stunden, nein, auf 2
+> Timer auf anderthalb Stunden, nein, auf 2
+= kind question
+= count timer 0
+
+## Stell einen Timer auf eine halbe Stunde, then: Nein, auf 20
+> Stell einen Timer auf eine halbe Stunde
+> Nein, auf 20
+= count timer 1
+= timer "Timer" 1800s
+
+## Set a timer for half an hour, no, for 20
+@lang en
+> Set a timer for half an hour, no, for 20
+= kind question
+= count timer 0
+
+## Remind me at 6 to tell him no at 7
+@lang en
+> Remind me at 6 pm to tell him no at 7
+= reminder "Tell him no at 7" 2026-11-10T18:00
+
+## Stell einen Timer auf 5 Minuten, then: Nein, abends, then: Nein, 10 Minuten
+> Stell einen Timer auf 5 Minuten
+> Nein, abends
+> Nein, 10 Minuten
+= count timer 1
+= timer "Timer" 600s
+
+## Erinnere mich morgen um 9 an Oma, then twice what cannot be, and undo
+> Erinnere mich heute um 20 Uhr an Papa
+> Erinnere mich morgen um 9 an Oma
+> Nein, am 31. Februar
+> Nein, 10 Minuten
+= count reminder 2
+> Rückgängig
+= count reminder 1
+= reminder "Papa" 2026-11-10T20:00

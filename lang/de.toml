@@ -239,7 +239,7 @@ marker = '\b(?:(?:ach|oh|ah|warte|moment) )*(?:nein|nee|nö|quatsch|korrektur|be
 # may say so, and counts only with a time behind it
 soft = '\b(?:lieber|besser|vielmehr|warte|moment|sorry|falsch|stimmt nicht)\b'
 # the word in front of it when it is a part of what is said ("daran, Nein zu sagen")
-said = '^(?:daran|dass|dazu|zu|ein|das|dein|mein|sagen|sage|sag|sagt|namens|heißt|genannt|name|was|wie)$'
+said = '^(?:daran|dass|dazu|zu|ein|das|dein|mein|sagen|sage|sag|sagt|ihm|ihr|ihnen|namens|heißt|genannt|name|was|wie)$'
 # words of a correction that say nothing themselves ("stell ihn lieber auf 8")
 fill = '^(?:lieber|besser|eher|dann|erst|schon|also|jetzt|sondern|stattdessen|okay|ok|danke|mach|mache|machs|stell|stelle|setz|setze|nimm|ihn|sie|es|das|draus|daraus)$'
 # a request that says nothing but a time
@@ -293,6 +293,9 @@ left_alone = "Okay, ich mache das nicht."
 correction_unclear = "Ich bin nicht sicher, was du ändern möchtest, und habe nichts geändert. Sag mir bitte noch einmal alles zusammen."
 # a correction in a sentence of its own, when what was done before cannot be taken back
 correction_stays = "Von vorhin bleibt aber: {what}."
+correction_stays_at = "Von vorhin bleibt aber: {what} um {time}."
+# when the new time cannot be set
+correction_kept = "Es bleibt, wie es war."
 negation_unclear = "Ich bin nicht sicher, was ich nicht tun soll, und habe nichts geändert. Was soll ich machen?"
 "when.today" = "heute um {time}"
 "when.tomorrow" = "morgen um {time}"

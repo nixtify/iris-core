@@ -100,6 +100,15 @@ impl Times {
                 return None;
             }
         }
+        if let (Some(_), Some(clock)) = (gone.iter().find(|p| p.kind == Kind::Length), new.one(Kind::Clock)) {
+            // "eine halbe Stunde, nein, auf 20": a number alone makes no time of day out of a length, but "um 8" is one
+            let number = clock.words.end - 1;
+            let lead = number.checked_sub(1).map(|i| &said[i].norm);
+            let alone = lead.is_none_or(|lead| lang.time.clock_markers.iter().skip(1).any(|m| m == lead));
+            if is_number(&said[number], lang) && alone {
+                return None;
+            }
+        }
         let marker = |tokens: &[Token], at: usize| tokens.get(at).filter(|t| has(&lang.time.clock_markers, &t.norm)).cloned();
         let mut put: Vec<Token> = Vec::new();
         for piece in &new.pieces {

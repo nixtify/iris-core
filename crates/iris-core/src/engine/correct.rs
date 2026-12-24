@@ -6,6 +6,7 @@ use crate::correction::{self, Correction, Requests};
 use crate::lang::LangPack;
 use crate::reply::{Reply, ReplyKind};
 use crate::text::Utterance;
+use crate::skill::Slots;
 use crate::undo::StepId;
 use std::sync::Arc;
 
@@ -17,6 +18,8 @@ pub(super) struct Correctable {
     /// What it did.
     step: StepId,
     at_ms: i64,
+    /// The open question is what a correction of it meant.
+    asked: bool,
 }
 
 struct Known<'a> {
@@ -60,7 +63,7 @@ impl Engine {
         if self.skills.iter().any(|r| r.manifest.id == reply.skill && r.manifest.corrections) {
             let mut said = before.map(|b| b.said).unwrap_or_default();
             said.push(text.to_string());
-            self.correctable = Some(Correctable { said, code: code.to_string(), step, at_ms: self.host.now_ms() });
+            self.correctable = Some(Correctable { said, code: code.to_string(), step, at_ms: self.host.now_ms(), asked: false });
         }
     }
 
@@ -69,7 +72,7 @@ impl Engine {
     pub(super) fn correct_last(&mut self, text: &str, code: &str) -> Option<Reply> {
         let last = self.correctable.as_ref().filter(|last| last.code == code && self.host.now_ms() - last.at_ms <= self.question_ttl_ms)?;
         // "Lösche den Wecker um 7", "Den um 7 löschen?", "Nein, um 8": every other question gets this as its answer
-        if self.steps.overtaken(last.step) || self.pending.as_ref().is_some_and(|p| !p.intent.ends_with(".confirm")) {
+        if self.steps.overtaken(last.step) || self.pending.as_ref().is_some_and(|p| !last.asked && !p.intent.ends_with(".confirm")) {
             return None;
         }
         let lang: Arc<LangPack> = self.langs.get(code)?.clone();
@@ -81,6 +84,7 @@ impl Engine {
         self.pending = None;
 
         let step = self.begin_step();
+        let as_it_was = self.store.all(None);
         let taken_back = self.steps.latest(None).is_some_and(|latest| latest.id() == did).then(|| self.within(step, |engine| engine.take_back(&lang, engine.host.now_ms())));
         if let Some(refused) = taken_back.as_ref().filter(|r| r.kind == ReplyKind::Failed && r.error != Some("cannot_undo")) {
             let mut r = refused.clone();
@@ -88,7 +92,8 @@ impl Engine {
             r.intent = "undo".into();
             return Some(r);
         }
-        self.correctable = None;
+        let last = self.correctable.take()?;
+        let without = self.store.all(None);
         let mut reply = None;
         for (i, text) in said.iter().enumerate() {
             let answer = self.within(step, |engine| engine.answer(text, code));
@@ -100,13 +105,15 @@ impl Engine {
             }
         }
         let mut reply = reply?;
-        if let Some(before) = taken_back {
-            let stays = before.data.as_ref().and_then(|d| d["not_undone"].as_array()).filter(|facts| !facts.is_empty());
+        if let Some(taken) = taken_back {
+            let stands = reply.kind == ReplyKind::Done && (self.store.all(None) != without || self.steps.is_lasting(step));
+            if !stands && as_it_was != without {
+                let step = self.go_back_to(&as_it_was, &without, step);
+                return Some(self.not_corrected(Correctable { step, at_ms: self.host.now_ms(), asked: true, ..last }, reply, &lang));
+            }
+            let stays = taken.data.as_ref().and_then(|d| d["not_undone"].as_array()).filter(|facts| !facts.is_empty());
             if let Some(facts) = stays {
-                reply.text = format!("{} {}", reply.text, lang.messages.get("correction_stays", &[("what", &lasting_words(&lang, facts))]));
-            } else if reply.kind == ReplyKind::Failed {
-                // the new one could not be set, and the old one is gone
-                reply.text = format!("{} {}", before.text, reply.text);
+                reply.text = format!("{} {}", reply.text, still_there(&lang, facts));
             }
         }
         if reply.kind != ReplyKind::Unhandled {
@@ -115,5 +122,36 @@ impl Engine {
             self.last_request = (said.len() == 1 && reply.kind != ReplyKind::Question).then(|| (said[0].clone(), code.to_string()));
         }
         Some(reply)
+    }
+
+    /// The answer to a correction that has set nothing, so that `last` is as it was: why (`reply`), or else the question what
+    /// is meant. It can be corrected once more.
+    fn not_corrected(&mut self, last: Correctable, reply: Reply, lang: &Arc<LangPack>) -> Reply {
+        self.pending = None;
+        let request = last.said[0].clone();
+        self.correctable = Some(last);
+        let reply = if reply.kind == ReplyKind::Failed {
+            Reply { text: format!("{} {}", reply.text, lang.messages.get("correction_kept", &[])), ..reply }
+        } else {
+            let mut unclear = Utterance::new(&request, lang);
+            unclear.correction_unclear = true;
+            let asked = self.intent_of(&unclear, lang, true).and_then(|(skill, intent)| self.run(skill, &intent, &unclear, Slots::default(), lang, serde_json::Value::Null));
+            asked.unwrap_or_else(|| Reply::failed(lang.messages.get("correction_unclear", &[])))
+        };
+        self.last_reply = Some(reply.text.clone());
+        reply
+    }
+}
+
+/// "Von vorhin bleibt aber: der Wecker um 7:00 Uhr."
+fn still_there(lang: &LangPack, facts: &[serde_json::Value]) -> String {
+    let what = lasting_words(lang, facts);
+    let time = facts[0]["time"].as_str().filter(|_| facts.len() == 1).and_then(|t| t.split_once(':')).and_then(|(h, m)| Some((h.parse::<u8>().ok()?, m)));
+    match time {
+        Some((h, mm)) => {
+            let time = lang.format.clock.replace("{h}", &h.to_string()).replace("{mm}", mm);
+            lang.messages.get("correction_stays_at", &[("what", &what), ("time", &time)])
+        }
+        None => lang.messages.get("correction_stays", &[("what", &what)]),
     }
 }

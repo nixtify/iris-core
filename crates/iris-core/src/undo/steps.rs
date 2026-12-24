@@ -83,6 +83,11 @@ impl Steps {
         step.journal.iter().find(|t| later(t)).and_then(|t| t.before.as_ref().or(t.after.as_ref()))
     }
 
+    /// Whether `step` did something that nobody can take back.
+    pub fn is_lasting(&self, step: StepId) -> bool {
+        self.kept.iter().any(|s| s.id == step && !s.lasting.is_empty())
+    }
+
     /// Hands out `step` because `by` takes it back.
     pub fn take(&mut self, step: StepId, by: StepId) -> Option<Step> {
         self.last = Some(by);
