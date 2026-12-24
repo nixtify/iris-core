@@ -57,6 +57,9 @@ id = "set.duration"
 id = "cancel.which"
 
 [[intent]]
+id = "one.confirm"
+
+[[intent]]
 id = "set.name"
 
 # the answer to what a "not" in the request means

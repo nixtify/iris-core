@@ -60,7 +60,11 @@ rounds = ["rounds", "sets"]
 then = ["then"]
 but = ["but"]
 # what a sentence about a running timer consists of besides a name: none of these is one
-commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just"]
+commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning"]
+# the same for several words that count only together, because one of them alone changes what is meant
+asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right"]
+# a word is the same one with such an ending and without it: "egg", "eggs"
+name_endings = ["s"]
 all = ["all", "every", "both", "everything"]
 
 [expressions]
@@ -102,6 +106,9 @@ cancelled = "Timer cancelled."
 cancelled_named = "{name} timer cancelled."
 "cancelled_all.one" = "{n} timer cancelled."
 "cancelled_all.other" = "{n} timers cancelled."
+confirm_one = "Do you mean the timer “{name}”?"
+confirm_unnamed = "There is only one timer without a name, {left} left. Do you mean that one?"
+left_alone = "Okay, I will leave it as it is."
 which = "Which timer should I cancel: {names}?"
 not_found = "I did not find that timer."
 default_name = "Timer"

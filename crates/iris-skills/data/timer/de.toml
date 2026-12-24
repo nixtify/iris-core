@@ -21,7 +21,7 @@ re = '''(?x)
 
 [[pattern]]
 intent = "pause"
-re = '\b(?:pausier\w*|unterbrech\w*|anhalt\w*|halte|pause)\b.*\b(?:\w*timer|abfolge)\b(?: an| kurz an)?$|^(?:den |meinen )?(?:\w*timer|abfolge) (?:pausieren|anhalten|unterbrechen)$'
+re = '\b(?:pausier\w*|unterbrech\w*|anhalt\w*|halte|pause)\b.*\b(?:\w*timer|abfolge)\b(?: an| kurz an)?$|^(?:pausier\w*|unterbrich|unterbreche)\b.*\b(?:\w*timer|abfolge)\b|^(?:den |meinen )?(?:\w*timer|abfolge) (?:pausieren|anhalten|unterbrechen)$'
 
 [[pattern]]
 intent = "resume"
@@ -37,7 +37,7 @@ re = '\b(?:start\w*|setz\w*)\b.*\b(?:\w*timer|abfolge)\b.*\b(?:neu|zurück|von v
 
 [[pattern]]
 intent = "cancel"
-re = '\b(?:beend\w*|stopp\w*|lösch\w*|brich|entfern\w*|abbrechen)\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:beenden|stoppen|löschen|abbrechen|aus|weg|ab)$'
+re = '\b(?:beend\w*|stopp\w*|lösch\w*|brich|entfern\w*|abbrechen)\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:beenden|stoppen|löschen|abbrechen|ausmachen|ausschalten|ausstellen|aus|weg|ab)$'
 
 [[pattern]]
 intent = "query"
@@ -63,7 +63,11 @@ rounds = ["runden", "durchgänge", "durchgängen"]
 then = ["dann", "danach", "anschließend"]
 but = ["sondern"]
 # what a sentence about a running timer consists of besides a name: none of these is one
-commands = ["beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche", "lösch", "löschen", "brich", "abbrechen", "entferne", "entfernen", "ab", "weg", "pause", "pausiere", "pausier", "pausieren", "halte", "halt", "anhalten", "kurz", "unterbrich", "unterbreche", "unterbrechen", "lass", "lasse", "laufen", "weiter", "weiterlaufen", "weitermachen", "fort", "fortsetzen", "verlängere", "verlänger", "verlängern", "länger", "gib", "pack", "um", "noch", "minuten", "neu", "neustarten", "zurück", "zurücksetzen", "vorn", "vorne", "nochmal", "einmal", "schritt", "nächste", "nächsten", "nächster", "zum", "bitte", "jetzt", "sofort", "gleich", "mal", "wieder", "meinen", "meine", "diesen", "diese"]
+commands = ["beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche", "lösch", "löschen", "brich", "abbrechen", "entferne", "entfernen", "ab", "weg", "pause", "pausiere", "pausier", "pausieren", "halte", "halt", "anhalten", "kurz", "unterbrich", "unterbreche", "unterbrechen", "lass", "lasse", "laufen", "weiter", "weiterlaufen", "weitermachen", "fort", "fortsetzen", "verlängere", "verlänger", "verlängern", "länger", "gib", "pack", "um", "noch", "minuten", "neu", "neustarten", "zurück", "zurücksetzen", "vorn", "vorne", "nochmal", "einmal", "schritt", "nächste", "nächsten", "nächster", "zum", "bitte", "jetzt", "sofort", "gleich", "mal", "wieder", "meinen", "meine", "diesen", "diese", "dieser", "dem", "könntest", "würdest", "doch", "schon", "einfach", "ausmachen", "ausschalten", "ausstellen", "laufenden", "laufende", "aktuellen", "aktuelle", "zusätzlich", "weitere", "ja", "danke", "mehr", "okay", "ok", "klar", "so", "gut", "also", "endlich", "letzten", "letzte", "moment", "ihn"]
+# the same for several words that count only together, because one of them alone changes what is meant
+asides = ["brauche ich nicht mehr", "brauch ich nicht mehr", "ich brauche ihn nicht mehr", "ich brauch ihn nicht mehr", "alles klar"]
+# a word is the same one with such an ending and without it: "Nudel", "Nudeln"
+name_endings = ["n"]
 all = ["alle", "alles", "sämtliche", "beide"]
 
 [expressions]
@@ -104,6 +108,9 @@ cancelled = "Timer beendet."
 cancelled_named = "{name}-Timer beendet."
 "cancelled_all.one" = "{n} Timer beendet."
 "cancelled_all.other" = "{n} Timer beendet."
+confirm_one = "Meinst du den Timer „{name}“?"
+confirm_unnamed = "Es gibt nur einen Timer ohne Namen, noch {left}. Meinst du den?"
+left_alone = "Okay, ich lasse ihn, wie er ist."
 which = "Welchen Timer soll ich beenden: {names}?"
 not_found = "Diesen Timer habe ich nicht gefunden."
 default_name = "Timer"
