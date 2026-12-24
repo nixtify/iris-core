@@ -28,7 +28,12 @@ pub(super) fn name_in(cx: &Cx, used: &[bool]) -> String {
 fn names(cx: &Cx, entry: &Entry, said: &str) -> bool {
     let Some(name) = label(cx, entry).map(|n| n.to_lowercase()) else { return false };
     said.contains(&name)
-        || said.split(' ').any(|w| cx.list("name_suffix").iter().any(|s| w.strip_suffix(s.as_str()).is_some_and(|stem| stem.chars().count() >= 3 && name.starts_with(stem.trim_end_matches('-')))))
+        || said.split(' ').any(|w| stems(cx, w).any(|stem| name.starts_with(stem)))
+}
+
+/// What a word like "Nudeltimer" says about the name: "nudel".
+pub(super) fn stems<'a>(cx: &'a Cx, word: &'a str) -> impl Iterator<Item = &'a str> {
+    cx.list("name_suffix").iter().filter_map(move |s| word.strip_suffix(s.as_str())).filter(|stem| stem.chars().count() >= 3).map(|stem| stem.trim_end_matches('-'))
 }
 
 /// The timers among `timers` that the sentence names. The name of a timer or of a whole sequence goes before that of a
@@ -41,14 +46,6 @@ pub(super) fn named(cx: &Cx, timers: &[Entry]) -> Vec<Entry> {
     }
     let by_step: Vec<Entry> = timers.iter().filter(|t| sequence::names_step(cx, t, said)).cloned().collect();
     if by_step.len() == 1 { by_step } else { Vec::new() }
-}
-
-/// Whether a sentence that names none of `timers` means the only one there is. For a sequence not when it names something
-/// else ("Lösche den Timer Eier" while "Kochen" runs): the user is asked then, and may answer yes.
-pub(super) fn only_one(cx: &Cx, timers: &[Entry], answering: bool) -> bool {
-    let [one] = timers else { return false };
-    let yes = answering && cx.lang.dialog.is_yes(&cx.utt.norm);
-    one.sequence.is_none() || yes || !sequence::names_something(cx)
 }
 
 /// The name the user gave it, if any.

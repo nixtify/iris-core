@@ -6,7 +6,9 @@
 //!    `may_decline` when a chosen step allows that;
 //! 3. the technical rules (`rules`): the turn's clock, tools, confirmation;
 //! 4. the guidance of the offered modules ([`crate::guidance`]), when one has any;
-//! 5. the memory, when there is some.
+//! 5. the memory, when there is some;
+//! 6. the sentence about placeholders (`[privacy]`), when names are hidden ([`crate::veil`]);
+//! 7. the open confirmations ([`crate::confirm`]), when there are some.
 //!
 //! The parts are separated by a blank line. Another pack or another position of a dial changes only the first part, and
 //! in the second whether the sentence `may_decline` is there.

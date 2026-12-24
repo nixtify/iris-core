@@ -31,7 +31,10 @@ permission.
 | `mostly_ai` | the model, except easy single commands | local, the user is told | network: local with notice; else an error |
 | `only_ai` | the model | local, the user is told | network: local with notice; else an error |
 
-An answer to an open question of the core stays local in every mode. **Difficulty** (`router::difficulty`) is judged by
+An answer to an open question of the core stays local in every mode. In `balanced`, "say that again" and "do that again"
+(`say_again` and `repeat` in `lang/<code>.toml`) stay local too, with and without a connection, as long as the core spoke
+last (`Engine::can_repeat`, reason `repeat`): the model knows a private answer of the phone only as a placeholder. Once
+the model has answered or asked, or the app has called `answered_elsewhere`, they go the usual way. **Difficulty** (`router::difficulty`) is judged by
 the shape of the request, not its topic: *hard* when it holds several requests, data to look up and combine, a question
 about earlier turns (words in `lang/router/<code>.toml`), or something the network does not read as a local action;
 *easy* when it is one action of at most 8 words the network is at least 95 % sure of; *normal* in between (at most 14
@@ -75,6 +78,39 @@ In the instruction all guidance together has at most 800 tokens (one per three b
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
 those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (117 tokens by
 that count) and `reminder` (141) have guidance, so nothing is ever left out.
+
+### Names the model does not read (`iris_agent`, `veil.rs`)
+
+An app that sends `"privacy": {"contacts": [...], "places": [...]}` with `agent_turn` has these names replaced by
+placeholders before a request leaves: `[Kontakt 1]`, `[Ort 1]`, `[Nummer 1]`, numbered by first appearance, the words in
+`lang/agent/<code>.toml`, `[privacy]`. Without the field nothing is replaced and the body is the same as before. A field
+it does not know ends the turn with `protocol`, so a misspelt one sends nothing.
+
+**This is a little care, no anonymisation.** It hides only what the phone names. A name the phone does not know goes
+out, and the words around a placeholder can still tell who is meant.
+
+- **Replaced:** the names, and their parts of at least 3 characters, the longest first, at word ends, whatever the case
+  ("Annas" becomes `[Kontakt 1]s`); without the phone's help, phone numbers (at least 7 digits), mail addresses and IBANs,
+  all as `[Nummer n]`. Dates and times stay. Not replaced: parts that name nobody ("von", `small` in the language file)
+  and names without a letter.
+- **Spelling** (`veil/spelling.rs`): the kind of apostrophe ("O'Neil", "O’Neil") and how an accent is stored never count.
+  "ß" is also "ss", and "ä", "ö", "ü" are also "ae", "oe", "ue", so "Gross" is the contact "Groß". Such a word is hidden
+  only when it has a capital letter or the name has several words: with a contact "Weiss", "ich weiß" stays, "Weiß" at the
+  beginning of a sentence does not.
+- **Still goes out:** other spellings ("Karlheinz" for "Karl-Heinz", "Muller"), one word in small letters that differs in
+  ß or umlaut ("ruf gross an"), phone numbers with dots or narrow spaces, and numbers in words.
+- **Where:** the sentence, the history, the memory, the open confirmations and the tool results, in JSON only the text
+  values. **Not** in the results of modules with `plain_results = true` (`calendar`, `day`, `list`, `reminder`, `school`,
+  `task`): they go out in clear text with every name in them. The instruction itself is not changed; a rule about placeholders follows it.
+- **Everything else is clear text.** The answer, its stream and the arguments of tool calls are turned back before
+  anything reads them; skills, `Phone`, questions, `done` and the store never see a placeholder. So a research question
+  reaches the research service with the real name. What stands behind a placeholder is
+  kept with its turn, also while that waits for a yes, and numbered anew in the next.
+- **Letter by letter:** what comes back is exactly what was hidden. "Anna" and "anna" therefore have two placeholders, and
+  so have "Anna" and "Anna Müller": the model does not know that they are one person.
+- **A placeholder nobody handed out** in a tool call, a misspelt one or one in another language (`[Contact 1]`), refuses the call with `unknown_placeholder`, so it
+  is never stored. In an answer it stays as the model wrote it.
+- **The stream** holds back an open `[` until it is clear whether a placeholder follows.
 
 ### The loop (`Agent`)
 
@@ -151,9 +187,12 @@ that count) and `reminder` (141) have guidance, so nothing is ever left out.
      turned off by hand, and Iris cannot tell which.
    - *Something rings* (`ringing: true`). Then that is meant. But the sound does not say what makes it, a timer of the
      clock app sounds the same, and there is no request for the ringing one alone. So the question must also say what else
-     it could hit: the one at `next`; without `next` but with `other_app` or `app_unknown`, the next one of the clock
+     it could hit: the one at `next`; without `next` but with `other_app`, `app_unknown` or `hidden_by_timer`, the next one of the clock
      app, whose time is not known; with `time` and no `next`, the next one at that time. With none of them the first
      sentence is enough. When it has stopped by the yes, the result has `ringing_stopped: true`.
+   - *A timer or reminder of Iris is the phone's next alarm* (`hidden`; Android up to 11, later only with restricted battery
+     use). The phone then tells of no alarm after it, which is not the same as none. A named `time` is asked about, without a
+     day; without one there is nothing to ask about.
    - *Nobody is asked* when the phone names no alarm and nothing rings, or when the next alarm is not surely the clock
      app's and no time was named, or when it is another app's and has the named time.
 
@@ -421,7 +460,9 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 **Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
 same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
 first" act only when exactly one thing has exactly the name in the arguments, whatever its case, white space and Unicode
-form. What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
+form. When nothing has the name as it was said, quotes around it and `.`, `!` or `?` after it are passed over too, because
+models add them. Not for a show: two seasons can differ in the last sign only ("Rei!", "Rei!!").
+What is merely similar is never acted on: the answer is `ambiguous` with `choices`, also for a single one, and the
 next call, with the choice word for word, asks the user with the real name. So every choice must lead to one thing when it
 comes back: two numbers of one contact are told apart by their label or last digits. These arguments are of the kind
 `line`, because names and facts carry punctuation ("Dr. Beispiel", "Termin am 3. Mai").
@@ -506,13 +547,14 @@ timer.
   timer at all.
 
 **Why no alarm was turned off.** `not_found` of `alarm.dismiss` has the `time` when the user named one, and says what
-Iris knows. The first three also come at once, without a question, the others only after the yes:
+Iris knows. The first four also come at once, without a question, the others only after the yes:
 
 | Field | What it means |
 |---|---|
 | `reported: false` | the phone names no alarm. That is not the same as none being set: whether every clock app tells the phone is not known |
 | `other_app: true` | the alarm at `next` belongs to another app and Iris cannot turn it off. One of the clock app she can, by its time |
 | `app_unknown: true` | the same, but the phone does not tell whose the alarm at `next` is |
+| `hidden_by_timer: true` | with `reported: false`: a timer or reminder of Iris rings before any alarm, and until then the phone does not show whether an alarm is set after it. Also in the results of `alarm.next` and `alarm.show`, which are `ok` |
 | `at` | when the alarm of the question rings or rang |
 | `may_be_ringing: true` | its time has come, or something rings that did not at the question |
 | `ringing_stopped: true` | what rang at the question no longer does |
@@ -526,7 +568,7 @@ Iris knows. The first three also come at once, without a question, the others on
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
 | `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | |
-| `alarm.next` | `next?`: a time; without it the phone reports no alarm | |
+| `alarm.next` | `next?`: a time; without it the phone reports no alarm, or with `hidden_by_timer: true` cannot show it | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |
 | `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
@@ -590,7 +632,7 @@ Iris knows. The first three also come at once, without a question, the others on
 | knowledge question with web research | – | `research.ask` | the research service the user chose (Lumo); the question keeps its sentence (`message`) |
 | translation | yes | – | the model translates itself; nothing leaves for a second service (lingva.ml stays the local way) |
 | smalltalk | yes | – | answered by the model, or locally |
-| repeat, say again, revise, "the second one" | yes | – | the history the app sends |
+| repeat, say again, revise, "the second one" | yes | – | the history the app sends; `balanced`: what the core said or did last it repeats itself |
 
 **Stated on purpose.** A calendar entry with a repeat and an alarm further than a year ahead are not offered. Every tool
 is offered at once (about 30,700 characters of tool definitions with all capabilities, compact JSON; roughly 9,000 tokens

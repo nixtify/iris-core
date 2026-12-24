@@ -153,6 +153,18 @@ pub struct DialogWords {
     /// Words that join two requests in one sentence ("und").
     #[serde(default)]
     pub joiners: Vec<String>,
+    #[serde(default)]
+    pub exception: ExceptionWords,
+}
+
+/// How a language says "all of them, but not this one".
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct ExceptionWords {
+    /// Words that name an exception wherever they stand: "außer", "bis auf".
+    pub words: Vec<String>,
+    /// Words that do so only with one of `then` behind them: "alle Timer, Pizza nicht", "aber nicht die Pizza".
+    pub first: Vec<String>,
+    pub then: Vec<String>,
 }
 
 impl DialogWords {
@@ -183,6 +195,27 @@ impl DialogWords {
             w.pop();
         }
         !w.is_empty() && covered(&phrases, &w)
+    }
+
+    /// Whether the text leaves something out of what it asks for ("alles außer Milch"). Not when the exception only stands in
+    /// one of `titles` said word for word ("Außer Haus essen"), unless the text also speaks of all of them.
+    pub fn has_exception(&self, text: &str, titles: &[&str]) -> bool {
+        let words = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect::<Vec<_>>();
+        let said = words(text);
+        let in_title = |title: &&str| {
+            let title = words(title);
+            let at = said.windows(title.len().max(1)).position(|w| w == title)?;
+            Some([&said[..at], &said[at + title.len()..]].concat().join(" "))
+        };
+        let of_all = said.iter().any(|w| self.exception.first.contains(w));
+        self.leaves_out(text) && (of_all || !titles.iter().filter_map(in_title).any(|rest| !self.leaves_out(&rest)))
+    }
+
+    fn leaves_out(&self, text: &str) -> bool {
+        let said = format!(" {text} ");
+        let ends = |list: &[String], from: usize| list.iter().filter_map(|w| said[from..].find(&format!(" {w} ")).map(|at| from + at + w.len() + 1)).min();
+        let e = &self.exception;
+        ends(&e.words, 0).is_some() || ends(&e.first, 0).is_some_and(|behind| ends(&e.then, behind).is_some())
     }
 
     /// Whether the words are only a "no" ("nein", "nee").

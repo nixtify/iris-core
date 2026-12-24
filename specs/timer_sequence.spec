@@ -166,7 +166,8 @@
 > Pausiere den Eiertimer
 = kind question
 > Eier
-= kind failed
+= kind unhandled
+= count timer 1
 > Verlängere den Timer Eier um 5 Minuten
 = kind question
 = timer "Kochen" 2026-11-10T16:10

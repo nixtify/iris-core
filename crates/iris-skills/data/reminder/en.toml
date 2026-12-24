@@ -39,6 +39,10 @@ list_hint = '\b(?:to|on|in) (?:my |the )?(?P<a>\p{L}+) list\b'
 drop = ["again", "later", "snooze", "remind me", "reminder", "remind", "let me know"]
 lead = ["can you", "could you", "would you", "please", "i need to", "i have to", "i want to", "i would like", "set", "create", "add", "make", "schedule", "me", "a", "an", "the", "new", "for", "to", "about", "that i need to", "that i have to", "that i", "that", "of", "and"]
 trail = ["and", "to"]
+# belongs to the request to delete one and not to its name; a word missing here only leads to a question
+delete_words = ["delete", "remove", "cancel", "clear", "reminder", "reminders", "remind", "please", "can", "could", "would", "you", "i", "want", "need", "like", "me", "my", "the", "a", "an", "this", "that", "one", "to", "for", "about", "of", "on", "in", "at", "with", "called", "named", "and", "now", "also", "yes", "no"]
+# say which one by its place in the list; alone they name none, beside a name they have to stand in the title too
+order_words = ["first", "second", "third", "last", "latest", "previous", "next", "new", "newest", "old", "oldest", "other", "top", "bottom"]
 all = ["all", "every", "everything"]
 next = ["next"]
 
@@ -81,6 +85,7 @@ item = "{title} {when}"
 next = "Next up: {title} {when}."
 card_title = "Reminders"
 deleted = "Reminder “{title}” deleted."
+confirm_one = "Should I delete “{title}”?"
 which_delete = "Which reminder should I delete?"
 "confirm_all.one" = "Really delete your reminder?"
 "confirm_all.other" = "Really delete all {n} reminders?"
@@ -91,6 +96,7 @@ created_tasks_undated = "“{title}” is on your {list} task list."
 tasks_unreachable = "Your task app could not be reached. I added nothing."
 calendar_unreachable = "The calendar could not be reached. I added nothing."
 kept = "Okay, they stay."
+kept_one = "Okay, it stays."
 not_found = "I did not find that reminder."
 
 [training]
