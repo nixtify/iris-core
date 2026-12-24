@@ -481,10 +481,10 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | | `app.open`, `call.start`, `favorite.run`, `memory.forget`, `anime.progress`, `anime.status` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
 | `settings.state` | `on` |
 | `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
-| `memory.remember` | nothing more |
+| `memory.remember` | nothing more; its own errors: `too_long` (with `max`, how many characters a fact may have) and `full` |
 | `memory.forget` | `fact`: the entry that is gone |
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
-| `research.ask` | `answer`: the cleaned research answer |
+| `research.ask` | `answer`: the cleaned research answer; `denied` when the user has not agreed to the research service |
 
 **Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
 same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
