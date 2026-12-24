@@ -18,7 +18,7 @@ crates/iris-skills   the built-in skills (Rust for logic, TOML for words)
 crates/iris-brain    the trained network (Rust around ONNX Runtime)
 crates/iris-cloud    opt-in Venice E2EE protocol, encryption and Intel TDX verification
 crates/iris-agent    agent loop: OpenAI-compatible providers with native tool calling, confirmation, model tiers
-crates/iris-store    SQLite store (desktop, station, watch)
+crates/iris-store    SQLite: the workspace (notes, lists, undo), the conversations, the entries of the desktop
 crates/iris-ffi      UniFFI boundary for frontends (Kotlin bindings)
 crates/iris-cli      `iris` in a terminal, a fake phone, the spec runner
 lang/                language packs

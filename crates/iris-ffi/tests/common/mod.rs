@@ -291,14 +291,20 @@ pub fn setup_with(answers: Vec<(u16, Value)>, every_capability: bool) -> (Arc<Ir
 
 /// One request of the user in the mode "only AI"; `history` as the app gives it back.
 pub fn say(core: &IrisCore, words: &str, history: &[Value]) -> Value {
+    say_with(core, words, history, json!({}))
+}
+
+/// The same with the fields of `more` in the request.
+pub fn say_with(core: &IrisCore, words: &str, history: &[Value], more: Value) -> Value {
     let model = json!({"provider": {"kind": "open_router"}, "model": "m", "private": false});
-    let request = json!({
+    let mut request = json!({
         "text": words,
         "lang": "de",
         "online": true,
         "settings": {"mode": "only_ai", "tier": "auto", "models": {"blitz": model, "standard": model, "max": model}},
         "history": history,
     });
+    request.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     serde_json::from_str(&core.agent_turn(request.to_string())).unwrap()
 }
 

@@ -33,6 +33,7 @@ impl Engine {
         let asked = self.pending.as_ref().map(|p| (self.skills[p.skill].manifest.id.clone(), p.intent.clone()));
         let step = self.begin_step();
         let reply = self.within(step, |engine| engine.answer(&text, &code));
+        self.end_step(step);
         if reply.kind == ReplyKind::Unhandled {
             return reply;
         }
