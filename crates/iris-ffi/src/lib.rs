@@ -484,6 +484,7 @@ impl IrisCore {
     /// taking back what came before. Only for what changed something, or may have when the app cannot tell. `action` is the
     /// action's id, such as `call.start`; `args`, a JSON object, are the arguments that tell it from others, as in a tool
     /// call. False when they are no object; the action counts all the same.
+    /// Not for the main thread: it waits for a running answer, and for the file when something else keeps it locked.
     pub fn acted_elsewhere(&self, action: String, args: String) -> bool {
         let args = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&args);
         self.engine.lock().unwrap().did_alone(&action, args.as_ref().unwrap_or(&Default::default()));

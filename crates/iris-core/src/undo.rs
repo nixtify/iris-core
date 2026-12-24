@@ -6,6 +6,7 @@ use crate::ring::Ring;
 use crate::sequence::Moved;
 use crate::store::Store;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 mod steps;
 
@@ -71,10 +72,24 @@ pub(crate) fn lasting(action: &str, facts: Value) -> Value {
 }
 
 /// What a step has changed outside of the workspace, for when it cannot be taken back any more: the entries, the settings
-/// of the phone, and what never had a way back.
+/// of the phone, and what never had a way back. A last `{"more": n}` counts those that are not named.
 pub(crate) fn outside(changes: Vec<Change>, phone_settings: bool, lasting: &[Value]) -> Vec<Value> {
+    let (entries, others) = one_of_each_first(changes.into_iter().map(|change| change.fact).collect());
+    let (actions, further) = one_of_each_first(lasting.to_vec());
     let settings = phone_settings.then(|| json!({"kind": "phone_settings"}));
-    changes.into_iter().map(|change| change.fact).take(NAMED_MAX).chain(settings).chain(lasting.iter().take(NAMED_MAX).cloned()).collect()
+    let more = (others + further > 0).then(|| json!({"more": others + further}));
+    entries.into_iter().chain(settings).chain(actions).chain(more).collect()
+}
+
+/// The facts to name, and how many are left out. One of each sort comes first, so that a long list hides none.
+fn one_of_each_first(facts: Vec<Value>) -> (Vec<Value>, usize) {
+    let sort = |fact: &Value| ["did", "kind", "was"].map(|name| fact[name].as_str().map(str::to_string));
+    let mut seen = BTreeSet::new();
+    let (mut named, others): (Vec<Value>, Vec<Value>) = facts.into_iter().partition(|fact| seen.insert(sort(fact)));
+    named.extend(others);
+    let more = named.len().saturating_sub(NAMED_MAX);
+    named.truncate(NAMED_MAX);
+    (named, more)
 }
 
 /// Why an entry cannot go back.

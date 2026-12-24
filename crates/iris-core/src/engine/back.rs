@@ -46,9 +46,23 @@ impl Engine {
 
     /// The step in which a request goes on that waited for the user: `step`, its own, so that everything it did is taken
     /// back together. When a later request has changed or taken back something in the meantime, or its step in the workspace
-    /// has ended, it is `or`: "undo" then means what happened last, and not something from before that.
+    /// has ended or was taken back on the screen, it is `or`: "undo" then means what happened last, and not something from
+    /// before that.
     pub fn go_on(&self, step: StepId, or: StepId) -> StepId {
-        if self.steps.is_over(step) { or } else { step }
+        if self.steps.is_over(step) || self.is_closed(step) { or } else { step }
+    }
+
+    /// Whether the workspace takes nothing more for `step`, although the engine has not ended it.
+    fn is_closed(&self, step: StepId) -> bool {
+        matches!((&self.workspace, self.steps.open(step)), (Some(store), Some(id)) if !store.is_open(id))
+    }
+
+    /// Before `step` does something: when the person has taken back on the screen what it wrote so far, it goes on with
+    /// another step in the workspace.
+    pub(super) fn renew(&mut self, step: StepId) {
+        if self.is_closed(step) {
+            self.steps.lost_workspace(step);
+        }
     }
 
     /// Carries out `work` as a part of `step`.
@@ -63,7 +77,9 @@ impl Engine {
     /// those of the call.
     pub fn did(&mut self, step: StepId, action: &str, args: &Map<String, Value>) {
         let now_ms = self.host.now_ms();
+        self.renew(step);
         self.steps.add(step, now_ms, Vec::new(), Vec::new(), vec![undo::lasting(action, Value::Object(args.clone()))]);
+        self.record(step);
     }
 
     /// Like [`Engine::did`], as a request of its own that no engine or agent has seen.
@@ -78,7 +94,7 @@ impl Engine {
     pub fn settle(&mut self, waiting: &[StepId]) {
         for step in self.steps.unsettled() {
             if waiting.contains(&step) {
-                // the app may not live to see the answer
+                // what did not work before, because the workspace was busy
                 self.record(step);
             } else {
                 self.end_step(step);
@@ -98,18 +114,23 @@ impl Engine {
     }
 
     /// Lets the workspace know what `step` did elsewhere. After a restart it is the only one that knows what the last
-    /// request was, also when that wrote nothing there. False when the workspace is busy.
-    fn record(&mut self, step: StepId) -> bool {
-        let (Some(store), Some(known)) = (&self.workspace, self.steps.get(step).filter(|step| !step.is_recorded())) else { return true };
+    /// request was, also when that wrote nothing there. So it is told right after each change: the app may end at any
+    /// moment, not only between two requests. False when the workspace is busy.
+    pub(super) fn record(&mut self, step: StepId) -> bool {
+        let (Some(store), Some(known)) = (&self.workspace, self.steps.get(step)) else { return true };
+        let open = self.steps.open(step);
+        if known.is_recorded() && open.is_none() {
+            return true;
+        }
         let outside = undo::outside(undo::changes(&known.journal, self.store.as_ref()), !known.restore.is_empty(), &known.lasting);
-        if outside.is_empty() && !known.wrote {
+        if outside == known.told {
             self.steps.recorded(step, None);
             return true;
         }
-        let begun = self.steps.open(step).map_or_else(|| store.begin_step(), |id| Ok(id.to_string()));
+        let begun = open.map_or_else(|| store.begin_step(), |id| Ok(id.to_string()));
         let told = begun.and_then(|id| {
             self.steps.opened(step, id.clone());
-            store.set_outside(&id, &if outside.is_empty() { Value::Null } else { json!(outside) }).map(|()| id)
+            store.set_outside(&id, &if outside.is_empty() { Value::Null } else { json!(outside) }).map(|()| (id, outside))
         });
         let busy = matches!(told, Err(Refused { code: "busy", .. }));
         if !busy {
@@ -133,7 +154,7 @@ impl Engine {
                     return changed(entry);
                 }
                 match undo::earlier(&step.journal, self.store.as_ref(), now_ms) {
-                    Ok(earlier) => (changes, earlier, step.restore.clone(), step.lasting.clone()),
+                    Ok(earlier) => (changes, earlier, step.restore.clone(), undo::outside(Vec::new(), false, &step.lasting)),
                     Err(Blocked::Changed(entry)) => return changed(&entry),
                     Err(Blocked::MovedOn(entry)) => return refuse("undo_moved_on", "moved_on", undo::in_the_way(&entry)),
                 }
@@ -151,7 +172,7 @@ impl Engine {
                         self.steps.lost_workspace(id);
                         continue;
                     }
-                    Err(Refused { code, data }) => return refuse("undo_failed", code, data),
+                    Err(refused) => return refused_there(lang, refused),
                 },
                 _ => None,
             };
@@ -172,7 +193,7 @@ impl Engine {
         }
         match store.undo(&id) {
             Err(Refused { code: "gone", .. }) => cannot(lang, Vec::new()),
-            Err(Refused { code, data }) => Reply::failed(lang.messages.get("undo_failed", &[])).with_error(code, data),
+            Err(refused) => refused_there(lang, refused),
             Ok(taken) => {
                 let stays = named(taken.outside.clone());
                 self.put_back(lang, Vec::new(), Vec::new(), Vec::new(), Some(taken), stays)
@@ -237,10 +258,16 @@ fn cannot(lang: &LangPack, stays: Vec<Value>) -> Reply {
     Reply::failed(lang.messages.get("cannot_undo", &[("what", &in_words(lang, &stays))])).with_error("cannot_undo", json!({"not_undone": stays}))
 }
 
-/// What stays, in the words of the language: "der Wecker, der Anruf".
+/// The answer when the workspace does not take its part back.
+fn refused_there(lang: &LangPack, Refused { code, data }: Refused) -> Reply {
+    let key = if code == "changed_since" { "undo_changed_since" } else { "undo_failed" };
+    Reply::failed(lang.messages.get(key, &[])).with_error(code, data)
+}
+
+/// What stays, in the words of the language: "der Wecker, der Anruf". What is only counted is of a sort that is named.
 fn in_words(lang: &LangPack, stays: &[Value]) -> String {
     let mut words: Vec<String> = Vec::new();
-    for fact in stays {
+    for fact in stays.iter().filter(|fact| fact.get("more").is_none()) {
         // what was taken away or changed has words of its own: "der Wecker" stays when it was set, not when turned off
         let (whole, family) = match (fact["did"].as_str(), fact["kind"].as_str()) {
             (Some(action), _) => (action.to_string(), action.split('.').next().unwrap_or_default()),
@@ -281,6 +308,9 @@ mod tests {
     impl StepStore for Nothing {
         fn begin_step(&self) -> Result<String, Refused> {
             Ok("s".into())
+        }
+        fn is_open(&self, _step: &str) -> bool {
+            true
         }
         fn has_changed(&self, _step: &str) -> bool {
             false

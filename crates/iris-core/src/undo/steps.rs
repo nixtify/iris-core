@@ -31,6 +31,8 @@ pub(crate) struct Step {
     pub wrote: bool,
     /// Whether the workspace knows what it did elsewhere, for after a restart.
     recorded: bool,
+    /// What its step in the workspace says about that.
+    pub told: Vec<Value>,
 }
 
 /// The steps that can still be taken back; the one that changed something last stands last.
@@ -89,11 +91,18 @@ impl Steps {
         changed.wrote = true;
     }
 
-    /// The workspace knows now what `step` did elsewhere, in its step `id` there, or need not know it.
-    pub fn recorded(&mut self, step: StepId, id: Option<String>) {
-        if let Some(known) = self.kept.iter_mut().find(|s| s.id == step) {
-            known.recorded = true;
-            known.workspace = id.or(known.workspace.take());
+    /// The workspace knows now what `step` did elsewhere: `told`, in its step `id` there. `None`: there is nothing new to
+    /// know, or no way to tell. A step of which nothing is left is forgotten.
+    pub fn recorded(&mut self, step: StepId, told: Option<(String, Vec<Value>)>) {
+        let Some(at) = self.kept.iter().position(|s| s.id == step) else { return };
+        let known = &mut self.kept[at];
+        known.recorded = true;
+        if let Some((id, told)) = told {
+            known.workspace = Some(id);
+            known.told = told;
+        }
+        if known.is_empty() {
+            self.kept.remove(at);
         }
     }
 
@@ -103,7 +112,7 @@ impl Steps {
         self.changes += 1;
         let mut changed = match self.kept.iter().position(|s| s.id == step) {
             Some(at) => self.kept.remove(at),
-            None => Step { id: step, at: now_ms, journal: Vec::new(), restore: Vec::new(), lasting: Vec::new(), workspace: None, wrote: false, recorded: true },
+            None => Step { id: step, at: now_ms, journal: Vec::new(), restore: Vec::new(), lasting: Vec::new(), workspace: None, wrote: false, recorded: true, told: Vec::new() },
         };
         changed.at = now_ms;
         changed.recorded = false;
@@ -114,7 +123,8 @@ impl Steps {
         self.kept.last_mut().expect("just added")
     }
 
-    /// Adds a change made at `now_ms` to what `step` did before.
+    /// Adds a change made at `now_ms` to what `step` did before. When nothing is left of the step after it, it is
+    /// forgotten, but not before the workspace knows that too, if it was told ([`Steps::recorded`]).
     pub fn add(&mut self, step: StepId, now_ms: i64, touched: Vec<Touched>, restore: Vec<String>, lasting: Vec<Value>) {
         if touched.is_empty() && restore.is_empty() && lasting.is_empty() {
             return;
@@ -126,7 +136,7 @@ impl Steps {
         for t in touched {
             note(&mut changed.journal, t, now_ms, change);
         }
-        if changed.is_empty() {
+        if changed.is_empty() && changed.told.is_empty() {
             self.kept.pop();
         }
     }
@@ -138,11 +148,14 @@ impl Steps {
     }
 
     /// The workspace has taken its part of `step` back without being asked by the engine, or does not reach it any more.
+    /// What the step did elsewhere is still there, and the workspace has to be told again.
     pub fn lost_workspace(&mut self, step: StepId) {
         self.open.remove(&step);
         if let Some(at) = self.kept.iter().position(|s| s.id == step) {
             self.kept[at].workspace = None;
             self.kept[at].wrote = false;
+            self.kept[at].recorded = false;
+            self.kept[at].told.clear();
             if self.kept[at].is_empty() {
                 self.kept.remove(at);
             }

@@ -233,6 +233,9 @@ impl StepStore for Busy {
     fn begin_step(&self) -> Result<String, Refused> {
         StepStore::begin_step(self.0.as_ref())
     }
+    fn is_open(&self, step: &str) -> bool {
+        self.0.is_open(step)
+    }
     fn has_changed(&self, step: &str) -> bool {
         self.0.has_changed(step)
     }
@@ -261,7 +264,6 @@ fn a_busy_workspace_loses_no_step() {
     let step = r.step();
     r.note(step, "Milch");
     r.timer(step, "Tee");
-    r.s.engine.settle(&[]);
     assert!(r.ws.open_steps().unwrap()[0].effects.is_null(), "not told");
     r.s.engine.settle(&[]);
     assert_eq!(r.ws.open_steps().unwrap()[0].effects[0]["title"], "Tee", "told, but not ended");
@@ -283,4 +285,88 @@ fn without_a_workspace_there_is_no_step_in_it() {
     let step = r.step();
     assert_eq!(r.note(step, "Milch"), json!({"ok": false, "error": "unavailable"}));
     assert_eq!(r.undo()["error"], "nothing_to_undo");
+}
+
+/// The person takes the agent's step back on the screen.
+fn back_on_the_screen(r: &Room) {
+    let id = r.ws.open_steps().unwrap().remove(0).id;
+    r.ws.undo(&id).unwrap();
+}
+
+#[test]
+fn a_yes_after_an_undo_on_the_screen_begins_a_new_step() {
+    let mut r = room();
+    let waits = r.step();
+    r.note(waits, "Milch");
+    r.timer(waits, "Tee");
+    r.s.engine.settle(&[waits]);
+    back_on_the_screen(&r);
+    let new = r.step();
+    assert_eq!(r.s.engine.go_on(waits, new), new);
+    assert_eq!(r.note(new, "Brot")["ok"], true);
+    r.s.engine.settle(&[]);
+    assert_eq!(names(&r.undo()), [("note", "Brot", "created")]);
+    assert_eq!(names(&r.undo()), [("timer", "Tee", "created")], "what the undo on the screen has left");
+    assert_eq!(r.undo()["error"], "nothing_to_undo");
+}
+
+#[test]
+fn a_request_goes_on_after_an_undo_on_the_screen() {
+    let mut r = room();
+    let step = r.step();
+    r.note(step, "Milch");
+    r.timer(step, "Tee");
+    back_on_the_screen(&r);
+    assert_eq!(r.note(step, "Brot")["ok"], true);
+    r.s.engine.settle(&[]);
+    assert!(r.ws.open_steps().unwrap().is_empty());
+    let known = r.ws.latest_step(Origin::Agent, 0, None).unwrap().unwrap().effects;
+    assert_eq!(known, json!([{"kind": "timer", "title": "Tee", "was": "created"}]), "for after a restart");
+    assert_eq!(names(&r.undo()), [("timer", "Tee", "created"), ("note", "Brot", "created")]);
+    assert_eq!(r.undo()["error"], "nothing_to_undo");
+}
+
+#[test]
+fn offline_the_reason_is_said_when_the_person_has_changed_the_note() {
+    let mut r = room();
+    let step = r.step();
+    r.note(step, "Milch");
+    r.s.engine.settle(&[]);
+    r.by_hand(|e| {
+        let id = notes::all(e)?.remove(0).0.id;
+        note::set_text(e, &id, "von Hand")
+    });
+    let says = "Das hat sich seitdem geändert, deshalb lasse ich es, wie es ist.";
+    assert_eq!(r.s.say("Rückgängig").text, says);
+    assert_eq!(restarted(r).s.say("Rückgängig").text, says);
+}
+
+#[test]
+fn what_a_request_does_after_an_undo_on_the_screen_is_known_after_a_restart() {
+    let mut r = room();
+    let first = r.step();
+    r.note(first, "Brot");
+    r.s.engine.settle(&[]);
+    let step = r.step();
+    r.note(step, "Milch");
+    back_on_the_screen(&r);
+    call(&mut r, step);
+    let mut r = restarted(r);
+    assert_eq!(r.undo()["not_undone"], json!([{"did": "call.start", "contact": "Alex"}]));
+    assert_eq!(r.notes(), ["Brot"]);
+}
+
+#[test]
+fn what_an_undo_on_the_screen_has_left_stays_the_last_request_when_it_cannot_go_back() {
+    let mut r = room();
+    let first = r.step();
+    r.note(first, "Brot");
+    r.s.engine.settle(&[]);
+    let step = r.step();
+    r.note(step, "Milch");
+    call(&mut r, step);
+    back_on_the_screen(&r);
+    r.s.engine.settle(&[]);
+    assert_eq!(r.undo()["error"], "cannot_undo");
+    assert_eq!(restarted(r).undo()["error"], "cannot_undo", "the note from before is not meant");
 }

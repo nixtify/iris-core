@@ -442,12 +442,13 @@ impl Engine {
     /// skill asks is parked, and the reply is stamped with the skill and `intent`.
     #[allow(clippy::too_many_arguments)]
     fn run_with(&mut self, index: usize, intent: &str, utt: &Utterance, slots: Slots, lang: &LangPack, state: serde_json::Value, call: impl FnOnce(&dyn Skill, &mut Cx) -> Option<Reply>) -> Option<Reply> {
+        let step = self.step.unwrap_or_else(|| self.steps.begin());
+        self.renew(step);
         let reg = &self.skills[index];
         let loaded = reg.langs.get(&lang.code)?;
         let now_ms = self.host.now_ms();
         let now = Timestamp::from_millisecond(now_ms).unwrap_or(Timestamp::UNIX_EPOCH).to_zoned(self.phone_zone());
         let recording = RecordingStore::new(self.store.as_ref());
-        let step = self.step.unwrap_or_else(|| self.steps.begin());
         let workspace = self.workspace.clone();
         let in_use = workspace.as_deref().map(|store| StepInUse::new(store, self.steps.open(step)));
         let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, first_half: self.first_half, target: self.target.as_deref(), workspace: in_use };
@@ -468,6 +469,7 @@ impl Engine {
         }
         if handled.is_some() {
             self.steps.add(step, now_ms, journal, restore, lasting);
+            self.record(step);
         }
         if self.step.is_none() {
             self.end_step(step);

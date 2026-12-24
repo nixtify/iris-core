@@ -9,6 +9,9 @@ pub trait StepStore: Send + Sync {
     /// Begins a step of the agent.
     fn begin_step(&self) -> Result<String, Refused>;
 
+    /// Whether the step still takes changes. Not when it has ended, or when the person has taken it back on the screen.
+    fn is_open(&self, step: &str) -> bool;
+
     /// Whether the step has changed anything so far.
     fn has_changed(&self, step: &str) -> bool;
 

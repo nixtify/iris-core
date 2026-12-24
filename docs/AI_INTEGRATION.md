@@ -709,7 +709,7 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   changed the same entry as the request it wants to take back, nothing happens and the error is `changed_since`.
 - **Across a confirmation.** What is done after the yes, ticked or said in a later turn, belongs to the request that
   asked, and so does what the model still does after a no. If a later request has changed or taken back something by then,
-  the yes begins a step of its own.
+  or the user has taken the step back on the screen, the yes begins a step of its own.
 - **All or nothing.** An entry that cannot go back keeps the whole step from going back: a timer sequence that went on
   (`moved_on`), or an entry that is no longer as the step left it, because the user changed or deleted it in the app or
   because it rang (`changed_since`). Nothing of the user's own is ever deleted along. The workspace refuses in the same
@@ -718,14 +718,16 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
   its risk is `read`. Entries and settings have none after their ten minutes. A step of nothing else changes nothing: the
   error is `cannot_undo`, and `not_undone` names what stays. When the request did other things as well, those go back and
-  `not_undone` stands beside `undone`.
+  `not_undone` stands beside `undone`. It names ten entries and ten actions at most, one of each sort first; a last
+  `{"more": n}` counts the others.
 - **An older request is never taken in its place.** A step that cannot go back, or of which nothing is left
   (`nothing_to_undo`, such as a timer that has rung), stays the one that is meant for the rest of the conversation.
 - **What the app does without the core**, such as an answer of its own local mode, it reports with
   `IrisCore.acted_elsewhere(action, args)`. That is a request of its own like any other.
 - **The conversation is the limit.** Nothing from before it began is taken back: `began_at` of `agent_turn`, else the
   moment `set_workspace` was called. After a restart the workspace still knows the steps of the conversation, also those
-  that wrote nothing there: each gets a step in the workspace that says what it did elsewhere.
+  that wrote nothing there: each gets a step in the workspace that says what it did elsewhere. It says so from each change
+  on, not only at the end, because the app may end in the middle of a request.
 
 A skill that does something for which the host gives no way back says so with `Cx::lasting`.
 

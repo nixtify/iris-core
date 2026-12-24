@@ -24,7 +24,6 @@ fn after_ten_minutes_the_notes_go_back_and_the_timer_is_named() {
     assert!(r.s.host.0.lock().unwrap().restored.is_empty());
 }
 
-/// The step has not ended yet, so the workspace has not been told about the timer.
 #[test]
 fn the_timer_is_named_too_while_the_step_waits() {
     let mut r = room();
@@ -201,4 +200,96 @@ fn what_a_request_took_back_itself_after_it_was_told_is_not_named() {
     r.s.engine.settle(&[]);
     let undone = restarted(r).undo();
     assert_eq!((names(&undone), undone.get("not_undone")), (vec![("note", "Milch", "created")], None));
+}
+
+/// The app may end while the model still thinks, or while the call it has started is in front.
+#[test]
+fn a_request_in_which_the_app_ended_is_still_the_last_one() {
+    let timer = json!({"kind": "timer", "title": "Tee", "was": "created"});
+    for stays in [timer, json!({"did": "call.start", "contact": "Alex"})] {
+        let mut r = room();
+        let first = r.step();
+        r.note(first, "Brot");
+        r.s.engine.settle(&[]);
+        let step = r.step();
+        if stays["did"].is_null() { r.timer(step, "Tee") } else { call(&mut r, step) }
+        let mut r = restarted(r);
+        assert_eq!(r.undo(), json!({"ok": false, "error": "cannot_undo", "not_undone": [stays]}));
+        assert_eq!(r.notes(), ["Brot"]);
+    }
+}
+
+#[test]
+fn what_a_request_did_beside_its_note_is_known_when_the_app_ended_in_it() {
+    let mut r = room();
+    let step = r.step();
+    r.note(step, "Milch");
+    call(&mut r, step);
+    r.timer(step, "Tee");
+    let undone = restarted(r).undo();
+    assert_eq!(names(&undone), [("note", "Milch", "created")]);
+    assert_eq!(undone["not_undone"], json!([{"kind": "timer", "title": "Tee", "was": "created"}, {"did": "call.start", "contact": "Alex"}]));
+}
+
+#[test]
+fn a_request_that_took_back_all_it_did_is_forgotten_in_the_workspace_too() {
+    for waits in [true, false] {
+        let mut r = room();
+        let first = r.step();
+        r.note(first, "Brot");
+        r.s.engine.settle(&[]);
+        let step = r.step();
+        r.timer(step, "Tee");
+        if waits {
+            r.s.engine.settle(&[step]);
+        }
+        assert_eq!(r.act(step, "timer.cancel", json!({"label": "Tee"}))["ok"], true);
+        assert!(r.ws.open_steps().unwrap()[0].effects.is_null(), "also when the app ends now");
+        r.s.engine.settle(&[]);
+        assert!(r.ws.open_steps().unwrap().is_empty());
+        assert_eq!(names(&r.undo()), [("note", "Brot", "created")]);
+        assert_eq!(r.undo()["error"], "nothing_to_undo");
+    }
+}
+
+#[test]
+fn a_long_list_of_what_stays_is_counted_and_hides_nothing() {
+    let mut r = room();
+    let first = r.step();
+    r.timer(first, "Eier");
+    let step = r.step();
+    for i in 0..14 {
+        r.timer(step, &format!("Tee {i}"));
+    }
+    assert_eq!(r.act(step, "timer.cancel", json!({"label": "Eier"}))["ok"], true);
+    for _ in 0..12 {
+        call(&mut r, step);
+    }
+    r.s.engine.did(step, "alarm.set", json!({"time": "07:00"}).as_object().unwrap());
+    r.s.engine.settle(&[]);
+    r.later(11 * MINUTE);
+    let says = "Das kann ich nicht zurücknehmen: der Timer, das Löschen des Timers, der Anruf, der Wecker. Ich habe nichts geändert.";
+    let check = |r: &mut Room| {
+        let result = r.undo();
+        let stays = result["not_undone"].as_array().unwrap();
+        assert_eq!((stays.len(), &stays[20]), (21, &json!({"more": 8})), "{result}");
+        assert_eq!((&stays[1]["was"], &stays[11]["did"]), (&json!("deleted"), &json!("alarm.set")), "{result}");
+        assert_eq!(r.s.say("Rückgängig").text, says);
+    };
+    check(&mut r);
+    check(&mut restarted(r));
+}
+
+#[test]
+fn what_stays_is_counted_right_away_too() {
+    let mut r = room();
+    let step = r.step();
+    r.note(step, "Milch");
+    for _ in 0..12 {
+        call(&mut r, step);
+    }
+    r.s.engine.settle(&[]);
+    let undone = r.undo();
+    let stays = undone["not_undone"].as_array().unwrap();
+    assert_eq!((stays.len(), &stays[10]), (11, &json!({"more": 2})), "{undone}");
 }

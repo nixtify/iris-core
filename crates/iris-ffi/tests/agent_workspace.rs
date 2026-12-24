@@ -106,6 +106,21 @@ fn a_turn_that_waits_keeps_its_step_and_the_yes_belongs_to_it() {
 }
 
 #[test]
+fn a_yes_works_after_the_person_has_taken_the_step_back_on_the_screen() {
+    let (core, fake, ws) = room();
+    request(&core, &fake, &[write("Eier")]);
+    fake.replies(vec![calls(&[write("Milch"), ("note_clear", json!({}))])]);
+    assert_eq!(say(&core, "Milch, und leere die Notizen", &[])["kind"], "confirm");
+    ws.undo(ws.store().open_steps().unwrap().remove(0).id);
+    assert_eq!(titles(&ws), ["Eier"]);
+    fake.replies(vec![calls(&[write("Brot")]), text("Gut.")]);
+    assert_eq!(yes(&core)["kind"], "answer");
+    assert_eq!((titles(&ws), open_steps(&ws)), (vec!["Brot".to_string()], 0));
+    undo(&core, &fake);
+    assert_eq!(titles(&ws), ["Eier"], "what followed the yes is one step");
+}
+
+#[test]
 fn a_no_ends_the_step() {
     let (core, fake, ws) = room();
     fake.replies(vec![calls(&[write("Milch"), ("note_clear", json!({}))])]);

@@ -1,7 +1,7 @@
 //! The workspace as the engine sees it: steps to begin, to end and to take back ([`StepStore`]). What comes out is for a
 //! language model, so it names things by kind and title and not by table and id.
 
-use crate::workspace::{Error, LostTag, Named, Origin, Problem, Result, Reverted, Step, Table, TakenBack, Workspace};
+use crate::workspace::{Error, LostTag, Named, Origin, Problem, Result, Reverted, State, Step, Table, TakenBack, Workspace};
 use iris_core::steps::{self, Refused, StepStore};
 use serde_json::{json, Value};
 
@@ -72,6 +72,14 @@ fn cut(name: &str) -> String {
 impl StepStore for Workspace {
     fn begin_step(&self) -> std::result::Result<String, Refused> {
         twice(|| Workspace::begin_step(self, Origin::Agent, None, ""))
+    }
+
+    fn is_open(&self, step: &str) -> bool {
+        match self.step(step) {
+            Ok(step) => step.state == State::Open,
+            // what else is wrong the next write says itself
+            Err(e) => !matches!(e, Error::NoStep(_)),
+        }
     }
 
     fn has_changed(&self, step: &str) -> bool {
