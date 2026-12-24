@@ -10,6 +10,7 @@ pub mod check;
 mod cli;
 pub mod price;
 pub mod report;
+pub mod school;
 #[cfg(feature = "record")]
 mod venice;
 pub mod world;

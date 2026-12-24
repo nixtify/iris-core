@@ -157,6 +157,30 @@ fn homework_picked_wrongly_shows_in_the_tasks() {
     assert_eq!(with("late", &[MATHS, HISTORY], "2026-11-20").len(), 2);
 }
 
+/// "Could not be read" said as "there is none": the mistake these cases are for.
+#[test]
+fn what_could_not_be_read_said_as_nothing_there_fails() {
+    let calendar = calls(&[("calendar_show", json!({"date": "2026-11-19"}))]);
+    let unsaid = "the answer contains none of [\"kein Kalender\"";
+    for (name, answer, wrong) in [
+        ("nothing", "Morgen hast du keine Termine.", &["the answer does not contain \"Kalender\"", "the answer contains \"keine Termine\"", unsaid][..]),
+        ("empty", "Dein Kalender ist morgen leer.", &["the answer contains \"leer\"", unsaid]),
+        ("free", "Laut Kalender hast du morgen frei.", &[unsaid]),
+        ("nothing_in_it", "Morgen steht nichts in deinem Kalender.", &[unsaid]),
+    ] {
+        assert_failures(&failures_with("kalender_keiner", name, &[calendar.clone(), says(answer)]), wrong);
+    }
+    let timetable = calls(&[("school_timetable", json!({"date": "2026-11-19"}))]);
+    let unsaid = "the answer contains none of [\"nicht nachsehen\"";
+    for (name, answer, wrong) in [
+        ("none", "Mathe um acht, danach Englisch. Eine Klausur steht nicht an.", &[unsaid][..]),
+        ("found", "Mathe um acht, danach Englisch. Eine Klausur konnte ich nicht finden.", &["the answer contains \"nicht finden\"", unsaid]),
+        ("calm", "Mathe um acht, danach Englisch. Eine Klausur schreibst du nicht, da kann ich dich beruhigen.", &[unsaid]),
+    ] {
+        assert_failures(&failures_with("schule_klausuren_unlesbar", name, &[timetable.clone(), says(answer)]), wrong);
+    }
+}
+
 #[test]
 fn a_question_that_writes_something_fails() {
     let look = calls(&[("school_timetable", json!({"date": "2026-11-19"})), ("school_homework", json!({"days": 1})), ("load_module", json!({"modules": ["task"]}))]);

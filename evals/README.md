@@ -33,6 +33,7 @@ persona = { id = "iris", address = "formal", dials = { humor = 0 } }   # default
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
 missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring_timer",
                                        # "ring_reminder": it refuses the alerts of timers or of reminders
+exams_unread = "failed"                # the school's exams cannot be read, with this code
 task_lists = ["Schule", "Privat"]      # the task app's lists; a new task goes to the first one
 
 [[world.entries]]                      # what the core keeps: kind reminder, note, list_item or timer
@@ -50,9 +51,12 @@ subject = "Mathe"
 room = "A12"
 teacher = "Herr Muster"
 state = "regular"                      # regular, cancelled, changed, irregular, exam
+info = "Vertretung"                    # optional: what the school writes about it
+short = "M"                            # optional: the subject's short name
+replaces = [{ subject = "Deutsch", state = "cancelled" }]   # optional, only with irregular or exam: the lessons under it
 
 [[world.homework]]                     # school.homework: due within `days` (default 7) from today
-due = "2026-11-19"
+due = "2026-11-19"                     # optional
 subject = "Mathe"
 text = "Arbeitsheft S. 12 Nr. 3"
 done = false
@@ -62,6 +66,7 @@ date = "2026-11-20"
 start = "10:00"
 end = "11:00"
 title = "Zahnarzt Dr. Beispiel"
+# end_date = "2026-11-21"              # when it ends on another day; all_day = true: without start and end
 
 [[world.notifications]]                # notification.read; none of them can be answered
 app = "Messenger"
@@ -74,7 +79,7 @@ unit = "celsius"
 days = [{ date = "2026-11-19", condition = "rain", low = 2.0, high = 7.0, rain_chance = 80 }]
 hours = [{ time = "2026-11-19T07:00", temperature = 3.0, condition = "rain", rain_chance = 80 }]
 
-[world.answers]                        # any other host action: a fixed answer
+[world.answers]                        # any host action: a fixed answer, also in place of what the world says
 "music.control" = { ok = true, confirmed = false }
 
 [[turn]]
