@@ -104,7 +104,7 @@ fn from_json(notice: &Value) -> Result<DraftNotice> {
 }
 
 /// The rows of `lines` by name, each once. A tag put on a note or taken off counts as a change of the note.
-pub(super) fn named<'a>(conn: &Connection, lines: impl Iterator<Item = &'a Entry>) -> Result<Vec<Named>> {
+pub(in crate::workspace) fn named<'a>(conn: &Connection, lines: impl Iterator<Item = &'a Entry>) -> Result<Vec<Named>> {
     let mut rows: Vec<Named> = Vec::new();
     for line in lines {
         let (table, id) = match linked(line.table, &line.id)? {

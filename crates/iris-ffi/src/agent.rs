@@ -46,6 +46,10 @@ pub(crate) struct TurnJson {
     /// Who speaks: `{"id","address","dials":{"<id>":<step>}}` ([`Character::chosen`]).
     #[serde(default)]
     persona: Value,
+    /// When the conversation began, in milliseconds since 1970: "undo" does not reach back further. Without it the engine
+    /// goes on with what it knows.
+    #[serde(default)]
+    began_at: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -120,6 +124,9 @@ impl AgentSlot {
     fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, r: &TurnJson, begun: Begun, now: i64) -> Value {
         let (decision, zone, actions, likely, step) = {
             let mut engine = engine.lock().unwrap();
+            if let Some(at) = r.began_at {
+                engine.conversation_began(at);
+            }
             let ranking = engine.ranking(&r.text, &r.lang);
             let signals = Signals {
                 text: &r.text,
@@ -245,7 +252,7 @@ impl AgentSlot {
             run.engine.lock().unwrap().answered_elsewhere();
         }
         let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out());
-        let engine = run.engine.lock().unwrap();
+        let mut engine = run.engine.lock().unwrap();
         let mut turns = self.turns();
         turns.retain(|id, _| self.desk.holds(id));
         if let Outcome::Confirm { question, .. } = outcome {
@@ -253,6 +260,9 @@ impl AgentSlot {
             turn.step = turns.get(&question.id).map_or(turn.step, |first| engine.go_on(first.step, turn.step));
             turns.insert(question.id, turn);
         }
+        // no other turn runs, so what does not wait here is over
+        let waiting: Vec<StepId> = turns.values().map(|turn| turn.step).collect();
+        engine.settle(&waiting);
         result
     }
 

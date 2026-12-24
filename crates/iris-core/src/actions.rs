@@ -18,7 +18,8 @@ pub use rejection::{Reject, Rejection};
 pub use size::{compact_size, largest_object, markdown_chars};
 pub use values::clean;
 
-use crate::host::{Capability, Host};
+use crate::host::Capability;
+use crate::modules::Profile;
 use jiff::civil::{Date, Time};
 use jiff::Zoned;
 use serde::Deserialize;
@@ -127,7 +128,7 @@ pub struct Action {
     pub args: Vec<ArgSpec>,
     /// Where it runs: its module's profiles.
     #[serde(skip)]
-    pub profiles: Vec<crate::modules::Profile>,
+    pub profiles: Vec<Profile>,
 }
 
 impl Action {
@@ -209,10 +210,10 @@ impl Registry {
         self.actions.iter().find(|a| a.id == id)
     }
 
-    /// The actions the host can carry out now: made for its platform, and every capability they need is there.
-    pub fn available(&self, host: &dyn Host) -> Vec<&Action> {
-        let profile = host.profile();
-        self.actions.iter().filter(|a| a.profiles.contains(&profile) && a.need.iter().all(|c| host.has(*c))).collect()
+    /// The actions that can be carried out now: made for the platform `profile`, and `has` says yes to every capability
+    /// they need.
+    pub fn available(&self, profile: Profile, has: impl Fn(Capability) -> bool) -> Vec<&Action> {
+        self.actions.iter().filter(|a| a.profiles.contains(&profile) && a.need.iter().all(|c| has(*c))).collect()
     }
 
     /// Checks the proposed action `value` (`{"type": id, ...arguments}`) against the schema. Unknown fields, missing

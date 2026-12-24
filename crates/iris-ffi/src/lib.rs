@@ -16,9 +16,11 @@ mod cloud;
 mod nlu;
 mod persona;
 mod understanding;
+mod workspace;
 
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
 pub use persona::personas;
+pub use workspace::{Workspace, WorkspaceError, WorkspaceListener};
 
 /// What the device offers the core. Implemented by the app.
 #[uniffi::export(callback_interface)]
@@ -301,6 +303,14 @@ pub struct IrisCore {
     agent: agent::AgentSlot,
 }
 
+/// Not part of the app's interface: for tests in Rust.
+impl IrisCore {
+    /// Adds a skill, or one in place of a built-in one when it has the same id and a higher priority.
+    pub fn add_skill(&self, skill: Box<dyn iris_core::Skill>) -> Result<(), iris_core::SkillError> {
+        self.engine.lock().unwrap().register(skill)
+    }
+}
+
 #[uniffi::export]
 impl IrisCore {
     #[uniffi::constructor]
@@ -317,6 +327,17 @@ impl IrisCore {
     pub fn set_brain(&self, dir: String, library: String) {
         *self.brain.place.lock().unwrap() = Some((PathBuf::from(dir), PathBuf::from(library)));
         *self.brain.brain.lock().unwrap() = None;
+    }
+
+    /// The notes and lists of this workspace are the assistant's from now on: the actions that need one are on offer, and
+    /// "undo" takes back what they change there too. Call it once, before the first request.
+    ///
+    /// Steps that the last run of the app left open are ended here, once per process; they can still be taken back.
+    pub fn set_workspace(&self, workspace: Arc<Workspace>) {
+        // an open step is in nobody's way: whatever keeps it from being ended, the next start tries again
+        let _ = workspace.store.end_orphans();
+        let now = self.phone.now_ms();
+        self.engine.lock().unwrap().set_workspace(workspace.store.clone(), now);
     }
 
     /// Loads the network now (when the assistant opens), so the first sentence does not wait. False when it cannot be loaded.
@@ -376,8 +397,9 @@ impl IrisCore {
     /// off the main thread. `request` is JSON:
     /// `{"text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
     /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
-    /// "persona":{"id","address","dials":{"<id>":<step>}}}` (`privacy` only when names are to be hidden from the model);
-    /// `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
+    /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when names are to be hidden from the
+    /// model); `began_at` (milliseconds since 1970, can be missing) is when the conversation began: "undo" does not reach
+    /// back further. `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
     /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","thinks","levels"}`, or null while the user
     /// has none (the request stays local, reason `no_model`). `thinks` (it can think, and that can be switched off) and
     /// `levels` (`["low","medium"]`) are `reasoning` and `effort_options` of `VeniceConnection::catalog`; missing: it cannot.
@@ -466,6 +488,17 @@ impl IrisCore {
     /// answer or a question of the model the core knows that itself.
     pub fn answered_elsewhere(&self) {
         self.engine.lock().unwrap().answered_elsewhere();
+    }
+
+    /// The app carried out an action itself, without the core: "undo" means this from now on and names it, instead of
+    /// taking back what came before. Only for what changed something, or may have when the app cannot tell. `action` is the
+    /// action's id, such as `call.start`; `args`, a JSON object, are the arguments that tell it from others, as in a tool
+    /// call. False when they are no object; the action counts all the same.
+    /// Not for the main thread: it waits for a running answer, and for the file when something else keeps it locked.
+    pub fn acted_elsewhere(&self, action: String, args: String) -> bool {
+        let args = serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(&args);
+        self.engine.lock().unwrap().did_alone(&action, args.as_ref().unwrap_or(&Default::default()));
+        args.is_ok()
     }
 
     pub fn languages(&self) -> Vec<String> {

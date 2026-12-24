@@ -18,7 +18,7 @@ impl Engine {
         let Some(skill) = def.skill() else { return Ok(action) };
         let lang = self.langs.get(code).or_else(|| self.langs.get("en")).cloned().ok_or_else(unhandled)?;
         let index = self.skills.iter().position(|r| r.manifest.id == skill).ok_or_else(unhandled)?;
-        if self.pending.is_some() || !def.need.iter().all(|c| self.host.has(*c)) {
+        if self.pending.is_some() || !def.need.iter().all(|c| self.has(*c)) {
             return Err(unhandled());
         }
         let mut found = None;

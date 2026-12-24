@@ -1,6 +1,8 @@
 //! Finding notes and items by words, or parts of words, in their title and text, and showing where they were found.
 
-use crate::excerpt::{excerpt, marked, Piece, Sought};
+pub use crate::excerpt::Piece;
+
+use crate::excerpt::{excerpt, marked, Sought};
 use crate::refusal::{Refusal, Result};
 use crate::text::{fold_search, is_accent};
 use crate::workspace::{Reader, Table};

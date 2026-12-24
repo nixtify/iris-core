@@ -6,6 +6,10 @@ use crate::entry::Entry;
 use crate::sequence::Moved;
 use crate::store::Touched;
 use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How many steps are kept; the workspace knows older ones itself.
+const KEPT_MAX: usize = 100;
 
 /// One request. A later one is greater.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -21,6 +25,14 @@ pub(crate) struct Step {
     pub restore: Vec<String>,
     /// What it did that nobody can take back ([`super::lasting`]).
     pub lasting: Vec<Value>,
+    /// Its step in the workspace, once there is one.
+    pub workspace: Option<String>,
+    /// Whether it has changed something in the workspace. Otherwise its step there only says what it did elsewhere.
+    pub wrote: bool,
+    /// Whether the workspace knows what it did elsewhere, for after a restart.
+    recorded: bool,
+    /// What its step in the workspace says about that.
+    pub told: Vec<Value>,
 }
 
 /// The steps that can still be taken back; the one that changed something last stands last.
@@ -32,6 +44,8 @@ pub(crate) struct Steps {
     changes: u64,
     /// Whose change was the last one, or who took something back last.
     last: Option<StepId>,
+    /// The steps of the workspace that are still collecting changes, by the request they belong to.
+    open: BTreeMap<StepId, String>,
 }
 
 impl Steps {
@@ -40,41 +54,112 @@ impl Steps {
         StepId(self.begun)
     }
 
-    /// Whether a request that began after `step` has changed or taken back something.
-    pub fn overtaken(&self, step: StepId) -> bool {
-        self.last.is_some_and(|last| last > step)
+    /// Whether nothing more can be added to `step`: a request that began after it has changed or taken back something, or
+    /// its step in the workspace has ended.
+    pub fn is_over(&self, step: StepId) -> bool {
+        self.last.is_some_and(|last| last > step) || !self.open.contains_key(&step) && self.kept.iter().any(|s| s.id == step && s.workspace.is_some())
     }
 
-    /// Adds a change made at `now_ms` to what `step` did before.
-    pub fn add(&mut self, step: StepId, now_ms: i64, touched: Vec<Touched>, restore: Vec<String>, lasting: Vec<Value>) {
-        if touched.is_empty() && restore.is_empty() && lasting.is_empty() {
-            return;
+    /// The step of the workspace that `step` writes to.
+    pub fn open(&self, step: StepId) -> Option<&str> {
+        self.open.get(&step).map(String::as_str)
+    }
+
+    /// The steps that have to be ended in the workspace, or told to it.
+    pub fn unsettled(&self) -> Vec<StepId> {
+        let untold = self.kept.iter().filter(|s| !s.recorded).map(|s| s.id);
+        self.open.keys().copied().chain(untold).collect::<BTreeSet<_>>().into_iter().collect()
+    }
+
+    /// `step` writes to the workspace's step `id` from now on.
+    pub fn opened(&mut self, step: StepId, id: String) {
+        self.open.insert(step, id);
+    }
+
+    pub fn closed(&mut self, step: StepId) {
+        self.open.remove(&step);
+    }
+
+    pub fn get(&self, step: StepId) -> Option<&Step> {
+        self.kept.iter().find(|s| s.id == step)
+    }
+
+    /// `step` has changed something in the workspace at `now_ms`, in its step `id` there.
+    pub fn wrote(&mut self, step: StepId, now_ms: i64, id: String) {
+        let changed = self.changed(step, now_ms);
+        changed.workspace = Some(id);
+        changed.wrote = true;
+    }
+
+    /// The workspace knows now what `step` did elsewhere: `told`, in its step `id` there. `None`: there is nothing new to
+    /// know, or no way to tell. A step of which nothing is left is forgotten.
+    pub fn recorded(&mut self, step: StepId, told: Option<(String, Vec<Value>)>) {
+        let Some(at) = self.kept.iter().position(|s| s.id == step) else { return };
+        let known = &mut self.kept[at];
+        known.recorded = true;
+        if let Some((id, told)) = told {
+            known.workspace = Some(id);
+            known.told = told;
         }
+        if known.is_empty() {
+            self.kept.remove(at);
+        }
+    }
+
+    /// The step, which now is the one that changed something last.
+    fn changed(&mut self, step: StepId, now_ms: i64) -> &mut Step {
         self.last = Some(step);
         self.changes += 1;
         let mut changed = match self.kept.iter().position(|s| s.id == step) {
             Some(at) => self.kept.remove(at),
-            None => Step { id: step, at: now_ms, journal: Vec::new(), restore: Vec::new(), lasting: Vec::new() },
+            None => Step { id: step, at: now_ms, journal: Vec::new(), restore: Vec::new(), lasting: Vec::new(), workspace: None, wrote: false, recorded: true, told: Vec::new() },
         };
         changed.at = now_ms;
+        changed.recorded = false;
+        if self.kept.len() >= KEPT_MAX {
+            self.kept.remove(0);
+        }
+        self.kept.push(changed);
+        self.kept.last_mut().expect("just added")
+    }
+
+    /// Adds a change made at `now_ms` to what `step` did before. When nothing is left of the step after it, it is
+    /// forgotten, but not before the workspace knows that too, if it was told ([`Steps::recorded`]).
+    pub fn add(&mut self, step: StepId, now_ms: i64, touched: Vec<Touched>, restore: Vec<String>, lasting: Vec<Value>) {
+        if touched.is_empty() && restore.is_empty() && lasting.is_empty() {
+            return;
+        }
+        let change = self.changes + 1;
+        let changed = self.changed(step, now_ms);
         changed.restore.extend(restore);
         changed.lasting.extend(lasting);
         for t in touched {
-            note(&mut changed.journal, t, now_ms, self.changes);
+            note(&mut changed.journal, t, now_ms, change);
         }
-        if !changed.journal.is_empty() || !changed.restore.is_empty() || !changed.lasting.is_empty() {
-            self.kept.push(changed);
+        if changed.is_empty() && changed.told.is_empty() {
+            self.kept.pop();
         }
     }
 
-    /// Forgets the steps whose last change is longer ago than `ttl_ms`.
-    pub fn forget(&mut self, now_ms: i64, ttl_ms: i64) {
-        self.kept.retain(|s| now_ms - s.at <= ttl_ms);
+    /// The step to take back: the one that changed something last, at `since_ms` or later, but never `own`, the request
+    /// that asks for it.
+    pub fn latest(&self, since_ms: i64, own: Option<StepId>) -> Option<&Step> {
+        self.kept.iter().rev().find(|s| Some(s.id) != own && s.at >= since_ms)
     }
 
-    /// The step to take back: the one that changed something last, but never `own`, the request that asks for it.
-    pub fn latest(&self, own: Option<StepId>) -> Option<&Step> {
-        self.kept.iter().rev().find(|s| Some(s.id) != own)
+    /// The workspace has taken its part of `step` back without being asked by the engine, or does not reach it any more.
+    /// What the step did elsewhere is still there, and the workspace has to be told again.
+    pub fn lost_workspace(&mut self, step: StepId) {
+        self.open.remove(&step);
+        if let Some(at) = self.kept.iter().position(|s| s.id == step) {
+            self.kept[at].workspace = None;
+            self.kept[at].wrote = false;
+            self.kept[at].recorded = false;
+            self.kept[at].told.clear();
+            if self.kept[at].is_empty() {
+                self.kept.remove(at);
+            }
+        }
     }
 
     /// An entry of `step` that another step has changed since. Putting it back would take that change along.
@@ -86,6 +171,7 @@ impl Steps {
     /// Hands out `step` because `by` takes it back.
     pub fn take(&mut self, step: StepId, by: StepId) -> Option<Step> {
         self.last = Some(by);
+        self.open.remove(&step);
         let at = self.kept.iter().position(|s| s.id == step)?;
         Some(self.kept.remove(at))
     }
@@ -94,6 +180,19 @@ impl Steps {
 impl Step {
     pub fn id(&self) -> StepId {
         self.id
+    }
+
+    pub fn is_recorded(&self) -> bool {
+        self.recorded
+    }
+
+    fn is_empty(&self) -> bool {
+        self.journal.is_empty() && self.restore.is_empty() && self.lasting.is_empty() && !self.wrote
+    }
+
+    /// Whether what it changed outside of the workspace can still be taken back.
+    pub fn is_fresh(&self, now_ms: i64, ttl_ms: i64) -> bool {
+        now_ms - self.at <= ttl_ms
     }
 }
 
