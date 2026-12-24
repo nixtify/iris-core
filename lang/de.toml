@@ -166,7 +166,7 @@ nacht = "night"
 
 [dialog]
 fillers = ["bitte", "mal", "ähm", "äh", "hm", "doch", "eben", "halt", "iris", "hey", "hallo", "hi"]
-cancel = ["abbrechen", "abbruch", "stopp", "stop", "halt", "vergiss es", "vergiss das", "lass das", "lass mal", "lass es", "lass gut sein", "schon gut", "egal", "nein danke", "doch nicht", "brich ab", "das reicht", "reicht", "genug", "cancel", "never mind", "nevermind"]
+cancel = ["abbrechen", "abbruch", "stopp", "stop", "halt", "vergiss es", "vergiss das", "lass das", "lass mal", "lass es", "lass gut sein", "schon gut", "egal", "nein danke", "doch nicht", "brich ab", "das reicht", "reicht", "genug", "lieber nicht", "gar nicht", "gar nichts", "keine", "keinen", "keins", "auf keine", "auf keinen", "auf gar keine", "auf gar keinen", "cancel", "never mind", "nevermind"]
 soft = ["ach", "nein", "nee", "nö", "ne", "ok", "okay", "also", "dann", "bitte", "jetzt", "na", "ja"]
 say_again = ["sag das nochmal", "sag das noch mal", "sag es nochmal", "wie bitte", "was hast du gesagt", "noch mal bitte", "nochmal bitte"]
 repeat = ["wiederhole das", "wiederhole es", "mach das nochmal", "mach das noch mal", "noch einmal", "nochmal", "das gleiche nochmal"]
@@ -181,6 +181,14 @@ joiners = ["und"]
 words = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme", "abgesehen von", "nur nicht", "alle anderen", "alle übrigen"]
 first = ["alle", "beide", "beiden", "alles", "allen", "sämtliche", "jede", "jeden", "jedes", "aber"]
 then = ["aber", "ohne", "nur", "nicht", "kein", "keine", "keinen", "behalte", "behalt", "behalten", "lass", "bleibt", "bleiben", "weiter", "weiterlaufen"]
+
+# as it is spoken
+[[repair]]
+re = '^nich$'
+to = 'nicht'
+[[repair]]
+re = '^nix$'
+to = 'nichts'
 
 # what the speech recogniser makes of common words
 [[repair]]
@@ -210,9 +218,9 @@ re = '^setzt$'
 to = 'setze'
 
 [negation]
-word = '^(?:nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|niemand(?:en|em)?|weder|nein|nee|nö)$'
+word = '^(?:nicht|nichts|kein(?:e[nmrs]?)?|nie|niemals|nimmer|niemand(?:en|em)?|weder|nein|nee|nö|net|ned)$'
 harmless = '^(?:nein|nee|nö)\b|\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:gerade|grad|grade|jetzt) nicht$'
-harmless_ending = '\b(?:die|den|das) brauch\w* (?:ich|wir) nicht\b|\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
+harmless_ending = '\bbrauch\w* (?:ich|wir) nicht\b|\bbrauch\w* (?:ihn|sie|es|das) nicht(?: mehr\b|$)|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
 harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
 request = '^(?:(?:und|also|dann|sondern) )?(?:füg|schreib|pack|trag|notier|hak|stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
@@ -222,6 +230,8 @@ not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten
 refused = '\b(?:nicht|nie|niemals)(?: (?:mehr|an|aus|ein|ab|auf|weiter|zurück|los|\p{L}+en))?$|^(?:nein )?\p{L}+ (?:(?:mir|mich|dich|jetzt|heute) )*(?:nicht|kein\w*|nichts|niemand\w*|nie|niemals)\b'
 # an answer to "which one?" that names the wrong one
 not_this_one = '^(?:alle[ns]? |jede[nrs]? )?ohne\b|^vergiss (?:die|den|das) \S+$|^lass (?:die|den|das) \S+ weg$|\b(?:ist|war|wäre) (?:falsch|verkehrt|die falsche|der falsche|das falsche)$'
+# a clause that gives the reason for a request beside it ("Mach lauter, ich höre nichts")
+reason = '^(?:(?:weil|denn|da) )?(?:(?:ich|wir|man) (?:kann|können|konnte|seh|sieht|hör|find|hab|weiß|wissen|versteh|mag|mögen|kenn|schlaf|komm)\w*\b|(?:das|die|den|der|es|sie|er) (?:mag|mögen|kenn|brauch|find|gefällt|gefallen|passt|geht|läuft|klappt|hört|antwortet|kommt|schläft)\w*\b)'
 not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
 
 [format]
@@ -323,3 +333,5 @@ weekdays = "Wochentage als mon, tue, wed, thu, fri, sat, sun."
 question = ['wer', 'was', 'wann', 'wo', 'wie', 'warum', 'wieso', 'weshalb', 'welche[rsnm]?', 'wieviel\w*']
 explain = ['erzähl\w*', 'nenn\w*', 'erklär\w*', 'beschreib\w*', 'sag mir', 'übersetz\w*', 'fass\w* .* zusammen']
 polite = ['bitte']
+# a time too much disturbs nobody, a missing one leaves the question open: when in doubt, a word belongs here
+battery_time = ['(?:wie)?lang\w*', 'wann', '\w*zeit\w*', '\w*stunden?', '\w*minuten?', 'uhr', 'mitternacht', 'bis', 'vor', 'durch\w*', 'schnell', '\w*reich\w*', '\w*h(?:ä|ae|a)lt\w*', 'schaff\w*', 'über(?:steh|leb)\w*', 'ausgeh\w*', 'geht .+ aus', 'bald', 'weile', 'wie weit', 'schlapp', 'stirb\w*']

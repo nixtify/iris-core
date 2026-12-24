@@ -89,6 +89,15 @@ impl Skill for Lists {
                 cx.ask("add.list", json!({}));
                 Some(Reply::question(cx.msg("ask_list", &[])))
             }
+            // "Nicht auf die Einkaufsliste" and "Ja": asked once more
+            "add.list" if cx.lang.dialog.is_yes(&cx.utt.norm) || denied::denies(cx, &vec![false; cx.utt.len()]) => {
+                if named(cx).is_none() && !cx.lang.dialog.is_yes(&cx.utt.norm) {
+                    return Some(Reply::done(cx.msg("left_alone", &[])));
+                }
+                let state = cx.state.clone();
+                cx.ask("add.list", state);
+                Some(Reply::question(cx.msg("ask_list", &[])))
+            }
             "add.list" => {
                 let list = named(cx).or_else(|| cx.utt.tokens.last().map(|t| canonical(cx, &t.norm)))?;
                 // the entries said before the question are put on the list that was just named
@@ -319,11 +328,17 @@ fn refers_to_a_list(cx: &Cx) -> bool {
     named(cx).is_some() || cx.utt.tokens.iter().any(|t| cx.list("entry_words").contains(&t.norm))
 }
 
+/// The open entries (on `list` when given) that `words` name.
+fn named_in(cx: &Cx, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
+    let said = format!(" {} ", words.join(" "));
+    open(cx).into_iter().filter(|e| list.is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).collect()
+}
+
 /// Ticks off (`done`) or removes the entries the sentence names. Not ours when it names none and no list either.
 fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
     let list = named(cx);
-    let said = format!(" {} ", cx.utt.norm);
-    let mut hits: Vec<Entry> = open(cx).into_iter().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).collect();
+    let words = cx.utt.norms();
+    let mut hits = named_in(cx, list.as_ref(), &words);
     if let Some(reply) = exception(cx, &hits).filter(|_| !hits.is_empty()) {
         return Some(reply);
     }
@@ -336,6 +351,13 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
         }
         if let Some(reply) = refused(cx, Does::End, &of_name) {
             return Some(reply);
+        }
+        // "Lösch die Milch nicht, lösch das Brot": only what is named behind the comma
+        if let Some(from) = denied::goes_on(cx, &of_name) {
+            hits = named_in(cx, list.as_ref(), &words[from..]);
+            if hits.is_empty() {
+                return Some(denied::ask(cx));
+            }
         }
     }
     if hits.is_empty() {
@@ -447,8 +469,13 @@ fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
     if items.is_empty() {
         return Some(Reply::done(if list.is_some() { cx.msg("empty", &[("list", &name)]) } else { cx.msg("no_lists", &[]) }));
     }
-    if let Some(reply) = exception(cx, &[]).or_else(|| refused(cx, Does::End, &in_list_phrase(cx))) {
+    let of_name = in_list_phrase(cx);
+    if let Some(reply) = exception(cx, &[]).or_else(|| refused(cx, Does::End, &of_name)) {
         return Some(reply);
+    }
+    // "Lösch nicht alles, lösch die Milch"
+    if denied::goes_on(cx, &of_name).is_some() {
+        return Some(denied::ask(cx));
     }
     if tick {
         for e in &items {

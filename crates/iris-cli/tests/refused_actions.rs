@@ -12,6 +12,8 @@ const NOW: i64 = 1_794_322_800_000; // 2026-11-10 16:00 Europe/Berlin
 /// notifications), the request, and the request with a "not".
 const REFUSED: &[(&str, &str, &str, &str, &str)] = &[
     ("lists.put", "de", "", "Setz Eier auf die Einkaufsliste", "Setz Eier nicht auf die Einkaufsliste"),
+    ("lists.add.list", "de", "Setz Eier auf die Liste", "Auf die Einkaufsliste", "Nicht auf die Einkaufsliste"),
+    ("lists.add.list", "en", "Put eggs on the list", "On the shopping list", "Not on the shopping list"),
     ("lists.put", "en", "", "Add eggs to the shopping list", "Do not add eggs to the shopping list"),
     ("lists.add", "de", "", "Eier auf die Einkaufsliste setzen", "Eier nicht auf die Einkaufsliste setzen"),
     ("lists.add", "en", "", "Please get eggs on the shopping list", "Please put eggs not on the shopping list"),
@@ -101,8 +103,8 @@ const TOLD: &[&str] = &[
     // "läuft weiter": leaves the timers alone; a sequence is not started here; Iris writes no new messages
     "timer.keep", "timer.sequence", "device.send_message",
 ];
-const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "notes.clear.confirm", "reminder.event.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
-const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.list", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];
+const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "notes.clear.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
+const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];
 /// The question about a "not" itself.
 const ABOUT_NOT: &str = "unsure";
 
@@ -113,6 +115,21 @@ const OF_THE_APP: &[(&str, &str, &str, &str)] = &[
     ("call", "en", "No, call Anna", "No, don't call Anna"),
     ("music_play", "de", "Spiel Kein Schwein ruft mich an", "Spiel keine Musik"),
     ("music_play", "en", "Play Nothing Else Matters", "Don't play music"),
+    ("call", "de", "Ruf Anna an, ich habe keine Zeit", "Ruf Anna nicht an, ruf Ben an"),
+    ("music_play", "de", "Spiel Musik", "Spiel jetzt keine Musik"),
+    ("music_play", "de", "Spiel Musik, mir geht es nicht gut", "Spiel Musik, lieber nicht"),
+    ("music_next", "de", "Nächstes Lied, das mag ich nicht", "Nein, nicht das nächste Lied"),
+    ("flashlight_off", "de", "Mach die Taschenlampe aus, ich brauche sie nicht mehr", "Mach die Taschenlampe nich aus"),
+    ("flashlight_on", "en", "Turn on the flashlight, I can't see anything", "Don't turn on the flashlight, I can see"),
+    ("memory_remember", "de", "Merk dir: nicht vor 9 anrufen", "Merk dir das bloß nicht"),
+    ("memory_remember", "de", "Merk dir, Fotos soll man nicht speichern", "Merk dir lieber nicht, dass ich Pizza mag"),
+    ("search_web", "de", "Such, warum das nicht geht", "Google das nicht"),
+    ("search_web", "de", "Such nach Katzen", "Such lieber nicht nach Katzen"),
+    ("search_web", "de", "Such Katzen im Internet", "Such Katzen bitte nicht im Internet"),
+    ("tasks_create", "de", "Ich muss Eier kaufen und nichts vergessen", "Wir müssen keine Eier kaufen"),
+    ("tasks_create", "en", "Create a task to buy eggs", "No need to buy eggs"),
+    ("tasks_create", "de", "Füg Blumen nicht gießen zu Tasks hinzu", "Füg Müll rausbringen nicht zu Tasks hinzu"),
+    ("calendar_create", "de", "Erstell den Termin Zahnarzt morgen um 8", "Erstell den Termin Zahnarzt morgen um 8 noch nicht"),
     ("music_pause", "de", "Musik pausieren", "Musik nicht pausieren"),
     ("music_pause", "en", "Pause the music", "Don't pause the music"),
     ("music_next", "de", "Nächstes Lied", "Nächstes Lied nicht"),

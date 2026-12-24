@@ -28,7 +28,8 @@ pending = "why it cannot pass yet"     # optional: runs, is reported apart, neve
 now = "2026-11-18T14:00"               # default: Wednesday 2026-11-18 14:00
 zone = "Europe/Berlin"                 # default
 lang = "de"                            # default
-persona = { id = "iris", dials = { humor = 0 } }     # default: the standard pack, every dial on its default step
+persona = { id = "iris", address = "formal", dials = { humor = 0 } }   # default: the standard pack, its form of
+                                       # address, every dial on its default step
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
 missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring_timer",
                                        # "ring_reminder": it refuses the alerts of timers or of reminders
@@ -130,6 +131,7 @@ for is carried out at once and still confirmed, and a brief answer keeps the dat
 joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
 
 `wecker_wochentage` checks that an alarm repeats on the days that were said and the answer names them.
+`wecker_datum` asks for an alarm weeks ahead, which the clock app cannot take: the answer says so and offers a reminder.
 
 The cases `abfolge_*` check when several times are one sequence: one after the other or in rounds, never at the same time.
 

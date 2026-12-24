@@ -194,7 +194,22 @@ fn set(cx: &mut Cx) -> Reply {
         }
     };
     let z = resolved.at.to_zoned(cx.now.time_zone().clone());
-    request(cx, resolved.at, (z.hour() as u8, z.minute() as u8), resolved.repeat)
+    let reply = request(cx, resolved.at, (z.hour() as u8, z.minute() as u8), resolved.repeat);
+    if reply.error == Some(ONLY_NEXT_TIME) && !cx.more_follows() {
+        return offer_reminder(cx, resolved.at, &reply.text);
+    }
+    reply
+}
+
+/// The code of an alarm for another day than the clock app would ring it on.
+const ONLY_NEXT_TIME: &str = "only_next_time";
+
+/// Asks whether a reminder should come at the time no alarm can be set for: Iris plans those herself, with their date.
+fn offer_reminder(cx: &mut Cx, at: jiff::Timestamp, why: &str) -> Reply {
+    let state = json!({"title": cx.msg("reminder_title", &[]), "at_ms": at.as_millisecond()});
+    cx.ask_for("reminder", "create.offered.confirm", state);
+    let offer = cx.msg("offer_reminder", &[("when", &describe(at, &cx.now, cx.lang, false))]);
+    Reply::question(format!("{why} {offer}"))
 }
 
 /// Asks the clock app for the alarm that rings at `at`, or from then on at `hour:minute` on the days of `repeat`.
@@ -203,7 +218,14 @@ fn request(cx: &mut Cx, at: jiff::Timestamp, (hour, minute): (u8, u8), repeat: O
     let start = at.to_zoned(cx.now.time_zone().clone());
     // "every week" is every week on the day of the date
     let repeat = repeat.and_then(|r| if r == Repeat::Weekly { Repeat::on(&[weekday(&start)]) } else { Some(r) });
+    let next = next_time(&cx.now, hour, minute);
+    let told = |z: &jiff::Zoned| (describe(z.timestamp(), &cx.now, cx.lang, false), data::local(cx, z.timestamp().as_millisecond()));
     let Some(repeat) = repeat else {
+        // it takes no date either and rings the next time the clock shows this time
+        if let Some((when, would_ring)) = next.filter(|z| z.date() != start.date()).map(|z| told(&z)) {
+            let facts = json!({"at": data::local(cx, at.as_millisecond()), "would_ring": would_ring});
+            return Reply::failed(cx.msg("only_next_time", &[("when", &when)])).with_error(ONLY_NEXT_TIME, facts);
+        }
         return send(cx, &AlarmRequest { at_ms: at.as_millisecond(), hour, minute, days: Vec::new() }, &describe(at, &cx.now, cx.lang, false));
     };
     // the days the clock app repeats it on (Monday = 1), and the first one from a moment on
@@ -211,9 +233,8 @@ fn request(cx: &mut Cx, at: jiff::Timestamp, (hour, minute): (u8, u8), repeat: O
     let first = |from: &jiff::Zoned| (0..7).filter_map(|n| from.checked_add(n.days()).ok()).find(|z| days.contains(&weekday(z)));
     let first_wanted = first(&start).unwrap_or(start);
     // it takes no start day and rings on the first of the days there is
-    if let Some(sooner) = next_time(&cx.now, hour, minute).and_then(|z| first(&z)).filter(|z| z.date() < first_wanted.date()) {
-        let when = describe(sooner.timestamp(), &cx.now, cx.lang, false);
-        return Reply::failed(cx.msg("no_start_day", &[("when", &when)])).with_error("no_start_day", json!({"would_ring": data::local(cx, sooner.timestamp().as_millisecond())}));
+    if let Some((when, would_ring)) = next.and_then(|z| first(&z)).filter(|z| z.date() < first_wanted.date()).map(|z| told(&z)) {
+        return Reply::failed(cx.msg("no_start_day", &[("when", &when)])).with_error("no_start_day", json!({"would_ring": would_ring}));
     }
     let when = cx.msg("repeating_when", &[("repeat", &repeat.spoken(cx.lang)), ("time", &clock(cx, hour, minute))]);
     send(cx, &AlarmRequest { at_ms: first_wanted.timestamp().as_millisecond(), hour, minute, days }, &when)

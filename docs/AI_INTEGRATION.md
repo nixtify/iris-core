@@ -59,6 +59,16 @@ what a reading action of the phone returned (a timetable, notifications). That i
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
 
+**Who speaks** is the user's choice. `personas(lang)` gives the app every persona pack with its dials for the menu, and a
+request says what was chosen: `"persona":{"id":"iris","address":"formal","dials":{"humor":2}}`, where a step is counted
+from 0. Without the field, and for each part that is missing, the default holds. **A choice never stops a turn:** a pack,
+a dial or a step that does not exist (any more) falls back on its default, and the result says so:
+`"persona_fallback":[{"what":"step","id":"humor"}]`, with `what` one of `persona`, `address`, `dial`, `step`. When the
+pack itself is gone, the standard one speaks with its own defaults and only `persona` is named. Where no
+character speaks (`kind` `local`), nothing is named, so a missing field does not say that the choice is valid.
+`agent_confirm` goes on as the character that asked; a yes in words is a new `agent_turn` and answered by the one it
+names. The choice changes the wording only: what needs a yes and what the arguments may be is decided in the code.
+
 **Which tools are sent** (`iris_agent::select`). Of the actions the phone can carry out now
 (`Engine::available_actions`), a request sends the base modules (`base = true` in module.toml: memory, entry), the
 modules of the local network's three likeliest labels (at least 5 % each), the module of the previous request's best
@@ -111,6 +121,34 @@ out, and the words around a placeholder can still tell who is meant.
 - **A placeholder nobody handed out** in a tool call, a misspelt one or one in another language (`[Contact 1]`), refuses the call with `unknown_placeholder`, so it
   is never stored. In an answer it stays as the model wrote it.
 - **The stream** holds back an open `[` until it is clear whether a placeholder follows.
+
+### Room for results (`iris_agent`, `budget.rs`, `cut.rs`, `agent/room.rs`)
+
+Tool results go along with every later round of a turn, so they have a budget, by the estimate of one token per three
+bytes: 2,000 tokens for one result and 8,000 for all of a turn. A later result gets what is left, but never less than 200,
+so that `ok`, `error` and the other short values always get through. What fits is sent exactly as it was returned. The
+app (`done`) always gets the whole result.
+
+A result that is too large stays a JSON object, and says beside each field what is missing:
+
+| Field | Meaning |
+|---|---|
+| `events_left_out` | so many entries are missing at the end of `events`. An entry is never cut, unless it alone is larger than 4,000 bytes |
+| `events_total` | how many entries there are, with those a skill left out itself (`more`) |
+| `text_cut: true` | `text` ends early, after a word; or it is missing altogether |
+| `cut: true` | the object has very many values, and some are missing |
+| `load_more` | the id with which the model reads on, such as `calendar_show_1` |
+
+A list without room is missing, with its two numbers in its place; it is never empty, which would mean "nothing found".
+Short values come first, then the other fields from the smallest to the largest.
+
+The core answers `load_more(id)` itself with the next part: `{"ok": true, ...}` with the same fields. The tool is on offer
+only while something is left to read; its description (`lang/agent/<code>.toml`) also says how to speak of a cut
+result, so other requests do not pay for it. A call counts as one of the 8 of its answer, is no action (it is not in
+`done`) and counts as a result the model has read (`informed`). Errors: `no_room` (the turn's budget is used up),
+`not_found` (no such id in this turn), `too_long` (what is left cannot be shown), `invalid`. The rest hides names as its
+beginning did, and a phone number is not cut in two, since its halves would no longer be recognised. What
+`load_module` brings is not cut and does not count.
 
 ### The loop (`Agent`)
 
@@ -427,7 +465,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `school.messages` | `messages`: `[{subject, text, unread}]` |
 | `weather.show` | `place, date, condition, temperature, low, high, rain_chance` |
 | `weather.forecast` | `place, unit, days: [{date, condition, low, high, rain_chance}]` |
-| `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]` |
+| `weather.hourly` | `place, unit, hours: [{time, temperature, condition, rain_chance}]`; `time` with its date (`YYYY-MM-DDTHH:MM`), since the hours can go past midnight |
 | `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
@@ -453,10 +491,10 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | | `app.open`, `call.start`, `favorite.run`, `memory.forget`, `anime.progress`, `anime.status` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
 | `settings.state` | `on` |
 | `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
-| `memory.remember` | nothing more |
+| `memory.remember` | nothing more; its own errors: `too_long` (with `max`, how many characters a fact may have) and `full` |
 | `memory.forget` | `fact`: the entry that is gone |
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
-| `research.ask` | `answer`: the cleaned research answer |
+| `research.ask` | `answer`: the cleaned research answer; `denied` when the user has not agreed to the research service |
 
 **Only what was confirmed.** `Phone::prepare` gives the real name before the question; this holds at the call all the
 same, because things change until the yes. `call.start`, `memory.forget`, `anime.progress`, `anime.status` and a favorite marked "ask
@@ -568,7 +606,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `timer.skip` | the sequence as below, or `label?, finished: true` after the last step | as `timer.pause`, with sequences only |
 | `timer.pause`, `timer.resume`, `timer.extend` | one timer as above; `added_seconds`; `changed: false` when it already was paused or running; `will_ring: false` or `may_ring_late` | `not_found` with `timers`, `ambiguous` with `choices` (timers) |
 | `timer.cancel` | `cancelled`: timers as above; several only with `all` (with `label`: all of that name) | the same |
-| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | `no_start_day` with `would_ring`: a repetition that should begin later than the clock app would ring it first |
+| `alarm.set` | `at`, or `time, repeat, days?`; `confirmed` | `no_start_day` with `would_ring`: a repetition that should begin later than the clock app would ring it first; `only_next_time` with `at, would_ring`: a single alarm for another day than the clock app would ring it on. Android hands it no date |
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm, or with `hidden_by_timer: true` cannot show it | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |

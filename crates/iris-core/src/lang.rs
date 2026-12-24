@@ -31,7 +31,7 @@ pub struct LangPack {
     pub normalize_rx: Vec<(regex::Regex, String)>,
 }
 
-/// Regular-expression alternatives (Unicode, case ignored), each matched at the start of a sentence.
+/// Regular-expression alternatives (Unicode, case ignored), each matched at the start of a sentence unless a field says otherwise.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NluWords {
@@ -44,6 +44,9 @@ pub struct NluWords {
     /// A polite word that may come before such a verb ("bitte").
     #[serde(default)]
     pub polite: Vec<String>,
+    /// Words anywhere in a sentence about the battery that ask for its time, not only how full it is ("reicht", "until").
+    #[serde(default)]
+    pub battery_time: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -264,6 +267,8 @@ pub struct Negation {
     pub refused: Pattern,
     /// An answer that rules out what it names without a negation word ("Alles ohne die erste", "Vergiss die erste").
     pub not_this_one: Pattern,
+    /// A clause that says why something is to be done ("…, ich höre nichts").
+    pub reason: Pattern,
     /// The end of a sentence that says the thing is not wanted ("eine Erinnerung ist nicht nötig").
     pub not_wanted: Pattern,
 }

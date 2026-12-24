@@ -13,8 +13,11 @@ re = '\bnotier\w*\b|\bnotiz(?:en)?\b|^schreib\w* (?:das )?auf\b'
 [expressions]
 # "Notier das nicht", "Mach keine Notiz": nothing is written down
 not_added = '''(?x)
-    ^(?:nein\ )?(?:notier|schreib|mach|erstell|leg|speicher|füg)\w*\ (?:dir\ |mir\ )?(?:(?:das|es|dies)\ nicht(?:\ (?:auf|an))?$|nichts(?:\ (?:auf|an))?$|keine\ (?:neue\ )?notiz(?:en)?\b)
-    |^(?:nein\ )?(?:das\ |es\ )?nicht\ (?:notieren|aufschreiben)$
+    ^(?:nein\ )?(?:notier|schreib|mach|erstell|leg|speicher|füg)\w*\ (?:dir\ |mir\ )?(?:(?:das|es|dies)\ (?:(?:bitte|jetzt|lieber|bloß|doch|noch|besser)\ )*nicht(?:\ (?:auf|an))?$|(?:(?:bitte|jetzt|lieber|gar|besser)\ )*nichts(?:\ (?:auf|an))?$|(?:daraus\ )?keine\ (?:neue\ )?notiz(?:en)?\b)
+    |^(?:nein\ )?(?:das\ |es\ )?nichts?\ (?:notieren|aufschreiben)$
+    |^(?:nein\ )?(?:das\ )?(?:du\ )?(?:musst|brauchst|sollst)\ (?:du\ )?(?:das\ |es\ )?nicht\ (?:zu\ )?(?:notieren|aufschreiben)$
+    |^(?:nein\ )?du\ (?:sollst|darfst)\ (?:die|meine)\ notiz(?:en)?\b.*\bnicht\ (?:löschen|entfernen|streichen)$
+    |^ich\ (?:will|möchte|brauche)\ keine\ notiz(?:en)?$
     |^(?:nein\ )?(?:die|der|meine|keine)\ notiz(?:en)?\b.*\bnicht\ (?:löschen|entfernen|streichen)$
     |^(?:nein\ )?keine\ notiz(?:en)?(?:\ (?:löschen|entfernen|streichen|machen))?$
 '''

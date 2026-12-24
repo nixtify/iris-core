@@ -4,9 +4,9 @@ use iris_cli::Session;
 
 /// Language, the value the app asked for (empty: a pick, a yes, or nothing), an answer, and answers that rule something out.
 const RULED_OUT: &[(&str, &str, &str, &[&str])] = &[
-    ("de", "", "Die erste", &["Nicht die erste", "Die erste nicht", "Nein, nicht die erste", "Nicht Mobil", "Nicht Mobil, sondern Arbeit", "Keine", "Alle außer der ersten", "Ohne die erste", "Vergiss die erste", "Lass die erste weg", "Die erste ist falsch"]),
+    ("de", "", "Die erste", &["Nicht die erste", "Die erste nicht", "Nein, nicht die erste", "Nicht Mobil", "Nicht Mobil, sondern Arbeit", "Keine", "Alle außer der ersten", "Ohne die erste", "Vergiss die erste", "Lass die erste weg", "Die erste ist falsch", "Die erste nich", "Die erste, die geht nicht"]),
     ("en", "", "The first one", &["Not the first one", "No, not the first one", "Not mobile", "Neither", "Anyone except the first one", "Anything but the first", "Forget the first one"]),
-    ("de", "person", "Ben", &["Nicht Ben", "Ben nicht", "Auf keinen Fall Ben", "Ruf Ben nicht an", "Niemanden"]),
+    ("de", "person", "Ben", &["Nicht Ben", "Ben nicht", "Auf keinen Fall Ben", "Ben, den mag ich nicht", "Ruf Ben nicht an", "Niemanden"]),
     ("en", "person", "Ben", &["Not Ben", "Don't call Ben", "Nobody"]),
     ("de", "place", "Nach Köln", &["Nicht nach Köln", "Nein, nicht nach Köln"]),
     ("en", "place", "To Cologne", &["Not to Cologne"]),

@@ -3,23 +3,33 @@
 
 use super::Engine;
 use crate::labels;
-use crate::lang::LangPack;
+use crate::lang::{LangPack, Pattern};
 use crate::reply::Reply;
 use crate::text::Utterance;
+use std::ops::Range;
 
 /// The answer when `utt`, which the network takes for `label`, asks for it not to be done, or may do so. `None` when the
 /// label does nothing, or no "not" is about it: then the app goes on.
 pub(super) fn answer(label: &str, utt: &Utterance, lang: &LangPack) -> Option<Reply> {
-    if !labels::acts(label) || !denied(utt, lang) {
+    let clauses = clauses(utt, lang);
+    let denied: Vec<usize> = denied_in(&clauses, utt, lang);
+    if !labels::acts(label) || denied.is_empty() {
         return None;
     }
+    let text = |c: usize| utt.norms()[clauses[c].clone()].join(" ");
     let own = labels::refused(label, &lang.code);
-    let refused = own.unwrap_or(&lang.negation.refused).0.is_match(&utt.norm);
+    let refused = match own {
+        Some(own) => !is_quoted(utt, lang) && denied.iter().any(|&c| own.0.is_match(&text(c))),
+        // "Ruf Anna nicht an, ruf Ben an": there is something left to do
+        None => denied.len() == clauses.len() && lang.negation.refused.0.is_match(&text(0)),
+    };
+    // "Spiel Musik, lieber nicht"
+    let taken_back = denied.iter().any(|&c| c > 0 && (lang.dialog.is_no(&text(c)) || lang.dialog.is_cancel(&text(c))));
     let mut reply = match (refused, own) {
         (true, _) => Reply::done(lang.messages.get("left_alone", &[])),
-        (false, None) => Reply::question(lang.messages.get("negation_unclear", &[])),
         // "Merk dir, Anna mag das nicht"
-        (false, Some(_)) => return None,
+        (false, Some(_)) if !taken_back => return None,
+        (false, _) => Reply::question(lang.messages.get("negation_unclear", &[])),
     };
     reply.skill = "core".into();
     reply.intent = "refused".into();
@@ -43,15 +53,44 @@ impl Engine {
             return answer(label, &utt, lang).is_some() || (labels::acts(label) && !own_words && excepts());
         }
         // an answer in words of the user's own keeps its "not": "Anna mag keine Nüsse"
-        !matches!(slot, "text" | "title") && (denied(&utt, lang) || excepts() || lang.negation.not_this_one.0.is_match(&utt.norm))
+        if matches!(slot, "text" | "title") {
+            return false;
+        }
+        // a reason counts here, because it may be the one against what was named: "Die erste, die geht nicht"
+        clauses(&utt, lang).iter().any(|c| has_not(c, &utt, lang, false)) || excepts() || lang.negation.not_this_one.0.is_match(&utt.norm)
     }
 }
 
-/// Whether a "not" stands in the sentence that is not harmless ("vergiss nicht").
-fn denied(utt: &Utterance, lang: &LangPack) -> bool {
+/// The parts of the sentence between its commas, without a "No," in front that answers something else ("No, call Anna").
+fn clauses(utt: &Utterance, lang: &LangPack) -> Vec<Range<usize>> {
+    let mut from = usize::from(utt.tokens.first().is_some_and(|t| t.sep && lang.dialog.is_no(&t.norm)));
+    let mut found = Vec::new();
+    for to in (from..utt.len()).filter(|&i| utt.tokens[i].sep || i + 1 == utt.len()).map(|i| i + 1) {
+        found.push(from..to);
+        from = to;
+    }
+    found
+}
+
+/// Whether a "not" stands in the clause that is not harmless ("vergiss nicht"). `reasons`: nor one that belongs to a reason
+/// for ending something ("ich brauche ihn nicht mehr").
+fn has_not(clause: &Range<usize>, utt: &Utterance, lang: &LangPack, reasons: bool) -> bool {
     let not = &lang.negation;
-    let harmless = |i: usize| [&not.harmless, &not.harmless_making].into_iter().any(|p| p.0.find_iter(&utt.norm).any(|m| utt.token_range(m.range()).contains(&i)));
-    // "No, call Anna": it answers something else
-    let answers = usize::from(utt.tokens.first().is_some_and(|t| t.sep && lang.dialog.is_no(&t.norm)));
-    (answers..utt.len()).any(|i| not.word.0.is_match(&utt.tokens[i].norm) && !harmless(i))
+    let covers = |p: &Pattern, i: usize| p.0.find_iter(&utt.norm).any(|m| utt.token_range(m.range()).contains(&i));
+    clause.clone().any(|i| not.word.0.is_match(&utt.tokens[i].norm) && !covers(&not.harmless, i) && !covers(&not.harmless_making, i) && !(reasons && covers(&not.harmless_ending, i)))
+}
+
+/// The clauses with a "not". One that only gives the reason for the others is none of them ("Mach lauter, ich höre nichts").
+fn denied_in(clauses: &[Range<usize>], utt: &Utterance, lang: &LangPack) -> Vec<usize> {
+    let denied: Vec<usize> = (0..clauses.len()).filter(|&c| has_not(&clauses[c], utt, lang, false)).collect();
+    if denied.len() == clauses.len() {
+        return denied;
+    }
+    let reason = |c: usize| lang.negation.reason.0.is_match(&utt.norms()[clauses[c].clone()].join(" "));
+    denied.into_iter().filter(|&c| has_not(&clauses[c], utt, lang, true) && !reason(c)).collect()
+}
+
+/// "Merk dir: nicht vor 9 anrufen": what stands behind the colon is the content.
+fn is_quoted(utt: &Utterance, lang: &LangPack) -> bool {
+    utt.raw.split_once(": ").is_some_and(|(before, _)| !Utterance::words(before).iter().any(|w| lang.negation.word.0.is_match(w)))
 }

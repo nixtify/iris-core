@@ -85,6 +85,9 @@ dismissed_at = "Ich habe die Uhr-App gebeten, diesen Wecker auszuschalten. Prüf
 dismissed = "Ich habe die Uhr-App gebeten, den Wecker auszuschalten. Prüfe es bitte dort."
 repeating_when = "{repeat} um {time}"
 no_start_day = "Einen späteren Beginn kennt die Uhr-App bei einer Wiederholung nicht, der Wecker würde schon {when} klingeln. Ich habe keinen gestellt. Eine Erinnerung könnte später beginnen."
+only_next_time = "Die Uhr-App nimmt kein Datum an, der Wecker würde {when} klingeln. Ich habe keinen gestellt."
+offer_reminder = "Soll ich dich stattdessen {when} erinnern?"
+reminder_title = "Wecker"
 list_opened = "Ich habe die Weckerliste in der Uhr-App geöffnet. Android gibt mir nur den nächsten Wecker frei."
 
 [words]

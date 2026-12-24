@@ -149,7 +149,7 @@ night = "night"
 
 [dialog]
 fillers = ["please", "um", "uh", "hey", "iris", "just"]
-cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now"]
+cancel = ["cancel", "stop", "halt", "never mind", "nevermind", "forget it", "forget that", "abort", "no thanks", "leave it", "leave that", "that is enough", "enough", "not now", "rather not", "not at all", "none", "none of them", "neither"]
 soft = ["oh", "no", "nope", "ok", "okay", "so", "then", "please", "now", "well", "yes"]
 say_again = ["say that again", "repeat that", "what did you say", "pardon"]
 repeat = ["do that again", "once more", "again"]
@@ -183,6 +183,8 @@ not_made = '\b(?:not|never) (?:be )?(?:set|started|made|created)$'
 refused = '''^(?:no )?(?:please )?(?:don't|dont|do not|never)\b|\bnot$'''
 # an answer to "which one?" that names the wrong one
 not_this_one = '^(?:any|every)(?:thing|one|body) but\b|^(?:all|any) but\b|^without\b|^forget the \S+(?: one)?$|^leave out\b|\b(?:is|was) (?:wrong|the wrong one)$'
+# a clause that gives the reason for a request beside it ("Turn it up, I can't hear anything")
+reason = '''^(?:(?:because|since|as) )?(?:(?:i|we|you) (?:can't|cant|cannot|couldn't|see|hear|have|(?:don't|dont|do not) (?:like|know|see|hear|have|understand|need))\b|(?:he|she|it|they) (?:doesn't|doesnt|does not|don't|dont|do not|can't|cant|won't|wont)\b)'''
 not_wanted = '''\b(?:is not|isn't|isnt) (?:needed|necessary|required|wanted)(?: any ?more)?$'''
 
 [format]
@@ -283,3 +285,5 @@ weekdays = "Days of the week as mon, tue, wed, thu, fri, sat, sun."
 [nlu]
 question = ['who', 'what', 'when', 'where', 'why', 'how', 'which', 'whose', 'is', 'are', 'does', 'do', 'did', 'can', 'could']
 explain = ['tell me', 'explain', 'describe', 'name', 'list', 'give me', 'summari[sz]e', 'translate']
+# a time too much disturbs nobody, a missing one leaves the question open: when in doubt, a word belongs here
+battery_time = ['longer', 'long', 'lasts?', 'enough', 'when', 'until', 'till', 'before', 'through', 'time', 'hours?', 'minutes?', 'soon', 'how (?:fast|quick\w*)', 'surviv\w*', 'tonight', 'battery life', 'estimat\w*', 'run(?:ning)? (?:out|down)', 'make it', 'hold', '(?:battery|phone|it) (?:die|dies|go dead)', 'about to', 'how far']

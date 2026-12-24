@@ -23,6 +23,12 @@ intent = "create"
 re = '\berinner\w*\b|^vergiss nicht\b|\b(?:erstell\w*|leg\w*|mach\w*|neue|stell\w*)\b.*\baufgabe\b|\bsag\w* mir\b.*\bbescheid\b|\bbescheid\b.*\bsag\w*\b'
 
 [expressions]
+# a yes to "Soll ich dich stattdessen erinnern?", once the time is taken out of the sentence
+accept = '''(?x)
+  ^(?:(?:ja|jo|jep|klar|okay|ok|genau|dann|gern|gerne|aber|lieber|erst)\ )*
+   (?:ja|gern|gerne|aber|lieber|erst|mach\ (?:das|es)|tu\ das|unbedingt
+     |(?:erinner\w*\ mich|(?:mach|erstell|leg|stell)\w*\ (?:mir\ )?(?:eine|die)\ erinnerung(?:\ an)?|eine\ erinnerung)(?:\ (?:stattdessen|dann|da|daran|gern|gerne|einfach|lieber|aber|erst))*)$
+'''
 # the word for the thing: a "not" in front of it is about the request
 subject = '\b(?:\w*erinner\w*|bescheid|aufgabe|vergiss nicht)\b'
 # a request to leave the reminders as they are, once the time is taken out of the sentence. "daran, nicht …" and "nicht zu
