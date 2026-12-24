@@ -820,6 +820,113 @@
 < Soll ich „Oma“ löschen?
 = count reminder 1
 
+# ---- a "nein" at the end takes the request back ----
+
+## asks: Lösche alle Timer, nein
+> Timer 10 Minuten Eier
+> Timer 12 Minuten Reis
+> Lösche alle Timer, nein
+< nichts geändert
+= kind question
+= count timer 2
+
+## asks: Stopp den Timer, nee
+> Timer 10 Minuten Eier
+> Stopp den Timer, nee
+< nichts geändert
+= kind question
+= count timer 1
+
+## asks: Timer 5 Minuten? Nein
+> Timer 5 Minuten? Nein
+< nichts geändert
+= kind question
+= count timer 0
+
+## asks: Stell einen Timer auf 5 Minuten, nö
+> Stell einen Timer auf 5 Minuten, nö
+< nichts geändert
+= kind question
+= count timer 0
+
+## asks: Weck mich um 7, nein
+> Weck mich um 7, nein
+< nichts geändert
+= kind question
+= alarms 0
+
+## asks: Erinnere mich um 18 Uhr an Oma, nein
+> Erinnere mich um 18 Uhr an Oma, nein
+< nichts geändert
+= kind question
+= count reminder 0
+
+## asks: Lösche die Erinnerung an Oma, nein
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die Erinnerung an Oma, nein
+< nichts geändert
+= kind question
+= count reminder 1
+
+## asks: Cancel all timers, no
+@lang en
+> Set a timer for 10 minutes for eggs
+> Cancel all timers, no
+< not changed anything
+= kind question
+= count timer 1
+
+# ---- and one at the start does not ----
+
+## still sets one: Nein, stell einen Timer auf 5 Minuten
+> Nein, stell einen Timer auf 5 Minuten
+= kind done
+= count timer 1
+
+## still sets one: Nee, weck mich um 8
+> Nee, weck mich um 8
+= alarm 2026-11-11T08:00
+
+## is done: Nein, lösche den Timer
+> Timer 10 Minuten Eier
+> Nein, lösche den Timer
+= count timer 0
+
+# ---- a verb behind "nicht" ----
+
+## asks: Du brauchst ihn nicht stoppen, den Timer
+> Timer 10 Minuten Eier
+> Du brauchst ihn nicht stoppen, den Timer
+= kind question
+= count timer 1
+
+## is done: Ich brauche ihn nicht, lösche den Timer
+> Timer 10 Minuten Eier
+> Ich brauche ihn nicht, lösche den Timer
+= count timer 0
+
+## is done: Ich brauche ihn nicht mehr, lösche den Timer
+> Timer 10 Minuten Eier
+> Ich brauche ihn nicht mehr, lösche den Timer
+= count timer 0
+
+## is done: Lösche den Timer, ich brauche ihn nicht
+> Timer 10 Minuten Eier
+> Lösche den Timer, ich brauche ihn nicht
+= count timer 0
+
+# ---- a "not" that leaves a day out is understood, another one beside it is not ----
+
+## is done: Weck mich jeden Tag um 7, sonntags nicht
+> Weck mich jeden Tag um 7, sonntags nicht
+= kind done
+= alarms 1
+
+## asks: Weck mich auf keinen Fall jeden Tag um 7, sonntags nicht
+> Weck mich auf keinen Fall jeden Tag um 7, sonntags nicht
+= kind question
+= alarms 0
+
 # ---- the answer to the question ----
 
 ## nothing: that is all
