@@ -15,6 +15,7 @@ use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, Zoned};
 use serde::{Deserialize, Serialize};
 
+mod moved;
 mod repeat;
 mod rhythm;
 mod unknown;
@@ -186,6 +187,9 @@ impl Scanner<'_> {
                 self.expr.relative_secs = Some(total);
                 return self.mark(i, j - i);
             }
+        }
+        if let Some(n) = self.moved_clock(i) {
+            return self.mark(i, n);
         }
         if self.expr.clock.is_none() {
             let n = self.clock(i);

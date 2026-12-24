@@ -240,3 +240,58 @@
 @lang en
 > Remind me on December 28, 2027 at 9 to renew the pass
 = reminder "Renew the pass" 2027-12-28T09:00
+
+## a year behind the date belongs to it, de
+> Erinnere mich am 28.12. um 18 Uhr nächstes Jahr an Geschenke
+< An welchem Datum
+= count reminder 0
+> am 28.12.2027
+= reminder "Geschenke" 2027-12-28T18:00
+> Weck mich am 28.12. um 7 nächstes Jahr
+< An welchem Datum
+= alarms 0
+
+## a year behind the date belongs to it, en
+@lang en
+> Wake me on December 28 at 7 next year
+< On which date
+= alarms 0
+
+## no day at all, de
+> Erinnere mich um 17 Uhr an den Tag der offenen Tür
+= reminder "Tag der offenen Tür" 2026-11-10T17:00
+
+## an alarm that goes from one time to another, de
+> Stell den Wecker von 7 auf 8 um
+= alarm 2026-11-11T08:00
+
+## … with "Uhr", de
+> Stell den Wecker von 7 Uhr auf 8 Uhr um
+= alarm 2026-11-11T08:00
+
+## … with halves, de
+> Stell den Wecker von halb sieben auf 7:15
+= alarm 2026-11-11T07:15
+
+## … by another word, de
+> Verleg den Wecker auf 8 Uhr
+= alarm 2026-11-11T08:00
+
+## … by its time, de
+> Verschiebe meinen Wecker um 7 auf 8
+= alarm 2026-11-11T08:00
+
+## … en
+@lang en
+> Set the alarm from 7 to 8
+= alarm 2026-11-11T08:00
+
+## … with am, en
+@lang en
+> Set the alarm from 7 am to 8 am
+= alarm 2026-11-11T08:00
+
+## minutes to the hour stay one time, en
+@lang en
+> Wake me at 10 to 8
+= alarm 2026-11-11T07:50

@@ -41,6 +41,7 @@ in_words = ["in"]
 and_words = ["and"]
 clock_markers = ["at", "around", "by", "for"]
 oclock = ["o'clock", "oclock"]
+moved_to = ["to"]           # from 7 to 8
 half = ["half past"]
 half_means = "after"
 quarter_past = ["quarter past", "a quarter past"]
@@ -176,6 +177,7 @@ plain = '''(?x)^(?:
  |set\w*|create|make|add|new|start|put|schedule|turn|switch|activate|give|an?|the|another|this|\S*alarms?|clock|ring\w*|go|goes|off|on
  |for|at|to|by|in|around|about|from|until|exactly|sharp|precisely|approximately|roughly|only|just|also|again|early|earlier|already|latest|
   please|thanks|thank|iris|hey|hello|hi|ok|okay|yes|so|then|and|but|well|now|right|there|time
+ |mov\w*|chang\w*|shift\w*|reschedul\w*|push\w*|later|existing|instead|hours?|minutes?
  |once|really|urgently|reliably|calmly|latest|home|work|breakfast|lunch|nap
  |buddy|dude|man|mate|honey|darling|dear|bro|guys|computer|no|nope|oh|hm|sure|can|could|would|will|shall|should|want|need|must|have|like|i'd|i'll|i'm|i've|let|let's|be|is|gently|quietly|loudly|definitely|maybe|rather|o'clock|not|don't|dont|do|never|forget|because|or
 )$'''

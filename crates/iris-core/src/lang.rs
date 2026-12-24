@@ -70,6 +70,8 @@ pub struct TimeWords {
     pub and_words: Vec<String>,
     pub clock_markers: Vec<String>,
     pub oclock: Vec<String>,
+    /// Between the time an alarm had and its new one: "von 7 auf 8".
+    pub moved_to: Vec<String>,
     pub half: Vec<String>,
     /// "before": the half hour before the named hour (German "halb fünf" = 4:30). "after": English "half past".
     pub half_means: String,

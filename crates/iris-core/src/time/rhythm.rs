@@ -70,7 +70,7 @@ fn plain(tokens: &[&str], lang: &LangPack, whole: bool, out: &[bool]) -> Scan {
     Scan { expr: s.expr, used: s.used, unclear, unknown }
 }
 
-fn scanner<'a>(t: &'a [&'a str], lang: &'a LangPack) -> Scanner<'a> {
+pub(super) fn scanner<'a>(t: &'a [&'a str], lang: &'a LangPack) -> Scanner<'a> {
     Scanner { t, lang, expr: TimeExpr::default(), used: vec![false; t.len()], heard: Heard::default() }
 }
 

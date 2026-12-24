@@ -38,7 +38,8 @@ impl Scanner<'_> {
         let before = |n: usize| day.start.checked_sub(n);
         let complete = match self.expr.day {
             Some(DayRef::Offset(_)) => before(1).is_some_and(|at| !w.day_offsets.contains_key(self.t[at])),
-            // "am 23.12. um 7 an Silvester denken", but not "um 7 am 24.12. nächstes Jahr"
+            // "am 23.12. um 7 an Silvester denken", but a year belongs to the date: "am 24.12. um 7 nächstes Jahr"
+            Some(DayRef::Date { .. }) if !self.word(day.start, &w.repeat.about) => false,
             Some(DayRef::Date { .. }) => before(1).is_some_and(|at| self.word(at, &w.oclock)) || before(2).is_some_and(|at| self.word(at, &w.clock_markers)),
             _ => false,
         };
@@ -81,7 +82,9 @@ impl Scanner<'_> {
             purpose |= self.word(i, &w.unknown.purpose);
             let day = w.weekdays.contains_key(*word) || w.day_offsets.contains_key(*word);
             let led = i > 0 && self.word(i - 1, &w.unknown.lead);
-            if !purpose && !day && !plain.is_match(word) && (led || !timed) {
+            // "auf 8 Stunden": the time is what is missing
+            let number = self.expr.clock.is_none() && self.num(i).is_some();
+            if !purpose && !day && !number && !plain.is_match(word) && (led || !timed) {
                 return i..i + 1;
             }
         }
