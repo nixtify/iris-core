@@ -129,7 +129,7 @@ fn every() -> Vec<&'static Action> {
 #[test]
 fn a_shopping_sentence_becomes_list_entries_and_the_model_answers() {
     // "Wir brauchen noch Milch, Eier und Brot" must not turn into a reminder (the bug of the old JSON plan)
-    let script = Script::new(vec![calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch", "Eier", "Brot"]}))]), text("Steht auf der Einkaufsliste.")]);
+    let script = Script::new(vec![calls(&[("list_add", json!({"list": "Einkauf", "items": [{"title": "Milch"}, {"title": "Eier"}, {"title": "Brot"}]}))]), text("Steht auf der Einkaufsliste.")]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
     let outcome = new_agent(script.clone()).start(request("Wir brauchen noch Milch, Eier und Brot", &m, &actions), &phone);
@@ -137,7 +137,7 @@ fn a_shopping_sentence_becomes_list_entries_and_the_model_answers() {
         Outcome::Answer { text, done, .. } => {
             assert_eq!(text, "Steht auf der Einkaufsliste.");
             assert_eq!(done.len(), 1);
-            assert_eq!(done[0].args["items"], json!(["Milch", "Eier", "Brot"]));
+            assert_eq!(done[0].args["items"], json!([{"title": "Milch"}, {"title": "Eier"}, {"title": "Brot"}]));
         }
         other => panic!("{other:?}"),
     }
@@ -171,7 +171,7 @@ fn an_invalid_call_goes_back_to_the_model_and_nothing_happens() {
 #[test]
 fn the_model_reads_which_entry_of_a_list_did_not_fit() {
     let script = Script::new(vec![
-        calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch", "Eier", "Brot; Butter"]})), ("teleport", json!({}))]),
+        calls(&[("list_add", json!({"list": "Einkauf", "items": [{"title": "Milch"}, {"title": "Eier"}, {"title": "Brot\nButter"}]})), ("teleport", json!({}))]),
         text("Das hat nicht geklappt."),
     ]);
     let phone = Phone::default();
@@ -182,7 +182,7 @@ fn the_model_reads_which_entry_of_a_list_did_not_fit() {
     let sent = script.sent()[1]["messages"].as_array().unwrap().clone();
     let results: Vec<&str> = sent[sent.len() - 2..].iter().map(|m| m["content"].as_str().unwrap()).collect();
     // a call that is wrong as a whole has no place to name
-    assert_eq!(results, [r#"{"ok":false,"error":"text","at":"items[2]"}"#, r#"{"ok":false,"error":"unknown_action"}"#]);
+    assert_eq!(results, [r#"{"ok":false,"error":"text","at":"items[2].title"}"#, r#"{"ok":false,"error":"unknown_action"}"#]);
 }
 
 #[test]
@@ -257,7 +257,7 @@ fn a_request_sends_the_likely_and_base_tools_and_the_model_loads_more_in_one_ste
 #[test]
 fn loading_an_unknown_module_is_refused_and_an_available_tool_works_without_loading() {
     let script = Script::new(vec![
-        calls(&[("load_module", json!({"modules": ["teleport"]})), ("list_add", json!({"list": "Einkauf", "items": ["Milch"]}))]),
+        calls(&[("load_module", json!({"modules": ["teleport"]})), ("list_add", json!({"list": "Einkauf", "items": [{"title": "Milch"}]}))]),
         text("Milch steht drauf."),
     ]);
     let phone = Phone::default();

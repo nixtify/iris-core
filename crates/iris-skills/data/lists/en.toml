@@ -74,6 +74,8 @@ groceries = "Shopping"
 list = "Shopping"
 
 [words]
+# words for a list, in front of its name or at its end, that are no part of what it is called
+list_words = ["list"]
 school = ["homework"]
 sentence_start = ["what", "which", "when", "who", "where", "how", "show", "read", "can", "could", "set", "remind", "delete", "remove", "check"]
 list_stop = ["my", "the", "a", "our", "this", "that", "new"]
@@ -94,8 +96,6 @@ all_noise = ["ingredients", "drinks", "them", "it", "this", "that", "things", "t
 remove_noise = ["can", "could", "would", "you", "also", "too", "now", "right", "just", "immediately", "then", "me", "empty", "clear", "delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
 
 [messages]
-moved = "{item} is now on the list {list} instead of {from}."
-renamed = "The list {list} now says {item} instead of {old}."
 school_items = "Homework comes from the school's timetable, I cannot tick it off."
 card_title = "Lists"
 read_all_line = "{list}: {items}."
@@ -114,7 +114,6 @@ no_lists = "You have no list yet."
 "checked.other" = "{items} are ticked off."
 "removed.one" = "{items} is off the list."
 "removed.other" = "{items} are off the list."
-nothing_in_common = "Nothing on the {list} list is also on the {other} list."
 not_found = "I did not find that on any list."
 ask_which = "Which entry do you mean: {items}?"
 confirm_one = "Should I delete “{item}” from the {list} list?"
@@ -131,6 +130,21 @@ confirm_add = "Do you really want “{items}” on the list?"
 kept = "Okay, everything stays."
 all_checked = "Everything on the {list} list is ticked off."
 all_checked_today = "All of today's entries are ticked off."
+"moved.one" = "{items} is on the {list} list now."
+"moved.other" = "{items} are on the {list} list now."
+item_changed = "Changed: {item}."
+changed = "The {list} list is changed."
+created = "The {list} list is there now."
+list_removed = "The {list} list is deleted."
+"reopened.one" = "{items} is open again."
+"reopened.other" = "{items} are open again."
+nothing_to_do = "There was nothing to do."
+all_empty = "Nothing is open on your lists."
+confirm_remove = "Really delete {items}? Those are {n} entries."
+# how much of something, in front of it, and the remark behind it: "1.5 kg flour (type 405)"
+decimal = "."
+with_amount = "{amount} {item}"
+with_remark = "{item} ({remark})"
 
 [training]
 add = ["add {item} to my {list} list", "put {item} on the {list} list"]

@@ -336,7 +336,7 @@ mod tests {
         assert_eq!(b["tool_choice"], "auto");
         assert_eq!(b["tools"][0]["type"], "function");
         assert_eq!(b["tools"][0]["function"]["name"], "timer_set");
-        assert_eq!(b["tools"][1]["function"]["parameters"]["required"], json!(["list", "items"]));
+        assert_eq!(b["tools"][1]["function"]["parameters"]["required"], json!(["items"]));
         assert_eq!(b["provider"]["data_collection"], "deny");
         assert_eq!(b["messages"][0], json!({"role": "system", "content": "s"}));
         assert_eq!(b["stream"], false);
@@ -430,7 +430,7 @@ mod tests {
     #[test]
     fn a_reply_with_tool_calls_is_read() {
         let body = json!({"choices": [{"finish_reason": "tool_calls", "message": {"role": "assistant", "content": null, "tool_calls": [
-            {"id": "a", "type": "function", "function": {"name": "list_add", "arguments": "{\"list\":\"Einkauf\",\"items\":[\"Milch\"]}"}},
+            {"id": "a", "type": "function", "function": {"name": "list_add", "arguments": "{\"list\":\"Einkauf\",\"items\":[{\"title\":\"Milch\"}]}"}},
             {"type": "function", "function": {"name": "timer_set", "arguments": {"seconds": 60}}}
         ]}}]});
         let r = parse_reply(body.to_string().as_bytes()).unwrap();

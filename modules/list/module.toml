@@ -9,56 +9,170 @@ list_check = { acts = true }
 list_read = {}
 list_remove = { acts = true }
 
+# looking
+
 [[action]]
-id = "list.add"
-risk = "act"
+id = "list.lists"
+risk = "read"
 exec = "skill:lists"
-args = [{ name = "list", kind = "text", required = true, max = 80 }, { name = "items", kind = "texts", required = true, max = 80, count = 20 }]
+need = ["workspace"]
+args = [{ name = "skip", kind = "int", min = 0, max = 100000 }]
 
 [[action]]
 id = "list.show"
 risk = "read"
 exec = "skill:lists"
-args = [{ name = "list", kind = "text", max = 80 }]
+need = ["workspace"]
+args = [
+  { name = "list", kind = "line", required = true, unless = "id", max = 80 },
+  { name = "id", kind = "id" },
+  { name = "done", kind = "bool" },
+  { name = "skip", kind = "int", min = 0, max = 100000 },
+]
+
+[[action]]
+id = "list.search"
+risk = "read"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "query", kind = "line", max = 100 }, { name = "tag", kind = "line", max = 40 }]
+
+# lists
+
+[[action]]
+id = "list.create"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "list", kind = "line", required = true, max = 80 }]
+
+[[action]]
+id = "list.update"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [
+  { name = "list", kind = "line", required = true, max = 80 },
+  { name = "name", kind = "line", max = 80 },
+  { name = "color", kind = "enum", values = ["none", "red", "orange", "yellow", "green", "teal", "sky", "blue", "purple", "pink"] },
+  { name = "sort_by", kind = "enum", values = ["manual", "due", "priority", "title", "created"] },
+  { name = "descending", kind = "bool" },
+]
+
+[[action]]
+id = "list.delete"
+risk = "delete"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "list", kind = "line", required = true, max = 80 }]
+
+# sections
+
+[[action]]
+id = "list.add_section"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "list", kind = "line", required = true, max = 80 }, { name = "section", kind = "line", required = true, max = 80 }]
+
+[[action]]
+id = "list.rename_section"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "list", kind = "line", required = true, max = 80 }, { name = "section", kind = "line", required = true, max = 80 }, { name = "name", kind = "line", required = true, max = 80 }]
+
+[[action]]
+id = "list.move_section"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "list", kind = "line", required = true, max = 80 }, { name = "section", kind = "line", required = true, max = 80 }, { name = "after", kind = "line", max = 80 }]
+
+[[action]]
+id = "list.delete_section"
+risk = "delete"
+exec = "skill:lists"
+need = ["workspace"]
+args = [{ name = "list", kind = "line", required = true, max = 80 }, { name = "section", kind = "line", required = true, max = 80 }]
+
+# items
+
+[[action]]
+id = "list.add"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [
+  { name = "list", kind = "line", required = true, unless = "parent", max = 80 },
+  { name = "section", kind = "line", unless = "parent", max = 80 },
+  { name = "parent", kind = "id" },
+  { name = "items", kind = "objects", required = true, count = 20, fields = [
+    { name = "title", kind = "line", required = true, max = 60 },
+    { name = "quantity", kind = "number", min = 0, max = 1000000 },
+    { name = "unit", kind = "line", max = 20 },
+    { name = "remark", kind = "line", max = 40 },
+    { name = "due_date", kind = "date" },
+    { name = "due_time", kind = "time" },
+    { name = "priority", kind = "enum", values = ["low", "medium", "high"] },
+  ] },
+]
+
+[[action]]
+id = "list.update_item"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [
+  { name = "id", kind = "id", required = true },
+  { name = "title", kind = "line", max = 500 },
+  { name = "quantity", kind = "number", min = 0, max = 1000000 },
+  { name = "unit", kind = "line", max = 20 },
+  { name = "remark", kind = "line", max = 200 },
+  { name = "due_date", kind = "date" },
+  { name = "due_time", kind = "time" },
+  { name = "priority", kind = "enum", values = ["low", "medium", "high"] },
+  { name = "description", kind = "markdown", max_bytes = 4096 },
+  { name = "clear", kind = "lines", max = 11, count = 7 },
+  { name = "add_tags", kind = "lines", max = 40, count = 10 },
+  { name = "remove_tags", kind = "lines", max = 40, count = 10 },
+]
+
+[[action]]
+id = "list.move_item"
+risk = "act"
+exec = "skill:lists"
+need = ["workspace"]
+args = [
+  { name = "ids", kind = "lines", required = true, max = 16, count = 20 },
+  { name = "list", kind = "line", max = 80 },
+  { name = "section", kind = "line", max = 80 },
+  { name = "no_section", kind = "bool" },
+  { name = "parent", kind = "id" },
+  { name = "after", kind = "id" },
+  { name = "first", kind = "bool" },
+]
 
 [[action]]
 id = "list.check"
 risk = "act"
 exec = "skill:lists"
-args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }]
+need = ["workspace"]
+args = [
+  { name = "ids", kind = "lines", max = 16, count = 50 },
+  { name = "list", kind = "line", required = true, unless = "ids", max = 80 },
+  { name = "section", kind = "line", unless = "ids", max = 80 },
+  { name = "done", kind = "bool" },
+]
 
 [[action]]
-id = "list.remove"
+id = "list.delete_items"
 risk = "delete"
 exec = "skill:lists"
-args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }]
-
-[[action]]
-id = "list.check_all"
-risk = "act"
-exec = "skill:lists"
-args = [{ name = "list", kind = "text", required = true, max = 80 }]
-
-[[action]]
-id = "list.check_common"
-risk = "act"
-exec = "skill:lists"
-args = [{ name = "list", kind = "text", required = true, max = 80 }, { name = "other", kind = "text", required = true, max = 80 }]
-
-[[action]]
-id = "list.move"
-risk = "act"
-exec = "skill:lists"
-args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }, { name = "to", kind = "text", required = true, max = 80 }]
-
-[[action]]
-id = "list.rename"
-risk = "act"
-exec = "skill:lists"
-args = [{ name = "item", kind = "text", required = true, max = 80 }, { name = "list", kind = "text", max = 80 }, { name = "new_text", kind = "text", required = true, max = 80 }]
-
-[[action]]
-id = "list.clear"
-risk = "delete"
-exec = "skill:lists"
-args = [{ name = "list", kind = "text", required = true, max = 80 }]
+need = ["workspace"]
+args = [
+  { name = "ids", kind = "lines", max = 16, count = 50 },
+  { name = "list", kind = "line", required = true, unless = "ids", max = 80 },
+  { name = "section", kind = "line", unless = "ids", max = 80 },
+  { name = "only_done", kind = "bool" },
+]

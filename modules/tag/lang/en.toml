@@ -1,6 +1,6 @@
 [tools]
 "tag.list" = "Show the tags of notes and lists and how many notes and items carry them, at most 50."
-"tag.rename" = "Rename a tag everywhere, or merge it with another."
+"tag.rename" = "Rename a tag everywhere, give it a colour, or merge it with another."
 "tag.delete" = "Remove tags everywhere. The user is asked first. Notes and items stay."
 
 [args]

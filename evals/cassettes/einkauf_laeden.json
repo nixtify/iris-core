@@ -68,14 +68,20 @@
         "tools": [
           "entry_undo",
           "list_add",
+          "list_add_section",
           "list_check",
-          "list_check_all",
-          "list_check_common",
-          "list_clear",
-          "list_move",
-          "list_remove",
-          "list_rename",
+          "list_create",
+          "list_delete",
+          "list_delete_items",
+          "list_delete_section",
+          "list_lists",
+          "list_move_item",
+          "list_move_section",
+          "list_rename_section",
+          "list_search",
           "list_show",
+          "list_update",
+          "list_update_item",
           "load_module",
           "memory_forget",
           "memory_recall",
@@ -127,7 +133,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_1",
-            "content": "{\"ok\":true,\"tools\":[\"list_add\",\"list_show\",\"list_check\",\"list_remove\",\"list_check_all\",\"list_check_common\",\"list_move\",\"list_rename\",\"list_clear\"]}"
+            "content": "{\"ok\":true,\"tools\":[\"list_lists\",\"list_show\",\"list_search\",\"list_create\",\"list_update\",\"list_delete\",\"list_add_section\",\"list_rename_section\",\"list_move_section\",\"list_delete_section\",\"list_add\",\"list_update_item\",\"list_move_item\",\"list_check\",\"list_delete_items\"],\"guidance\":{\"list\":\"Shopping goes on one list with a section for each shop the user names. Make one list_add call per shop, all in the same round. Write the amount as a number in quantity, what is counted in unit, and hints such as \\\"on sale\\\" in remark, not in the title.\\nUse the lists and sections that are there. If you do not know them, look with list_lists first.\\nThings to do and homework go on a list as well, with due_date when the day is known. Use another app only when the user names it.\\nTo change, move, tick off or delete an item you need its id from list_show, list_search or an earlier result. Never make up an id. If several fit, ask which one.\\nItems in `already` were on the list before and were not added again. If the user wants more of one, change its quantity with list_update_item.\\nIf a deletion comes back with `changed`, call it again, so that the user is asked anew.\"}}"
           }
         ]
       },
@@ -145,7 +151,15 @@
                   "type": "function",
                   "function": {
                     "name": "list_add",
-                    "arguments": "{\"list\": \"Einkauf\", \"items\": [\"15 Brötchen\", \"6 Eier\", \"13 Marmeladen\"]}"
+                    "arguments": "{\"list\": \"Einkauf\", \"section\": \"Rewe\", \"items\": [{\"title\": \"Brötchen\", \"quantity\": 15}, {\"title\": \"Eier\", \"quantity\": 6}]}"
+                  }
+                },
+                {
+                  "id": "call_1",
+                  "type": "function",
+                  "function": {
+                    "name": "list_add",
+                    "arguments": "{\"list\": \"Einkauf\", \"section\": \"Netto\", \"items\": [{\"title\": \"Marmelade\", \"quantity\": 13, \"remark\": \"im Angebot\"}]}"
                   }
                 }
               ]
@@ -160,14 +174,20 @@
         "tools": [
           "entry_undo",
           "list_add",
+          "list_add_section",
           "list_check",
-          "list_check_all",
-          "list_check_common",
-          "list_clear",
-          "list_move",
-          "list_remove",
-          "list_rename",
+          "list_create",
+          "list_delete",
+          "list_delete_items",
+          "list_delete_section",
+          "list_lists",
+          "list_move_item",
+          "list_move_section",
+          "list_rename_section",
+          "list_search",
           "list_show",
+          "list_update",
+          "list_update_item",
           "load_module",
           "memory_forget",
           "memory_recall",
@@ -219,7 +239,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_1",
-            "content": "{\"ok\":true,\"tools\":[\"list_add\",\"list_show\",\"list_check\",\"list_remove\",\"list_check_all\",\"list_check_common\",\"list_move\",\"list_rename\",\"list_clear\"]}"
+            "content": "{\"ok\":true,\"tools\":[\"list_lists\",\"list_show\",\"list_search\",\"list_create\",\"list_update\",\"list_delete\",\"list_add_section\",\"list_rename_section\",\"list_move_section\",\"list_delete_section\",\"list_add\",\"list_update_item\",\"list_move_item\",\"list_check\",\"list_delete_items\"],\"guidance\":{\"list\":\"Shopping goes on one list with a section for each shop the user names. Make one list_add call per shop, all in the same round. Write the amount as a number in quantity, what is counted in unit, and hints such as \\\"on sale\\\" in remark, not in the title.\\nUse the lists and sections that are there. If you do not know them, look with list_lists first.\\nThings to do and homework go on a list as well, with due_date when the day is known. Use another app only when the user names it.\\nTo change, move, tick off or delete an item you need its id from list_show, list_search or an earlier result. Never make up an id. If several fit, ask which one.\\nItems in `already` were on the list before and were not added again. If the user wants more of one, change its quantity with list_update_item.\\nIf a deletion comes back with `changed`, call it again, so that the user is asked anew.\"}}"
           },
           {
             "role": "assistant",
@@ -230,7 +250,15 @@
                 "type": "function",
                 "function": {
                   "name": "list_add",
-                  "arguments": "{\"list\": \"Einkauf\", \"items\": [\"15 Brötchen\", \"6 Eier\", \"13 Marmeladen\"]}"
+                  "arguments": "{\"list\": \"Einkauf\", \"section\": \"Rewe\", \"items\": [{\"title\": \"Brötchen\", \"quantity\": 15}, {\"title\": \"Eier\", \"quantity\": 6}]}"
+                }
+              },
+              {
+                "id": "call_1",
+                "type": "function",
+                "function": {
+                  "name": "list_add",
+                  "arguments": "{\"list\": \"Einkauf\", \"section\": \"Netto\", \"items\": [{\"title\": \"Marmelade\", \"quantity\": 13, \"remark\": \"im Angebot\"}]}"
                 }
               }
             ]
@@ -238,7 +266,12 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"text\":\"15 Brötchen, 6 Eier und 13 Marmeladen stehen auf der Liste Einkauf.\"}"
+            "content": "{\"ok\":true,\"list\":\"Einkauf\",\"section\":\"Rewe\",\"items\":[{\"id\":\"n003\",\"title\":\"Brötchen\"},{\"id\":\"n004\",\"title\":\"Eier\"}],\"list_created\":true,\"section_created\":true}"
+          },
+          {
+            "role": "tool",
+            "tool_call_id": "call_1",
+            "content": "{\"ok\":true,\"list\":\"Einkauf\",\"section\":\"Netto\",\"items\":[{\"id\":\"n006\",\"title\":\"Marmelade\"}],\"section_created\":true}"
           }
         ]
       },
@@ -249,7 +282,7 @@
             "index": 0,
             "message": {
               "role": "assistant",
-              "content": "Ich erinnere dich morgen um 16 Uhr ans Einkaufen. Brötchen, Eier und Marmelade stehen auf der Einkaufsliste. Nach Läden trennen kann die Liste noch nicht; die Marmelade gibt es bei Netto im Angebot."
+              "content": "Ich erinnere dich morgen um 16 Uhr ans Einkaufen. Auf der Einkaufsliste stehen unter Rewe 15 Brötchen und 6 Eier, unter Netto 13 Marmeladen, die sind dort im Angebot."
             },
             "finish_reason": "stop"
           }

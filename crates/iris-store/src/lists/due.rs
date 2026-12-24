@@ -1,6 +1,7 @@
 //! When something is due for a person who may be in another zone.
 
 use super::content::{Due, DueTime};
+use super::item::Item;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
@@ -30,6 +31,11 @@ pub(super) fn overdue(completed_at: Option<i64>, due: Option<&Due>, zone: &TimeZ
         })
     };
     completed_at.is_none() && due.and_then(late).unwrap_or(false)
+}
+
+/// Whether an item is open and should have been done by `now`, for a person in `zone`.
+pub fn is_overdue(item: &Item, zone: &TimeZone, now: Timestamp) -> bool {
+    overdue(item.completed_at, item.content.due.as_ref(), zone, now)
 }
 
 /// A time on a day as it was written, and the moment that is in its own zone. A zone this device does not know has none:

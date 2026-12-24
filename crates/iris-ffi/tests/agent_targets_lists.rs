@@ -1,148 +1,160 @@
-//! Deleting list entries through the whole tool loop: the question names the real one, several that fit are asked back
-//! about, and the yes counts for what was there at the question and nothing else. As `agent_targets.rs` has it for
-//! messages and reminders, and `iris-cli`'s `note_tools.rs` for notes; the list tools of the new store (roadmap 2.4b)
-//! must keep these cases.
-//! Invented examples.
+//! Deleting items and lists through the whole tool loop: the question names what is really there, and the yes counts for
+//! that and nothing else. As `agent_targets.rs` has it for messages and reminders; more of the list tools is in
+//! `iris-cli`'s `list_tools.rs`. Invented examples.
 
 mod common;
 
 use common::*;
-use iris_core::{Entry, EntryKind};
-use iris_ffi::IrisCore;
+use iris_ffi::{IrisCore, Workspace};
+use iris_store::lists::list::{self, List};
+use iris_store::lists::{item, Content, Target};
+use iris_store::refusal::Result;
+use iris_store::workspace::Edit;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-fn item(id: &str, list: &str, title: &str) -> Value {
-    let mut entry = Entry::new(id.into(), EntryKind::ListItem, title, NOW, "Europe/Berlin");
-    entry.collection = list.into();
-    serde_json::to_value(entry).unwrap()
+const SHOPPING: [(&str, &[&str]); 2] = [("Einkaufsliste", &["Hafermilch", "Brot"]), ("Baumarkt", &["Schrauben"])];
+
+struct Room {
+    core: Arc<IrisCore>,
+    fake: Fake,
+    ws: Arc<Workspace>,
+    asked: Value,
 }
 
-fn ticked(mut item: Value) -> Value {
-    item["pending"] = json!(false);
-    item
+/// The model makes the call `name` with these lists there. `Room::asked` is what the app gets.
+fn call(lists: &[(&str, &[&str])], name: &str, args: impl FnOnce(&Workspace) -> Value) -> Room {
+    let (core, fake) = setup(Vec::new());
+    let ws = with_lists(&core, lists);
+    let args = args(&ws);
+    let before = titles(&ws);
+    fake.replies(vec![calls(&[(name, args)]), text("Gut.")]);
+    let asked = say(&core, "Lösch das", &[]);
+    assert_eq!(titles(&ws), before, "nothing is deleted before the yes: {asked}");
+    Room { core, fake, ws, asked }
 }
 
-fn keep(fake: &Fake, entries: &[Value]) {
-    fake.0.lock().unwrap().entries = entries.to_vec();
+fn titles(ws: &Workspace) -> Vec<String> {
+    items(ws).into_iter().map(|(_, _, title)| title).collect()
 }
 
-fn ids(fake: &Fake) -> Vec<String> {
-    fake.0.lock().unwrap().entries.iter().map(|e| e["id"].as_str().unwrap().to_string()).collect()
+fn list_called(e: &Edit, name: &str) -> Result<List> {
+    Ok(list::all(e)?.into_iter().find(|list| list.name == name).expect("the list is there"))
 }
 
-/// The model makes the call `name` while the phone keeps `entries`. Gives what the app gets.
-fn call(name: &str, args: Value, entries: &[Value]) -> (Arc<IrisCore>, Fake, Value) {
-    let (core, fake) = asked(name, args, vec![]);
-    keep(&fake, entries);
-    let r = turn(&core, "Lösch das");
-    assert_eq!(ids(&fake).len(), entries.len(), "nothing is deleted before the yes: {r}");
-    (core, fake, r)
+fn put(e: &mut Edit, on: &str, title: &str) -> Result<()> {
+    let list = list_called(e, on)?;
+    item::create(e, Target::AboveSections(&list.id), &Content { title: title.into(), ..Content::default() }).map(drop)
 }
 
-/// The user is asked with exactly `args`.
-fn asks(r: &Value, args: Value) {
-    assert_eq!((&r["kind"], &r["args"]), (&json!("confirm"), &args), "{r}");
-}
+impl Room {
+    /// The user is asked with exactly `args`.
+    fn asks(&self, args: Value) {
+        assert_eq!((&self.asked["kind"], &self.asked["args"]), (&json!("confirm"), &args), "{}", self.asked);
+    }
 
-/// Nobody is asked, nothing is done, and the model reads `result`.
-fn tells(core: &IrisCore, fake: &Fake, r: &Value, result: Value) {
-    assert_eq!((&r["kind"], r["done"].as_array().unwrap().len(), open(core).len()), (&json!("answer"), 0, 0), "{r}");
-    assert_eq!(told(fake), result);
-}
+    /// The user agrees; what the model reads then.
+    fn yes(&self) -> Value {
+        self.fake.replies(vec![text("Gut.")]);
+        yes(&self.core);
+        self.told()
+    }
 
-#[test]
-fn what_was_changed_after_the_question_about_all_stays() {
-    let (core, fake, _) = call("list_clear", json!({"list": "Einkauf"}), &[item("l1", "Einkauf", "Milch"), item("l2", "Einkauf", "Brot")]);
-    keep(&fake, &[item("l1", "Einkauf", "Milch 2 Liter"), item("l2", "Einkauf", "Brot")]);
-    yes(&core);
-    assert_eq!((ids(&fake), told(&fake)), (vec!["l1".to_string()], json!({"ok": true, "list": "Einkauf", "deleted": 1, "left": 1})));
-    // the list has another name by now
-    let (core, fake, _) = call("list_clear", json!({"list": "Einkauf"}), &[item("l1", "Einkauf", "Milch")]);
-    keep(&fake, &[item("l1", "Wocheneinkauf", "Milch")]);
-    yes(&core);
-    assert_eq!((ids(&fake).len(), told(&fake)), (1, json!({"ok": false, "error": "not_found", "lists": [{"list": "Wocheneinkauf"}]})));
-}
-
-#[test]
-fn an_entry_is_asked_about_with_its_whole_name_and_its_list() {
-    let entries = [item("l1", "Einkaufsliste", "Hafermilch"), item("l2", "Baumarkt", "Schrauben"), ticked(item("l3", "Einkaufsliste", "Milch"))];
-    for args in [json!({"item": "milch"}), json!({"item": "milch", "list": "Einkaufsliste"}), json!({"item": "milch", "list": "einkauf"})] {
-        let (core, fake, r) = call("list_remove", args, &entries);
-        asks(&r, json!({"item": "Hafermilch", "list": "Einkaufsliste"}));
-        yes(&core);
-        assert_eq!((ids(&fake), &told(&fake)["ok"]), (vec!["l2".to_string(), "l3".to_string()], &json!(true)));
+    fn told(&self) -> Value {
+        told(&self.fake)
     }
 }
 
 #[test]
-fn the_yes_deletes_the_entry_of_the_question_or_none() {
-    let asked_about = || item("l1", "Einkauf", "Hafermilch");
-    for (then, left) in [
-        (vec![asked_about(), item("l2", "Einkauf", "Milch")], vec!["l2"]),
-        (vec![item("l2", "Einkauf", "Milch")], vec!["l2"]),
-        (vec![item("l1", "Einkauf", "Hafermilch 2 Liter")], vec!["l1"]),
-        // on another list now, or ticked off
-        (vec![item("l1", "Drogerie", "Hafermilch")], vec!["l1"]),
-        (vec![ticked(asked_about())], vec!["l1"]),
-    ] {
-        let (core, fake, _) = call("list_remove", json!({"item": "milch"}), &[asked_about()]);
-        keep(&fake, &then);
-        yes(&core);
-        assert_eq!(ids(&fake), left, "{then:?}");
-        if left.len() == then.len() {
-            assert_eq!(told(&fake)["error"], "not_found", "{then:?}");
-        }
+fn an_item_is_asked_about_with_its_whole_name() {
+    let room = call(&SHOPPING, "list_delete_items", |ws| json!({"ids": [item_id(ws, "Hafermilch").1]}));
+    room.asks(json!({"ids": [item_id(&room.ws, "Hafermilch").1], "count": 1, "items": ["Hafermilch"]}));
+    assert_eq!(room.yes(), json!({"ok": true, "deleted": 1, "items": ["Hafermilch"]}));
+    assert_eq!(titles(&room.ws), ["Brot", "Schrauben"]);
+}
+
+type Change = fn(&mut Edit, &str) -> Result<()>;
+
+/// What happens to the item while the question is open, and what the model reads after the yes.
+#[test]
+fn the_yes_deletes_the_item_of_the_question_or_none() {
+    let cases: [(Change, &str); 5] = [
+        (|e, id| item::delete(e, &[id], true).map(drop), "not_found"),
+        (|e, id| item::update(e, id, |content| content.title = "Hafermilch, 2 Liter".into()), "changed"),
+        (|e, id| item::complete(e, id).map(drop), "changed"),
+        (|e, id| item::create(e, Target::Item(id), &Content { title: "Bio".into(), ..Content::default() }).map(drop), "changed"),
+        (
+            |e, id| {
+                let other = list_called(e, "Baumarkt")?.id;
+                item::move_to(e, id, Target::AboveSections(&other))
+            },
+            "changed",
+        ),
+    ];
+    for (change, error) in cases {
+        let room = call(&SHOPPING, "list_delete_items", |ws| json!({"ids": [item_id(ws, "Hafermilch").1]}));
+        let id = item_id(&room.ws, "Hafermilch").0;
+        by_hand(&room.ws, |e| {
+            change(e, &id)?;
+            // another one that fits the words better changes nothing
+            put(e, "Einkaufsliste", "Milch")
+        });
+        let before = titles(&room.ws);
+        assert_eq!(room.yes(), json!({"ok": false, "error": error}));
+        assert_eq!(titles(&room.ws), before);
     }
 }
 
 #[test]
-fn when_no_entry_or_several_fit_the_model_gets_the_ones_there_are() {
-    let entries = [item("l1", "Einkauf", "Milch"), item("l2", "Drogerie", "Milch"), item("l3", "Einkauf", "Brot"), item("l4", "Einkauf", "Brot")];
-    let (core, fake, r) = call("list_remove", json!({"item": "Milch"}), &entries);
-    let choices = json!([{"item": "Milch", "list": "Einkauf"}, {"item": "Milch", "list": "Drogerie"}]);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "ambiguous", "choices": choices}));
-    let (_, _, r) = call("list_remove", choices[1].clone(), &entries);
-    asks(&r, choices[1].clone());
-    // twice the same on one list: one of them
-    let (core, fake, r) = call("list_remove", json!({"item": "Brot"}), &entries);
-    asks(&r, json!({"item": "Brot", "list": "Einkauf"}));
-    yes(&core);
-    assert_eq!(ids(&fake), ["l1", "l2", "l4"]);
-    // not on this list, and no such list
-    let (core, fake, r) = call("list_remove", json!({"item": "Brot", "list": "Drogerie"}), &entries);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "not_found", "items": [{"item": "Milch", "list": "Drogerie"}]}));
-    let (core, fake, r) = call("list_remove", json!({"item": "Brot", "list": "Garten"}), &entries);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "not_found", "lists": [{"list": "Einkauf"}, {"list": "Drogerie"}]}));
-}
-
-#[test]
-fn emptying_a_list_names_the_real_one_says_how_many_and_spares_a_later_entry() {
-    let entries = [item("l1", "Einkaufsliste", "Milch"), ticked(item("l2", "Einkaufsliste", "Brot")), item("l3", "Baumarkt", "Schrauben")];
+fn emptying_a_list_names_the_real_one_says_how_many_and_spares_a_later_item() {
     for said in ["Einkaufsliste", "einkauf"] {
-        let (core, fake, r) = call("list_clear", json!({"list": said}), &entries);
-        // what is ticked off goes too, so it counts
-        asks(&r, json!({"list": "Einkaufsliste", "count": 2}));
-        fake.0.lock().unwrap().entries.push(item("l4", "Einkaufsliste", "Eier"));
-        yes(&core);
-        assert_eq!(ids(&fake), ["l3", "l4"], "{said}");
-        assert_eq!(told(&fake), json!({"ok": true, "list": "Einkaufsliste", "deleted": 2, "left": 1}));
+        let room = call(&SHOPPING, "list_delete_items", |ws| {
+            // what is ticked off goes too, so it counts
+            let bread = item_id(ws, "Brot").0;
+            by_hand(ws, |e| item::complete(e, &bread).map(drop));
+            json!({"list": said})
+        });
+        room.asks(json!({"list": "Einkaufsliste", "count": 2, "items": ["Hafermilch", "Brot"]}));
+        by_hand(&room.ws, |e| put(e, "Einkaufsliste", "Eier"));
+        assert_eq!(room.yes(), json!({"ok": true, "list": "Einkaufsliste", "deleted": 2, "items": ["Hafermilch", "Brot"]}), "{said}");
+        assert_eq!(titles(&room.ws), ["Eier", "Schrauben"]);
     }
-    // an entry that is on another list now stays
-    let (core, fake, _) = call("list_clear", json!({"list": "Einkaufsliste"}), &entries);
-    keep(&fake, &[item("l1", "Baumarkt", "Milch"), entries[1].clone()]);
-    yes(&core);
-    assert_eq!((ids(&fake), &told(&fake)["deleted"]), (vec!["l1".to_string()], &json!(1)));
+    // an item that has changed since then stays, and the model can say so
+    let room = call(&SHOPPING, "list_delete_items", |_| json!({"list": "Einkaufsliste"}));
+    let bread = item_id(&room.ws, "Brot").0;
+    by_hand(&room.ws, |e| item::update(e, &bread, |content| content.title = "Vollkornbrot".into()));
+    let told = room.yes();
+    assert_eq!((&told["deleted"], &told["changed_meanwhile"]), (&json!(1), &json!(1)), "{told}");
+    assert_eq!(titles(&room.ws), ["Vollkornbrot", "Schrauben"]);
 }
 
 #[test]
-fn nobody_is_asked_about_a_list_that_does_not_exist_or_could_be_two() {
-    let entries = [item("l1", "Einkauf Rewe", "Milch"), item("l2", "Einkauf Netto", "Brot")];
-    let lists = json!([{"list": "Einkauf Rewe"}, {"list": "Einkauf Netto"}]);
-    let (core, fake, r) = call("list_clear", json!({"list": "Garten"}), &entries);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "not_found", "lists": lists}));
-    let (core, fake, r) = call("list_clear", json!({"list": "Einkauf"}), &entries);
-    tells(&core, &fake, &r, json!({"ok": false, "error": "ambiguous", "choices": lists}));
-    let (_, _, r) = call("list_clear", lists[1].clone(), &entries);
-    asks(&r, json!({"list": "Einkauf Netto", "count": 1}));
+fn a_whole_list_goes_only_as_the_question_said() {
+    let room = call(&SHOPPING, "list_delete", |_| json!({"list": "einkauf"}));
+    room.asks(json!({"list": "Einkaufsliste", "count": 2}));
+    assert_eq!(room.yes(), json!({"ok": true, "list": "Einkaufsliste", "deleted": 2}));
+    assert_eq!(titles(&room.ws), ["Schrauben"]);
+    let room = call(&SHOPPING, "list_delete", |_| json!({"list": "einkauf"}));
+    by_hand(&room.ws, |e| put(e, "Einkaufsliste", "Eier"));
+    assert_eq!(room.yes(), json!({"ok": false, "error": "changed"}));
+    assert_eq!(titles(&room.ws), ["Hafermilch", "Brot", "Eier", "Schrauben"]);
+}
+
+/// Nobody is asked, nothing is done, and the model reads what there is instead.
+#[test]
+fn nobody_is_asked_about_what_does_not_exist_or_could_be_two() {
+    let lists: [(&str, &[&str]); 2] = [("Einkauf Rewe", &["Milch"]), ("Einkauf Netto", &["Brot"])];
+    let names = json!(["Einkauf Rewe", "Einkauf Netto"]);
+    for (args, result) in [
+        (json!({"list": "Garten"}), json!({"ok": false, "error": "not_found", "at": "list", "value": "Garten", "lists": names})),
+        (json!({"list": "Einkauf"}), json!({"ok": false, "error": "ambiguous", "at": "list", "choices": names})),
+        (json!({"ids": ["zzzz"]}), json!({"ok": false, "error": "not_found", "at": "ids[0]", "value": "zzzz"})),
+        (json!({"list": "Einkauf Rewe", "only_done": true}), json!({"ok": true, "deleted": 0})),
+    ] {
+        let room = call(&lists, "list_delete_items", |_| args);
+        assert_eq!((&room.asked["kind"], room.asked["done"].as_array().map(Vec::len), open(&room.core).len()), (&json!("answer"), Some(0), 0), "{}", room.asked);
+        assert_eq!(room.told(), result);
+    }
+    let room = call(&lists, "list_delete_items", |_| json!({"list": "Einkauf Netto"}));
+    room.asks(json!({"list": "Einkauf Netto", "count": 1, "items": ["Brot"]}));
 }

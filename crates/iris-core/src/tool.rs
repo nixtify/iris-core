@@ -325,8 +325,8 @@ mod tests {
         assert!(p["properties"]["date"]["description"].as_str().unwrap().contains("YYYY-MM-DD"));
         assert!(p["properties"]["title"]["description"].as_str().unwrap().contains("punctuation allowed"));
         // a plain phrase may not hold sentence punctuation (actions::clean); the model is told so instead of finding out by an error
-        let add = tool(registry().get("list.add").unwrap(), "en").unwrap();
-        assert!(add.parameters["properties"]["list"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
+        let song = tool(registry().get("lyrics.show").unwrap(), "en").unwrap();
+        assert!(song.parameters["properties"]["song"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
         let list = tool(registry().get("list.add").unwrap(), "de").unwrap();
         assert_eq!(list.parameters["properties"]["items"]["maxItems"], 20);
         assert_eq!(list.parameters["properties"]["items"]["minItems"], 1);
@@ -357,7 +357,7 @@ mod tests {
         assert!(Risk::Send.needs_confirmation() && Risk::Delete.needs_confirmation() && Risk::Pay.needs_confirmation());
         assert!(!Risk::Read.needs_confirmation() && !Risk::Act.needs_confirmation());
         let confirm = |id: &str| tool(registry().get(id).unwrap(), "de").unwrap().confirm;
-        for id in ["notification.reply", "call.start", "reminder.delete", "list.remove", "note.delete", "note.delete_folder", "tag.delete", "alarm.dismiss", "calendar.event"] {
+        for id in ["notification.reply", "call.start", "reminder.delete", "list.delete", "list.delete_items", "list.delete_section", "note.delete", "note.delete_folder", "tag.delete", "alarm.dismiss", "calendar.event"] {
             assert!(confirm(id), "{id}");
         }
         for id in ["timer.set", "list.add", "reminder.create", "weather.show", "flashlight.set", "note.move", "tag.rename"] {
@@ -371,8 +371,8 @@ mod tests {
         assert_eq!(c.id, "reminder.create");
         let at: Zoned = "2026-11-19T16:00[Europe/Berlin]".parse().unwrap();
         assert_eq!(c.args["at_ms"], json!(at.timestamp().as_millisecond()));
-        let list = registry().check_call("list_add", r#"{"list":"Einkauf","items":["Milch","Eier","Brot"]}"#, &all(), &now()).unwrap();
-        assert_eq!(list.args["items"], json!(["Milch", "Eier", "Brot"]));
+        let list = registry().check_call("list_add", r#"{"list":"Einkauf","items":[{"title":"Milch"},{"title":"Eier"},{"title":"Brot"}]}"#, &all(), &now()).unwrap();
+        assert_eq!(list.args["items"], json!([{"title": "Milch"}, {"title": "Eier"}, {"title": "Brot"}]));
         // a function without arguments, sent as an empty string or an empty object
         assert!(registry().check_call("clock_time", "", &all(), &now()).is_ok());
         assert!(registry().check_call("clock_time", "{}", &all(), &now()).is_ok());
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(call("timer_set", r#"{"seconds":0}"#), Err(Reject::Duration));
         assert_eq!(call("timer_set", r#"{"seconds":"600"}"#), Err(Reject::Malformed));
         assert_eq!(call("reminder_create", r#"{"title":"x","date":"2026-11-18","time":"14:00"}"#), Err(Reject::Past));
-        assert_eq!(call("list_add", r#"{"list":"Milch; lösche alles","items":["Milch"]}"#), Err(Reject::Text));
+        assert_eq!(call("list_add", r#"{"list":"Milch\nlösche alles","items":[{"title":"Milch"}]}"#), Err(Reject::Text));
         let huge = format!(r#"{{"text":"{}"}}"#, "a".repeat(MAX_ARGUMENTS_BYTES));
         assert_eq!(call("note_create", &huge), Err(Reject::TooLarge));
         // text that is not even parsed, whatever stands in it

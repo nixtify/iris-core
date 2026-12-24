@@ -11,7 +11,7 @@ move was checked, and what stays on the Android side on purpose.
 |---|---|---|
 | Timers | set, named, until a clock time, step by step with a name, ask, cancel, several | Kotlin storm test round 6, end-to-end test |
 | Reminders | one sentence or guided (time first), title extraction, lists, next, today, move, snooze, delete, repetition, destination Iris / task list / calendar | rounds 3, 11 |
-| Lists | named by content, several entries, "und noch …", guided with "Noch etwas?", read (one list, all lists), tick, remove, empty (asks), today's entries | rounds 1, 2, 4, 9, 10 |
+| Lists | named by content, several entries, "und noch …", guided with "Noch etwas?", read (one list, all lists), tick, remove (several: asks), empty (asks), today's entries; kept in the workspace | rounds 1, 2, 4, 9, 10, crates/iris-cli/tests/list_places.rs |
 | Notes | add (all phrasings), guided, read (the latest 20), delete one or all (asks); kept in the workspace, a new one in the inbox | rounds 5, 12, crates/iris-cli/tests/undo_workspace.rs |
 | Alarms | set (bare hour as said), repeating (daily, weekdays, weekly), next, list, dismiss the next (asks first), honest about receipts | specs/alarm.spec, specs/device.spec |
 | Time and date | spoken | specs/clock.spec |

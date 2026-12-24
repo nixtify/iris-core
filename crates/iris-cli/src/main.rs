@@ -2,8 +2,8 @@
 //! `iris spec <files>` runs conversation specs.
 //! `iris eval <name|all>` measures the agent against recorded model answers (evals/README.md).
 //! `iris tools [--lang de]` prints the actions as tools: name, description, argument schema, risk.
-//! `--db <file>` (or IRIS_DB) keeps everything between runs: reminders, timers and lists in this SQLite file, notes in the
-//! directory `<file>.workspace` beside it. Notes that an older version left in the file move there at the start; when that
+//! `--db <file>` (or IRIS_DB) keeps everything between runs: reminders and timers in this SQLite file, notes and lists in the
+//! directory `<file>.workspace` beside it. Notes and lists that an older version left in the file move there at the start; when that
 //! fails, the program ends with a message and the file stays as it is. Without `--db` nothing is kept.
 //! `--brain <dir>` (or IRIS_BRAIN_DIR) plugs in the trained network: a directory with brain.onnx, meta.txt, pieces.tsv.
 

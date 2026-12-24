@@ -4,7 +4,7 @@
 
 use iris_cli::{FakeHost, Session};
 use iris_core::actions::{registry, Checked};
-use iris_core::{Host, StepId};
+use iris_core::{Card, Host, StepId};
 use iris_store::notes;
 use iris_store::short::Ids;
 use iris_store::tags;
@@ -60,6 +60,16 @@ impl Room {
         self.does(&checked)
     }
 
+    /// The card of such a call: its title, and what it draws, each as (title, open).
+    pub fn drawn(&mut self, action: &str, args: Value) -> Option<(String, Vec<(String, bool)>)> {
+        let checked = self.checked(action, args);
+        let step = self.step();
+        match self.s.engine.within(step, |engine| engine.execute_checked(&checked, "de", true)).card? {
+            Card::Entries { title, items } => Some((title, items.into_iter().map(|item| (item.title, item.pending)).collect())),
+            Card::Timer { .. } => None,
+        }
+    }
+
     /// Looks up what a call is about, before the question; what the model gets when there is nothing to ask.
     pub fn asks(&mut self, action: &str, args: Value) -> Result<Checked, Value> {
         let checked = self.checked(action, args);
@@ -91,6 +101,17 @@ impl Room {
             Ok(Ids::of(r, Table::Note)?.short(&note.id).to_string())
         };
         self.ws.try_read(id).unwrap()
+    }
+
+    /// What the model calls the item.
+    pub fn item(&self, title: &str) -> String {
+        let item = iris_cli::lists::all(&self.ws).into_iter().find(|item| item.line.item.content.title == title).unwrap_or_else(|| panic!("no item {title}"));
+        self.ws.try_read(|r| Ok(Ids::of(r, Table::Task)?.short(&item.line.item.id).to_string())).unwrap()
+    }
+
+    /// The items of all lists, each as (list, title, open).
+    pub fn items(&self) -> Vec<(String, String, bool)> {
+        iris_cli::lists::all(&self.ws).into_iter().map(|item| (item.list, item.line.item.content.title, item.line.item.completed_at.is_none())).collect()
     }
 
     pub fn rename_tag(&mut self, step: StepId, tag: &str, name: &str) {

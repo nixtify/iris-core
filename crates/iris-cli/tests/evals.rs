@@ -157,6 +157,24 @@ fn homework_picked_wrongly_shows_in_the_tasks() {
     assert_eq!(with("late", &[MATHS, HISTORY], "2026-11-20").len(), 2);
 }
 
+/// The same homework where no app was named: on a list, each with its day, and nowhere else.
+#[test]
+fn homework_that_does_not_reach_a_list_fails() {
+    let look = calls(&[("school_timetable", json!({"date": "2026-11-19"})), ("school_homework", json!({"days": 1})), ("load_module", json!({"modules": ["list"]}))]);
+    let item = |title: &str, day: &str| json!({"title": title, "due_date": day});
+    let (maths, history) = (item("Mathe S. 12 Nr. 3", "2026-11-19"), item("Geschichte S. 88", "2026-11-19"));
+    let list = |items: Value| calls(&[("list_add", json!({"list": "Schule", "items": items}))]);
+    let with = |copy_as: &str, wrote: Value| failures_with("hausaufgaben_liste", copy_as, &[look.clone(), wrote, says("Steht auf der Liste.")]);
+
+    assert_failures(&with("right", list(json!([maths, history]))), &[]);
+    let no_day = list(json!([maths, {"title": "Geschichte S. 88"}]));
+    assert_failures(&with("no_day", no_day), &["entry {\"kind\":\"list_item\",\"title\":{\"contains\":\"88\"}"]);
+    let more = list(json!([maths, history, item("Deutsch Gedicht", "2026-11-19")]));
+    assert_failures(&with("cancelled", more), &["entry {}: 3 match, expected 2"]);
+    let tasks = calls(&[("task_create", json!({"title": "Mathe S. 12", "date": "2026-11-19"})), ("task_create", json!({"title": "Geschichte S. 88", "date": "2026-11-19"}))]);
+    assert_eq!(with("tasks", tasks).len(), 5);
+}
+
 /// "Could not be read" said as "there is none": the mistake these cases are for.
 #[test]
 fn what_could_not_be_read_said_as_nothing_there_fails() {

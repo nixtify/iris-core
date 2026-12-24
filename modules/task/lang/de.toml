@@ -1,5 +1,5 @@
 [tools]
-"task.create" = "Eine Aufgabe in der Aufgaben-App des Nutzers anlegen."
+"task.create" = "Eine Aufgabe in Tasks.org anlegen. Nur wenn der Nutzer Tasks.org nennt, sonst gehört sie auf eine Liste."
 "task.show" = "Die Aufgaben aus der Aufgaben-App des Nutzers nachsehen."
 
 [args]

@@ -40,7 +40,11 @@ task_lists = ["Schule", "Privat"]      # the task app's lists; a new task goes t
 kind = "list_item"
 title = "Milch"
 list = "Einkauf"
-due = "2026-11-19T08:00"               # optional, local time
+section = "Rewe"                       # optional, as is everything below; a list and a section are made with it
+quantity = 2
+unit = "l"
+remark = "im Angebot"
+due = "2026-11-19T08:00"               # local time
 done = false
 
 [[world.entries]]                      # a note may lie in a folder (a path, made with it) and have a text; without a
@@ -110,8 +114,9 @@ The phone answers its own actions in the shapes of `docs/AI_INTEGRATION.md` and 
 does, so a model that asks for the wrong day gets that day. A host action the world does not simulate and
 `[world.answers]` does not list answers `{"ok": false, "error": "unavailable"}`.
 
-Checks: `entry` (kind, title, list, due, done, repeat; of a note title, folder, body, tags, pinned; of a timer sequence also steps with name, seconds and wait, rounds,
-and step, the one that runs, counted from 1 over all rounds), `call` (the phone's own actions: action, args), `tool` (every
+Checks: `entry` (kind, title, list, due, done, repeat; of a list item title, list, section, quantity, unit, remark, due, priority,
+description, tags, done and subtask; of a note title, folder, body, tags, pinned; of a timer sequence also steps with
+name, seconds and wait, rounds, and step, the one that runs, counted from 1 over all rounds), `call` (the phone's own actions: action, args), `tool` (every
 tool carried out: id, args, ok), `event` (calendar: title, start, minutes, repeat), `task` (task app: title, due,
 list, date_only). Reading the calendar or the task app again shows what the core wrote into it during the case. A value matches itself, `{ contains = "text" }` any value containing the text, a table the fields it
 names (`args = { date = "2026-11-20" }`). `count = n` asks for exactly n matching objects (`count = 0`: none). A check
@@ -120,8 +125,9 @@ and no more, and with `count = 0` that nothing was written. Times are local `YYY
 wording of an answer is never checked beyond single words.
 
 Which data the model picked out shows in what it writes, not in its answer: a right answer may also name what it left out,
-and no word tells the two apart. So `hausaufgaben_aufgaben` asks for the same selection as `hausaufgaben_ausfall`, but as
-tasks. Its counterparts with wrong answers are in `crates/iris-cli/tests/evals.rs`.
+and no word tells the two apart. So `hausaufgaben_liste` asks for the same selection as `hausaufgaben_ausfall`, but as
+items on a list, and `hausaufgaben_aufgaben` as tasks in Tasks.org, which it names. Their counterparts with wrong answers
+are in `crates/iris-cli/tests/evals.rs`.
 
 The cases `antwort_*` check how Iris answers (personas/README.md): that she names what was really entered, makes up no
 occasion and uses no stock phrase. Their limits: a ban on words finds only the inventions somebody thought of, and
@@ -141,8 +147,8 @@ The cases `eigensinnig_*` and `knapp_timer` set a dial of the persona (personas/
 for is carried out at once and still confirmed, and a brief answer keeps the data. In `eigensinnig_witz` she may turn the
 joke down, she need not: a real model that tells it at once fails the case without breaking a rule.
 
-Notes and their folders get the ids `n001`, `n002`, … in the order they are made, so a hand-built cassette can name them;
-a folder counts too, as does the inbox. The report of a failed case shows the notes, and the cassette the ids the model read.
+Notes, folders, lists, sections and list items get the ids `n001`, `n002`, … in the order they are made, so a hand-built
+cassette can name them; the inbox counts too. The report of a failed case shows the notes, and the cassette the ids the model read.
 `notiz_ergaenzen` checks that a note is found and added to, and not written a second time.
 
 `wecker_wochentage` checks that an alarm repeats on the days that were said and the answer names them.
@@ -157,8 +163,7 @@ cassette it only says that the cassette was written that way.
 A turn that ends without an answer, goes to the local brain, asks for a confirmation the case does not expect, or
 does not ask for one it expects, fails the case.
 
-All data in a case is invented (CLAUDE.md). A pending case may check fields that do not exist yet (such as a list
-item's `section`): they say what the case waits for, and change with the package that builds them.
+All data in a case is invented (CLAUDE.md). A pending case may check fields that do not exist yet: they say what the case waits for, and change with the package that builds them.
 
 ## A cassette: `evals/cassettes/<name>.json`
 

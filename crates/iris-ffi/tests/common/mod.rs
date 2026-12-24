@@ -1,7 +1,11 @@
 //! The fake phone and the fake model of the agent tests. The sentences are invented examples.
 #![allow(dead_code)]
 
-use iris_ffi::{Http, HttpRequest, HttpResponse, HttpSink, IrisCore, Phone};
+use iris_ffi::{Http, HttpRequest, HttpResponse, HttpSink, IrisCore, Phone, Workspace};
+use iris_store::lists::{contents, item, list, Content, Sort, Target};
+use iris_store::refusal::Result;
+use iris_store::short::Ids;
+use iris_store::workspace::{Edit, Origin, Table};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -254,6 +258,58 @@ impl Http for Fake {
         }
         HttpResponse { status, headers: Vec::new(), body: Vec::new() }
     }
+}
+
+/// Gives the core a workspace with these lists and items on them.
+pub fn with_lists(core: &IrisCore, lists: &[(&str, &[&str])]) -> Arc<Workspace> {
+    let ws = Workspace::over(iris_store::Workspace::in_memory().unwrap().with_clock(|| NOW));
+    by_hand(&ws, |e| {
+        for (name, titles) in lists {
+            let id = list::create(e, name, "", Sort::default())?;
+            for title in *titles {
+                item::create(e, Target::AboveSections(&id), &Content { title: title.to_string(), ..Content::default() })?;
+            }
+        }
+        Ok(())
+    });
+    core.set_workspace(ws.clone());
+    ws
+}
+
+/// The person changes something on the screen.
+pub fn by_hand(ws: &Workspace, change: impl FnOnce(&mut Edit) -> Result<()>) {
+    let store = ws.store();
+    let step = store.begin_step(Origin::User, None, "").unwrap();
+    store.try_edit(&step, change).unwrap();
+    store.end_step(&step).unwrap();
+}
+
+/// What is open on the lists, as (list, section, title), in the order a person sees.
+pub fn items(ws: &Workspace) -> Vec<(String, String, String)> {
+    let all = ws.store().try_read(|r| {
+        let mut all = Vec::new();
+        for list in list::all(r)? {
+            let listing = contents(r, &list.id, &jiff::tz::TimeZone::UTC, None)?;
+            let blocks = std::iter::once((String::new(), listing.items)).chain(listing.sections.into_iter().map(|(section, lines)| (section.name, lines)));
+            for (section, lines) in blocks {
+                let open = lines.into_iter().filter(|line| line.item.completed_at.is_none());
+                all.extend(open.map(|line| (list.name.clone(), section.clone(), line.item.content.title)));
+            }
+        }
+        Ok(all)
+    });
+    all.unwrap()
+}
+
+/// The id of the item called `title` in the store, and what the model calls it.
+pub fn item_id(ws: &Workspace, title: &str) -> (String, String) {
+    let found = ws.store().try_read(|r| {
+        let hit = iris_store::lists::hits(r, title)?.first.into_iter().find(|hit| hit.row.content.title == title);
+        let id = hit.unwrap_or_else(|| panic!("no item {title}")).row.id;
+        let short = Ids::of(r, Table::Task)?.short(&id).to_string();
+        Ok((id, short))
+    });
+    found.unwrap()
 }
 
 /// A notification that can be answered.
