@@ -24,7 +24,7 @@ fn a_hit_shows_where_the_words_are() {
     assert_eq!(shown(&f, "milch"), [pair("[Milch]reis", ""), pair("Einkauf", "Hafer[milch] und Käse")]);
     assert_eq!(shown(&f, "kase einkauf"), [pair("[Einkauf]", "Hafermilch und [Käse]")]);
     assert_eq!(shown(&f, "käse hafer"), [pair("Einkauf", "[Hafer]milch und [Käse]")]);
-    assert_eq!(f.look(|r| hits(r, "zoo")), crate::search::Hits { first: Vec::new(), total: 0 });
+    assert_eq!(f.look(|r| hits(r, "zoo")), crate::search::Hits { first: Vec::new(), total: 0, left_out: Vec::new() });
     assert_eq!(refusal(f.ws.try_read(|r| hits(r, " "))), Refusal::invalid("query"));
 }
 
@@ -48,14 +48,31 @@ fn both_spellings_are_marked() {
     assert_eq!(shown(&f, "WASSERSTRASSE"), [pair("Abholen", "in der [Wasserstraße] 5")]);
 }
 
-/// They are found in titles only, so that is where they are marked.
 #[test]
-fn short_words_are_marked_in_titles() {
+fn short_words_are_marked_where_they_count() {
     let f = fixture();
     f.note(None, "Ölwechsel", "Öl beim TÜV");
     assert_eq!(shown(&f, "ö"), [pair("[Ö]lwechsel", "")]);
     assert_eq!(shown(&f, "öl"), [pair("[Öl]wechsel", "")]);
-    assert_eq!(shown(&f, "öl tüv"), [pair("[Öl]wechsel", "Öl beim [TÜV]")]);
+    assert_eq!(shown(&f, "öl tüv"), [pair("[Öl]wechsel", "[Öl] beim [TÜV]")]);
+    // the line is around the longer word, and "am" within a word is no hit
+    f.note(None, "Termine", "Kamera abholen am Samstag, zum Arzt am Montag");
+    assert_eq!(shown(&f, "am arzt"), [pair("Termine", "Kamera abholen [am] Samstag, zum [Arzt] [am] Montag")]);
+    assert_eq!(shown(&f, "termine am"), [pair("[Termine]", "Kamera abholen [am] Samstag, zum Arzt [am] Montag")]);
+}
+
+#[test]
+fn a_search_without_the_short_words_says_so_and_marks_none() {
+    let f = fixture();
+    f.note(None, "Termine am See", "Arzt am Montag um 9");
+    let found = |query: &str| f.look(|r| hits(r, query));
+    assert_eq!((found("arzt am montag").total, found("arzt am montag").left_out), (1, Vec::new()));
+    assert_eq!((found("arzt Ab montag 8").total, found("arzt Ab montag 8").left_out), (1, vec!["Ab".to_string(), "8".into()]));
+    // one of them is missing, so none counted
+    assert_eq!(shown(&f, "arzt am 8"), [pair("Termine am See", "[Arzt] am Montag um 9")]);
+    // nothing was found without them either
+    assert_eq!(found("zahnarzt am"), crate::search::Hits { first: Vec::new(), total: 0, left_out: Vec::new() });
+    assert_eq!(found("ab"), crate::search::Hits { first: Vec::new(), total: 0, left_out: Vec::new() });
 }
 
 #[test]

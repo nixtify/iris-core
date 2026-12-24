@@ -27,7 +27,7 @@ fn finds_parts_of_words_in_all_lists_and_texts() {
 
 /// Rule V5: the index knows no words under three characters.
 #[test]
-fn short_words_are_found_in_titles() {
+fn short_words_alone_are_found_in_titles() {
     let f = fixture();
     let list = f.list("Einkauf");
     add(&f, &list, "Käse", "Öl", "Öl");
@@ -35,6 +35,20 @@ fn short_words_are_found_in_titles() {
     assert_eq!(found(&f, "Ä"), ["Käse"]);
     assert_eq!(found(&f, "ö"), ["Öl"]);
     assert_eq!(found(&f, "öl"), ["Öl"]);
+}
+
+#[test]
+fn short_words_beside_a_longer_one_are_found_in_both_texts() {
+    let f = fixture();
+    let list = f.list("Einkauf");
+    add(&f, &list, "Mehl", "2 kg", "am Montag");
+    add(&f, &list, "Mehl", "500 g", "Kamera");
+    for query in ["2 kg mehl", "mehl am", "am 2 mehl"] {
+        let hits = f.look(|r| hits(r, query));
+        assert_eq!((hits.total, hits.first[0].row.content.description.as_str(), hits.left_out.len()), (1, "2 kg", 0), "{query}");
+    }
+    let without = f.look(|r| hits(r, "mehl 3 kg"));
+    assert_eq!((without.total, without.left_out), (2, vec!["3".to_string(), "kg".into()]));
 }
 
 #[test]

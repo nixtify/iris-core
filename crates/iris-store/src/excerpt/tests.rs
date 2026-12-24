@@ -8,11 +8,12 @@ use crate::Workspace;
 /// The words marked with brackets.
 fn show(line: &str, words: &[&str]) -> String {
     let words: Vec<String> = words.iter().map(|word| fold_search(word)).collect();
+    let words: Vec<Sought> = words.iter().map(|word| Sought::anywhere(word)).collect();
     marked(line, &words).iter().map(|piece| if piece.hit { format!("[{}]", piece.text) } else { piece.text.clone() }).collect()
 }
 
 fn around(text: &str, word: &str) -> String {
-    show(&excerpt(text, &fold_search(word)).unwrap(), &[word])
+    show(&excerpt(text, Sought::anywhere(&fold_search(word))).unwrap(), &[word])
 }
 
 #[test]
@@ -70,11 +71,33 @@ fn a_text_without_spaces_is_cut_between_characters() {
 #[test]
 fn a_word_far_behind_is_found() {
     // the text is folded in steps: the word stands around the end of each
-    for before in (4_000..4_200).chain(8_100..8_300) {
+    for before in (100..500).chain(3_800..4_200).chain(7_800..8_100) {
         let text = format!("{}Wasserstraße", "ä".repeat(before));
-        assert_eq!(first(&text, "wasserstrasse"), Some(2 * before..text.len()));
+        assert_eq!(first(&text, Sought::anywhere("wasserstrasse")), Some(2 * before..text.len()));
     }
-    assert_eq!(first(&"a".repeat(10_000), "b"), None);
+    assert_eq!(first(&"a".repeat(10_000), Sought::anywhere("b")), None);
+}
+
+#[test]
+fn a_short_word_counts_where_a_word_or_a_number_begins() {
+    for (text, word, expected) in [
+        ("Kamera am Amt", "am", "Kamera [am] [Am]t"),
+        ("2kg Mehl, 12 kg", "kg", "2[kg] Mehl, 12 [kg]"),
+        ("12 um 2,5 und 22", "2", "12 um [2],5 und [2]2"),
+        ("(Öl) **öl** _ÖL_ Möl", "ol", "([Öl]) **[öl]** _[ÖL]_ Möl"),
+        ("12€ oder 3 €", "€", "12[€] oder 3 [€]"),
+        ("Do\u{ad}am a\u{301}m", "am", "Do\u{ad}am [a\u{301}m]"),
+    ] {
+        let marked: String = marked(text, &[Sought::beginning(word)]).iter().map(|piece| if piece.hit { format!("[{}]", piece.text) } else { piece.text.clone() }).collect();
+        assert_eq!(marked, expected);
+        assert!(Sought::beginning(word).is_in(text));
+    }
+    assert!(!Sought::beginning("am").is_in("Kamera, Programm"));
+    // far behind, after many places that do not count
+    for before in 4_000..4_010 {
+        let text = format!("{}{}", "Kam".repeat(before), " am");
+        assert_eq!(first(&text, Sought::beginning("am")), Some(text.len() - 2..text.len()));
+    }
 }
 
 /// Numbers that look random and are the same in every run.
@@ -104,15 +127,16 @@ fn pieces_make_up_the_line() {
     for _ in 0..3_000 {
         let text = dice.text(&SIGNS, 300);
         let words: Vec<String> = (0..2).map(|_| fold_search(&dice.text(&SIGNS, 3))).filter(|word| !word.is_empty()).collect();
-        for line in words.iter().filter_map(|word| excerpt(&text, word)).chain([text.clone()]) {
+        let words: Vec<Sought> = words.iter().map(|word| if dice.below(2) == 0 { Sought::anywhere(word) } else { Sought::beginning(word) }).collect();
+        for line in words.iter().filter_map(|word| excerpt(&text, *word)).chain([text.clone()]) {
             let pieces = marked(&line, &words);
             assert_eq!(pieces.iter().map(|piece| piece.text.as_str()).collect::<String>(), line, "{text:?} {words:?}");
             assert!(pieces.windows(2).all(|two| two[0].hit != two[1].hit) && pieces.iter().all(|piece| !piece.text.is_empty()));
         }
-        for word in &words {
+        for word in words {
             let Some(line) = excerpt(&text, word) else { continue };
             assert!(!line.contains(|c: char| c.is_control()) && line.chars().count() <= LENGTH, "{line:?}");
-            assert!(marked(&line, std::slice::from_ref(word)).iter().any(|piece| piece.hit), "{text:?} {word:?} {line:?}");
+            assert!(marked(&line, &[word]).iter().any(|piece| piece.hit), "{text:?} {word:?} {line:?}");
             shown += 1;
         }
     }
@@ -139,8 +163,8 @@ fn everything_the_index_marks_is_marked() {
         });
         let Some(theirs) = theirs.unwrap() else { continue };
         let word = fold_search(&word);
-        assert!(excerpt(&text, &word).is_some(), "{text:?} {word:?}");
-        let ours = marked(&text, &[word]);
+        assert!(excerpt(&text, Sought::anywhere(&word)).is_some(), "{text:?} {word:?}");
+        let ours = marked(&text, &[Sought::anywhere(&word)]);
         // the index has the text without what nobody sees
         let mut ours = ours.iter().flat_map(|piece| piece.text.chars().filter(|c| !is_invisible(*c)).map(|_| piece.hit));
         let mut inside = false;

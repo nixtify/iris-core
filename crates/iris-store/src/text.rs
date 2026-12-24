@@ -119,7 +119,12 @@ pub fn fold_name(name: &str) -> String {
 
 /// The form in which a search compares: like [`fold_name`], and without accents, so "kase" finds "Käse".
 pub fn fold_search(text: &str) -> String {
-    fold(text, |c| !matches!(c, '\u{300}'..='\u{36f}'))
+    fold(text, |c| !is_accent(c))
+}
+
+/// An accent as a character of its own, behind the letter it belongs to.
+pub(crate) fn is_accent(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36f}')
 }
 
 /// `counts` says which characters of the decomposed text stay.

@@ -31,8 +31,9 @@ fn the_note_changed_last_comes_first() {
     assert_eq!(found(&f, "milch"), ["a", "b"]);
 }
 
+/// Alone they would be in too many texts.
 #[test]
-fn short_words_are_found_in_titles() {
+fn short_words_alone_are_found_in_titles() {
     let f = fixture();
     f.note(None, "Ölwechsel", "TÜV");
     f.note(None, "Käse", "Öl");
@@ -40,6 +41,35 @@ fn short_words_are_found_in_titles() {
     assert_eq!(found(&f, "Ä"), ["Käse"]);
     assert_eq!(found(&f, "a\u{308}"), ["Käse"]);
     assert_eq!(found(&f, "öl tüv"), ["Ölwechsel"]);
+}
+
+#[test]
+fn short_words_beside_a_longer_one_are_found_in_texts() {
+    let f = fixture();
+    f.note(None, "Termine", "Arzt am Montag um 9, 2 kg Mehl mitnehmen");
+    f.note(None, "Praxis", "Kamera im Wartezimmer. Der Arzt hat montags zu, 20 Plätze, Programm mit Mehl");
+    for query in ["arzt am montag", "2 kg mehl", "2 KG Mehl", "um 9 arzt", "termine 9", "mehl 2 arzt am"] {
+        assert_eq!(found(&f, query), ["Termine"], "{query}");
+    }
+    // as it is typed there is always a hit
+    for end in 4.."arzt am montag".len() {
+        assert!(found(&f, &"arzt am montag"[..=end]).contains(&"Termine".to_string()), "{end}");
+    }
+}
+
+#[test]
+fn a_short_word_nothing_has_does_not_empty_the_search() {
+    let f = fixture();
+    f.note(None, "Zahnarzt", "Montag");
+    f.note(None, "Termine", "Arzt, Montag");
+    assert_eq!(found(&f, "arzt am montag"), ["Termine", "Zahnarzt"]);
+    // the one with the longer words in the title comes first here too
+    assert_eq!(found(&f, "arzt 8"), ["Zahnarzt", "Termine"]);
+    // as soon as one note has it, it counts
+    f.note(None, "Plan", "Arzt am Montag");
+    assert_eq!(found(&f, "arzt am montag"), ["Plan"]);
+    // a longer word still does
+    assert!(found(&f, "arzt am dienstag").is_empty());
 }
 
 #[test]
@@ -52,6 +82,38 @@ fn sharp_s_and_double_s_are_the_same() {
     assert_eq!(found(&f, "Strasse"), ["b", "a"]);
     assert_eq!(found(&f, "aß"), ["Spaß", "b"]);
     assert_eq!(found(&f, "SPASS"), ["Spaß"]);
+}
+
+/// "aß" has two characters, "ass" has three: the index has only one of them.
+#[test]
+fn a_word_that_is_short_in_one_spelling_is_found_beside_a_longer_one() {
+    let f = fixture();
+    f.note(None, "Sonntag", "Er aß Kuchen, iß mit");
+    f.note(None, "Montag", "Kuchen gebacken");
+    for query in ["er aß kuchen", "iß kuchen", "kuchen ass", "KUCHEN ISS", "aß iß kuchen", "sonntag aß"] {
+        assert_eq!(found(&f, query), ["Sonntag"], "{query}");
+    }
+    // like any other longer word it is not left out
+    f.note(None, "Dienstag", "Torte gebacken");
+    assert!(found(&f, "torte aß").is_empty());
+    assert_eq!(f.look(|r| hits(r, "er aß kuchen")).left_out, Vec::<String>::new());
+}
+
+/// Some keyboards and files write "ö" as an "o" and an accent behind it.
+#[test]
+fn an_accent_typed_by_itself_does_not_make_a_word_longer() {
+    let f = fixture();
+    f.note(None, "Einkauf", "Kuchen, Öl");
+    assert_eq!(found(&f, "kuchen o\u{308}l"), ["Einkauf"]);
+    assert_eq!(found(&f, "kuchen öl"), ["Einkauf"]);
+}
+
+#[test]
+fn a_short_word_in_the_text_ranks_behind_all_words_in_the_title() {
+    let f = fixture();
+    f.note(None, "Arzt am Montag", "");
+    f.note(None, "Arzt, Montag", "am Vormittag");
+    assert_eq!(found(&f, "arzt am montag"), ["Arzt am Montag", "Arzt, Montag"]);
 }
 
 #[test]
