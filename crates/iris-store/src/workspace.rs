@@ -6,6 +6,7 @@
 //! gets an [`Edit`] or a [`Reader`], never the connection, so it cannot write past the journal.
 
 mod check;
+mod direct;
 mod draft;
 mod edit;
 mod error;
@@ -100,13 +101,28 @@ impl Workspace {
     /// `f` must not call the workspace itself. A step with an open draft changes that and not the workspace: what it
     /// wrote here would stay after a no.
     pub fn edit<T>(&self, step: &str, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
+        self.change(step, false, f)
+    }
+
+    /// Like [`Workspace::edit`], for a change the person has not seen a preview of. When it is one that needs a preview,
+    /// nothing of it stays and the error is [`DraftFault::Needed`]: begin a draft and make the change there. That is so
+    /// when the step would have changed more than three rows that were there before it (`DRAFTS.md` says what counts),
+    /// or when `f` itself asks for a draft.
+    pub fn edit_directly<T>(&self, step: &str, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
+        self.change(step, true, f)
+    }
+
+    fn change<T>(&self, step: &str, directly: bool, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
         let now = (self.clock)();
         self.transact(|tx| {
             step::require_open(tx, step)?;
             draft::forbid(tx, step)?;
-            let mut edit = Edit::new(tx, step, now, self.copy);
+            let mut edit = Edit::new(tx, step, now, self.copy, directly);
             let out = f(&mut edit)?;
             edit.finish()?;
+            if directly && direct::changed(tx, step)? > direct::ROWS {
+                return Err(DraftFault::Needed.into());
+            }
             Ok(out)
         })
     }

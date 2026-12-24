@@ -6,6 +6,7 @@ mod changes;
 mod file;
 mod fault;
 mod land;
+mod merged;
 mod notice;
 mod record;
 mod scope;

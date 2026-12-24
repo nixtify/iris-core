@@ -128,6 +128,12 @@ yes = ["ja", "jo", "jep", "klar", "genau", "mach das", "ja bitte", "okay", "ok",
 no = ["nein", "nö", "ne", "nicht", "lieber nicht", "falsch"]
 done = ["nein", "nö", "das war's", "das wars", "das war alles", "reicht", "das reicht", "fertig", "nichts mehr", "nichts", "danke", "nein danke", "passt"]
 joiners = ["und"]
+# "alles außer Milch": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
+# `then` behind it ("alle Timer, nur die Nudeln nicht", "aber nicht die Milch")
+[dialog.exception]
+words = ["außer", "ausser", "bis auf", "ausgenommen", "mit ausnahme", "abgesehen von", "nur nicht", "alle anderen", "alle übrigen"]
+first = ["alle", "beide", "beiden", "alles", "allen", "sämtliche", "jede", "jeden", "jedes", "aber"]
+then = ["aber", "ohne", "nur", "nicht", "kein", "keine", "keinen", "behalte", "behalt", "behalten", "lass", "bleibt", "bleiben", "weiter", "weiterlaufen"]
 
 # what the speech recogniser makes of common words
 [[repair]]
@@ -181,6 +187,7 @@ cancelled = "Okay, abgebrochen."
 not_understood = "Das habe ich nicht verstanden."
 action_denied = "Dafür fehlt die Erlaubnis."
 action_unavailable = "Das geht auf diesem Gerät gerade nicht."
+exception = "Eine Ausnahme wie „außer“ verstehe ich ohne Online-KI nicht sicher. Ich habe nichts geändert."
 action_unclear = "Das ist nicht eindeutig. Ich habe nichts geändert."
 # a "not" in the request that may mean the opposite of it
 negation_unclear = "Ich bin nicht sicher, was ich nicht tun soll, und habe nichts geändert. Was soll ich machen?"

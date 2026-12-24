@@ -3,6 +3,8 @@
 mod back;
 mod conflicts;
 mod crash;
+mod direct;
+mod merged;
 mod random;
 mod scope;
 mod start;

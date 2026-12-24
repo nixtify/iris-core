@@ -6,7 +6,7 @@
 mod dismiss;
 
 use crate::data;
-use crate::denied::{about, answered, doubt, ruled_out, Does, UNSURE};
+use crate::denied::{about, answered, doubt, exception, ruled_out, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, HalfDay, Repeat, TimeError, TimeExpr};
@@ -77,6 +77,7 @@ impl Skill for Alarm {
             "off" => turn_off(cx),
             "next" => Some(next(cx)),
             UNSURE => answered(cx),
+            "dismiss" | "delete" if exception(cx, &[]).is_some() => exception(cx, &[]),
             "dismiss" | "delete" => {
                 if let Some(question) = not_clear(cx, Does::End) {
                     return Some(question);

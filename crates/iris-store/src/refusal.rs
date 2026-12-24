@@ -30,6 +30,8 @@ pub enum Refusal {
     Cycle { field: String, name: String },
     /// `name` cannot go because of these rows in it, counted by table.
     NotEmpty { field: String, name: String, content: BTreeMap<Table, usize> },
+    /// The text has a line, number `at` counted from 1, that is too long to be sent whole.
+    LongLine { field: String, at: usize },
     /// The value breaks a rule. For a name, `fault` may say which.
     Invalid { field: String, fault: Option<NameFault> },
 }
@@ -43,6 +45,7 @@ impl Refusal {
             Refusal::NameTaken { .. } => "name_taken",
             Refusal::Cycle { .. } => "cycle",
             Refusal::NotEmpty { .. } => "not_empty",
+            Refusal::LongLine { .. } => "long_line",
             Refusal::Invalid { .. } => "invalid",
         }
     }
@@ -54,6 +57,7 @@ impl Refusal {
             | Refusal::NameTaken { field, .. }
             | Refusal::Cycle { field, .. }
             | Refusal::NotEmpty { field, .. }
+            | Refusal::LongLine { field, .. }
             | Refusal::Invalid { field, .. } => field,
         }
     }
@@ -79,6 +83,7 @@ impl Refusal {
             | Refusal::NameTaken { field, .. }
             | Refusal::Cycle { field, .. }
             | Refusal::NotEmpty { field, .. }
+            | Refusal::LongLine { field, .. }
             | Refusal::Invalid { field, .. } => *field = format!("{place}.{field}"),
         }
         self
@@ -140,6 +145,11 @@ impl Workspace {
     /// workspace itself refuses, at the latest when `f` is done, comes out as one too.
     pub fn try_edit<T>(&self, step: &str, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
         carry(|aside| self.edit(step, |e| f(e).map_err(aside)))
+    }
+
+    /// [`Workspace::edit_directly`] for functions that refuse with a [`Refusal`].
+    pub fn try_edit_directly<T>(&self, step: &str, f: impl FnOnce(&mut Edit) -> Result<T>) -> Result<T> {
+        carry(|aside| self.edit_directly(step, |e| f(e).map_err(aside)))
     }
 
     /// [`Workspace::read`] for functions that refuse with a [`Refusal`].

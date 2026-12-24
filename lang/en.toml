@@ -116,6 +116,12 @@ yes = ["yes", "yeah", "yep", "sure", "ok", "okay", "do it", "right", "correct"]
 no = ["no", "nope", "do not", "wrong"]
 done = ["no", "nope", "that is all", "that's all", "that is it", "that's it", "done", "nothing", "nothing else", "thanks", "no thanks", "enough"]
 joiners = ["and"]
+# "everything but milk": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
+# `then` behind it ("all timers but pasta", "but not the milk")
+[dialog.exception]
+words = ["except", "excepting", "excluding", "with the exception", "other than", "apart from", "aside from", "besides", "all the other", "all other", "save for"]
+first = ["all", "both", "every", "everything", "but"]
+then = ["but", "without", "only", "not", "don't", "keep", "leave", "keeps"]
 
 [negation]
 word = '''^(?:not|no|never|none|dont|cannot|\w+n't)$'''
@@ -147,6 +153,7 @@ cancelled = "Okay, cancelled."
 not_understood = "I did not understand that."
 action_denied = "The permission for that is missing."
 action_unavailable = "That does not work on this device right now."
+exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."
 action_unclear = "That is not clear. I changed nothing."
 # a "not" in the request that may mean the opposite of it
 negation_unclear = "I am not sure what you do not want, so I have not changed anything. What should I do?"
