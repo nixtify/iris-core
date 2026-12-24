@@ -6,7 +6,7 @@ profiles = ["mobile"]
 [labels]
 alarm_list = {}
 alarm_next = {}
-alarm_set = { context = "alarm set" }
+alarm_set = { context = "alarm set", acts = true }
 
 [[action]]
 id = "alarm.set"

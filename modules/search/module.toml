@@ -3,7 +3,7 @@ id = "search"
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
-search_web = { context = "search" }
+search_web = { context = "search", acts = true }
 
 [[action]]
 id = "search.web"

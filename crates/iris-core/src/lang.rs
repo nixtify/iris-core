@@ -263,6 +263,12 @@ pub struct Negation {
     pub before_time: Pattern,
     /// The end of a sentence that says not to start or make something ("den Timer nicht stellen").
     pub not_made: Pattern,
+    /// A whole request that asks for something not to happen ("Ruf Anna nicht an").
+    pub refused: Pattern,
+    /// An answer that rules out what it names without a negation word ("Alles ohne die erste", "Vergiss die erste").
+    pub not_this_one: Pattern,
+    /// A clause that says why something is to be done ("…, ich höre nichts").
+    pub reason: Pattern,
     /// The end of a sentence that says the thing is not wanted ("eine Erinnerung ist nicht nötig").
     pub not_wanted: Pattern,
 }

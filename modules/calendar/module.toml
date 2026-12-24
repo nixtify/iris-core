@@ -5,7 +5,7 @@ plain_results = true
 profiles = ["mobile", "desktop", "server"]
 
 [labels]
-calendar_create = { context = "new appointment" }
+calendar_create = { context = "new appointment", acts = true }
 calendar_query = { context = "calendar" }
 
 [[action]]

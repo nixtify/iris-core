@@ -6,6 +6,7 @@
 
 use crate::actions::{is_described_argument, largest_object, unless_problem, Action, ArgSpec};
 use crate::tool::MAX_ARGUMENTS_BYTES;
+use crate::lang::Pattern;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -60,6 +61,9 @@ pub struct LabelWords {
     pub title: Option<String>,
     /// The label inside a sentence ("einen Timer stellen").
     pub name: Option<String>,
+    /// For a label that `acts` and whose sentence has words of the user's own, a title or a fact, in which a "not" may
+    /// stand: how a sentence asks for it not to be done ("Merk dir das nicht"). Any other "not" belongs to those words.
+    pub refused: Option<Pattern>,
 }
 
 /// A label of the local network that belongs to this module.
@@ -68,6 +72,9 @@ pub struct LabelWords {
 pub struct Label {
     /// How the label is written in the network's context line (part of the network's input, as it was trained).
     pub context: Option<String>,
+    /// It does something instead of telling something: with a "not" in the sentence the opposite is asked for.
+    #[serde(default)]
+    pub acts: bool,
 }
 
 /// A module's `SKILL.md` (the Agent Skills format): a name, what it is about, and the guidance itself, which the model

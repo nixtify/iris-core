@@ -2,6 +2,7 @@
 //! them: which feature a label belongs to, how it is offered and named to the user, and how the network's context
 //! line writes it. No word of a language is in this file; the words are in `modules/<id>/lang/<code>.toml`.
 
+use crate::lang::Pattern;
 use crate::modules::{all, Module};
 
 fn owner(label: &str) -> Option<&'static Module> {
@@ -37,6 +38,16 @@ pub fn context(label: &str) -> Option<&'static str> {
 /// label stands alone.
 pub fn group(label: &str) -> Option<&'static str> {
     owner(label)?.group.as_deref()
+}
+
+/// Whether the label stands for something that is done, and not for something that is told.
+pub fn acts(label: &str) -> bool {
+    owner(label).and_then(|m| m.labels.get(label)).is_some_and(|l| l.acts)
+}
+
+/// How a sentence of this label asks for it not to be done, when the module says so itself.
+pub fn refused(label: &str, lang: &str) -> Option<&'static Pattern> {
+    words(label, lang)?.refused.as_ref()
 }
 
 #[cfg(test)]

@@ -4,11 +4,13 @@
 //! the list "Einkauf". The list talked about last is remembered for ten minutes, so "und noch
 //! Käse" and "lösche Milch" need no name.
 
+mod target;
+
 use crate::{join, strip};
-use crate::denied::exception;
+use crate::denied::{self, exception, refused, Does};
 use iris_core::actions::Args;
 use iris_core::text::capitalise;
-use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill};
+use iris_core::{Card, Cx, Entry, EntryKind, Reply, Skill, Target};
 use serde_json::json;
 
 pub struct Lists;
@@ -35,8 +37,8 @@ impl Skill for Lists {
             "list.check_all" => check_all(cx, &list?),
             "list.check_common" => check_common(cx, &list?, &canonical(cx, &args.text("other")?.to_lowercase())),
             "list.show" => show(cx, list.or_else(|| cx.recall("list", RECENT_MS)).or_else(|| collections(cx).into_iter().next())),
-            "list.check" => mark_item(cx, list, args.text("item")?, true),
-            "list.remove" => mark_item(cx, list, args.text("item")?, false),
+            "list.check" => check_item(cx, list, args.text("item")?),
+            "list.remove" => target::remove(cx, args),
             "list.move" => {
                 let to = canonical(cx, &args.text("to")?.to_lowercase());
                 edit_item(cx, list, args.text("item")?, |e| Entry { collection: to.clone(), ..e })
@@ -46,25 +48,22 @@ impl Skill for Lists {
                 edit_item(cx, list, args.text("item")?, |e| Entry { title: text.clone(), ..e })
             }
             // the agent only gets here after the user confirmed
-            "list.clear" => {
-                let list = list?;
-                let items: Vec<Entry> = cx.store.all(Some(EntryKind::ListItem)).into_iter().filter(|e| e.collection == list).collect();
-                if items.is_empty() {
-                    return Some(Reply::done(cx.msg("empty", &[("list", &list)])));
-                }
-                for e in &items {
-                    cx.store.delete(&e.id);
-                }
-                Reply::done(cx.msg("cleared", &[("list", &list)]))
-            }
+            "list.clear" => target::clear(cx, args.text("list")?),
             _ => return None,
         })
+    }
+
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        target::resolve(action, args, cx)
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
         let state_list = cx.state["list"].as_str().map(str::to_string);
         match intent {
+            denied::UNSURE => denied::answered(cx),
+            "add" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) => Some(Reply::done(cx.msg("left_alone", &[]))),
             "add" | "put" => Some(add(cx, None, false)),
+            "add.confirm" => add_confirmed(cx),
             // "Ich muss Milch kaufen": the shopping list, without asking
             "buy" => {
                 let list = cx.table("defaults", "list").map(str::to_string);
@@ -80,7 +79,19 @@ impl Skill for Lists {
                 Some(add(cx, Some(list), false))
             }
             "guided" => {
+                if let Some(question) = refused(cx, Does::End, &vec![false; cx.utt.len()]) {
+                    return Some(question);
+                }
                 cx.ask("add.list", json!({}));
+                Some(Reply::question(cx.msg("ask_list", &[])))
+            }
+            // "Nicht auf die Einkaufsliste" and "Ja": asked once more
+            "add.list" if cx.lang.dialog.is_yes(&cx.utt.norm) || denied::denies(cx, &vec![false; cx.utt.len()]) => {
+                if named(cx).is_none() && !cx.lang.dialog.is_yes(&cx.utt.norm) {
+                    return Some(Reply::done(cx.msg("left_alone", &[])));
+                }
+                let state = cx.state.clone();
+                cx.ask("add.list", state);
                 Some(Reply::question(cx.msg("ask_list", &[])))
             }
             "add.list" => {
@@ -178,9 +189,10 @@ fn in_list_phrase(cx: &Cx) -> Vec<bool> {
 fn said_items(cx: &Cx) -> Vec<String> {
     let skip = in_list_phrase(cx);
     let separators = cx.list("separators");
+    let from = denied::leading_no(cx);
     let mut groups: Vec<Vec<usize>> = vec![Vec::new()];
     for i in cx.span("rest") {
-        if skip[i] {
+        if skip[i] || i < from {
             continue;
         }
         let token = &cx.utt.tokens[i];
@@ -226,7 +238,25 @@ fn looks_like_a_new_sentence(cx: &Cx) -> bool {
 
 fn add(cx: &mut Cx, list: Option<String>, guided: bool) -> Reply {
     let items = said_items(cx);
+    if items.iter().any(|title| denied::may_deny(cx, title)) {
+        // "Setz keine Eier auf die Liste": or is there a "not" in the name of the entry?
+        let question = cx.msg("confirm_add", &[("items", &spoken(cx, &items))]);
+        let list = list.or_else(|| named(cx));
+        cx.ask("add.confirm", json!({ "items": items, "list": list, "guided": guided }));
+        return Reply::question(question);
+    }
     add_items(cx, list, guided, items)
+}
+
+/// `None` when the answer is neither yes nor no: then it is a new request, and the question is dropped.
+fn add_confirmed(cx: &mut Cx) -> Option<Reply> {
+    if cx.lang.dialog.is_yes(&cx.utt.norm) {
+        let items = serde_json::from_value(cx.state["items"].clone()).unwrap_or_default();
+        let list = cx.state["list"].as_str().map(str::to_string);
+        let guided = cx.state["guided"].as_bool().unwrap_or(false);
+        return Some(add_items(cx, list, guided, items));
+    }
+    denied::answered(cx)
 }
 
 /// The entries are known (said in this sentence, or kept from the one that asked "which list?").
@@ -294,20 +324,44 @@ fn refers_to_a_list(cx: &Cx) -> bool {
     named(cx).is_some() || cx.utt.tokens.iter().any(|t| cx.list("entry_words").contains(&t.norm))
 }
 
+/// The open entries (on `list` when given) that `words` name.
+fn named_in(cx: &Cx, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
+    let said = format!(" {} ", words.join(" "));
+    open(cx).into_iter().filter(|e| list.is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).collect()
+}
+
 /// Ticks off (`done`) or removes the entries the sentence names. Not ours when it names none and no list either.
 fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
     let list = named(cx);
-    let said = format!(" {} ", cx.utt.norm);
-    let mut hits: Vec<Entry> = open(cx).into_iter().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).collect();
+    let words = cx.utt.norms();
+    let mut hits = named_in(cx, list.as_ref(), &words);
+    if let Some(reply) = exception(cx, &hits).filter(|_| !hits.is_empty()) {
+        return Some(reply);
+    }
+    // "Lösch die Milch nicht". A "not" in the name of an entry or list is none of the request
+    let mut of_name = in_list_phrase(cx);
+    hits.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut of_name));
+    if !hits.is_empty() || refers_to_a_list(cx) {
+        if done && cx.expr("not_done").is_some_and(|re| re.is_match(&cx.utt.norm)) {
+            return Some(Reply::done(cx.msg("left_alone", &[])));
+        }
+        if let Some(reply) = refused(cx, Does::End, &of_name) {
+            return Some(reply);
+        }
+        // "Lösch die Milch nicht, lösch das Brot": only what is named behind the comma
+        if let Some(from) = denied::goes_on(cx, &of_name) {
+            hits = named_in(cx, list.as_ref(), &words[from..]);
+            if hits.is_empty() {
+                return Some(denied::ask(cx));
+            }
+        }
+    }
     if hits.is_empty() {
         // homework comes from the school's timetable app: it is not Iris' to tick off
         if cx.utt.tokens.iter().any(|t| cx.list("school").contains(&t.norm)) {
             return Some(Reply::failed(cx.msg("school_items", &[])));
         }
         return refers_to_a_list(cx).then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
-    }
-    if let Some(reply) = exception(cx, &hits) {
-        return Some(reply);
     }
     // the same name on two lists: the recent list decides
     if let Some(recent) = cx.recall("list", RECENT_MS).filter(|r| hits.iter().any(|e| e.collection == *r)) {
@@ -354,21 +408,17 @@ fn check_common(cx: &mut Cx, list: &str, other: &str) -> Reply {
     Reply::done(cx.messages.plural("checked", titles.len() as i64, &[("items", &spoken(cx, &titles))]))
 }
 
-/// Ticks off (`done`) or removes the one open entry named `item` (on `list` when given). Several that fit: nothing happens.
-fn mark_item(cx: &mut Cx, list: Option<String>, item: &str, done: bool) -> Reply {
+/// Ticks off the one open entry named `item` (on `list` when given). Several that fit: nothing happens.
+fn check_item(cx: &mut Cx, list: Option<String>, item: &str) -> Reply {
     let items: Vec<Entry> = open(cx).into_iter().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).collect();
     let entry = match crate::by_title(&items, item) {
         Ok(entry) => entry.clone(),
         Err(crate::Miss::None) => return Reply::failed(cx.msg("not_found", &[])),
         Err(crate::Miss::Several(_)) => return Reply::failed(cx.lang.messages.get("action_unclear", &[])),
     };
-    if done {
-        cx.store.put(Entry { pending: false, ..entry.clone() });
-    } else {
-        cx.store.delete(&entry.id);
-    }
+    cx.store.put(Entry { pending: false, ..entry.clone() });
     cx.remember("list", &entry.collection);
-    Reply::done(cx.messages.plural(if done { "checked" } else { "removed" }, 1, &[("items", &entry.title)]))
+    Reply::done(cx.messages.plural("checked", 1, &[("items", &entry.title)]))
 }
 
 /// Changes one open entry (another list, another text): found by its text, on `list` if one is named.
@@ -411,8 +461,13 @@ fn everything(cx: &mut Cx, tick: bool) -> Option<Reply> {
     if items.is_empty() {
         return Some(Reply::done(if list.is_some() { cx.msg("empty", &[("list", &name)]) } else { cx.msg("no_lists", &[]) }));
     }
-    if let Some(reply) = exception(cx, &[]) {
+    let of_name = in_list_phrase(cx);
+    if let Some(reply) = exception(cx, &[]).or_else(|| refused(cx, Does::End, &of_name)) {
         return Some(reply);
+    }
+    // "Lösch nicht alles, lösch die Milch"
+    if denied::goes_on(cx, &of_name).is_some() {
+        return Some(denied::ask(cx));
     }
     if tick {
         for e in &items {
