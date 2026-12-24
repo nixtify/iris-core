@@ -26,13 +26,19 @@ enum Looks {
 
 impl Engine {
     /// Whether a sentence that asks for the same as the request behind `open` is about something else: "Erinnere mich um 5 an den
-    /// Müll", but not "Erinnere mich um 5 daran". A title may sound like a request, so there it needs a time of its own.
+    /// Müll", but not "Erinnere mich um 5 daran, wenn es geht". A title may sound like a request and name a time ("Erinnere mich
+    /// an den Termin morgen"), so there the time has to come first.
     pub(super) fn starts_over(open: &Pending, utt: &Utterance, lang: &LangPack) -> bool {
         let title = open.intent.ends_with(".title");
+        if !title && !open.intent.ends_with(".time") {
+            return false;
+        }
         let (all, repeat) = (utt.norms(), &lang.time.repeat);
         let time = timed(&all, lang);
-        let about = (0..all.len()).find(|&i| !time[i] && [&repeat.about, &repeat.clause].iter().any(|w| w.iter().any(|w| w == all[i])));
-        (title || open.intent.ends_with(".time")) && (!title || time.contains(&true)) && about.is_some_and(|i| !adds_nothing(&all, i + 1, |i| time[i], lang))
+        let is_time = |i: usize| time[i] || lang.number(all[i]).is_some();
+        let Some(about) = (0..all.len()).find(|&i| !time[i] && repeat.about.iter().chain(&repeat.clause).any(|w| w == all[i])) else { return false };
+        let named = |i: usize| !lang.dialog.not_about.iter().any(|w| w == all[i]);
+        (!title || time[..about].contains(&true)) && beside_time(&all, about + 1, is_time, lang).is_some_and(|i| named(about + 1) && named(i))
     }
 
     /// Whether `utt` is no answer to `open` but a request of its own, which then ends the question. The network is asked
@@ -74,16 +80,17 @@ fn timed(all: &[&str], lang: &LangPack) -> Vec<bool> {
     (0..all.len()).map(|i| seen.used[i] || seen.unknown.contains(&i) || lengths.as_ref().is_some_and(|l| l[i])).collect()
 }
 
-/// Whether there is nothing but times and words that add nothing to them from `from` on.
-fn adds_nothing(all: &[&str], from: usize, is_time: impl Fn(usize) -> bool, lang: &LangPack) -> bool {
+/// The first word from `from` on that is no time and adds something to one.
+fn beside_time(all: &[&str], from: usize, is_time: impl Fn(usize) -> bool, lang: &LangPack) -> Option<usize> {
     let mut i = from;
     while i < all.len() {
-        match if is_time(i) { Some(1) } else { LangPack::phrase_at(all, i, &lang.dialog.time_words) } {
-            Some(n) => i += n,
-            None => return false,
-        }
+        i += match LangPack::phrase_at(all, i, &lang.dialog.time_words) {
+            _ if is_time(i) => 1,
+            Some(n) => n,
+            None => return Some(i),
+        };
     }
-    true
+    None
 }
 
 fn looks(utt: &Utterance, lang: &LangPack, length: bool) -> Looks {
@@ -98,7 +105,7 @@ fn looks(utt: &Utterance, lang: &LangPack, length: bool) -> Looks {
     let offer = |n: usize| words.time_offer.0.find(&all[n..].join(" ")).map_or(0, |m| m.as_str().split(' ').count());
     let answers = |n: usize| words.time_answer.0.is_match(&all[n..].join(" ")) || (offer(n) > 0 && is_time(n + offer(n)));
 
-    let says_only_time = (0..all.len()).any(is_time) && adds_nothing(all, offer(0), is_time, lang);
+    let says_only_time = (0..all.len()).any(is_time) && beside_time(all, offer(0), is_time, lang).is_none();
     // "Telefonat 20 Minuten", but not "Regnet es in 20 Minuten"
     let names_length = || {
         let end = time.iter().rposition(|t| !t).map_or(0, |i| i + 1);

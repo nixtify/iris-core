@@ -205,12 +205,14 @@ time_offer = '''^(?:(?:how|what)(?:'?s| is| s)? about(?: (?:at|in|around|on|for)
 # words that add nothing to a time: "Put it down for 9" is the time, "Put the dentist down for 9" is a request
 time_words = [
     "i", "you", "we", "me", "us", "it", "that", "this", "the", "a", "an", "to", "at", "on", "in", "by", "for", "from", "around", "about", "till",
-    "until", "think", "guess", "mean", "suppose", "d", "say", "said", "i'd", "was", "thinking", "do it", "do that", "do this", "him", "her", "them", "how's", "let", "let's", "lets", "s", "make", "does", "did", "would", "will",
+    "until", "think", "guess", "mean", "suppose", "d", "say", "said", "i'd", "was", "thinking", "do it", "do that", "do this", "do so", "reminded", "him", "her", "them", "how's", "let", "let's", "lets", "s", "make", "does", "did", "would", "will",
     "could", "can", "work", "works", "working", "fine", "okay", "ok", "good", "great", "best", "better", "maybe", "perhaps", "exactly", "actually",
     "precisely", "probably", "rather", "just", "like", "please", "put", "down", "set", "move", "change", "schedule", "plan", "with", "take", "give", "tell",
     "remind", "wake", "then", "so", "right", "sharp", "should", "be", "is", "and", "or", "yes", "no", "not", "o'clock", "again", "every",
     "each", "always", "latest", "earliest", "thanks", "more", "less", "only", "hm", "well",
 ]
+# behind "to" or "about" these say when or on what condition, not what a reminder is about
+not_about = ["if", "when", "once", "unless", "because", "since", "as", "before", "after"]
 # "everything but milk": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("all timers but pasta", "but not the milk")
 [dialog.exception]
@@ -218,10 +220,11 @@ words = ["except", "excepting", "excluding", "with the exception", "other than",
 first = ["all", "both", "every", "everything", "but"]
 then = ["but", "without", "only", "not", "don't", "keep", "leave", "keeps"]
 
-# "What's on my list?" is "What is on my list?"
+# "What's on my list?" is "What is on my list?", but "Add What's Up magazine to my list" is not about what is on it
 [[repair]]
 re = '''^what'?s$'''
 to = 'what is'
+opening = true
 
 [[normalize]]
 # "Monday-Friday"

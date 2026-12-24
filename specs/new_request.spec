@@ -149,3 +149,53 @@
 > Erstelle eine Erinnerung für morgen um 12
 > Erinnere mich an den Zahnarzt
 = reminder "Zahnarzt" 2026-11-11T12:00
+
+## de: when or on what condition is not what it is about
+> Erinnere mich an Oma
+> Erinnere mich um 5 daran, wenn es geht
+= reminder "Oma" 2026-11-10T17:00
+> Erinnere mich an Ben
+> Erinnere mich um 6 daran, falls möglich
+= reminder "Ben" 2026-11-10T18:00
+> Erinnere mich an Mia
+> Erinnere mich an diesem Abend um 7
+= reminder "Mia" 2026-11-10T19:00
+> Erinnere mich an die Blumen
+> Erinnere mich um 8 an die Sache
+= reminder "Blumen" 2026-11-10T20:00
+> Erinnere mich an Tom
+> Erinnere mich um 9 an der Kasse daran
+= reminder "Tom" 2026-11-10T21:00
+= count reminder 5
+
+## de: a title that names a time keeps the time said before
+> Erinnere mich um 5
+> Erinnere mich an den Termin morgen
+< 17:00
+= count reminder 1
+> Erinnere mich um 5
+> Erinnere mich daran, dass das Spiel um 8 anfängt
+< 17:00
+= count reminder 2
+
+## en: "What's" inside a sentence is what was said
+@lang en
+> Put What's Up magazine on the shopping list
+= item "What's Up magazine"
+> Okay, what's on my shopping list?
+< What's Up magazine
+= count item 1
+
+## en: the time alone, however it is said
+@lang en
+> Remind me to call Ben
+> Set the reminder to 5
+= count reminder 0
+> 5 pm
+= reminder "Call Ben" 2026-11-10T17:00
+> Remind me to call Anna
+> Remind me at 6 pm to do so
+= reminder "Call Anna" 2026-11-10T18:00
+> Remind me to call Mia
+> I want to be reminded at 7 pm
+= reminder "Call Mia" 2026-11-10T19:00

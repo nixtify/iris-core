@@ -223,7 +223,7 @@ time_offer = '''^(?:wie (?:wäre?|wär'?s|wär s)(?: es)?(?: mit)?|wie (?:ist|si
 time_words = [
     "ich", "du", "wir", "uns", "mir", "dir", "mich", "es", "das", "sie", "ihn", "ihr", "den", "dem", "die", "der", "diesen", "am", "um", "auf",
     "für", "mit", "gegen", "ab", "an", "bis", "in", "im", "zu", "zum", "nach", "vor", "von", "denke", "denk", "glaube", "glaub", "meine", "mein",
-    "finde", "nehme", "würde", "sagen", "sage", "sag", "bescheid", "dran", "daran", "denken", "erinnern", "trag", "trage", "eintragen", "ein", "plan", "plane", "planen", "einplanen",
+    "finde", "nehme", "würde", "sagen", "sage", "sag", "bescheid", "dran", "daran", "denken", "dies", "sache", "ganze", "erinnern", "trag", "trage", "eintragen", "ein", "plan", "plane", "planen", "einplanen",
     "mach", "mache", "machen", "draus", "daraus", "verschieb", "verschiebe", "verschieben", "verleg", "verlege", "verlegen", "stell", "stelle",
     "stellen", "setz", "setze", "leg", "lege", "nimm", "nehmen", "schreib", "schreibe", "weck", "wecke", "erinner", "erinnere", "kannst", "können",
     "könntest", "könnten", "geht", "ginge", "gehen", "passt", "passen", "klappt", "wäre", "wär", "wärs", "wär's", "okay", "ok", "gut", "super",
@@ -231,6 +231,11 @@ time_words = [
     "eher", "hin", "rum", "uhrzeit", "uhr", "dauer", "lang", "laufen", "lassen", "lass", "gib", "reicht", "reichen", "gern", "gerne", "sicher",
     "also", "dann", "und", "oder", "ja", "nein", "nicht", "bitte", "danke", "nochmal", "erst", "gleich", "kurz", "pünktlich", "punkt", "spätestens",
     "frühestens", "werktags", "immer", "alle", "jeden", "jede", "jedes",
+]
+# behind "an" or "daran" these say when or on what condition, not what a reminder is about: that would be "an den Tag", not "an dem Tag"
+not_about = [
+    "dem", "der", "diesem", "dieser", "jenem", "einem", "einer", "meinem", "meiner", "seinem", "seiner", "ihrem", "ihrer", "unserem", "unserer", "deinem", "deiner", "jedem", "jeder",
+    "irgendeinem", "irgendeiner", "wenn", "falls", "sofern", "sobald", "solange", "weil", "da", "denn", "damit", "sonst", "ehe", "bevor", "nachdem", "während", "ob",
 ]
 # "alles außer Milch": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("alle Timer, nur die Nudeln nicht", "aber nicht die Milch")
