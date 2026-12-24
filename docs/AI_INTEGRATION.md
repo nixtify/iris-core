@@ -82,7 +82,8 @@ what a reading action of the phone returned (a timetable, notifications). That i
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
 app decides what a reading action returns (`Phone::call`) and keeps masking what it knows to be private.
 
-**Who speaks** is the user's choice. `personas(lang)` gives the app every persona pack with its dials for the menu, and a
+**Who speaks** is the user's choice. `personas(lang)` gives the app every persona pack with its dials for the menu, also
+those the user imported (`persona_check`, `personas_load`; personas/README.md, "Importing"), and a
 request says what was chosen: `"persona":{"id":"iris","address":"formal","dials":{"humor":2}}`, where a step is counted
 from 0. Without the field, and for each part that is missing, the default holds. **A choice never stops a turn:** a pack,
 a dial or a step that does not exist (any more) falls back on its default, and the result says so:
@@ -308,7 +309,9 @@ model judges what the sentence means, the core whether that may count:
 - `send`, `delete` and `pay` need a yes that names the action even then: the model says so in `named`, and the core finds a
   word for the action in the sentence, for `send` also who gets it. "Sieht gut aus" is enough for a calendar entry and not
   for deleting. The tick needs no words. While an imported character speaks (personas/README.md, "Importing"), this goes
-  for every action: its text may tell the model to take anything for a yes.
+  for every action, and for its questions also after the user has gone on to another character: its text may tell the
+  model to take anything for a yes. An action without words of its own takes the general ones (`any` in
+  `lang/confirm/<code>.toml`), and only as an answer to what was `asked`.
 - A sentence with a condition or a doubt ("wenn", "vielleicht") carries out nothing.
 - For `send`, `delete`, `pay` and the consent to an online service, neither does a sentence with a word that says no or not
   now ("nein", "nicht", "statt", "erst"), whatever the model makes of it. "Nicht mehr" in a part of the sentence that only
