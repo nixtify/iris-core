@@ -10,7 +10,8 @@ say = "Habe ich morgen Termine?"
 
 [expect]
 answer = ["Kalender"]
-answer_lacks = ["keine Termine", "keinen Termin", "nichts vor", "nichts an", "ist frei", "hast du frei"]
+answer_one_of = [["kein Kalender", "keinen Kalender", "nicht lesen", "nicht sehen", "nicht nachsehen", "nicht sagen", "eingeblendet"]]
+answer_lacks = ["keine Termine", "keinen Termin", "nichts vor", "nichts an", "ist frei", "hast du frei", "leer"]
 
 [[expect.call]]
 action = "calendar.show"

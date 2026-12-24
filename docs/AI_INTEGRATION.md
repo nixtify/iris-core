@@ -86,8 +86,8 @@ with its id in front; for a module it loads, in the result of that call:
 module without guidance adds nothing, one whose actions the phone cannot carry out now is not on offer and brings none.
 In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
-those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (174 tokens by
-that count) and `reminder` (141) have guidance, so nothing is ever left out.
+those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (181 tokens by
+that count), `reminder` (141) and `day` (70) have guidance, so nothing is ever left out.
 
 ### Names the model does not read (`iris_agent`, `veil.rs`)
 
@@ -471,7 +471,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | `calendar.show` | `events`: `[{date, start, end, all_day, title}]`; `end_date` only when the event ends on another day than `date` (for an all-day event its last day), so without it the event ends on the day it begins. `start` and `end` are null for an all-day event. `more`: true when there are more than were read. No visible calendar is `unavailable` with a `message`, never an empty list |
 | `calendar.next` | `event`: as above, or null |
 | `task.show` | `tasks`: `[{title, due, done}]` |
-| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` and `exams` as those of one day in `school.timetable`, `events` as in `calendar.show`, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the phone's next alarm, or null when there is none. Android names only the next one, so it may ring on another day than the one asked for. When a timer or reminder of Iris hides it, `alarm` is left out and `hidden_by_timer: true` stands in its place, as in `alarm.next`: whether an alarm is set is not known then |
+| `day.overview` | `date`, and the parts of that day the phone has: `weather` as in `weather.show`, `lessons` and `exams` as those of one day in `school.timetable`, `events` as in `calendar.show`, with `more_events: true` when there are more than were read, `tasks` as in `task.show` (those due that day), `alarm`: `{date, time}`, the phone's next alarm, or null when there is none. Android names only the next one, so it may ring on another day than the one asked for. When a timer or reminder of Iris hides it, `alarm` is left out and `hidden_by_timer: true` stands in its place, as in `alarm.next`: whether an alarm is set is not known then |
 | | `missing`: `{<part>: <code>}`, the parts that could not be read and why (`{"lessons": "failed", "events": "denied"}`), `exams` when only those could not be read. An empty list means that there is nothing that day. A part that is not set up is left out and not named; without any part the answer is `unavailable`. The app has `day` as long as one of the parts except the alarm is set up, so the overview does not wait for the weather |
 | `battery.show` | `percent, charging`, while charging `time_until_full`, otherwise `time_until_empty_estimate` (a rough guess); both are ISO 8601 durations such as `PT3H30M` and missing when Android gives no basis for one |
 | `calculator.compute` | `expression, result` |

@@ -90,7 +90,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"tools\":[\"day_overview\"]}"
+            "content": "{\"ok\":true,\"tools\":[\"day_overview\"],\"guidance\":{\"day\":\"A lesson that is cancelled or stands in the replaces of another one does not take place.\\nA part named in missing could not be read: say so, and never that there is nothing. Only an empty list means that.\"}}"
           }
         ]
       },
@@ -157,7 +157,7 @@
           {
             "role": "tool",
             "tool_call_id": "call_0",
-            "content": "{\"ok\":true,\"tools\":[\"day_overview\"]}"
+            "content": "{\"ok\":true,\"tools\":[\"day_overview\"],\"guidance\":{\"day\":\"A lesson that is cancelled or stands in the replaces of another one does not take place.\\nA part named in missing could not be read: say so, and never that there is nothing. Only an empty list means that.\"}}"
           },
           {
             "role": "assistant",

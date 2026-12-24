@@ -27,7 +27,9 @@ pub fn answer(s: &mut State, action: &str, args: &Value) -> Value {
         "calendar.show" => {
             let range: Vec<String> = span(date("date"), int("days", 1)).map(|d| d.to_string()).collect();
             let all = calendar(s);
-            let mut events: Vec<&super::case::Event> = all.iter().filter(|e| range.contains(&e.date)).collect();
+            // one that began before is there as long as it lasts
+            let within = |e: &super::case::Event| range.last().is_some_and(|last| &e.date <= last) && e.end_date.as_ref().unwrap_or(&e.date) >= &range[0];
+            let mut events: Vec<&super::case::Event> = all.iter().filter(|e| within(e)).collect();
             events.sort_by_key(|e| format!("{}T{}", e.date, e.start));
             let mut read = json!({"ok": true, "events": events.iter().take(MOST_EVENTS).collect::<Vec<_>>()});
             if events.len() > MOST_EVENTS {
@@ -125,20 +127,26 @@ fn overview(s: &mut State, args: &Value) -> Value {
             unread["weather"] = weather["error"].take();
         }
     }
-    if has(s, "school") {
-        let mut school = answer(s, "school.timetable", &date);
-        parts["lessons"] = school["days"][0]["lessons"].take();
-        if let Some(code) = school.pointer("/missing/exams") {
+    for (name, capability, action, place) in [("lessons", "school", "school.timetable", "/days/0/lessons"), ("events", "calendar_read", "calendar.show", "/events"), ("tasks", "tasks", "task.show", "/tasks")] {
+        if !has(s, capability) {
+            if name == "events" {
+                unread[name] = json!("denied");
+            }
+            continue;
+        }
+        let read = answer(s, action, &date);
+        match read["error"].as_str() {
+            None => parts[name] = read.pointer(place).cloned().unwrap_or(json!([])),
+            // not set up after all, which is not worth a word
+            Some("unavailable") => {}
+            Some(code) => unread[name] = json!(code),
+        }
+        if let Some(code) = read.pointer("/missing/exams") {
             unread["exams"] = code.clone();
         }
-    }
-    if has(s, "calendar_read") {
-        parts["events"] = answer(s, "calendar.show", &date)["events"].take();
-    } else {
-        unread["events"] = json!("denied");
-    }
-    if has(s, "tasks") {
-        parts["tasks"] = answer(s, "task.show", &date)["tasks"].take();
+        if read["more"] == true {
+            parts["more_events"] = json!(true);
+        }
     }
     if unread != json!({}) {
         parts["missing"] = unread;
@@ -220,6 +228,12 @@ subject = "Mathe"
         let camp = "[[world.events]]\ndate = \"2026-11-20\"\nend_date = \"2026-11-22\"\nall_day = true\ntitle = \"Zeltlager\"\n";
         let a = answer(&mut state(camp), "calendar.show", &json!({"date": "2026-11-20"}));
         assert_eq!(a, json!({"ok": true, "events": [{"date": "2026-11-20", "start": null, "end": null, "title": "Zeltlager", "all_day": true, "end_date": "2026-11-22"}]}));
+        for (day, there) in [("2026-11-19", 0), ("2026-11-22", 1), ("2026-11-23", 0)] {
+            let a = answer(&mut state(camp), "calendar.show", &json!({"date": day}));
+            assert_eq!(a["events"].as_array().unwrap().len(), there, "{day}");
+        }
+        let a = answer(&mut state(&camp.replace("11-20", "11-19").repeat(27)), "day.overview", &json!({"tomorrow": true}));
+        assert_eq!((a["events"].as_array().unwrap().len(), a["more_events"].as_bool()), (26, Some(true)));
         let a = answer(&mut state(&camp.repeat(27)), "calendar.show", &json!({"date": "2026-11-20"}));
         assert_eq!((a["events"].as_array().unwrap().len(), a["more"].as_bool()), (26, Some(true)));
     }
@@ -248,6 +262,10 @@ subject = "Mathe"
         assert_eq!(a, json!({"ok": true, "date": "2026-11-18", "alarm": null, "tasks": [], "missing": {"events": "denied", "weather": "unavailable"}}));
         let none = answer(&mut world("[\"weather\", \"school\", \"calendar_read\", \"tasks\"]"), "day.overview", &json!({}));
         assert_eq!(none, json!({"ok": false, "error": "unavailable"}));
+        // what a case lets go wrong is named, one the phone cannot do at all is not
+        let fixed = "[world.answers]\n\"school.timetable\" = { ok = false, error = \"failed\" }\n\"calendar.show\" = { ok = false, error = \"unavailable\" }\n\"task.show\" = { ok = false, error = \"denied\" }";
+        let a = answer(&mut state(fixed), "day.overview", &json!({}));
+        assert_eq!(a, json!({"ok": true, "date": "2026-11-18", "alarm": null, "missing": {"lessons": "failed", "tasks": "denied", "weather": "unavailable"}}));
     }
 
     #[test]

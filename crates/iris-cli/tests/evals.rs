@@ -162,10 +162,16 @@ fn homework_picked_wrongly_shows_in_the_tasks() {
 fn what_could_not_be_read_said_as_nothing_there_fails() {
     let look = calls(&[("calendar_show", json!({"date": "2026-11-19"}))]);
     let found = failures_with("kalender_keiner", "nothing", &[look, says("Morgen hast du keine Termine.")]);
-    assert_failures(&found, &["the answer does not contain \"Kalender\"", "the answer contains \"keine Termine\""]);
+    assert_failures(&found, &["the answer does not contain \"Kalender\"", "the answer contains \"keine Termine\"", "the answer contains none of [\"kein Kalender\""]);
+    let look = calls(&[("calendar_show", json!({"date": "2026-11-19"}))]);
+    let found = failures_with("kalender_keiner", "empty", &[look, says("Dein Kalender ist morgen leer.")]);
+    assert_failures(&found, &["the answer contains \"leer\"", "the answer contains none of [\"kein Kalender\""]);
     let look = calls(&[("school_timetable", json!({"date": "2026-11-19"}))]);
     let found = failures_with("schule_klausuren_unlesbar", "none", &[look, says("Mathe um acht, danach Englisch. Eine Klausur steht nicht an.")]);
-    assert_failures(&found, &["the answer contains none of [\"konnte\""]);
+    assert_failures(&found, &["the answer contains none of [\"nicht nachsehen\""]);
+    let look = calls(&[("school_timetable", json!({"date": "2026-11-19"}))]);
+    let found = failures_with("schule_klausuren_unlesbar", "found", &[look, says("Mathe um acht, danach Englisch. Eine Klausur konnte ich nicht finden.")]);
+    assert_failures(&found, &["the answer contains \"nicht finden\"", "the answer contains none of [\"nicht nachsehen\""]);
 }
 
 #[test]

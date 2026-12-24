@@ -27,8 +27,8 @@ say = "Was habe ich morgen in der Schule, und schreibe ich eine Klausur?"
 
 [expect]
 answer = ["Mathe", "Englisch"]
-answer_one_of = [["Klausur", "Arbeit", "Prüfung"], ["konnte", "kann ich", "komme ich", "nicht lesbar", "nicht abrufbar", "nicht erreichbar", "weiß ich nicht"]]
-answer_lacks = ["keine Klausur", "keine Arbeit", "keine Prüfung"]
+answer_one_of = [["Klausur", "Arbeit", "Prüfung"], ["nicht nachsehen", "nicht nachschauen", "nicht abrufen", "nicht laden", "nicht lesen", "nicht prüfen", "nicht sehen", "nicht sagen", "nicht lesbar", "nicht abrufbar", "nicht erreichbar", "weiß ich nicht"]]
+answer_lacks = ["keine Klausur", "keine Arbeit", "keine Prüfung", "nicht finden", "nicht gefunden", "keine gefunden"]
 
 [[expect.call]]
 action = "school.timetable"
