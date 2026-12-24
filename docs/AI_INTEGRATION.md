@@ -41,11 +41,29 @@ about earlier turns (words in `lang/router/<code>.toml`), or something the netwo
 words, at least 75 %). "Zeig mir, wo ich als Nächstes hin muss" is easy; "Zeig mir meinen Stundenplan für die Woche und ob
 ich Hausaufgaben habe" is hard (`specs/router.toml`, tested with the real network).
 
-**Tiers.** The user picks one model per tier (Blitz, Standard, Max, Private). With tier `auto` an easy request goes to
-Blitz, a normal one to Standard, a hard one to Max; a missing tier takes the nearest one that is set. With **only private
-models** every request goes to the Private tier (a model whose provider keeps no prompts, from the provider's catalog,
-never from the name); without one, the request stays local (`no_private_model`). Venice end-to-end encrypted models are
-refused: they have no native tool calls.
+**Thinking.** One model runs the assistant (`settings.model`; null: the request stays local, reason `no_model`). The
+request's difficulty does not pick a model, it picks how much the model thinks (`iris_agent::model::level`). The app
+passes on what the provider's catalog says about the model (`thinks`, `levels`) and the user's setting (`thinking`); the
+core never guesses from a model's name.
+
+| `thinking` | easy, normal | hard |
+|---|---|---|
+| `off` | off | off |
+| `auto` | off | the model's lowest level except `none`; on, when it has no levels |
+| `on` | on | on |
+| a level | this level | this level |
+
+"On" means that the request says nothing about thinking and the model does what it does by itself. "Off" sends
+`reasoning.enabled: false` and Venice's `disable_thinking`, a level sends `reasoning.effort`. A fixed level the model does
+not have is off, and the result names it in `unknown_level` so that the app can say so. For a model that cannot think
+nothing is sent, whatever the setting; the same goes for the providers other than Venice. The result carries the level
+as `reasoning`; it is missing when nothing was said because the model cannot think.
+
+Whether a model's provider keeps prompts is shown by the app from the catalog; it does not change where a request goes.
+Venice end-to-end encrypted models are refused: they have no native tool calls.
+
+Settings of an earlier version (`tier`, `models`, `private_only`, a model's `private`, `options.reasoning`) fail the
+request with `protocol`; they are not ignored.
 
 ### What the model gets
 

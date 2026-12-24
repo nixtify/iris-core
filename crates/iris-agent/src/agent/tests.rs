@@ -67,7 +67,7 @@ fn text(t: &str) -> Value {
 }
 
 fn model() -> ModelRef {
-    ModelRef { provider: Provider::OpenRouter, model: "vendor/model".into(), private: false }
+    ModelRef { provider: Provider::OpenRouter, model: "vendor/model".into(), thinks: false, levels: Vec::new() }
 }
 
 // 2026-11-18 14:00 in Berlin

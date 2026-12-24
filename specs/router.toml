@@ -1,6 +1,7 @@
 # Example sentences of the router (crates/iris-agent/tests/router_spec.rs), read with the shipped network.
 # difficulty: easy, normal or hard (by difficulty, not by topic).
-# local: the modes in which the sentence stays with the local brain (online, every tier has a model).
+# local: the modes in which the sentence stays with the local brain (online, with a model).
+# Sent to the model with thinking on automatic, only a hard sentence makes the model think, at its lowest level.
 # Local mode keeps everything local and is not listed; AI first and Only AI send everything to the model.
 
 [[case]]

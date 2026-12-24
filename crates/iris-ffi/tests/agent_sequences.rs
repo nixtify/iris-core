@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 fn request() -> String {
     json!({
         "text": "Timer erst 10 Minuten Nudeln, dann 5 Minuten ziehen lassen", "lang": "de", "online": true,
-        "settings": {"mode": "only_ai", "tier": "auto", "models": {"standard": {"provider": {"kind": "open_router"}, "model": "std", "private": false}}},
+        "settings": {"mode": "only_ai", "model": {"provider": {"kind": "open_router"}, "model": "std"}, "thinking": "off"},
     })
     .to_string()
 }

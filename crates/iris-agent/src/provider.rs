@@ -76,12 +76,12 @@ impl Provider {
     }
 }
 
-/// Settings of a request, chosen by the user.
+/// Settings of a request.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     /// OpenRouter: only route to providers that do not keep or train on prompts.
     pub deny_data_collection: bool,
-    /// Venice: how much the model thinks before it answers.
+    /// Venice: how much the model thinks before it answers ([`crate::model::level`]). The others are told nothing.
     pub reasoning: Reasoning,
     /// Most tokens of one answer; 0 for the default.
     pub max_tokens: u32,
@@ -347,6 +347,41 @@ mod tests {
         assert_eq!(streamed["stream_options"], json!({"include_usage": true}));
         let other: Value = serde_json::from_slice(&super::body(&Provider::OpenRouter, "some/model", &messages, &tools(), &Options::default(), true).unwrap()).unwrap();
         assert!(other.get("stream_options").is_none());
+    }
+
+    #[test]
+    fn each_level_is_sent_as_venice_documents_it() {
+        use crate::model::{level, ModelRef, Thinking};
+        use crate::router::Difficulty::{Hard, Normal};
+        // what a request says about thinking: `reasoning`, and whether Venice's own switch is set
+        let sent = |thinks: bool, levels: &[&str], setting: &str, difficulty| {
+            let model = ModelRef { provider: Provider::Venice, model: "some-model".into(), thinks, levels: levels.iter().map(|l| l.to_string()).collect() };
+            let reasoning = level(&model, &Thinking::parse(setting).unwrap(), difficulty).reasoning;
+            let messages = [Message::User { content: "u".into() }];
+            let b: Value = serde_json::from_slice(&request_body(&model.provider, &model.model, &messages, &[], &Options { reasoning, ..Default::default() }).unwrap()).unwrap();
+            let switch = |name: &str| b["venice_parameters"].get(name).cloned();
+            assert_eq!(switch("disable_thinking"), switch("strip_thinking_response"));
+            (b.get("reasoning").cloned(), switch("disable_thinking"))
+        };
+        let off = (Some(json!({"enabled": false})), Some(json!(true)));
+        let nothing = (None, None);
+        let effort = |l: &str| (Some(json!({"effort": l})), None);
+        let levels = ["high", "low", "none"];
+        assert_eq!(sent(true, &levels, "off", Hard), off);
+        assert_eq!(sent(true, &levels, "on", Normal), nothing);
+        assert_eq!(sent(true, &levels, "auto", Normal), off);
+        assert_eq!(sent(true, &levels, "auto", Hard), effort("low"));
+        for l in levels {
+            assert_eq!(sent(true, &levels, l, Normal), effort(l));
+        }
+        assert_eq!(sent(true, &levels, "medium", Hard), off, "a level the model does not have never goes out");
+        // only on and off
+        assert_eq!(sent(true, &[], "auto", Normal), off);
+        assert_eq!(sent(true, &[], "auto", Hard), nothing);
+        // a model that cannot think
+        for setting in ["off", "on", "auto", "low"] {
+            assert_eq!(sent(false, &[], setting, Hard), nothing, "{setting}");
+        }
     }
 
     #[test]

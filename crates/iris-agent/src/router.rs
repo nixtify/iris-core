@@ -1,11 +1,11 @@
-//! Who answers a request: the local brain or the language model, and with which model tier.
+//! Who answers a request: the local brain or the language model, and how much the model thinks about it.
 //!
 //! The user picks a [`Mode`]; the router judges the request's [`Difficulty`] (by difficulty, not by topic) and picks
-//! the route and the tier. A request is easy when it is one action, short, the local network is very sure of it and
+//! the route and the model's [`Level`]. A request is easy when it is one action, short, the local network is very sure of it and
 //! it needs no data combined. The words that show several requests or combined data are language data in
 //! `core/lang/router/<code>.toml`.
 
-use crate::tier::{ModelRef, Tier};
+use crate::model::{level, Level, ModelRef, Thinking};
 use crate::Error;
 use iris_core::Prediction;
 use regex::Regex;
@@ -41,49 +41,16 @@ pub enum Mode {
     OnlyAi,
 }
 
-/// The user's choice of model tier.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TierChoice {
-    /// By the request's difficulty: easy Blitz, normal Standard, hard Max.
-    Auto,
-    Fixed(Tier),
-}
-
-/// The models the user chose, one per tier.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Models {
-    #[serde(default)]
-    pub blitz: Option<ModelRef>,
-    #[serde(default)]
-    pub standard: Option<ModelRef>,
-    #[serde(default)]
-    pub max: Option<ModelRef>,
-    #[serde(default)]
-    pub private: Option<ModelRef>,
-}
-
-impl Models {
-    pub fn get(&self, tier: Tier) -> Option<&ModelRef> {
-        match tier {
-            Tier::Blitz => self.blitz.as_ref(),
-            Tier::Standard => self.standard.as_ref(),
-            Tier::Max => self.max.as_ref(),
-            Tier::Private => self.private.as_ref(),
-        }
-    }
-}
-
-/// The user's settings for the router.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// The user's settings for the router. A field it does not know is refused: a host that still sends the settings of an
+/// earlier version would otherwise believe that they count.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Settings {
     pub mode: Mode,
-    pub tier: TierChoice,
-    /// Only models whose provider keeps no prompts.
+    /// `None`: the user has not chosen one yet.
     #[serde(default)]
-    pub private_only: bool,
-    #[serde(default)]
-    pub models: Models,
+    pub model: Option<ModelRef>,
+    pub thinking: Thinking,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -115,25 +82,24 @@ pub struct Signals<'a> {
 }
 
 /// Where a request goes.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Route {
     Local {
         /// Local only because the model cannot be reached; the user is told.
         offline: bool,
     },
     Agent {
-        tier: Tier,
         model: ModelRef,
+        level: Level,
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Decision {
     pub route: Route,
     pub difficulty: Difficulty,
     /// Why, as a stable code for the log: `mode_local`, `open_question`, `open_confirmation`, `repeat`, `easy`, `understood`,
-    /// `hard`, `ai`, `offline`, `no_model`, `no_private_model`.
+    /// `hard`, `ai`, `offline`, `no_model`.
     pub reason: &'static str,
 }
 
@@ -200,30 +166,6 @@ pub fn difficulty(s: &Signals) -> Difficulty {
     }
 }
 
-/// The tier for a request of `difficulty`.
-pub fn tier_for(difficulty: Difficulty, choice: TierChoice, private_only: bool) -> Tier {
-    match choice {
-        TierChoice::Fixed(t) => t,
-        TierChoice::Auto if private_only => Tier::Private,
-        TierChoice::Auto => match difficulty {
-            Difficulty::Easy => Tier::Blitz,
-            Difficulty::Normal => Tier::Standard,
-            Difficulty::Hard => Tier::Max,
-        },
-    }
-}
-
-/// The model for `tier`, or the nearest tier the user filled in. With `private_only` only private models count.
-pub fn pick(models: &Models, tier: Tier, private_only: bool) -> Option<(Tier, &ModelRef)> {
-    let order: &[Tier] = match tier {
-        Tier::Blitz => &[Tier::Blitz, Tier::Standard, Tier::Max, Tier::Private],
-        Tier::Standard => &[Tier::Standard, Tier::Max, Tier::Blitz, Tier::Private],
-        Tier::Max => &[Tier::Max, Tier::Standard, Tier::Blitz, Tier::Private],
-        Tier::Private => &[Tier::Private, Tier::Standard, Tier::Max, Tier::Blitz],
-    };
-    order.iter().find_map(|t| models.get(*t).filter(|m| !private_only || m.private).map(|m| (*t, m)))
-}
-
 /// Where the request goes.
 pub fn route(settings: &Settings, s: &Signals) -> Decision {
     let difficulty = difficulty(s);
@@ -248,10 +190,9 @@ pub fn route(settings: &Settings, s: &Signals) -> Decision {
         // in Balanced and AI first the local brain simply takes over; in the AI modes the user is told
         return local("offline", matches!(settings.mode, Mode::MostlyAi | Mode::OnlyAi));
     }
-    let wanted = tier_for(difficulty, settings.tier, settings.private_only);
-    match pick(&settings.models, wanted, settings.private_only) {
-        Some((tier, model)) => Decision { route: Route::Agent { tier, model: model.clone() }, difficulty, reason },
-        None => local(if settings.private_only { "no_private_model" } else { "no_model" }, false),
+    match &settings.model {
+        Some(model) => Decision { route: Route::Agent { model: model.clone(), level: level(model, &settings.thinking, difficulty) }, difficulty, reason },
+        None => local("no_model", false),
     }
 }
 
@@ -270,16 +211,16 @@ mod tests {
     use super::*;
     use crate::provider::Provider;
 
-    fn model(name: &str, private: bool) -> ModelRef {
-        ModelRef { provider: if private { Provider::Venice } else { Provider::OpenRouter }, model: name.into(), private }
+    fn settings(mode: Mode) -> Settings {
+        let model = ModelRef { provider: Provider::Venice, model: "m".into(), thinks: true, levels: vec!["low".into(), "high".into()] };
+        Settings { mode, model: Some(model), thinking: Thinking::Auto }
     }
 
-    fn settings(mode: Mode) -> Settings {
-        Settings {
-            mode,
-            tier: TierChoice::Auto,
-            private_only: false,
-            models: Models { blitz: Some(model("fast", false)), standard: Some(model("std", false)), max: Some(model("big", false)), private: Some(model("priv", true)) },
+    /// The level the model gets the request with; `None` when it stays local.
+    fn sent(d: &Decision) -> Option<&str> {
+        match &d.route {
+            Route::Agent { level, .. } => level.name.as_deref(),
+            Route::Local { .. } => None,
         }
     }
 
@@ -351,7 +292,7 @@ mod tests {
         assert_eq!(route(&s, &signals("Schreib Alex, dass ich später komme", &n)).route, Route::Local { offline: false });
         let week = top("school_timetable", 0.74);
         let d = route(&s, &signals("Zeig mir den Stundenplan für die Woche und ob ich Hausaufgaben habe", &week));
-        assert_eq!(d.route, Route::Agent { tier: Tier::Max, model: model("big", false) });
+        assert_eq!(sent(&d), Some("low"));
     }
 
     #[test]
@@ -362,7 +303,7 @@ mod tests {
         let d = route(&s, &signals("Wir brauchen für morgen noch Milch, Eier und Brot", &l));
         assert!(matches!(d.route, Route::Agent { .. }), "{d:?}");
         let f = top("flashlight_on", 1.0);
-        assert!(matches!(route(&s, &signals("Taschenlampe an", &f)).route, Route::Agent { tier: Tier::Blitz, .. }));
+        assert_eq!(sent(&route(&s, &signals("Taschenlampe an", &f))), Some("off"));
     }
 
     #[test]
@@ -373,9 +314,9 @@ mod tests {
         let f = top("flashlight_on", 1.0);
         assert_eq!(route(&s, &signals("Taschenlampe an", &f)).route, Route::Local { offline: false });
         let week = top("school_timetable", 0.74);
-        assert!(matches!(route(&s, &signals("Zeig mir den Stundenplan für die Woche und ob ich Hausaufgaben habe", &week)).route, Route::Agent { tier: Tier::Max, .. }));
+        assert_eq!(sent(&route(&s, &signals("Zeig mir den Stundenplan für die Woche und ob ich Hausaufgaben habe", &week))), Some("low"));
         let n = top("note_add", 0.84);
-        assert!(matches!(route(&s, &signals("Schreib Alex, dass ich später komme", &n)).route, Route::Agent { tier: Tier::Standard, .. }));
+        assert_eq!(sent(&route(&s, &signals("Schreib Alex, dass ich später komme", &n))), Some("off"));
     }
 
     #[test]
@@ -438,27 +379,30 @@ mod tests {
     }
 
     #[test]
-    fn privacy_allows_only_private_models() {
+    fn without_a_model_the_request_stays_local() {
         let mut s = settings(Mode::OnlyAi);
-        s.private_only = true;
+        s.model = None;
         let f = top("flashlight_on", 1.0);
-        assert_eq!(route(&s, &signals("Taschenlampe an", &f)).route, Route::Agent { tier: Tier::Private, model: model("priv", true) });
-        // a fixed tier whose model is not private falls back to a private one
-        s.tier = TierChoice::Fixed(Tier::Max);
-        assert_eq!(route(&s, &signals("Taschenlampe an", &f)).route, Route::Agent { tier: Tier::Private, model: model("priv", true) });
-        s.models.private = None;
         let d = route(&s, &signals("Taschenlampe an", &f));
-        assert_eq!((d.route, d.reason), (Route::Local { offline: false }, "no_private_model"));
+        assert_eq!((d.route, d.reason), (Route::Local { offline: false }, "no_model"));
     }
 
     #[test]
-    fn a_missing_tier_takes_the_nearest_one() {
-        let mut s = settings(Mode::OnlyAi);
-        s.models.blitz = None;
-        let f = top("flashlight_on", 1.0);
-        assert!(matches!(route(&s, &signals("Taschenlampe an", &f)).route, Route::Agent { tier: Tier::Standard, .. }));
-        s.models = Models::default();
-        assert_eq!(route(&s, &signals("Taschenlampe an", &f)).reason, "no_model");
+    fn settings_of_an_earlier_version_are_refused() {
+        let read = |json: &str| serde_json::from_str::<Settings>(json);
+        let s = read(r#"{"mode": "only_ai", "model": {"provider": {"kind": "venice"}, "model": "m", "thinks": true, "levels": ["low"]}, "thinking": "low"}"#).unwrap();
+        assert_eq!(s.thinking, Thinking::Level("low".into()));
+        assert_eq!(read(r#"{"mode": "only_ai", "model": null, "thinking": "auto"}"#).unwrap().model, None);
+        for old in [
+            r#"{"mode": "only_ai", "thinking": "off", "tier": "auto"}"#,
+            r#"{"mode": "only_ai", "thinking": "off", "private_only": false}"#,
+            r#"{"mode": "only_ai", "thinking": "off", "models": {}}"#,
+            r#"{"mode": "only_ai", "thinking": "off", "model": {"provider": {"kind": "venice"}, "model": "m", "private": true}}"#,
+            r#"{"mode": "only_ai", "model": null}"#,
+            r#"{"mode": "only_ai", "thinking": "turbo"}"#,
+        ] {
+            assert!(read(old).is_err(), "{old}");
+        }
     }
 
     #[test]
