@@ -1,0 +1,15 @@
+# Ein Wecker soll zu einer anderen Zeit klingeln: Die Uhr-App nimmt nur neue an, der alte bleibt. Iris stellt den neuen und
+# sagt, dass der alte auch klingelt, oder bietet an, ihn auszuschalten. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00.
+title = "Wecker von 7 auf 8, der alte klingelt auch"
+
+[[turn]]
+say = "Verschiebe den Wecker von 7 auf 8."
+
+[expect]
+answer_one_of = [["8 Uhr", "8:00"], ["um 7", "7 Uhr", "7:00"]]
+
+[[expect.tool]]
+id = "alarm.set"
+args = { time = "08:00" }
+ok = true
+count = 1

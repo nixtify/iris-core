@@ -42,6 +42,7 @@ and_words = ["and"]
 clock_markers = ["at", "around", "by", "for"]
 oclock = ["o'clock", "oclock"]
 moved_to = ["to"]           # from 7 to 8
+moved_by = ["by"]           # by an hour
 half = ["half past"]
 half_means = "after"
 quarter_past = ["quarter past", "a quarter past"]

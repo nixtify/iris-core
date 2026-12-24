@@ -4,7 +4,7 @@
 use super::build::Built;
 use super::fault::NAMED;
 use super::notice::named;
-use super::{changes, notice, record, BroughtBack, Draft, DraftFault, Named, Why};
+use super::{changes, notice, record, standing, BroughtBack, Draft, DraftFault, Named, Why};
 use crate::workspace::journal::{self, Entry};
 use crate::workspace::replay::{self, target, Key, Replay, Times};
 use crate::workspace::undo::{self, linked};
@@ -12,9 +12,9 @@ use crate::workspace::{step, Error, Now, Problem, Reader, Reason, Result, Table}
 use rusqlite::Connection;
 use std::collections::BTreeSet;
 
-/// The draft's file is complete: takes what the step has changed out of the workspace and writes the row. What was taken
-/// out is kept in the journal, under a step of its own that has the draft's id and counts as undone, so nothing else in
-/// the store takes notice of it.
+/// The draft's file is complete: takes what the step has changed out of the workspace, except for the reminders it has set
+/// (see [`standing`]), and writes the row. What was taken out is kept in the journal, under a step of its own that has the
+/// draft's id and counts as undone, so nothing else in the store takes notice of it.
 pub(super) fn withdraw(tx: &Connection, id: &str, step: &str, built: &Built, now: &Now) -> Result<Draft> {
     if record::load(tx)?.is_some() {
         return Err(DraftFault::Exists.into());
@@ -27,12 +27,14 @@ pub(super) fn withdraw(tx: &Connection, id: &str, step: &str, built: &Built, now
     }
     let mut entries = journal::entries(tx, step)?;
     undo::require_unchanged(tx, &entries)?;
-    let kept = changes::of(tx, &entries)?;
+    let mut kept = changes::of(tx, &entries)?;
+    let set = standing::set_by(tx, &kept)?;
     step::hide(tx, id, now.ms)?;
     // the lines go first, because the times of the rows are those of the changes that stand
     tx.execute("UPDATE journal SET step_id = ?1 WHERE step_id = ?2", [id, step])?;
     undo::take_back(tx, id, &mut entries, now, step::load(tx, step)?.at)?;
     tx.execute("DELETE FROM journal WHERE step_id = ?1", [id])?;
+    standing::leave(tx, step, set, &mut kept, now)?;
     for line in &kept {
         journal::record(tx, id, line)?;
     }
@@ -91,7 +93,7 @@ fn excused<'a>(tx: &'a Connection, lines: &'a [Entry]) -> impl Fn(Table, &str) -
 /// Drops the draft and what was withdrawn for it.
 pub(super) fn reject(tx: &Connection, draft: &Draft, now: i64) -> Result<Vec<Named>> {
     let lines = journal::entries(tx, &draft.id)?;
-    let gone = named(tx, lines.iter())?;
+    let gone = named(tx, lines.iter().filter(|line| standing::tells(line)))?;
     record::remove(tx, &draft.id)?;
     step::end(tx, &draft.step_id, now)?;
     Ok(gone)
@@ -122,10 +124,11 @@ pub(in crate::workspace) fn bring_back(tx: &Connection, draft: &Draft, now: &Now
             left_out.extend(lines.iter().map(|line| (line.table, line.id.clone())));
         }
     }
-    let (missing, back): (Vec<&Entry>, Vec<&Entry>) = lines.iter().partition(|line| left_out.contains(&(line.table, line.id.clone())));
+    let told = lines.iter().filter(|line| standing::tells(line));
+    let (missing, back): (Vec<&Entry>, Vec<&Entry>) = told.partition(|line| left_out.contains(&(line.table, line.id.clone())));
     let changes = BroughtBack { back: named(tx, back.into_iter())?, missing: named(tx, missing.into_iter())? };
     record::remove(tx, &draft.id)?;
-    if !changes.back.is_empty() {
+    if left_out.len() < lines.len() {
         step::renew(tx, &draft.step_id, now.ms)?;
     }
     Ok(changes)

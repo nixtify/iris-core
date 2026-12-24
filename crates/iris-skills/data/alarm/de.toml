@@ -47,6 +47,8 @@ leave = '''(?x)
  |^(?:(?:der|mein|nächste)\ )*wecker\ (?:(?:für|von)\ )?(?:bleibt\ an|(?:soll|sollte|muss|darf)\ (?:ruhig\ )?an\ ?bleiben)$
  |^(?:schalt|mach|stell)\w*\ .*\bnicht\ (?:aus|ab)\ sondern\b
 '''
+# the alarm there is should ring at another time
+moves = '^(?:(?:kannst|könntest) du )?(?:(?:den|meinen) wecker )?(?:verschieb|verleg|änder|vorverleg)\w*\b|\bstatt\b|\bwecker\b.*\bauf\b.*\bum$|\bwecker\b.*\b(?:verschieben|verlegen|ändern|umstellen|vorverlegen)$'
 # "nicht auf 7 sondern auf 8", but not "nicht nur um 7 sondern auch um 8"
 not_this_time = '^(?P<before>.*?)\bnicht (?P<ruled_out>(?:[^n]|n[^u]).*?)\bsondern\b'
 
@@ -58,6 +60,8 @@ to = '${1} uhr wecker'
 [messages]
 left_alone = "Ich habe an deinen Weckern nichts geändert."
 set = "Der Wecker steht auf {when}."
+old_stays = "Steht dein bisheriger Wecker noch in der Uhr-App, klingelt er auch, wenn du ihn nicht ausschaltest."
+old_stays_at = "Ein Wecker um {time}, der schon in der Uhr-App steht, klingelt auch, wenn du ihn nicht ausschaltest."
 handed_over = "Wecker für {when} an die Uhr-App übergeben. Android hat ihn noch nicht bestätigt."
 ask_time = "Für wann soll der Wecker klingeln?"
 ask_day = "Welchen Tag du meinst, verstehe ich ohne Online-KI nicht sicher. An welchem Datum soll der Wecker klingeln?"

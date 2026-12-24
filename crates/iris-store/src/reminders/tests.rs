@@ -1,6 +1,7 @@
 //! What the tests share: a workspace in Berlin with a clock they set, a list with an item, and short ways to change and
 //! look.
 
+mod at_once;
 mod drafts;
 mod fields;
 mod import;

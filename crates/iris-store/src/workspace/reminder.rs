@@ -39,6 +39,13 @@ pub(super) fn says_when(column: &str) -> bool {
     WHEN.contains(&column)
 }
 
+/// Whether a reminder that becomes `row` rings at another time for that. To be about something else, or to count from an
+/// item what was a time before, makes no difference as long as the moment is the same.
+pub(super) fn is_moved(reader: &Reader, old: &Row, row: &Row, now: &Now) -> Result<bool> {
+    let differs = |c: &str| !super::table::same(&old[c], &row[c]);
+    Ok(differs("repeat") || WHEN.iter().any(|c| differs(c)) && first(reader, old, now)? != first(reader, row, now)?)
+}
+
 /// The moment of a time on a day. Where the clocks skip it, it comes that much later. A zone this device does not know is
 /// taken for its own, because a reminder must not end without a word.
 pub(crate) fn moment(date: &str, time: &str, zone: &str, here: &TimeZone) -> Option<Timestamp> {
@@ -54,7 +61,7 @@ fn moment_in(row: &Row, columns: [&str; 3], now: &Now) -> Option<Timestamp> {
 }
 
 /// The first time a reminder rings. `None` for one that hangs on the due time of an item without one.
-fn first(reader: &Reader, row: &Row, now: &Now) -> Result<Option<Timestamp>> {
+pub(super) fn first(reader: &Reader, row: &Row, now: &Now) -> Result<Option<Timestamp>> {
     let Some(offset) = row.get("offset_min").and_then(Value::as_i64) else {
         let is_day = row.get("date").and_then(Value::as_str).is_some_and(|date| date.parse::<Date>().is_ok());
         let wrong = || Error::Invalid { rule: if is_day { "reminder.time" } else { "reminder.date" }.into() };
@@ -126,7 +133,7 @@ fn hold(row: &mut Row) {
 }
 
 /// Lets a reminder ring again whose item was done, as far as its time is still ahead.
-fn release(row: &mut Row, now: &Now) {
+pub(super) fn release(row: &mut Row, now: &Now) {
     let snoozed = row["snoozed_until"].clone();
     let at = row["next_at"].as_i64().unwrap_or_default();
     let ahead = if at > now.ms { None } else { Timestamp::from_millisecond(at).ok().and_then(|due| next(row, due, now.ms, now)) };
@@ -271,6 +278,7 @@ impl Edit<'_> {
 
     fn set_course(&mut self, id: &str, change: impl FnOnce(&mut Row, &Now)) -> Result<()> {
         self.require_inside(Table::Reminder, Some(id), &Row::new())?;
+        self.reminders.insert(id.to_string());
         let mut row = self.need(Table::Reminder, id)?;
         change(&mut row, &self.at);
         self.writer.write(Table::Reminder, id, Some(&row))
