@@ -4,10 +4,12 @@
 //! five means the next five on a 24-hour dial, and the reply names the time in full.
 
 mod dismiss;
+mod moved;
 
 use crate::data;
 use crate::denied::{about, answered, doubt, exception, nothing_repeats, ruled_out, time_denied, unclear, Does, UNSURE};
 use dismiss::{ask_dismiss, dismiss_confirmed, Meant};
+use moved::Moved;
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, scan_whole, HalfDay, Repeat, TimeError, TimeExpr, Unclear};
 use iris_core::{AlarmRequest, AlarmState, Cx, HostError, Reply, Skill, Target};
@@ -184,6 +186,7 @@ fn set(cx: &mut Cx) -> Reply {
     let norms = cx.utt.norms();
     // with the time ruled out there is none left to set, and it asks
     let found = scan_whole(&norms, cx.lang);
+    let moved = Moved::heard(cx, &found);
     // the answer to "An welchem Datum?" goes with the time that was said before it
     let before: Option<TimeExpr> = serde_json::from_value(cx.state["without_day"].clone()).ok();
     let waits_for_day = before.is_some();
@@ -200,14 +203,14 @@ fn set(cx: &mut Cx) -> Reply {
         if cx.more_follows() {
             return unclear(cx, Unclear::Day);
         }
-        cx.ask("set.time", json!({"without_day": expr.without_day()}));
+        cx.ask("set.time", json!({"without_day": expr.without_day(), "moved": moved}));
         return Reply::question(cx.msg("ask_day", &[]));
     }
     let resolved = match resolve(&expr, &cx.now, HalfDay::AsSaid) {
         Ok(r) => r,
         Err(error) => {
             let key = if matches!(error, TimeError::Missing) { "ask_time" } else { "time_unclear" };
-            cx.ask("set.time", json!({}));
+            cx.ask("set.time", json!({"moved": moved}));
             return Reply::question(cx.msg(key, &[]));
         }
     };
@@ -216,7 +219,7 @@ fn set(cx: &mut Cx) -> Reply {
     if reply.error == Some(ONLY_NEXT_TIME) && !cx.more_follows() {
         return offer_reminder(cx, resolved.at, &reply.text);
     }
-    reply
+    moved.old_stays(cx, reply, &expr)
 }
 
 /// The code of an alarm for another day than the clock app would ring it on.
