@@ -185,6 +185,8 @@ pub struct DialogWords {
     pub time_answer: Pattern,
     /// The same for words that lead to a time only when one follows ("how about …").
     pub time_offer: Pattern,
+    /// Words that add nothing to a time: when only these stand next to it, the sentence is the answer ("Trag morgen um 9 ein").
+    pub time_words: Vec<String>,
 }
 
 /// How a language says "all of them, but not this one".

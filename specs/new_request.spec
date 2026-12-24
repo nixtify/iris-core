@@ -56,6 +56,14 @@
 > Wann es dir passt, morgen um 11
 = reminder "Blumen" 2026-11-11T11:00
 
+> Erinnere mich an Mia
+> Wie wäre morgen um 9?
+= reminder "Mia" 2026-11-11T09:00
+= alarms 0
+> Erinnere mich an Tom
+> Was spricht gegen morgen um 10?
+= reminder "Tom" 2026-11-11T10:00
+
 ## de: a short question about the question asks it again
 > Erinnere mich an Oma
 > Was?
@@ -67,6 +75,11 @@
 > Erstelle eine Erinnerung für morgen um 9
 > Was schenke ich Ben?
 = reminder "Was schenke ich Ben" 2026-11-11T09:00
+
+## de: a question may be written down
+> Neue Notiz
+> Wie war der Test?
+= note "Wie war der Test"
 
 ## en
 @lang en
