@@ -158,14 +158,15 @@ re = '^setzt$'
 to = 'setze'
 
 [negation]
-word = '^(?:nicht|kein(?:e[nmrs]?)?|nie|niemals)$'
-harmless = '\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\bbrauch\w* (?:ihn|sie|es|das) nicht\b|\boder nicht$'
+word = '^(?:nicht|kein(?:e[nmrs]?)?|nie|niemals|niemand|weder)$'
+harmless = '\bvergiss (?:es |das |bitte )?nicht\b|\bnicht (?:zu )?vergessen\b|\bnicht (?:nur|wahr)\b|\bnicht (?:länger|später|früher|mehr als|weniger als)\b|\boder nicht$|\bnoch nicht (?:\w+ )?(?:fertig|durch|gar|weich|so ?weit)\b|\bnicht arbeiten\b|\bich kann (?:gerade|grad|grade|jetzt) nicht$'
+harmless_ending = '\bbrauch\w* (?:ihn|sie|es|das) nicht\b|\bbrauch\w* ich (?:\w+ )?nicht mehr\b|\b(?:das|die|der|sie|er) ist nicht mehr nötig$'
 harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich|uns) )?nicht\b|^(?:warum|wieso) (?:erinnerst|weckst|stellst|startest|machst) du (?:(?:mir|mich|uns) )?nicht\b'
-request = '^(?:(?:und|also|dann|sondern) )?(?:stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt)\w*\b'
+request = '^(?:(?:und|also|dann|sondern) )?(?:stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
 before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
 not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$'
-not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$'
+not_wanted = '\b(?:ist|wäre) (?:\w+ )?nicht (?:mehr )?(?:nötig|notwendig|erforderlich|gewünscht)$|\b(?:muss|braucht) nicht sein$|\bbrauch\w* (?:ich|wir) nicht(?: mehr)?$'
 
 [format]
 clock = "{h}:{mm} Uhr"

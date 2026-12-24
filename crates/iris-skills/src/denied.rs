@@ -48,6 +48,8 @@ pub(crate) enum Does {
     Start,
     /// Makes or changes something with words of its own, in which a "not" may stand ("an Milch nicht vergessen").
     Write,
+    /// Deletes something with words of its own.
+    Delete,
     /// Ends it, or changes how it runs.
     End,
 }
@@ -74,7 +76,7 @@ pub(crate) fn answered(cx: &Cx) -> Option<Reply> {
 fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
     let (not, norm, words) = (&cx.lang.negation, cx.utt.norm.as_str(), cx.utt.norms());
     let covers = |phrases: &Pattern, i: usize| phrases.0.find_iter(norm).any(|m| cx.utt.token_range(m.range()).contains(&i));
-    let harmless = |i: usize| covers(&not.harmless, i) || (does != Does::End && covers(&not.harmless_making, i));
+    let harmless = |i: usize| covers(&not.harmless, i) || covers(if matches!(does, Does::End | Does::Delete) { &not.harmless_ending } else { &not.harmless_making }, i);
     // without a word for the thing the whole sentence is the request
     let named = cx.expr("subject").and_then(|re| re.find(norm)).map_or(words.len(), |m| cx.utt.token_range(m.range()).start);
     // "…, stell einen Timer": the clause that names the thing is a request of its own
@@ -89,7 +91,7 @@ fn unexplained(cx: &Cx, does: Does, used: &[bool]) -> bool {
         !of_content && (i + 1 == words.len() || not.not_wanted.0.is_match(norm) || match does {
             Does::End => true,
             Does::Start => i < last_of_time || not.not_made.0.is_match(norm),
-            Does::Write => denies_time(),
+            Does::Write | Does::Delete => denies_time(),
         })
     };
     (0..words.len()).any(|i| not.word.0.is_match(words[i]) && !harmless(i) && denies(i))

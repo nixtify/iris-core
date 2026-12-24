@@ -254,6 +254,8 @@ pub struct Negation {
     pub harmless: Pattern,
     /// The same for a request that starts or makes something ("kannst du nicht einen Timer stellen").
     pub harmless_making: Pattern,
+    /// The same for a request that ends or deletes something ("ich brauche ihn nicht mehr").
+    pub harmless_ending: Pattern,
     /// How a clause begins that is a request itself. A "not" in the clause before it is not about that request.
     pub request: Pattern,
     /// Words that begin what a request is about or for ("dass", "damit"). A "not" behind them belongs there.

@@ -677,6 +677,149 @@
 > Set an alarm for 7 so I don't oversleep
 = alarm 2026-11-11T07:00
 
+# ---- the "not" is about something else than the request ----
+
+## is done: Die Nudeln sind noch nicht fertig, verlängere den Timer um 5 Minuten
+> Timer für 10 Minuten
+> Die Nudeln sind noch nicht fertig, verlängere den Timer um 5 Minuten
+= kind done
+< noch 15 Minuten
+
+## is done: Verlängere den Timer um 5 Minuten, die Nudeln sind noch nicht fertig
+> Timer für 10 Minuten
+> Verlängere den Timer um 5 Minuten, die Nudeln sind noch nicht fertig
+= kind done
+< noch 15 Minuten
+
+## is done: Ich kann gerade nicht, pausiere den Timer
+> Timer für 10 Minuten
+> Ich kann gerade nicht, pausiere den Timer
+= kind done
+< angehalten
+
+## is done: Den Timer brauche ich nicht mehr, mach ihn aus
+> Timer für 10 Minuten
+> Den Timer brauche ich nicht mehr, mach ihn aus
+= kind done
+= count timer 0
+
+## is done: The pasta isn't done, extend the timer by 5 minutes
+@lang en
+> Set a timer for 10 minutes
+> The pasta isn't done, extend the timer by 5 minutes
+= kind done
+< 15 minutes left
+
+## is done: I can't right now, pause the timer
+@lang en
+> Set a timer for 10 minutes
+> I can't right now, pause the timer
+= kind done
+< paused
+
+## is done: I don't need the timer anymore, stop the timer
+@lang en
+> Set a timer for 10 minutes
+> I don't need the timer anymore, stop the timer
+= kind done
+= count timer 0
+
+## is done: Ich schaffe es nicht, verschiebe die Erinnerung Oma auf 20 Uhr
+> Erinnere mich um 18 Uhr an Oma
+> Ich schaffe es nicht, verschiebe die Erinnerung Oma auf 20 Uhr
+= kind done
+= reminder "Oma" 2026-11-10T20:00
+
+## is done: I can't make it, move the reminder Grandma to 8 pm
+@lang en
+> Remind me at 6 pm about Grandma
+> I can't make it, move the reminder Grandma to 8 pm
+= kind done
+= reminder "Grandma" 2026-11-10T20:00
+
+## asks which one it turns off: Lösche den Wecker, ich muss morgen nicht arbeiten
+@next_alarm 2026-11-11T07:00
+> Lösche den Wecker, ich muss morgen nicht arbeiten
+< den nächsten Wecker morgen um 7:00 Uhr ausschalten
+= kind question
+= devices 0
+
+## asks: Stopp den Timer noch nicht, die Nudeln sind noch nicht fertig
+> Timer für 10 Minuten
+> Stopp den Timer noch nicht, die Nudeln sind noch nicht fertig
+< nichts geändert
+= kind question
+= timer "Timer" 600s
+
+## asks: Verlängere den Timer nicht, die Nudeln sind fertig
+> Timer für 10 Minuten
+> Verlängere den Timer nicht, die Nudeln sind fertig
+< nichts geändert
+= kind question
+= timer "Timer" 600s
+
+## starts none: Einen Timer auf 5 Minuten brauche ich nicht mehr
+> Einen Timer auf 5 Minuten brauche ich nicht mehr
+< nichts geändert
+= kind question
+= count timer 0
+
+## asks: Ein Timer auf 5 Minuten muss nicht sein
+> Ein Timer auf 5 Minuten muss nicht sein
+< nichts geändert
+= kind question
+= count timer 0
+= alarms 0
+
+## asks: Niemand braucht einen Timer auf 5 Minuten
+> Niemand braucht einen Timer auf 5 Minuten
+< nichts geändert
+= kind question
+= count timer 0
+= alarms 0
+
+## asks: Stell weder Timer noch Wecker auf 7 Uhr
+> Stell weder Timer noch Wecker auf 7 Uhr
+< nichts geändert
+= kind question
+= count timer 0
+= alarms 0
+
+## asks: Nobody needs a timer for 5 minutes
+@lang en
+> Nobody needs a timer for 5 minutes
+< not changed anything
+= kind question
+= count timer 0
+= alarms 0
+
+## asks: Set neither a timer nor an alarm for 7
+@lang en
+> Set neither a timer nor an alarm for 7
+< not changed anything
+= kind question
+= count timer 0
+= alarms 0
+
+## is done: Extend the timer by 5 minutes, the pasta isn't done yet
+@lang en
+> Set a timer for 10 minutes
+> Extend the timer by 5 minutes, the pasta isn't done yet
+= kind done
+< 15 minutes left
+
+## asks with the real name, as without the reason: Lösche die Erinnerung an Oma, die brauche ich nicht mehr
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die Erinnerung an Oma, die brauche ich nicht mehr
+< Soll ich „Oma“ löschen?
+= count reminder 1
+
+## asks with the real name, as without the reason: Lösche die Erinnerung an Oma, das ist nicht mehr nötig
+> Erinnere mich um 18 Uhr an Oma
+> Lösche die Erinnerung an Oma, das ist nicht mehr nötig
+< Soll ich „Oma“ löschen?
+= count reminder 1
+
 # ---- the answer to the question ----
 
 ## nothing: that is all
