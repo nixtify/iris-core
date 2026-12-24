@@ -11,6 +11,7 @@ mod confirming;
 mod days;
 mod guidance;
 mod privacy;
+mod room;
 mod rounds;
 mod thinking;
 

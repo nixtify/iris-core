@@ -23,10 +23,12 @@ use std::sync::Arc;
 
 mod calls;
 mod desk;
+pub(crate) mod room;
 
 use calls::{answer_calls, finished, tell, Pause};
 pub use desk::{Begun, Closed, Desk};
 use desk::{Open, Paused};
+use room::Room;
 
 /// Most model calls in one turn. A model that keeps calling tools without answering ends the turn.
 pub const MAX_ROUNDS: usize = 6;
@@ -154,6 +156,8 @@ struct Session {
     may_decide: bool,
     rounds: usize,
     done: Vec<Done>,
+    /// What the results may still take up, and what of them was cut off.
+    room: Room,
     /// Something an action returned or a lookup found is among the messages, or an earlier answer that may repeat such a
     /// thing. It may hold words of other people.
     results: bool,
@@ -235,6 +239,7 @@ impl Agent {
             may_decide: !open.is_empty(),
             rounds: 0,
             done: Vec::new(),
+            room: Room::default(),
             results: informed || quoted,
             informed: informed || quoted,
             left_out: guidance.left_out,
@@ -334,6 +339,7 @@ impl Agent {
             self.informed = s.informed;
             let mut sent = s.tools.clone();
             sent.extend(select::load_tool(&s.loadable, &s.lang));
+            sent.extend(s.room.tool(&s.lang));
             if s.may_decide && s.rounds == 1 {
                 sent.push(confirming::tool(&s.lang));
             }

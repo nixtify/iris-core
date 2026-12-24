@@ -30,6 +30,9 @@ memory = "What you know about the user:"
 # The load_module tool: loads modules whose tools this request does not offer yet. The list "module (tools)" follows.
 load_module = "Loads more tools when none of the offered ones fits; they are then called module_verb (such as weather_forecast). Loadable:"
 load_module_arg = "The modules you need."
+# The load_more tool: reads on in a result that was cut, and is there only when one was. So how to speak of a cut result is said here too.
+load_more = "Reads on in a result that was cut. Beside a cut list, …_left_out says how many entries are missing and …_total how many there are; with …_cut the end is missing. Load more when the answer needs the rest. Otherwise give the total and say that there is more. After no_room nothing more can be loaded: say that you have not seen everything."
+load_more_arg = "The value of load_more in the cut result."
 
 # How the pack addresses the user (`address` in persona.toml). The matching sentence follows the pack's text directly.
 [address]

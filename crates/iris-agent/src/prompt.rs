@@ -13,6 +13,7 @@
 //! The parts are separated by a blank line. Another pack or another position of a dial changes only the first part, and
 //! in the second whether the sentence `may_decline` is there.
 
+use crate::budget;
 use crate::persona::{self, Address, Character};
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, Zoned};
@@ -23,7 +24,7 @@ use std::sync::OnceLock;
 const DE: &str = include_str!("../../../lang/agent/de.toml");
 const EN: &str = include_str!("../../../lang/agent/en.toml");
 /// Most bytes of what is known about the user that go into the instruction.
-pub const MAX_MEMORY_BYTES: usize = 8 * 1024;
+pub const MAX_MEMORY_BYTES: usize = budget::MEMORY_BYTES;
 
 #[derive(Deserialize)]
 struct Words {

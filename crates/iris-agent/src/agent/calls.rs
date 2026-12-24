@@ -1,6 +1,7 @@
 //! The calls of one reply: each is checked, refused, carried out or held for the user's yes, and gets exactly one result.
 
 use super::desk::{Asking, Desk, Verdict};
+use super::room::LOAD_MORE;
 use super::{Done, Executor, Prepared, Session};
 use crate::confirm::words::{Decide, DECIDE};
 use crate::days;
@@ -15,6 +16,8 @@ enum Step {
     /// Not carried out; the model gets this result.
     Refuse(Value),
     Load,
+    /// The next part of a result that was cut.
+    LoadMore,
     /// Looks something up on the host: may run together with the lookups next to it.
     Read(Checked),
     Run(Checked),
@@ -50,6 +53,12 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
                 let result = load(s, &call.function.arguments);
                 tell(s, &call, &result);
             }
+            Step::LoadMore => {
+                // what other people wrote can be in the rest as much as in the beginning
+                s.results = true;
+                let content = s.room.more(&call.function.arguments, s.now.date());
+                answered(s, &call, content);
+            }
             Step::Run(checked) => run(s, &call, checked, executor),
             Step::Confirm(asking) => return Some(Pause::New { call, asking }),
             Step::Decide(decide) => {
@@ -71,6 +80,9 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     s.left -= 1;
     if call.function.name == select::LOAD {
         return Step::Load;
+    }
+    if call.function.name == LOAD_MORE {
+        return Step::LoadMore;
     }
     if call.function.name == DECIDE {
         return decision(s, &call.function.arguments);
@@ -208,9 +220,15 @@ fn refusal(rejection: &Rejection) -> Value {
     result
 }
 
-/// Answers a call: the model reads `result` with the days beside its dates ([`days::named`]). Every result passes here,
-/// so none goes without them; what the app gets ([`Done`]) stays as it was.
+/// Answers a call: the model reads `result` with the days beside its dates ([`days::named`]) and cut to the room there
+/// is ([`super::room`]). Every result passes here, so none goes without either; what the app gets ([`Done`]) stays as it
+/// was. Only what `load_module` brings is no data: the modules' guidance has a limit of its own and stays whole.
 pub(super) fn tell(s: &mut Session, call: &ToolCall, result: &Value) {
-    let content = days::named(result, s.now.date()).to_string();
+    let named = days::named(result, s.now.date());
+    let content = if call.function.name == select::LOAD { named.to_string() } else { s.room.show(&call.function.name, &named) };
+    answered(s, call, content);
+}
+
+fn answered(s: &mut Session, call: &ToolCall, content: String) {
     s.messages.push(Message::Tool { tool_call_id: call.id.clone(), content });
 }
