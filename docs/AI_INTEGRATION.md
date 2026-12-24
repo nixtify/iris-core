@@ -111,7 +111,7 @@ module without guidance adds nothing, one whose actions the phone cannot carry o
 In the instruction all guidance together has at most 800 tokens (one per three bytes): the likeliest modules come first,
 and from the first that has no room on the rest is left out. The answer of `agent_turn` and `agent_confirm` then lists
 those modules in `guidance_left_out`, for the app's log; otherwise the field is missing. Today `school` (181 tokens by
-that count), `reminder` (141), `day` (70) and `note` (248) have guidance, so nothing is ever left out.
+that count), `reminder` (141), `day` (70) and `note` (268) have guidance, so nothing is ever left out.
 
 ### Names the model does not read (`iris_agent`, `veil.rs`)
 
