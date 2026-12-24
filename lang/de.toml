@@ -216,6 +216,23 @@ done = ["nein", "nö", "das war's", "das wars", "das war alles", "reicht", "das 
 joiners = ["und"]
 # what may stand before the request and is none of it ("Kein Problem, mach das Licht an")
 opening = '^(?:(?P<opening>(?:(?:ach|ja|oh|okay|ok) )?(?:kein (?:problem|ding|thema|stress)|keine (?:sorge|ursache|panik)|macht(?: doch| ja)? nichts|nicht (?:so )?(?:schlecht|übel|schlimm|tragisch|wild)))|(?P<unsure>keine ahnung|weiß (?:ich )?nicht) (?:mach|spiel|stell|setz|ruf|öffne|schalt|zeig|such|start|weck|erinner)\w*) '
+# how the answer to "Wann?" or "Wie lange?" begins, besides with a time; whatever begins otherwise can be a new request
+time_answer = '^(?:am|um|in|im|ab|an|bis|gegen|gleich|nach|vor|seit|zu[mr]?|für|so|wenn|sobald|sowie|bevor|ehe|nachdem|vielleicht|lieber|eher|besser|gerne?|(?:ist |das ist )?(?:mir )?(?:egal|wurscht)|sag(?:e|en)? wir|ungefähr|circa|ca|etwa|spätestens|frühestens|kurz|erst|noch|schon|genau|nicht|die|das|der|den|es|uhrzeit|wie (?:immer|üblich|sonst|gewohnt|gehabt|gesagt|gestern|jede[nrs]?|letzte[nrs]?|vorher|beim)|geht|ginge|passt|klappt|reicht|hauptsache|mach \S+ (?:draus|daraus)|was weiß ich|wann (?:es|du|ich|ihr|wir|sie|er|immer|auch|der|die|das))\b'
+# the same for what says so only with a time right behind it: "Wie wäre es mit 9 Uhr", but not "Wie wäre es mit Musik"
+time_offer = '''^(?:wie (?:wäre?|wär'?s|wär s)(?: es)?(?: mit)?|wie (?:ist|sieht) es(?: aus)? mit|was (?:ist|wäre?) mit|was hältst du von|was sagst du zu|was spricht gegen|(?:warum|wieso) nicht)\b'''
+# words that add nothing to a time: "Trag morgen um 9 ein" is the time, "Trag morgen um 9 Zahnarzt ein" is a request
+time_words = [
+    "ich", "du", "wir", "uns", "mir", "dir", "mich", "es", "das", "sie", "ihn", "ihr", "den", "dem", "die", "der", "diesen", "am", "um", "auf",
+    "für", "mit", "gegen", "ab", "an", "bis", "in", "im", "zu", "zum", "nach", "vor", "von", "denke", "denk", "glaube", "glaub", "meine", "mein",
+    "finde", "nehme", "würde", "sagen", "sage", "sag", "bescheid", "trag", "trage", "eintragen", "ein", "plan", "plane", "planen", "einplanen",
+    "mach", "mache", "machen", "draus", "daraus", "verschieb", "verschiebe", "verschieben", "verleg", "verlege", "verlegen", "stell", "stelle",
+    "stellen", "setz", "setze", "leg", "lege", "nimm", "nehmen", "schreib", "schreibe", "weck", "wecke", "erinner", "erinnere", "kannst", "können",
+    "könntest", "könnten", "geht", "ginge", "gehen", "passt", "passen", "klappt", "wäre", "wär", "wärs", "wär's", "okay", "ok", "gut", "super",
+    "prima", "besser", "besten", "lieber", "einfach", "genau", "ungefähr", "etwa", "so", "schon", "wieder", "doch", "ist", "vielleicht", "wohl",
+    "eher", "hin", "rum", "uhrzeit", "uhr", "dauer", "lang", "laufen", "lassen", "lass", "gib", "reicht", "reichen", "gern", "gerne", "sicher",
+    "also", "dann", "und", "oder", "ja", "nein", "nicht", "bitte", "danke", "nochmal", "erst", "gleich", "kurz", "pünktlich", "punkt", "spätestens",
+    "frühestens", "werktags", "immer", "alle", "jeden", "jede", "jedes",
+]
 # "alles außer Milch": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("alle Timer, nur die Nudeln nicht", "aber nicht die Milch")
 [dialog.exception]

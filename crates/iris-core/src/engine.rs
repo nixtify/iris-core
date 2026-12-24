@@ -11,6 +11,7 @@ mod again;
 mod back;
 mod correct;
 mod refused;
+mod request;
 mod target;
 
 use crate::entry::{Entry, EntryKind};
@@ -317,6 +318,7 @@ impl Engine {
         let heard = utt;
         let utt = self.meant(&heard, &lang).unwrap_or_else(|| heard.clone());
         let matches = self.grammar(&utt, &lang);
+        let mut afresh = false;
         if let Some(p) = self.pending.take() {
             if now_ms - p.at_ms <= self.question_ttl_ms {
                 // "doch nicht" cancels, although "doch" is a filler that the utterance dropped
@@ -344,7 +346,9 @@ impl Engine {
                 }
                 // "Nein, stell einen Timer" is a "no" for the question, whatever follows
                 let answer = if lang.dialog.only_no(&words[..1]) { &heard } else { &utt };
-                if let Some(r) = self.run(p.skill, &p.intent, answer, Slots::default(), &lang, p.state) {
+                if self.is_new_request(&p, answer, &lang) {
+                    afresh = true;
+                } else if let Some(r) = self.run(p.skill, &p.intent, answer, Slots::default(), &lang, p.state) {
                     return r;
                 }
             }
@@ -365,7 +369,8 @@ impl Engine {
             }
         }
         // 3. the classifier
-        let context = self.context(now_ms);
+        // told of the request before, it takes "Wie wird das Wetter morgen um 8?" for one more alarm
+        let context = if afresh { ConversationContext::default() } else { self.context(now_ms) };
         for prediction in self.classifier.classify_with(&utt.raw, &lang.code, &context).into_iter().take(1) {
             if prediction.p < self.cutoff {
                 break;

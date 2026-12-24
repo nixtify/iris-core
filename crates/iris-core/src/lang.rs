@@ -184,6 +184,13 @@ pub struct DialogWords {
     /// What a sentence may begin with before it comes to the request, as the group `opening`: "Kein Problem, mach das Licht an".
     #[serde(default)]
     pub opening: Option<Pattern>,
+    /// How the answer to "when?" or "how long?" may begin, besides with a time ("am besten …", "wie immer …"). What begins
+    /// otherwise can be a new request.
+    pub time_answer: Pattern,
+    /// The same for words that lead to a time only when one follows ("how about …").
+    pub time_offer: Pattern,
+    /// Words that add nothing to a time: when only these stand next to it, the sentence is the answer ("Trag morgen um 9 ein").
+    pub time_words: Vec<String>,
 }
 
 /// How a language says "all of them, but not this one".

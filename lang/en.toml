@@ -199,6 +199,19 @@ done = ["no", "nope", "that is all", "that's all", "that is it", "that's it", "d
 joiners = ["and"]
 # what may stand before the request and is none of it ("No problem, turn on the light")
 opening = '^(?:(?P<opening>(?:(?:oh|okay|ok) )?(?:no (?:problem|worries|biggie|stress)|not (?:so |too )?bad|(?:doesn.t|does not) matter))|(?P<unsure>no idea|i (?:don.t|dont|do not) know) (?:play|turn|set|start|call|open|show|search|wake|remind)) '
+# how the answer to "When?" or "How long?" begins, besides with a time; whatever begins otherwise can be a new request
+time_answer = '''^(?:right (?:after|before|at)|at|on|in|by|until|till|for|from|after|before|around|about|between|next|this|the|an?|just|maybe|perhaps|probably|preferably|roughly|approximately|sometime|some time|as soon as|once|if|whenever|better|rather|make (?:it|that)|do (?:it|that|\d+|\w+ (?:minutes?|hours?|seconds?))|let s say|lets say|say|not|it|that|when (?:i|you|we|he|she|it|they|the|my)|i (?:d|would|think|guess|say)|i'd|(?:can|could) (?:you|we) (?:do|make|say)|is \d+|as (?:usual|always)|like)\b'''
+# the same for what says so only with a time right behind it: "How about 9", but not "What about the weather"
+time_offer = '''^(?:(?:how|what)(?:'?s| is| s)? about(?: (?:at|in|around|on|for))?|why not|what if(?: we| i)?(?: say| do| did| said)?)\b'''
+# words that add nothing to a time: "Put it down for 9" is the time, "Put the dentist down for 9" is a request
+time_words = [
+    "i", "you", "we", "me", "us", "it", "that", "this", "the", "a", "an", "to", "at", "on", "in", "by", "for", "from", "around", "about", "till",
+    "until", "think", "guess", "mean", "suppose", "d", "say", "said", "i'd", "was", "thinking", "how's", "let", "let's", "lets", "s", "make", "does", "did", "would", "will",
+    "could", "can", "work", "works", "working", "fine", "okay", "ok", "good", "great", "best", "better", "maybe", "perhaps", "exactly", "actually",
+    "precisely", "probably", "rather", "just", "like", "please", "put", "down", "set", "move", "change", "schedule", "plan", "with", "take", "give", "tell",
+    "remind", "wake", "then", "so", "right", "sharp", "should", "be", "is", "and", "or", "yes", "no", "not", "o'clock", "again", "every",
+    "each", "always", "latest", "earliest", "thanks", "more", "less", "only", "hm", "well",
+]
 # "everything but milk": something is left out of what is asked for. `words` say so wherever they stand, `first` with one of
 # `then` behind it ("all timers but pasta", "but not the milk")
 [dialog.exception]
