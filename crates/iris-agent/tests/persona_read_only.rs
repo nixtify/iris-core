@@ -1,5 +1,6 @@
 //! The persona's core is fixed (docs/adr/0008, decision 17): only the user writes it. No tool of the registry and no
-//! module reaches the persona files, and the one place that names them, the loader with its build script, only reads.
+//! module reaches the persona files, and the one place that names them, the loader with its build script, only reads. A pack
+//! the user imports comes in through the app's own two functions and through nothing else.
 
 use iris_core::actions::registry;
 use iris_core::modules;
@@ -50,36 +51,40 @@ fn no_tool_and_no_module_points_at_the_persona() {
     }
 }
 
+/// Every Rust source of the workspace with its code, without the tests beside it.
+fn sources() -> Vec<(PathBuf, String)> {
+    let mut all = Vec::new();
+    for entry in std::fs::read_dir(root().join("crates")).unwrap() {
+        let krate = entry.unwrap().path();
+        files(&krate.join("src"), &mut all);
+        all.push(krate.join("build.rs"));
+    }
+    all.retain(|p| p.is_file() && p.extension().is_some_and(|x| x == "rs") && !p.to_string_lossy().ends_with("_tests.rs"));
+    assert!(all.len() > 50, "the scan found only {} source files", all.len());
+    all.into_iter().map(|p| (p.clone(), code(&std::fs::read_to_string(p).unwrap()))).collect()
+}
+
 #[test]
 fn only_the_loader_names_the_persona_files_and_it_only_reads() {
     let root = root();
     let loader = root.join("crates/iris-agent/src/persona.rs");
     let build = root.join("crates/iris-agent/build.rs");
     let reference = Regex::new(r"(\.\./)+personas\b|persona\.(toml|md|[a-z]{2,3}\.md)\b").unwrap();
-    let mut sources = Vec::new();
-    for entry in std::fs::read_dir(root.join("crates")).unwrap() {
-        let krate = entry.unwrap().path();
-        files(&krate.join("src"), &mut sources);
-        sources.push(krate.join("build.rs"));
-    }
-    let mut checked = 0;
-    for path in sources.iter().filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "rs")) {
-        let name = path.file_name().unwrap().to_string_lossy();
-        if *path == loader || *path == build || name.ends_with("_tests.rs") {
-            continue;
+    for (path, text) in sources() {
+        if path != loader && path != build {
+            assert!(!reference.is_match(&text), "{} names the persona files; only the loader may", path.display());
         }
-        let text = code(&std::fs::read_to_string(path).unwrap());
-        assert!(!reference.is_match(&text), "{} names the persona files; only the loader may", path.display());
-        checked += 1;
     }
-    assert!(checked > 50, "the scan found only {checked} source files");
 
     let parts = root.join("crates/iris-agent/src/persona");
-    for file in [loader, parts.join("dial.rs"), parts.join("character.rs")] {
-        let text = code(&std::fs::read_to_string(&file).unwrap());
-        for writes in ["std::fs", "fs::", "File::", "OpenOptions", "&mut self"] {
-            assert!(!text.contains(writes), "{} uses {writes}: it must only read compiled-in packs", file.display());
+    for (path, text) in sources().into_iter().filter(|(p, _)| *p == loader || p.starts_with(&parts)) {
+        for writes in ["std::fs", "fs::", "File::", "OpenOptions"] {
+            assert!(!text.contains(writes), "{} uses {writes}: no pack is read from or written to a file here", path.display());
         }
+    }
+    // what is handed out has no setter
+    for file in [loader, parts.join("dial.rs"), parts.join("character.rs")] {
+        assert!(!code(&std::fs::read_to_string(&file).unwrap()).contains("&mut self"), "{} changes a pack", file.display());
     }
     // the build script writes only the generated list into OUT_DIR, never a pack
     let build = code(&std::fs::read_to_string(build).unwrap());
@@ -89,8 +94,25 @@ fn only_the_loader_names_the_persona_files_and_it_only_reads() {
 }
 
 #[test]
+fn only_the_app_brings_an_imported_pack_in() {
+    let root = root();
+    let boundary = root.join("crates/iris-ffi/src/persona.rs");
+    let persona = root.join("crates/iris-agent/src/persona");
+    let imported = Regex::new(r"\bimported::|persona::imported\b|persona::\{[^}]*\bimported\b").unwrap();
+    for (path, text) in sources() {
+        // the loader declares it, and a choice may name such a pack
+        let own = path.starts_with(&persona) || path == root.join("crates/iris-agent/src/persona.rs");
+        assert!(own || path == boundary || !imported.is_match(&text), "{} reaches the imported packs", path.display());
+    }
+    // the one place that fills them is `load`, and nothing in the agent calls it
+    let holds: Vec<_> = sources().into_iter().filter(|(p, text)| p.starts_with(&persona) && (text.contains(".write()") || text.contains("imported::load"))).collect();
+    assert_eq!(holds.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>(), [persona.join("imported.rs")]);
+    assert_eq!(holds[0].1.matches(".write()").count(), 1);
+}
+
+#[test]
 fn the_packs_are_handed_out_read_only() {
-    // `&'static` values without setters: a caller can read a pack, never change it
-    let packs: &'static [iris_agent::persona::Persona] = iris_agent::persona::all();
+    // shared values without setters: a caller can read a pack, never change it
+    let packs: &'static [std::sync::Arc<iris_agent::persona::Persona>] = iris_agent::persona::all();
     assert!(packs.iter().any(|p| p.id() == iris_agent::persona::config().standard));
 }

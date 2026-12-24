@@ -9,7 +9,7 @@ use crate::rows::{columns, known};
 use crate::text::{clean_name, fold_name, natural_key};
 use crate::workspace::{link, Edit, Reader, Table};
 use rusqlite::Params;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const NAME_MAX: usize = 40;
 
@@ -85,6 +85,17 @@ pub fn usage(r: &Reader) -> Result<Vec<Usage>> {
     let (notes, tasks) = (counts(Owner::Note)?, counts(Owner::Task)?);
     let of = |counts: &BTreeMap<String, usize>, tag: &Tag| counts.get(&tag.id).copied().unwrap_or_default();
     Ok(all(r)?.into_iter().map(|tag| Usage { notes: of(&notes, &tag), tasks: of(&tasks, &tag), tag }).collect())
+}
+
+/// Every tag with how many of `notes` carry it, by name. A note that stands there twice counts once.
+pub fn usage_among(r: &Reader, notes: &[String]) -> Result<Vec<(Tag, usize)>> {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    for note in BTreeSet::from_iter(notes) {
+        for tag in of(r, Owner::Note, note)? {
+            *counts.entry(tag.id).or_default() += 1;
+        }
+    }
+    Ok(all(r)?.into_iter().map(|tag| (counts.remove(&tag.id).unwrap_or_default(), tag)).map(|(count, tag)| (tag, count)).collect())
 }
 
 /// Adds a tag and returns its id. A name that another tag has is refused; [`add`] takes the existing one.

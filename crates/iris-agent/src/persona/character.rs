@@ -1,11 +1,13 @@
 //! A persona pack with the position of each of its dials: what one turn speaks as.
 
 use super::{Address, Persona, Step};
+use std::sync::Arc;
 
 /// A pack, the chosen step of every dial and how the user is addressed. Without a choice each stands on the pack's default.
+/// It keeps its pack: a turn ends as the character it began with, also when the user deletes that one meanwhile.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Character<'a> {
-    persona: &'a Persona,
+pub struct Character {
+    persona: Arc<Persona>,
     /// One position per dial, in the order of the pack.
     positions: Vec<usize>,
     address: Address,
@@ -20,10 +22,10 @@ pub enum NoSuchChoice {
     Step { pack: String, dial: String, step: usize, last: usize },
 }
 
-impl<'a> Character<'a> {
+impl Character {
     /// `persona` with every dial on its default and its own form of address.
-    pub fn new(persona: &'a Persona) -> Self {
-        Self { persona, positions: persona.dials().iter().map(|d| d.default_step()).collect(), address: persona.address() }
+    pub fn new(persona: &Arc<Persona>) -> Self {
+        Self { persona: persona.clone(), positions: persona.dials().iter().map(|d| d.default_step()).collect(), address: persona.address() }
     }
 
     /// The same character with the dial `id` on `step`, counted from 0.
@@ -49,12 +51,12 @@ impl<'a> Character<'a> {
         self.address
     }
 
-    pub fn persona(&self) -> &'a Persona {
-        self.persona
+    pub fn persona(&self) -> &Persona {
+        &self.persona
     }
 
     /// The chosen steps, in the order of the pack.
-    pub fn steps(&self) -> impl Iterator<Item = &'a Step> + '_ {
+    pub fn steps(&self) -> impl Iterator<Item = &Step> {
         self.persona.dials().iter().zip(&self.positions).map(|(d, &n)| &d.steps()[n])
     }
 

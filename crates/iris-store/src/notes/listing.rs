@@ -159,16 +159,36 @@ pub fn contents(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<Lis
 /// (`None`) has no row that could say it, so the caller gives its order. This looks into no text and no other folder.
 pub fn names(r: &Reader, folder: Option<&str>, top_level: Sort) -> Result<(Vec<Folder>, Vec<Note>)> {
     r.require_known(Table::Folder, folder)?;
-    let sort = match folder {
-        Some(id) => Folder::need(r, id)?.sort,
-        None => top_level,
-    };
+    let sort = folder.map_or(Ok(top_level), |id| sort_of(r, id))?;
     let mut folders = Folder::select(r, "parent_id IS ?1 ORDER BY position, id", folder)?;
     let mut notes = Note::select(r, "WHERE folder_id IS ?1 ORDER BY position, id", [folder])?;
     arrange(&mut folders, sort, |f| (&f.name, f.created_at, f.modified_at));
     arrange(&mut notes, sort, |n| (&n.title, n.created_at, n.modified_at));
     notes.sort_by_key(|n| !n.pinned);
     Ok((folders, notes))
+}
+
+/// Every folder with how many levels it lies below the top, each right before those in it, and neighbours in the order of
+/// [`names`].
+pub fn folders(r: &Reader, top_level: Sort) -> Result<Vec<(Folder, usize)>> {
+    let mut within: BTreeMap<Option<String>, Vec<Folder>> = BTreeMap::new();
+    for folder in Folder::select(r, "?1 IS NULL ORDER BY position, id", None)? {
+        within.entry(folder.parent_id.clone()).or_default().push(folder);
+    }
+    let mut found = Vec::new();
+    // the next one to be listed is the last
+    let mut open: Vec<(Folder, usize)> = Vec::new();
+    let mut inside = |open: &mut Vec<(Folder, usize)>, parent: Option<String>, sort: Sort, depth: usize| {
+        let mut folders = within.remove(&parent).unwrap_or_default();
+        arrange(&mut folders, sort, |f| (&f.name, f.created_at, f.modified_at));
+        open.extend(folders.into_iter().rev().map(|folder| (folder, depth)));
+    };
+    inside(&mut open, None, top_level, 0);
+    while let Some((folder, depth)) = open.pop() {
+        inside(&mut open, Some(folder.id.clone()), folder.sort, depth + 1);
+        found.push((folder, depth));
+    }
+    Ok(found)
 }
 
 /// Sorts `items`, which come in their manual order; that decides where `sort` finds no difference. `keys` gives an
