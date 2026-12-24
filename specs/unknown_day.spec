@@ -162,3 +162,81 @@
 @lang en
 > Remind me at 6 pm to buy presents for Christmas
 = reminder "Buy presents for Christmas" 2026-11-10T18:00
+
+## reminder, de: a feast is the day when something else is the title
+> Erinnere mich an Silvester um 7, den Müll rauszubringen
+< An welchem Datum soll ich dich erinnern?
+= count reminder 0
+> am 31.12.
+= reminder "Müll rausbringen" 2026-12-31T07:00
+> Erinnere mich an Heiligabend um 18 Uhr Raketen zu kaufen
+< An welchem Datum
+> Erinnerung an Neujahr um 7 Müll rausbringen
+< An welchem Datum
+> Erinnere mich am Neujahrstag um 7 an den Müll
+< An welchem Datum
+
+## reminder, de: a feast is the title when nothing else is
+> Kannst du mich bitte an Weihnachten um 7 erinnern
+= reminder "Weihnachten" 2026-11-10T19:00
+
+## reminder, de: the feast is what it is about when the day is said
+> Erinnere mich am 27.12. um 7 an Silvester Raketen zu kaufen
+= reminder "Silvester Raketen zu kaufen" 2026-12-27T07:00
+
+## reminder, de: in two hours
+> Erinnere mich in 2 Stunden an Silvester Raketen zu kaufen
+= reminder "Silvester Raketen zu kaufen" 2026-11-10T18:00
+
+## alarm, de: for a day
+> Stell einen Wecker für den Neujahrstag um 7
+< An welchem Datum
+> Stell einen Wecker für den Silvestermorgen um 7
+< An welchem Datum
+> Stell einen Wecker für Dreikönig um 7
+< An welchem Datum
+> Stell einen Wecker für den Monatsersten um 7
+< An welchem Datum
+> Stell einen Wecker für den nächsten Werktag um 7
+< An welchem Datum
+> Stell einen Wecker für den Tag der Arbeit um 7
+< An welchem Datum
+= alarms 0
+
+## alarm, de: the day behind the time
+> Weck mich um 7 in ein paar Tagen
+< An welchem Datum
+> Weck mich um 7 im neuen Jahr
+< An welchem Datum
+> Weck mich um 7 zwischen den Jahren
+< An welchem Datum
+> Weck mich um 7 zum Jahreswechsel
+< An welchem Datum
+> Weck mich um 7 zum Schulbeginn
+< An welchem Datum
+> Weck mich um 7 in der ersten Januarwoche
+< An welchem Datum
+> Weck mich in KW 1 um 7
+< An welchem Datum
+= alarms 0
+
+## alarm, de: with morgen nothing else is asked for
+> Weck mich morgen um 7, ich fahre nach Berlin
+= alarm 2026-11-11T07:00
+> Weck mich rechtzeitig zum Frühstück um 8
+= alarm 2026-11-11T08:00
+
+## days, en: more words, and the year
+@lang en
+> Set an alarm for the next business day at 7
+< On which date
+> Wake me at 7 in a few days
+< On which date
+= alarms 0
+> Remind me on Christmas morning at 7 to call mom
+< On which date
+
+## a date with its year, en
+@lang en
+> Remind me on December 28, 2027 at 9 to renew the pass
+= reminder "Renew the pass" 2027-12-28T09:00

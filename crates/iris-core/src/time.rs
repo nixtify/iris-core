@@ -72,16 +72,6 @@ impl TimeExpr {
         self.repeat = self.repeat.take().or(other.repeat);
         self.count_days();
     }
-
-    /// The same without its day.
-    pub fn without_day(self) -> TimeExpr {
-        TimeExpr { day: None, relative_secs: None, ..self }
-    }
-
-    /// Whether it says on which day.
-    pub fn has_day(&self) -> bool {
-        self.day.is_some() || self.relative_secs.is_some()
-    }
 }
 
 pub struct Scan {
@@ -393,8 +383,7 @@ impl Scanner<'_> {
             if let Some(m) = self.t.get(j + n + joiner).and_then(|x| w.months.get(*x)) {
                 if (1..=31).contains(&d) {
                     let end = j + n + joiner + 1;
-                    // "24 Dezember 2026"
-                    let year = self.t.get(end).filter(|y| y.len() == 4 && y.starts_with("20")).and_then(|y| y.parse().ok());
+                    let year = self.year(end);
                     self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year });
                     return end + usize::from(year.is_some()) - i;
                 }
@@ -404,12 +393,18 @@ impl Scanner<'_> {
         if let Some(m) = w.months.get(tok) {
             if let Some((d, n)) = self.num(j + 1) {
                 if (1..=31).contains(&d) {
-                    self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year: None });
-                    return j + 1 + n - i;
+                    let year = self.year(j + 1 + n);
+                    self.expr.day = Some(DayRef::Date { day: d as u8, month: *m, year });
+                    return j + 1 + n + usize::from(year.is_some()) - i;
                 }
             }
         }
         0
+    }
+
+    /// The year behind a day and its month: "24 Dezember 2026".
+    fn year(&self, i: usize) -> Option<i16> {
+        self.t.get(i).filter(|y| y.len() == 4 && y.starts_with("20")).and_then(|y| y.parse().ok())
     }
 }
 

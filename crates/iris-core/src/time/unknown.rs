@@ -29,13 +29,20 @@ impl Scanner<'_> {
     }
 
     /// Whether the time before these words is complete, so that they say something else: "morgen um 8, vor dem Urlaub die Pflanzen
-    /// zu gießen". "Heute in einem Monat" goes on counting from the day.
+    /// zu gießen", "in zwei Stunden". "Heute in einem Monat" goes on counting from the day.
     fn day_is_said(&self, day: &Range<usize>) -> bool {
-        let counts_on = day.start > 0 && self.lang.time.day_offsets.contains_key(self.t[day.start - 1]);
-        matches!(self.expr.day, Some(DayRef::Offset(_)))
-            && self.expr.clock.is_some()
-            && !counts_on
-            && !self.used[day.start..].contains(&true)
+        if self.expr.relative_secs.is_some_and(|secs| secs % DAY != 0) {
+            return true;
+        }
+        let w = &self.lang.time;
+        let before = |n: usize| day.start.checked_sub(n);
+        let complete = match self.expr.day {
+            Some(DayRef::Offset(_)) => before(1).is_some_and(|at| !w.day_offsets.contains_key(self.t[at])),
+            // "am 23.12. um 7 an Silvester denken", but not "um 7 am 24.12. nächstes Jahr"
+            Some(DayRef::Date { .. }) => before(1).is_some_and(|at| self.word(at, &w.oclock)) || before(2).is_some_and(|at| self.word(at, &w.clock_markers)),
+            _ => false,
+        };
+        complete && self.expr.clock.is_some() && !self.used[day.start..].contains(&true)
     }
 
     /// Whether these words are what a reminder is about: "morgen um 7 an die Reise nächste Woche", "an Weihnachten um 7". Next to
@@ -43,8 +50,8 @@ impl Scanner<'_> {
     fn about_it(&self, day: &Range<usize>) -> bool {
         let w = &self.lang.time.repeat;
         let opens = |at: usize| !self.used[at] && (self.word(at, &w.about) || self.word(at, &w.clause));
-        // "an Weihnachten" is the day only when what it is about is said as well
-        if self.word(day.start, &w.about) && !(0..self.t.len()).any(|at| at != day.start && opens(at)) {
+        // "an Weihnachten" is the day only when what it is about is said as well: "an Silvester um 7, den Müll rauszubringen"
+        if self.word(day.start, &w.about) && !(0..self.t.len()).any(|at| !day.contains(&at) && !self.used[at] && !self.word(at, &self.lang.time.unknown.request)) {
             return true;
         }
         // "um 18 Uhr Geschenke für Weihnachten kaufen"
@@ -59,6 +66,10 @@ impl Scanner<'_> {
     /// 7". Behind the time often follows why ("…, der Zug fährt um 8"), so there only a word as in "um 7 an Fronleichnam" counts.
     fn strange_word(&self, rest: &[&str]) -> Range<usize> {
         let w = &self.lang.time;
+        // with "morgen" or "in zwei Stunden" the day is known, whatever else is said
+        if matches!(self.expr.day, Some(DayRef::Offset(_))) || self.expr.relative_secs.is_some() {
+            return 0..0;
+        }
         let Some(plain) = &w.unknown.plain_rx else { return 0..0 };
         let (mut purpose, mut timed) = (false, false);
         for (i, word) in rest.iter().enumerate() {
@@ -92,5 +103,15 @@ impl TimeExpr {
         self.day = Some(DayRef::Offset(from.saturating_add((secs / DAY) as i32)));
         self.relative_secs = None;
         false
+    }
+
+    /// The same without its day.
+    pub fn without_day(self) -> TimeExpr {
+        TimeExpr { day: None, relative_secs: None, ..self }
+    }
+
+    /// Whether it says on which day.
+    pub fn has_day(&self) -> bool {
+        self.day.is_some() || self.relative_secs.is_some()
     }
 }

@@ -150,7 +150,7 @@ night = "night"
 # a day that is named and not known, so that it is asked about and not read past
 [time.unknown]
 day = '''(?x)(?:^|\ )(?P<day>
-  (?:(?:the|on|in|from|for)\ )?(?:next|following|coming)\ (?:week|month|year|day|weekend)
+  (?:(?:the|on|in|from|for)\ )?(?:next|following|coming)\ (?:week|month|year|day|weekend|weekday|workday|(?:business|working|work|school)\ day)
  |after\ next
  |(?:the\ )?(?:week|weekend|month|year|day)\ after(?:\ (?:next|that|·))?
  |(?:the\ )?day\ before
@@ -160,10 +160,13 @@ day = '''(?x)(?:^|\ )(?P<day>
  |(?:on\ )?\d{1,2}/\d{1,2}(?:/\d{2,4})?
  |(?:in|from|until|till|early|mid|late)\ (?:early\ |mid\ |late\ )?(?:january|february|march|april|may|june|july|august|september|october|november|december)
  |(?:(?:at|by)\ )?the\ (?:beginning|start|middle|end)\ of\ (?:the|this|next)\ (?:month|week|year|holidays)
- |(?:(?:on|at|for|after|before|over)\ )?(?:christmas\ eve|christmas\ day|christmas|xmas|new\ year'?s\ eve|new\ year'?s\ day|new\ year'?s|easter\ sunday|easter\ monday|easter|good\ friday|boxing\ day|halloween|thanksgiving|valentine's\ day|mother's\ day|father's\ day|pentecost)
+ |(?:(?:on|at|for|after|before|over)\ )?(?:the\ )?(?:christmas(?:\ (?:eve|day))?|xmas|new\ year'?s(?:\ (?:eve|day))?|easter(?:\ (?:sunday|monday))?|good\ friday|boxing\ day|halloween|thanksgiving(?:\ day)?|valentine'?s\ day|mother'?s\ day|father'?s\ day|pentecost|epiphany|labou?r\ day|memorial\ day|independence\ day|(?:bank|public|national)\ holiday)
  |(?:after|before|during|over)\ (?:the\ |my\ )?(?:holidays|holiday|vacation)
  |on\ \S+\ (?:birthday|anniversary)
  |in\ \S+\ (?:month|months|year|years)
+ |in\ (?:a\ few|few|several|some|(?:a\ )?couple(?:\ of)?)\ (?:days|weeks|months|years)
+ |(?:in\ )?the\ new\ year
+ |(?:the\ )?first\ of\ (?:the|next)\ month
  |\S+\ (?:day|days|week|weeks|month|months)\ (?:from|after|later|before)
  |(?:this|next|on\ the|at\ the|over\ the|the)\ weekend
  |someday|sometime
@@ -173,9 +176,11 @@ plain = '''(?x)^(?:
  |set\w*|create|make|add|new|start|put|schedule|turn|switch|activate|give|an?|the|another|this|\S*alarms?|clock|ring\w*|go|goes|off|on
  |for|at|to|by|in|around|about|from|until|exactly|sharp|precisely|approximately|roughly|only|just|also|again|early|earlier|already|latest|
   please|thanks|thank|iris|hey|hello|hi|ok|okay|yes|so|then|and|but|well|now|right|there|time
+ |once|really|urgently|reliably|calmly|latest|home|work|breakfast|lunch|nap
  |buddy|dude|man|mate|honey|darling|dear|bro|guys|computer|no|nope|oh|hm|sure|can|could|would|will|shall|should|want|need|must|have|like|i'd|i'll|i'm|i've|let|let's|be|is|gently|quietly|loudly|definitely|maybe|rather|o'clock|not|don't|dont|do|never|forget|because|or
 )$'''
 purpose = ["for", "with", "called", "named", "labeled", "as", "because", "since", "if", "otherwise", "so"]
+request = ["remind", "reminded", "reminder", "a", "new", "set", "create", "me", "us", "please", "thanks", "be", "i", "you", "want", "to", "can", "could", "would", "will", "iris", "hey", "hello", "ok", "okay", "and", "at"]
 lead = ["on", "in", "after", "before", "from"]
 
 [dialog]

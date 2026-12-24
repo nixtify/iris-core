@@ -109,6 +109,8 @@ pub struct UnknownDay {
     pub plain_rx: Option<regex::Regex>,
     /// What the alarm is for begins with one of these ("zum Training", "damit …") and ends at the next word about time.
     pub purpose: Vec<String>,
+    /// The words of a request for a reminder that never are what it is about: "Kannst du mich … erinnern".
+    pub request: Vec<String>,
     /// The words in front of a day: behind the time, only what follows one of them is taken for one.
     pub lead: Vec<String>,
 }
