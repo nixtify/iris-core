@@ -8,6 +8,9 @@
 "memory.recall.about" = "What it is about; without it everything."
 "memory.forget.fact" = "The entry of the memory, word for word, without \"fact_1:\" in front."
 
+[steps]
+memory = "Memory"
+
 [labels]
 memory_recall = { title = "Recall a memory", name = "asking your memory" }
 memory_remember = { title = "Remember this", name = "remembering something", refused = '''^(?:no )?(?:(?:please|just|really|better|you) )*(?:don't|dont|do not|never|not|shouldn't|should not) (?:remember|memorize|save|store|keep|note)\b''' }

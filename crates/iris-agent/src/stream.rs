@@ -250,7 +250,11 @@ impl Assembler {
             return Err(Error::Limit);
         }
         if self.events == 0 {
-            return Ok(Streamed { reply: parse_reply(&self.raw)?, text: String::new(), finished: true, held: false });
+            let reply = parse_reply(&self.raw)?;
+            if !self.held {
+                self.show(reply.text.clone().unwrap_or_default());
+            }
+            return Ok(Streamed { reply, text: String::new(), finished: true, held: false });
         }
         if let Some(code) = self.error {
             return Err(if code > 0 { status_error(code as u16) } else { Error::Protocol });
@@ -397,7 +401,7 @@ mod tests {
         // a server that ignores stream: true
         let (reply, seen) = run(r#"{"choices": [{"message": {"content": "Hallo!"}, "finish_reason": "stop"}]}"#, 6);
         assert_eq!(reply.unwrap().text.as_deref(), Some("Hallo!"));
-        assert!(seen.is_empty());
+        assert_eq!(seen, ["Hallo!"], "whole, and before what it calls");
         let (reply, _) = run(&delta(json!({"content": "abgeschnit"})).replace("\n\n", ""), 3);
         assert_eq!(reply.unwrap().text.as_deref(), Some("abgeschnit"));
     }

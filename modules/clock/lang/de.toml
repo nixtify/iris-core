@@ -2,6 +2,10 @@
 "clock.time" = "Die Uhrzeit sagen."
 "clock.date" = "Das heutige Datum sagen."
 
+[steps]
+clock = "Uhrzeit"
+"clock.date" = "Datum"
+
 [labels]
 date = { title = "Datum", name = "das Datum" }
 time = { title = "Uhrzeit", name = "die Uhrzeit" }

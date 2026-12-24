@@ -1,5 +1,8 @@
 [tools]
 "calculator.compute" = "Calculate an arithmetic expression."
 
+[steps]
+calculator = "Calculation"
+
 [labels]
 calculator = { title = "Calculate", name = "a calculation" }

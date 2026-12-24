@@ -76,7 +76,7 @@ fn an_answer_after_a_yes_still_says_the_level() {
     let (core, _fake) = setup(vec![(200, calls(&[("notification_reply", json!({"message": "Bin gleich da", "from": "Alex"}))])), (200, text("Ist raus."))]);
     let question: Value = serde_json::from_str(&core.agent_turn(request(true, &["low"], "low").to_string())).unwrap();
     assert_eq!((&question["kind"], &question["reasoning"]), (&json!("confirm"), &json!("low")), "{question}");
-    let answer: Value = serde_json::from_str(&core.agent_confirm(question["id"].as_str().unwrap().into(), true)).unwrap();
+    let answer: Value = serde_json::from_str(&core.agent_confirm(question["id"].as_str().unwrap().into(), true, String::new())).unwrap();
     assert_eq!((&answer["kind"], &answer["reasoning"]), (&json!("answer"), &json!("low")), "{answer}");
 }
 

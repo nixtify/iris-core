@@ -173,13 +173,37 @@ result, so other requests do not pay for it. A call counts as one of the 8 of it
 beginning did, and a phone number is not cut in two, since its halves would no longer be recognised. What
 `load_module` brings is not cut and does not count.
 
+### What the app hears during a turn (`iris_agent`, `events.rs`, `say.rs`)
+
+`Phone::agent_event` gets one JSON object at a time, in order: `seq` counts from 1, `turn` is the app's own name for the
+call of `agent_turn` or `agent_confirm`, so the app can tell late events of an earlier call apart.
+
+| `kind` | Fields | When |
+|---|---|---|
+| `say` | `id`, `text` (all of it so far), `state`: `open`, then `interim`, `answer` or `dropped` | The model writes for the user |
+| `step` | `id`, `action`, `word`, `state`: `started`, then `finished` with `ok` and perhaps `error` | An action is carried out |
+
+- **A sentence before the answer** (`interim`) is text beside tool calls, or what the model says with the tool `say`
+  (`text`, at most 300 characters), which is always on offer. It stays: nothing replaces it, and it is neither in the
+  answer nor in the history of the next request. The model sees it while the turn lasts.
+- **At most four of them in a turn,** both ways counted together. After that `say` returns `too_many` and shows nothing. Text beside
+  calls was already shown while it was written, so it counts but is never taken back. `say` takes none of the 8 calls of an
+  answer, is not in `done` and is no `step`. When to use it is in the rules of `lang/agent/<code>.toml`.
+- `dropped`: the text broke off (no connection, stopped). It is no answer.
+- Text that may still be a thought of the model is reported only when it turns out to be the answer.
+- `word` says in a word or two, in the language of the request, what Iris works on ("Homework"): `[steps]` in
+  `modules/<id>/lang/<code>.toml`. A step names neither its arguments nor its result. Refused calls, `load_module`,
+  `load_more` and what waits for a yes are no steps.
+- How a turn ends (`answer`, `confirm`, `failed`) is what the call returns, not an event. `expects_reply` of an answer is
+  true when it ends with a question mark: the app may open the microphone again, nothing more.
+
 ### The loop (`Agent`)
 
 1. The model answers with tool calls or text, at most 6 rounds per request. The first 8 calls of an answer are carried
    out; each further one comes back as `too_many_calls`, and the model can make it again in the next round. An answer
    with more than 32 calls ends the turn (`limit`). Every answer is
-   streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
-   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
+   streamed (`stream: true`, `Http::stream`): `Phone::agent_event` gets the text written so far, whole each time and
+   without the model's thinking ("What the app hears during a turn"), so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
    own a model may begin inside a thought without saying so; its text is held back until that is clear, so after
    a start of the app the first answer to the user's words and the first one after tools come in one piece
    (`iris_agent::thinking`). Tool calls are put

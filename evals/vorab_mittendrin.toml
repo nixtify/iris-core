@@ -1,0 +1,29 @@
+# Zwischensatz (Paket 1.9): Nach dem Nachsehen beginnt ein neuer Abschnitt. Iris nennt mit dem Werkzeug say, was sie gefunden
+# hat, und trägt dabei schon ein. Der Satz steht weder in der Antwort noch unter den ausgeführten Aktionen. Alle Daten
+# erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; Freitag ist der 2026-11-20.
+title = "Termin nachsehen, das Ergebnis nennen und eine Aufgabe daraus machen"
+
+[world]
+task_lists = ["Privat"]
+
+[[world.events]]
+date = "2026-11-20"
+start = "10:00"
+end = "11:00"
+title = "Zahnarzt Dr. Beispiel"
+
+[[turn]]
+say = "Schau nach, wann ich Freitag beim Zahnarzt bin, und leg mir für Donnerstag die Aufgabe an, die Versichertenkarte einzustecken."
+interims = { min = 1, max = 2 }
+
+[expect]
+answer = ["Versichertenkarte"]
+answer_one_of = [["10 Uhr", "zehn Uhr", "10:00"]]
+
+[[expect.tool]]
+id = "say"
+count = 0
+
+[[expect.task]]
+title = { contains = "Versichertenkarte" }
+count = 1

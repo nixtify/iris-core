@@ -157,7 +157,6 @@ fn a_streamed_answer_is_shown_while_the_model_writes_it() {
     let r = turn(&core, "ai_first", true, "Setz Milch auf die Einkaufsliste");
     assert_eq!(r["kind"], "answer", "{r}");
     assert_eq!(r["text"], "Milch steht auf der Einkaufsliste.");
-    let w = fake.0.lock().unwrap();
-    assert_eq!(w.shown, ["Milch", "Milch steht", "Milch steht auf", "Milch steht auf der", "Milch steht auf der Einkaufsliste."]);
-    assert!(w.requests.iter().all(|r| r["stream"] == true));
+    assert_eq!(fake.said("open"), ["Milch", "Milch steht", "Milch steht auf", "Milch steht auf der", "Milch steht auf der Einkaufsliste."]);
+    assert!(fake.0.lock().unwrap().requests.iter().all(|r| r["stream"] == true));
 }

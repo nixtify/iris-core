@@ -4,5 +4,8 @@
 [args]
 "app.open.app" = "Name of the app."
 
+[steps]
+app = "App"
+
 [labels]
 open_app = { title = "Open an app", name = "opening an app" }

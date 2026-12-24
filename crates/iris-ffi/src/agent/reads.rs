@@ -3,6 +3,7 @@
 
 use super::run::call;
 use crate::Phone;
+use iris_agent::Events;
 use iris_core::actions::Checked;
 use serde_json::{json, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -15,13 +16,13 @@ const MAX_TOGETHER: usize = 4;
 
 /// Carries out `actions` on the phone, at most [`MAX_TOGETHER`] at a time, and returns their results in the order of
 /// `actions`. A call that panics (the app threw an exception) is `failed`; the others go on.
-pub(super) fn together(phone: &dyn Phone, actions: &[Checked]) -> Vec<Value> {
+pub(super) fn together(phone: &dyn Phone, actions: &[Checked], events: &Events) -> Vec<Value> {
     let results: Vec<OnceLock<Value>> = actions.iter().map(|_| OnceLock::new()).collect();
     let next = AtomicUsize::new(0);
     let work = || {
         while let Some((action, result)) = actions.iter().zip(&results).nth(next.fetch_add(1, Ordering::Relaxed)) {
             // unwind safe: all that is shared is the phone, which the app keeps consistent across threads itself
-            let value = catch_unwind(AssertUnwindSafe(|| call(phone, action, None))).unwrap_or_else(|_| failed());
+            let value = events.step(&action.id, || catch_unwind(AssertUnwindSafe(|| call(phone, action, None))).unwrap_or_else(|_| failed()));
             let _ = result.set(value);
         }
     };

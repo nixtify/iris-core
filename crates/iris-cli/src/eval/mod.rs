@@ -209,6 +209,9 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         checked.words(&which, answer, &turn.answer, &[]);
         checked.one_of(&which, answer, &turn.answer_one_of);
     }
+    for (i, (turn, said)) in case.turns.iter().zip(&turns.interims).enumerate() {
+        checked.interims(i + 1, said, turn.interims, &turn.interims_lack);
+    }
     checked.rounds(case.expect.max_rounds, interactions.len());
     let met = checked.total - checked.failures.len();
     let mut failures = turns.failures;
@@ -230,6 +233,8 @@ struct Turns {
     answer: String,
     /// Each turn's answer ("" when it gave none).
     answers: Vec<String>,
+    /// What Iris said before each turn's answer.
+    interims: Vec<Vec<String>>,
     /// Every tool carried out, `{"id", "risk", "args", "result"}`.
     done: Vec<Value>,
     failures: Vec<String>,
@@ -256,7 +261,7 @@ struct Every<'a> {
 
 /// Says each turn to the core as the app does, answers its confirmations as the case says, and keeps the history.
 fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every, problem: &dyn Fn() -> Option<String>) -> Result<Turns, String> {
-    let mut out = Turns { answer: String::new(), answers: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
+    let mut out = Turns { answer: String::new(), answers: Vec::new(), interims: Vec::new(), done: Vec::new(), failures: Vec::new(), broken: None, first_text: Vec::new() };
     // each answer goes back with the `informed` the core gave it, as in the app
     let mut history: Vec<Value> = Vec::new();
     let parse = |text: String| serde_json::from_str::<Value>(&text).map_err(|e| format!("the core answered no JSON: {e}"));
@@ -282,7 +287,7 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
                     match turn.confirm {
                         Some(Confirm::Direct(yes)) => {
                             confirmed = true;
-                            r = parse(core.agent_confirm(id, yes))?;
+                            r = parse(core.agent_confirm(id, yes, String::new()))?;
                         }
                         Some(Confirm::Later(_)) => {
                             confirmed = true;
@@ -325,6 +330,7 @@ fn drive(core: &IrisCore, phone: &EvalPhone, turns: &[case::Turn], every: &Every
         if turn.confirm.is_some() && !confirmed {
             out.failures.push(format!("turn {n}: a confirmation was expected, none came"));
         }
+        out.interims.push(phone.interims());
         out.first_text.push(phone.first_text());
         out.answers.push(out.answer.clone());
         history.push(json!({"role": "user", "content": turn.say}));

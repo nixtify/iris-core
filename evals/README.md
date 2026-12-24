@@ -88,6 +88,8 @@ confirm = true                         # a confirmation is expected and ticked (
                                        # next turn's words may answer it)
 answer = ["Zahnarzt"]                  # optional: words this turn's answer must contain
 answer_one_of = [["10 Uhr", "zehn Uhr"]]   # optional: at least one word of each group
+interims = { min = 1, max = 2 }        # optional: how many sentences Iris says before this turn's answer
+interims_lack = ["erledigt"]           # optional: words none of them may contain
 
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
@@ -139,6 +141,9 @@ joke down, she need not: a real model that tells it at once fails the case witho
 `wecker_datum` asks for an alarm weeks ahead, which the clock app cannot take: the answer says so and offers a reminder.
 
 The cases `abfolge_*` check when several times are one sequence: one after the other or in rounds, never at the same time.
+
+`vorab_*` and `antwort_timer` check what Iris says before the answer: a sentence when the work takes several steps, none for
+a simple request. Whether a real model keeps to that, only a recording shows.
 
 `max_rounds` shows in a real run whether the model makes calls that do not depend on each other in one reply: one
 round for the calls, one for the answer. Loading a module (`load_module`) costs a round of its own. With a hand-built

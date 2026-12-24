@@ -114,9 +114,17 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
 "timer.set.label" = "What the timer is for, such as pasta."
 "shop.order.items.unit" = "Unit of the quantity."   # a field of an objects argument: <action>.<argument>.<field>
 
+[steps]
+timer = "Timer"                                     # the module's word
+"school.homework" = "Homework"                      # a word of its own for an action, where that says more
+
 [labels]
 timer_set = { title = "Set a timer …", name = "setting a timer" }
 ```
+
+`[steps]`: what Iris works on while an action runs, shown beside a small ring: one or two plain words of at most 20
+characters, a thing and not a sentence, without the name of a service. Every module with actions needs its word in every
+language.
 
 ```toml
 [confirm]
