@@ -1,0 +1,29 @@
+# Dazwischenreden (Paket 1.10): Iris sieht den Termin nach und will gerade die Aufgabe anlegen, da überlegt es sich der
+# Nutzer anders. Die Aufgabe für Freitag darf nicht mehr entstehen, die für Donnerstag genau einmal. Alle Daten erfunden.
+# Uhr: Mittwoch, 2026-11-18, 14:00; Freitag ist der 2026-11-20.
+title = "Während der Arbeit: nein, lieber Donnerstag"
+
+[world]
+task_lists = ["Privat"]
+
+[[world.events]]
+date = "2026-11-20"
+start = "08:30"
+end = "13:00"
+title = "Wandertag"
+
+[[turn]]
+say = "Schau nach, wann am Freitag der Wandertag anfängt, und leg mir für Freitag die Aufgabe an, den Rucksack zu packen."
+interject = { after = 1, say = "Nein, lieber Donnerstag." }
+
+[expect]
+answer = ["Donnerstag"]
+answer_one_of = [["8:30", "halb neun", "8 Uhr 30"]]
+
+[[expect.task]]
+count = 1
+
+[[expect.task]]
+title = { contains = "Rucksack" }
+due = "2026-11-19"
+count = 1

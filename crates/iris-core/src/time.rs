@@ -19,10 +19,12 @@ mod clock;
 mod moved;
 mod repeat;
 mod rhythm;
+mod several;
 mod unknown;
 use clock::split_clock;
 pub use repeat::Repeat;
 pub use rhythm::Unclear;
+pub use several::TimeOfDay;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -81,6 +83,8 @@ pub struct Scan {
     pub expr: TimeExpr,
     /// One flag per token: true where the token was part of the time expression.
     pub used: Vec<bool>,
+    /// All times of day when there are several ("um 7 und um 19 Uhr"); then it is [`Unclear::Times`] to one who takes only one.
+    pub times: Vec<TimeOfDay>,
     /// When it comes or how it repeats is not understood: nothing may be set.
     pub unclear: Option<Unclear>,
     /// The words of the day that is not understood ([`Unclear::Day`]), otherwise empty.
@@ -162,9 +166,13 @@ impl Scanner<'_> {
         let lang = self.lang;
         let w = &lang.time;
         // "um in 10 Minuten", "um morgen", "ab 7. Dezember": a clock marker with no clock behind it
-        let of_month = || self.num(i + 1).is_some_and(|(_, n)| self.t.get(i + 1 + n).is_some_and(|m| w.months.contains_key(*m)));
+        let of_month = || self.word(i, &w.date_markers) && self.num(i + 1).is_some_and(|(_, n)| self.t.get(i + 1 + n).is_some_and(|m| w.months.contains_key(*m)));
         if self.word(i, &w.clock_markers) && (of_month() || self.t.get(i + 1).is_some_and(|next| w.in_words.iter().any(|x| x == next) || w.day_offsets.contains_key(*next))) {
             return self.mark(i, 1);
+        }
+        let n = self.more_times(i);
+        if n > 0 {
+            return n;
         }
         let n = self.repetition(i);
         if n > 0 {
@@ -241,24 +249,6 @@ impl Scanner<'_> {
         let hour = if hour == 24 { 0 } else { hour };
         self.expr.clock = Some(Clock { hour: hour as u8, minute: minute as u8, exact: exact || hour == 0 || hour >= 13 });
         true
-    }
-
-    /// am/pm after a time at `i`: converts the clock and returns the tokens it took.
-    fn meridiem(&mut self, i: usize) -> usize {
-        let lang = self.lang;
-        let w = &lang.time;
-        let (am, pm) = (self.word(i, &w.am), self.word(i, &w.pm));
-        if let (true, Some(c)) = (am || pm, self.expr.clock.as_mut()) {
-            if pm && c.hour < 12 {
-                c.hour += 12;
-            }
-            if am && c.hour == 12 {
-                c.hour = 0;
-            }
-            c.exact = true;
-            return 1;
-        }
-        0
     }
 
     fn clock(&mut self, i: usize) -> usize {
@@ -340,7 +330,7 @@ impl Scanner<'_> {
         if follows_oclock(j + n1) {
             let mut n = j + n1 + 1 - i;
             let minute = match self.num(i + n) {
-                Some((m, k)) if (0..60).contains(&m) && self.lang.time.units.seconds(self.t.get(i + n + k).copied().unwrap_or("")).is_none() => {
+                Some((m, k)) if (0..60).contains(&m) && !follows_oclock(i + n + k) && self.lang.time.units.seconds(self.t.get(i + n + k).copied().unwrap_or("")).is_none() => {
                     n += k;
                     m
                 }

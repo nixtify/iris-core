@@ -23,6 +23,8 @@ const REFUSED: &[(&str, &str, &str, &str, &str)] = &[
     ("lists.off", "en", "Add milk to the shopping list", "Milk off the shopping list", "Milk not off the shopping list"),
     ("lists.buy", "de", "", "Ich muss Eier kaufen", "Ich muss keine Eier kaufen"),
     ("lists.buy", "en", "", "I need to buy eggs", "I do not need to buy eggs"),
+    ("lists.swap", "de", "Setz Milch auf die Einkaufsliste", "Ersetz Milch durch Hafermilch", "Ersetz Milch nicht durch Hafermilch"),
+    ("lists.swap", "en", "Add milk to the shopping list", "Swap milk for oat milk", "Don't swap milk for oat milk"),
     ("lists.more", "de", "Setz Milch auf die Einkaufsliste", "Und noch Eier", "Und noch nichts"),
     ("lists.more", "en", "Add milk to the shopping list", "And eggs", "And eggs not on the shopping list"),
     ("lists.remove", "de", "Setz Milch auf die Einkaufsliste", "Lösch die Milch", "Lösch die Milch nicht"),
@@ -112,7 +114,7 @@ const TOLD: &[&str] = &[
     // "läuft weiter": leaves the timers alone; a sequence is not started here; Iris writes no new messages
     "timer.keep", "timer.sequence", "device.send_message",
 ];
-const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "notes.remove.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
+const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "alarm.set.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "notes.remove.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
 const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];
 /// The question about a "not" itself.
 const ABOUT_NOT: &str = "unsure";

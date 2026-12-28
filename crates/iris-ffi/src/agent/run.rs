@@ -4,18 +4,20 @@
 
 use super::{reads, AgentSlot};
 use crate::Phone;
-use iris_agent::{Events, Executor, Prepared};
+use iris_agent::{Events, Executor, Inbox, Prepared};
 use iris_core::actions::{registry, Action, Checked};
 use iris_core::tool::Risk;
 use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::cell::RefCell;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub(super) struct Run<'a> {
     pub engine: &'a Mutex<Engine>,
-    pub phone: &'a dyn Phone,
+    pub phone: &'a Arc<dyn Phone>,
+    /// What the user says meanwhile: a stop ends lookups.
+    pub inbox: &'a Inbox,
     pub lang: &'a str,
     /// What "undo" takes back together: everything this turn changes.
     pub step: StepId,
@@ -78,7 +80,7 @@ impl Run<'_> {
     fn carry_out(&self, action: &Checked, consent: Option<&str>, step: impl FnOnce(&Engine) -> StepId) -> Value {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
         if def.exec == "host" {
-            let result = call(self.phone, action, consent);
+            let result = call(self.phone.as_ref(), action, consent);
             if def.risk != Risk::Read && may_have_acted(&result) {
                 let mut engine = self.engine.lock().unwrap();
                 let step = step(&engine);
@@ -123,12 +125,12 @@ impl Executor for Run<'_> {
     }
 
     fn execute_reads(&self, actions: &[Checked], events: &Events) -> Vec<Value> {
-        reads::together(self.phone, actions, events)
+        reads::together(self.phone, actions, events, self.inbox)
     }
 
     fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {
         match registry().get(&action.id) {
-            Some(def) if def.exec == "host" => prepare(self.phone, def, action, ask),
+            Some(def) if def.exec == "host" => prepare(self.phone.as_ref(), def, action, ask),
             _ if ask => {
                 let action = self.engine.lock().unwrap().resolve(action, self.lang).map_err(|reply| reply.tool_result())?;
                 Ok(Prepared { action, ask, consent: None })
