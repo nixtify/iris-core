@@ -276,7 +276,8 @@ What the model is told of a kept conversation:
 Before the app deletes, it closes the open confirmations: a yes would otherwise send what was said before once more.
 Without "keep what is said", the app opens `History.in_memory()` instead of a file.
 
-The answer of a turn that ended as `stopped` is kept with `failed`: half a sentence is no answer.
+A turn that ended as `stopped` is answered like any other: what the app shows for it says what was done and what was not,
+and the next request should know that.
 
 A sentence spoken into a running turn (`agent_interject`) is kept with `asked` and `into`, the place of the turn's
 question. It is read with that question, between it and the answer.
