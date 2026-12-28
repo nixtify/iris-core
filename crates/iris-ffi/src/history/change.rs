@@ -3,6 +3,7 @@
 use super::told::receiver;
 use iris_agent::Provider;
 use super::History;
+use iris_agent::conversation;
 use iris_store::history::{Completion, Content, Error, NO_ACTION};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -86,7 +87,7 @@ pub(super) fn apply(history: &History, change: Change) -> Result<Value, Error> {
                 Ok(json!({"place": answer.place}))
             })
         }
-        Change::Interrupted { place, heard } => store.write(|w| w.heard(place, heard.trim().chars().count())).map(|()| json!({})),
+        Change::Interrupted { place, heard } => store.write(|w| w.heard(place, conversation::length(&heard))).map(|()| json!({})),
         Change::Delete { talk } => store.write(|w| w.forget_conversation(&talk)).map(|()| json!({})),
         Change::DeleteAll {} => store.write(|w| w.forget_everything()).map(|()| json!({})),
     }

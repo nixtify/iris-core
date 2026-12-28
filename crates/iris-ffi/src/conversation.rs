@@ -30,12 +30,13 @@ impl IrisCore {
     /// What `text` is, said in the language `lang` during a conversation. `said`: what Iris has said aloud of the answer
     /// she is reading, or the whole of her last one; "" when there is none.
     ///
-    /// Never [`Heard::Reaction`] for a word while a question or a confirmation is open: one of `agent_open`, one of the
-    /// core's skills, or one in `said`. "Ja" then answers it. Never waits, and may be called from any thread.
+    /// Never [`Heard::Reaction`] for a word while a question or a confirmation is open: a confirmation of `agent_open` that
+    /// is `asked`, a question of the core's skills, or one in `said`. "Ja" then answers it. A confirmation that is not
+    /// Iris's last question any more cannot be agreed to with a bare word, and a draft among them waits for days. Never waits, and may be called from any thread.
     pub fn agent_heard(&self, text: String, lang: String, said: String) -> Heard {
         // the engine is taken while a turn runs, and no question of a skill is open then
         let asked = self.engine.try_lock().is_ok_and(|engine| engine.has_question());
-        let asked = asked || !self.agent.open(self.phone.as_ref()).is_empty() || conversation::asks(&said);
+        let asked = asked || self.agent.open(self.phone.as_ref()).iter().any(|question| question.asked) || conversation::asks(&said);
         conversation::heard(&text, &lang, asked).into()
     }
 }

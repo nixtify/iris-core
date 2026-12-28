@@ -135,12 +135,12 @@ impl<'a> Writer<'a> {
         self.message(&id)
     }
 
-    /// The person interrupted the answer at `place` after `chars` characters of it. It is all that changes about a
+    /// The person interrupted the answer at `place` after `count` letters and digits of it. It is all that changes about a
     /// message once it is written.
-    pub fn heard(&mut self, place: i64, chars: usize) -> Result<()> {
+    pub fn heard(&mut self, place: i64, count: usize) -> Result<()> {
         let sql = "UPDATE message SET heard = ?2 WHERE place = ?1 AND role = 'assistant'";
-        let chars = i64::try_from(chars).unwrap_or(i64::MAX);
-        if self.conn.prepare_cached(sql)?.execute(params![place, chars])? == 0 {
+        let count = i64::try_from(count).unwrap_or(i64::MAX);
+        if self.conn.prepare_cached(sql)?.execute(params![place, count])? == 0 {
             return Err(Error::not_found(Table::Message, &place.to_string()));
         }
         Ok(())

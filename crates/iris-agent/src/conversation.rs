@@ -68,14 +68,30 @@ pub fn asks(said: &str) -> bool {
     said.contains(['?', '？', '؟'])
 }
 
-/// An answer the user interrupted after `heard` characters, as the model reads it: what was heard, up to the last whole
-/// word, and that the rest was not. Unchanged when everything was heard.
+/// How far `text` goes, counted in its letters and digits. They are the same in an answer and in what a voice made of it,
+/// which may leave out marks, emojis and line breaks.
+pub fn length(text: &str) -> usize {
+    text.chars().filter(|c| c.is_alphanumeric()).count()
+}
+
+/// An answer the user interrupted once they had heard `heard` letters and digits of it ([`length`]), as the model reads
+/// it: what was heard, up to the last whole word, and that the rest was not. Unchanged when everything was heard.
 pub fn cut_off<'a>(text: &'a str, heard: usize, lang: &str) -> Cow<'a, str> {
-    let whole = text.trim_end();
-    let Some((end, next)) = whole.char_indices().nth(heard) else { return Cow::Borrowed(text) };
-    let mut part = &whole[..end];
-    if next.is_alphanumeric() {
+    let mut letters = text.char_indices().filter(|(_, c)| c.is_alphanumeric());
+    let end = match heard.checked_sub(1) {
+        Some(before) => match letters.nth(before) {
+            Some((at, last)) if letters.next().is_some() => at + last.len_utf8(),
+            _ => return Cow::Borrowed(text),
+        },
+        None => 0,
+    };
+    let (mut part, rest) = text.split_at(end);
+    if rest.starts_with(char::is_alphanumeric) {
         part = part.trim_end_matches(char::is_alphanumeric);
+    } else if end > 0 {
+        // the marks that close what was heard: "Sport." and not "Sport"
+        let marks = rest.find(|c: char| c.is_alphanumeric() || c.is_whitespace()).unwrap_or(rest.len());
+        part = &text[..end + marks];
     }
     let part = part.trim_end();
     let cut = &words(lang).cut;
@@ -156,18 +172,27 @@ mod tests {
     fn an_interrupted_answer_ends_where_the_user_stopped_listening() {
         let text = "Am Montag hast du Sport. Am Dienstag den Zahnarzt.";
         let cut = &words("de").cut;
-        assert_eq!(cut_off(text, 24, "de"), format!("Am Montag hast du Sport. {cut}"));
+        let after = |heard: &str| cut_off(text, length(heard), "de").into_owned();
+        assert_eq!(after("Am Montag hast du Sport."), format!("Am Montag hast du Sport. {cut}"));
         // not in the middle of a word, however many bytes its letters take
-        assert_eq!(cut_off(text, 35, "de"), format!("Am Montag hast du Sport. Am {cut}"));
-        assert_eq!(cut_off("Über Öl reden", 7, "de"), format!("Über Öl {cut}"));
-        assert_eq!(cut_off("Über Öl reden", 6, "de"), format!("Über {cut}"));
+        assert_eq!(after("Am Montag hast du Sport. Am Die"), format!("Am Montag hast du Sport. Am {cut}"));
+        assert_eq!(cut_off("Über Öl reden", 6, "de"), format!("Über Öl {cut}"));
+        assert_eq!(cut_off("Über Öl reden", 5, "de"), format!("Über {cut}"));
         // nothing heard
-        assert_eq!(cut_off(text, 0, "de"), *cut);
-        assert_eq!(cut_off(text, 1, "de"), *cut);
-        // everything heard
-        for heard in [text.chars().count(), 1_000] {
-            assert_eq!(cut_off(text, heard, "de"), text);
+        assert_eq!(after(""), *cut);
+        assert_eq!(after("A"), *cut);
+        // everything heard, with or without its last mark
+        for heard in [text, "Am Montag hast du Sport. Am Dienstag den Zahnarzt"] {
+            assert_eq!(after(heard), text);
         }
-        assert_eq!(cut_off("Ja. \n", 3, "en"), "Ja. \n");
+        assert_eq!(cut_off("Ja. \n", 1_000, "en"), "Ja. \n");
+        assert_eq!(cut_off("Ja. \n", 2, "en"), "Ja. \n");
+    }
+
+    #[test]
+    fn what_a_voice_leaves_out_does_not_move_the_cut() {
+        let text = "**Montag:** Sport um 16:00 Uhr.\n**Dienstag:** Zahnarzt 🦷 um 9 Uhr.";
+        let cut = &words("de").cut;
+        assert_eq!(cut_off(text, length("Montag: Sport um 16:00 Uhr. Dienstag:"), "de"), format!("**Montag:** Sport um 16:00 Uhr.\n**Dienstag:** {cut}"));
     }
 }

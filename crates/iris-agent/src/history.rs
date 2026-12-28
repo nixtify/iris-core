@@ -58,7 +58,7 @@ pub(crate) fn as_heard<'a>(history: &'a [Earlier], lang: &str) -> Cow<'a, [Earli
     }
     let cut = |mut e: Earlier| {
         if let (Some(heard), Message::Assistant { content: Some(content), .. }) = (&e.heard, &mut e.message) {
-            *content = conversation::cut_off(content, heard.trim().chars().count(), lang).into_owned();
+            *content = conversation::cut_off(content, conversation::length(heard), lang).into_owned();
         }
         e
     };

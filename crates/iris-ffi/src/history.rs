@@ -65,7 +65,7 @@ impl History {
     ///   conversation is held with another one, the answer is kept as `local`, and so is one to a message whose turn was
     ///   not allowed to tell of the conversation. Answers `place`.
     /// - `{"do":"interrupted","place":<place>,"heard":"..."}`: the person interrupted the answer at `place`; `heard` is
-    ///   the part of it that was read aloud to them until then, "" for nothing. A model that reads the conversation is
+    ///   the start of it that was read aloud to them until then, "" for nothing; marks a voice leaves out do not count. A model that reads the conversation is
     ///   told that they heard no more. Said again, the last one counts.
     /// - `{"do":"delete","talk":"..."}`: deletes a conversation with everything made from it.
     /// - `{"do":"delete_all"}`: deletes everything.

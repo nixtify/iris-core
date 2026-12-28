@@ -24,7 +24,7 @@ fn earlier(fake: &Fake) -> Vec<String> {
 #[test]
 fn a_reaction_is_none_while_something_is_asked() {
     let ask = calls(&[("calendar_event", json!({"title": "Zahnarzt", "date": "2026-11-20", "time": "16:30"}))]);
-    let (core, _fake) = setup_with(vec![(200, ask)], true);
+    let (core, _fake) = setup_with(vec![(200, ask), (200, text("Sonnig."))], true);
     assert_eq!(heard(&core, "Mhm.", ""), Heard::Reaction);
     assert_eq!(heard(&core, "Okay.", "Am Freitag hast du Sport."), Heard::Reaction);
     assert_eq!(heard(&core, "Okay.", "Soll ich das eintragen?"), Heard::Sentence);
@@ -36,9 +36,12 @@ fn a_reaction_is_none_while_something_is_asked() {
     assert_eq!(result["kind"], "confirm", "{result}");
     assert_eq!(heard(&core, "Ja, okay.", ""), Heard::Sentence);
     assert_eq!(heard(&core, "Stopp", ""), Heard::Stop);
+    // after something else it is not what was asked last, and an "mhm" is one again
+    assert_eq!(turn(&core, "Wie wird das Wetter?")["kind"], "answer");
+    assert_eq!(open(&core)[0]["asked"], false);
+    assert_eq!(heard(&core, "Mhm.", "Sonnig."), Heard::Reaction);
     let id = open(&core)[0]["id"].clone();
     core.agent_cancel(id.as_str().unwrap().into());
-    assert_eq!(heard(&core, "Ja, okay.", ""), Heard::Reaction);
 }
 
 #[test]
