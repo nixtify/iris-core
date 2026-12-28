@@ -2,13 +2,14 @@
 
 use super::{facts, folder_at, named, path, Did};
 use crate::data::{known, with};
-use crate::workspace::{about, missing, Access, No, Outcome};
+use crate::tags::Tagging;
+use crate::workspace::{about, missing, Access, Outcome};
 use iris_core::actions::Args;
 use iris_core::Cx;
 use iris_store::notes::{self, folder, note, Sort, SortBy};
 use iris_store::refusal::{Refusal, Result};
 use iris_store::short::Ids;
-use iris_store::tags::{self, Owner};
+use iris_store::tags::Owner;
 use iris_store::workspace::{Edit, Slot, Table};
 use serde_json::{json, Value};
 
@@ -38,8 +39,9 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
         }),
         "note.reorder" => on_note(cx, &|e, id| reorder(e, id, args)),
         "note.pin" => on_note(cx, &|e, id| note::set_pinned(e, id, args.flag("pinned").unwrap_or(true)).map(|()| json!({}))),
-        "note.tag" => match tag_names(args) {
-            Ok((add, remove)) => on_note(cx, &|e, id| tag(e, id, &add, &remove)),
+        "note.tag" => match Tagging::of(args, "add", "remove") {
+            Ok(tagging) if tagging.is_empty() => Err(missing("add")),
+            Ok(tagging) => on_note(cx, &|e, id| tagging.carry_out(e, Owner::Note, id)),
             Err(no) => Err(no),
         },
         "note.create_folder" => create_folder(store, args, cx),
@@ -86,38 +88,6 @@ fn reorder(e: &mut Edit, id: &str, args: &Args) -> Result<Value> {
     let note = notes::get(e, id)?.0;
     let sort = note.folder_id.map(|folder| notes::sort_of(e, &folder)).transpose()?.unwrap_or_default();
     Ok(known(json!({"sorted_by": (sort.by != SortBy::Manual).then_some(sort.by.name())})))
-}
-
-/// The tags to give and to take. A leading `#` is a way to write a tag and no part of its name; a comma would read as two.
-fn tag_names(args: &Args) -> Outcome<(Vec<String>, Vec<String>)> {
-    let clean = |field: &'static str| {
-        let clean = |(at, name): (usize, String)| {
-            let name = name.trim_start_matches('#').trim();
-            let refused = name.is_empty() || name.contains(',');
-            if refused { Err(No::new("text", json!({"at": format!("{field}[{at}]")}))) } else { Ok(name.to_string()) }
-        };
-        args.texts(field).into_iter().enumerate().map(clean).collect::<Outcome<Vec<_>>>()
-    };
-    let (add, remove) = (clean("add")?, clean("remove")?);
-    if add.is_empty() && remove.is_empty() {
-        return Err(missing("add"));
-    }
-    Ok((add, remove))
-}
-
-/// `new_tags` are those that nobody had before: a slip of the pen shows at once.
-fn tag(e: &mut Edit, id: &str, add: &[String], remove: &[String]) -> Result<Value> {
-    let mut new = Vec::new();
-    for (at, name) in add.iter().enumerate() {
-        if tags::find(e, name)?.is_none() {
-            new.push(name);
-        }
-        tags::add(e, Owner::Note, id, name).map_err(about(&format!("add[{at}]")))?;
-    }
-    for (at, name) in remove.iter().enumerate() {
-        tags::remove(e, Owner::Note, id, name).map_err(about(&format!("remove[{at}]")))?;
-    }
-    Ok(known(json!({"new_tags": (!new.is_empty()).then_some(new)})))
 }
 
 /// Makes the folder at a path and those above it that are missing. One that is there already is refused, so that nobody

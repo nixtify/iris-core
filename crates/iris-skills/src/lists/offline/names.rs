@@ -1,13 +1,13 @@
 //! Which entries a sentence names, word for word.
 
-use super::open;
-use iris_core::{Cx, Entry};
+use super::All;
+use iris_core::Entry;
 
 /// The open entries (on `list` when given) that `words` name. The longest name that fits takes its words: "die rote
 /// Paprika" is "Rote Paprika" and not "Paprika" too, on whichever list they are.
-pub(super) fn named_in(cx: &Cx, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
-    let entries = open(cx);
-    let mut names: Vec<Vec<String>> = entries.iter().map(name).filter(|n| !n.is_empty()).collect();
+pub(super) fn named_in(all: &All, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
+    let entries: Vec<&Entry> = all.open().collect();
+    let mut names: Vec<Vec<String>> = entries.iter().map(|e| name(e)).filter(|n| !n.is_empty()).collect();
     names.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
     names.dedup();
     let mut taken = vec![false; words.len()];
@@ -22,7 +22,7 @@ pub(super) fn named_in(cx: &Cx, list: Option<&String>, words: &[&str]) -> Vec<En
         }
         said
     });
-    entries.into_iter().filter(|e| list.is_none_or(|l| *l == e.collection) && names.contains(&name(e))).collect()
+    entries.into_iter().filter(|e| list.is_none_or(|l| *l == e.collection) && names.contains(&name(e))).cloned().collect()
 }
 
 fn name(entry: &Entry) -> Vec<String> {

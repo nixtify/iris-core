@@ -74,8 +74,8 @@ impl Reply {
     }
 
     /// This reply as the result of a tool call: `{"ok": true, ...data}` or `{"ok": false, "error": "<code>", ...data}`.
-    /// The model writes the answer, so it gets no sentence to repeat. A skill that gives no data yet (lists, until their
-    /// new store: roadmap 2.4b) still hands over its text.
+    /// The model writes the answer, so it gets no sentence to repeat. A skill that gives no data hands over its
+    /// text.
     pub fn tool_result(&self) -> Value {
         if self.kind == ReplyKind::Unhandled {
             return json!({"ok": false, "error": "unavailable"});

@@ -1,8 +1,9 @@
 //! The network names what a sentence is about, not whether it asks for that: "Die Milch ist leer" sounds like ticking it
 //! off, "Ich muss um 5 zum Arzt" like an alarm. What the patterns alone decide stands in specs/not-a-request.spec.
 
+use iris_cli::lists::Placed;
 use iris_cli::Session;
-use iris_core::{Classifier, EntryKind, Prediction, Reply, ReplyKind};
+use iris_core::{Classifier, Prediction, Reply, ReplyKind};
 
 struct Says(&'static str);
 
@@ -23,7 +24,8 @@ fn after(lang: &str, label: &'static str, text: &str) -> (bool, Reply) {
     s.say(if lang == "de" { "Setz Milch auf die Einkaufsliste" } else { "Put milk on the shopping list" });
     s.engine.set_classifier(Box::new(Says(label)));
     let reply = s.say(text);
-    (s.store.all(Some(EntryKind::ListItem)).iter().any(|e| e.pending && ["Milch", "Milk"].contains(&e.title.as_str())), reply)
+    let open = |p: &Placed| p.line.item.completed_at.is_none() && ["Milch", "Milk"].contains(&p.line.item.content.title.as_str());
+    (iris_cli::lists::all(&s.workspace).iter().any(open), reply)
 }
 
 #[test]

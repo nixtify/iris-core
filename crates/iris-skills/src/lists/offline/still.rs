@@ -1,7 +1,7 @@
 //! Sentences that name an entry and ask for no change of it: a question whether it is done, a wish for more of it.
 
 use super::names::named_in;
-use super::{named, show, spoken};
+use super::{show, spoken, All};
 use crate::denied;
 use iris_core::{Cx, Entry, Reply};
 
@@ -13,12 +13,12 @@ pub(super) fn asks(cx: &Cx) -> bool {
 }
 
 /// "Lösch die Milch um 5": not now. What was done and when says nothing about that ("…, die hab ich um 5 gekauft").
-pub(super) fn later(cx: &Cx) -> bool {
+pub(super) fn later(all: &All, cx: &Cx) -> bool {
     let mut names = super::in_list_phrase(cx);
-    let entries = named_in(cx, None, &cx.utt.norms());
+    let entries = named_in(all, None, &cx.utt.norms());
     entries.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut names));
     // "Lösch den Timer morgen" names nothing of the lists: it is for another skill
-    (!entries.is_empty() || named(cx).is_some()) && !reports(cx) && denied::later(cx, &names)
+    (!entries.is_empty() || all.named(cx).is_some()) && !reports(cx) && denied::later(cx, &names)
 }
 
 /// "Die Milch hab ich um 5 gekauft" tells what was, "Streich die Milch morgen" asks.
@@ -27,9 +27,9 @@ fn reports(cx: &Cx) -> bool {
 }
 
 /// The list such a question is about. `None` when it names neither a list nor an entry: then it is for another skill.
-pub(super) fn told(cx: &mut Cx) -> Option<Reply> {
-    let list = named(cx).or_else(|| named_in(cx, None, &cx.utt.norms()).first().map(|e| e.collection.clone()))?;
-    Some(show(cx, Some(list)))
+pub(super) fn told(all: &All, cx: &mut Cx) -> Option<Reply> {
+    let list = all.named(cx).or_else(|| named_in(all, None, &cx.utt.norms()).first().map(|e| e.collection.clone()))?;
+    Some(show(all, cx, Some(list)))
 }
 
 /// "Die Milch ist leer", "Kauf Milch", "Ich mag Milch": the network takes any word about an entry for ticking it off. Only

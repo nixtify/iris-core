@@ -25,8 +25,8 @@ fn a_rejection_names_the_argument() {
 
 #[test]
 fn a_rejection_names_the_entry_of_a_plain_list() {
-    assert_eq!(rejected(json!({"type":"list.add","list":"Einkauf","items":["Milch","Eier; Brot"]})), at(Reject::Text, "items[1]"));
-    assert_eq!(rejected(json!({"type":"list.add","list":"Einkauf","items":["Milch",2]})), at(Reject::Malformed, "items[1]"));
+    assert_eq!(rejected(json!({"type":"list.add","list":"Einkauf","items":[{"title":"Milch"},{"title":"Eier\nBrot"}]})), at(Reject::Text, "items[1].title"));
+    assert_eq!(rejected(json!({"type":"list.add","list":"Einkauf","items":[{"title":"Milch"},2]})), at(Reject::Malformed, "items[1]"));
     // the list itself is at fault
     assert_eq!(rejected(json!({"type":"list.add","list":"Einkauf","items":[]})), at(Reject::Count, "items"));
     let days = |days: Value| rejected(json!({"type":"reminder.create","title":"Sport","date":"2026-11-19","time":"18:00","days":days}));

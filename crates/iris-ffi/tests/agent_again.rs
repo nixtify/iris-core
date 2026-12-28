@@ -81,6 +81,7 @@ fn without_an_answer_of_the_phone_the_model_is_asked() {
 #[test]
 fn the_answer_to_a_question_of_the_phone_is_no_request_to_repeat() {
     let (core, fake) = setup(vec![(200, text("Gern."))]);
+    with_lists(&core, &[]);
     assert_eq!(phone(&core, "Setz Milch auf die Liste", "de")["kind"], "question");
     let done = phone(&core, "Einkaufsliste", "de");
     assert_eq!(done["kind"], "done", "{done}");

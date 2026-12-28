@@ -38,9 +38,9 @@ pub use stopwatch::Stopwatch;
 pub use tags::Tags;
 pub use timer::Timer;
 
-/// Every built-in skill. Those of the core's own notes and tags have no workspace yet ([`open_workspace`]).
+/// Every built-in skill. Those of the core's own notes, lists and tags have no workspace yet ([`open_workspace`]).
 pub fn all() -> Vec<Box<dyn Skill>> {
-    vec![Box::new(Reminder), Box::new(Lists), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
+    vec![Box::new(Reminder::default()), Box::new(Lists::default()), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
 }
 
 /// An engine with all built-in skills registered.
@@ -52,9 +52,11 @@ pub fn engine(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Result<Engine, Skil
     Ok(engine)
 }
 
-/// Gives the engine the core's own notes and tags. "Undo" reaches back to what the agent did there since `began_ms`.
+/// Gives the engine the core's own notes, lists and tags. "Undo" reaches back to what the agent did there since `began_ms`.
 pub fn open_workspace(engine: &mut Engine, workspace: Arc<Workspace>, began_ms: i64) -> Result<(), SkillError> {
     engine.register(Box::new(Notes::over(workspace.clone())))?;
+    engine.register(Box::new(Lists::over(workspace.clone())))?;
+    engine.register(Box::new(Reminder::over(workspace.clone())))?;
     engine.register(Box::new(Tags::over(workspace.clone())))?;
     engine.set_workspace(workspace, began_ms);
     Ok(())

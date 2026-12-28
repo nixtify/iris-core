@@ -5,16 +5,39 @@ use iris_cli::Session;
 use iris_core::actions::registry;
 use iris_core::tool::Risk;
 use iris_core::{Entry, EntryKind, ReplyKind, StepId};
+use iris_store::lists::{item, list};
 use iris_store::notes::{self, note};
+use iris_store::refusal::Result;
 use iris_store::workspace::{Edit, Origin};
 use jiff::Zoned;
 use serde_json::{json, Value};
 
 const MINUTE: i64 = 60_000;
 
+/// With a list for shopping and one for ideas, both empty.
 fn session() -> Session {
     let now: Zoned = "2026-11-18T14:00[Europe/Berlin]".parse().unwrap();
-    Session::new(now.timestamp().as_millisecond(), "Europe/Berlin", "de")
+    let s = Session::new(now.timestamp().as_millisecond(), "Europe/Berlin", "de");
+    by_hand(&s, |e| ["Einkauf", "Ideen"].iter().try_for_each(|name| list::create(e, name, "", Default::default()).map(drop)));
+    s
+}
+
+/// The person changes something in the workspace, without Iris.
+fn by_hand(s: &Session, change: impl FnOnce(&mut Edit) -> Result<()>) {
+    let step = s.workspace.begin_step(Origin::User, None, "").unwrap();
+    s.workspace.try_edit(&step, change).unwrap();
+    s.workspace.end_step(&step).unwrap();
+}
+
+/// The id of the item called `title` in the store.
+fn item_id(s: &Session, title: &str) -> String {
+    iris_cli::lists::all(&s.workspace).into_iter().find(|item| item.line.item.content.title == title).expect("the item is there").line.item.id
+}
+
+/// Everything that is there, in a form to compare.
+fn there(s: &Session) -> String {
+    let items: Vec<_> = iris_cli::lists::all(&s.workspace).into_iter().map(|item| (item.list, item.line)).collect();
+    format!("{:?} {items:?}", s.store.all(None))
 }
 
 /// Carries out `action` as a part of `step`, as a turn of the agent does.
@@ -33,11 +56,13 @@ fn undo(s: &mut Session) -> Value {
 }
 
 fn add(s: &mut Session, step: StepId, item: &str) {
-    assert_eq!(act(s, step, "list.add", json!({"list": "Einkauf", "items": [item]}))["ok"], true);
+    assert_eq!(act(s, step, "list.add", json!({"list": "Einkauf", "items": [{"title": item}]}))["ok"], true);
 }
 
+/// Of the timers, the reminders and what is on the lists.
 fn titles(s: &Session) -> Vec<String> {
     let mut titles: Vec<String> = s.engine.store().all(None).into_iter().map(|e| e.title).collect();
+    titles.extend(iris_cli::lists::all(&s.workspace).into_iter().map(|item| item.line.item.content.title));
     titles.sort();
     titles
 }
@@ -121,7 +146,7 @@ fn a_request_never_takes_back_its_own_changes() {
     add(&mut s, step, "Käse");
     assert_eq!(titles(&s), ["Käse", "Milch"]);
     assert_eq!(act(&mut s, step, "entry.undo", json!({}))["error"], "nothing_to_undo", "only its own is left");
-    assert_eq!(names(&undo(&mut s)), [("Milch", "created"), ("Käse", "created")]);
+    assert_eq!(names(&undo(&mut s)), [("Käse", "created"), ("Milch", "created")]);
 
     // the other way round: "take that back and write milk instead"
     let first = s.engine.begin_step();
@@ -153,7 +178,7 @@ fn an_action_outside_of_a_step_is_a_request_of_its_own() {
     let step = s.engine.begin_step();
     add(&mut s, step, "Brot");
     for item in ["Milch", "Käse"] {
-        s.engine.execute("list.add", json!({"list": "Einkauf", "items": [item]}).as_object().unwrap(), "de", true);
+        s.engine.execute("list.add", json!({"list": "Einkauf", "items": [{"title": item}]}).as_object().unwrap(), "de", true);
     }
     assert_eq!(names(&undo(&mut s)), [("Käse", "created")]);
     assert_eq!(names(&undo(&mut s)), [("Milch", "created")]);
@@ -184,18 +209,19 @@ fn a_step_goes_on_until_a_later_request_changes_something() {
     assert_eq!(s.engine.go_on(first, new), new);
 }
 
+/// Timers and reminders go back for ten minutes. What is in the workspace has no such limit.
 #[test]
 fn a_step_can_be_taken_back_for_as_long_as_its_last_change() {
     let mut s = session();
     let step = s.engine.begin_step();
     act(&mut s, step, "reminder.create", json!({"title": "Oma", "date": "2026-11-19", "time": "16:00"}));
     later(&s, 9 * MINUTE);
-    add(&mut s, step, "Milch");
+    act(&mut s, step, "timer.set", json!({"seconds": 7200, "label": "Milch"}));
     later(&s, 9 * MINUTE);
     assert_eq!(names(&undo(&mut s)), [("Oma", "created"), ("Milch", "created")]);
-    add(&mut s, step, "Brot");
+    act(&mut s, step, "timer.set", json!({"seconds": 7200, "label": "Brot"}));
     later(&s, 11 * MINUTE);
-    let late = json!({"ok": false, "error": "cannot_undo", "not_undone": [{"kind": "list_item", "title": "Brot", "was": "created"}]});
+    let late = json!({"ok": false, "error": "cannot_undo", "not_undone": [{"kind": "timer", "title": "Brot", "was": "created"}]});
     assert_eq!(undo(&mut s), late);
     assert_eq!(titles(&s), ["Brot"]);
 }
@@ -277,8 +303,8 @@ fn what_has_no_way_back_is_named_and_nothing_older_goes_back() {
         s.lang = code.into();
         task(&mut s);
         s.say(before);
-        let there = s.store.all(None);
-        assert_eq!(there.len(), 1, "{before}");
+        let before_it = there(&s);
+        assert_eq!(titles(&s).len(), 1, "{before}");
         assert_eq!(s.say(said).kind, ReplyKind::Done, "{said}");
         // said twice, it is still the last request that is meant
         for _ in 0..2 {
@@ -286,11 +312,11 @@ fn what_has_no_way_back_is_named_and_nothing_older_goes_back() {
             assert_eq!((r.kind, r.error), (ReplyKind::Failed, Some("cannot_undo")), "{said}: {}", r.text);
             assert!(r.text.contains(names), "{said}: {}", r.text);
             assert_eq!(r.data.unwrap()["not_undone"][0]["did"], action, "{said}");
-            assert_eq!(s.store.all(None), there, "{said}");
+            assert_eq!(there(&s), before_it, "{said}");
         }
         later(&s, 11 * MINUTE);
         assert_eq!(s.say(undo).error, Some("cannot_undo"), "it is still the last request");
-        assert_eq!(s.store.all(None), there, "{said}");
+        assert_eq!(there(&s), before_it, "{said}");
     }
 }
 
@@ -353,10 +379,10 @@ fn what_the_user_changed_in_the_app_stays() {
     // made by Iris, then extended, ticked off
     let mut s = session();
     s.say("Notiz: Kuchen backen");
-    let by_hand = s.workspace.begin_step(Origin::User, None, "").unwrap();
-    let rename = |e: &mut Edit| note::rename(e, &notes::all(e)?[0].0.id, "Kuchen backen mit drei Eiern");
-    s.workspace.try_edit(&by_hand, rename).unwrap();
-    s.workspace.end_step(&by_hand).unwrap();
+    by_hand(&s, |e| {
+        let id = notes::all(e)?.remove(0).0.id;
+        note::rename(e, &id, "Kuchen backen mit drei Eiern")
+    });
     let r = s.say("Rückgängig");
     assert_eq!((r.kind, r.error), (ReplyKind::Failed, Some("changed_since")), "{}", r.text);
     assert_eq!(r.text, "Das hat sich seitdem geändert, deshalb lasse ich es, wie es ist.");
@@ -364,7 +390,8 @@ fn what_the_user_changed_in_the_app_stays() {
 
     let mut s = session();
     s.say("Setz Milch auf die Einkaufsliste");
-    in_the_app(&s, "Milch", |e| e.pending = false);
+    let milk = item_id(&s, "Milch");
+    by_hand(&s, |e| item::complete(e, &milk).map(drop));
     assert_eq!(s.say("Rückgängig").error, Some("changed_since"));
 
     // changed by Iris, then in the app: neither change is lost
@@ -388,9 +415,10 @@ fn all_of_a_request_stays_when_the_user_changed_one_of_its_entries() {
     let mut s = session();
     let step = s.engine.begin_step();
     add(&mut s, step, "Milch");
-    act(&mut s, step, "list.add", json!({"list": "Ideen", "items": ["Idee"]}));
-    in_the_app(&s, "Idee", |e| e.title = "Idee für den Garten".into());
-    assert_eq!(undo(&mut s), json!({"ok": false, "error": "changed_since", "kind": "list_item", "title": "Idee für den Garten"}));
+    act(&mut s, step, "list.add", json!({"list": "Ideen", "items": [{"title": "Idee"}]}));
+    let idea = item_id(&s, "Idee");
+    by_hand(&s, |e| item::update(e, &idea, |content| content.title = "Idee für den Garten".into()));
+    assert_eq!(undo(&mut s), json!({"ok": false, "error": "changed_since", "rows": [{"kind": "list_item", "title": "Idee für den Garten", "reason": "changed"}]}));
     assert_eq!(titles(&s), ["Idee für den Garten", "Milch"]);
 }
 

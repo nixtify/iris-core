@@ -307,7 +307,7 @@ mod tests {
         assert_eq!(check(json!({"type":"teleport"})), Err(Reject::UnknownAction));
         assert_eq!(check(json!({"type":"device.volume","change":"loud"})), Err(Reject::Choice));
         assert_eq!(check(json!({"type":"device.volume","change":"set","percent":101})), Err(Reject::Number));
-        assert_eq!(check(json!({"type":"list.add","list":"a; b","items":["Milch"]})), Err(Reject::Text));
+        assert_eq!(check(json!({"type":"list.add","list":"a\nb","items":[{"title":"Milch"}]})), Err(Reject::Text));
         assert_eq!(check(json!({"type":"alarm.set","time":"7:00"})), Err(Reject::Time));
         assert_eq!(check(json!({"type":"flashlight.set","on":"yes"})), Err(Reject::Malformed));
     }
