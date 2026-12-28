@@ -138,8 +138,7 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     }
     if call.function.name == DECIDE {
         if s.inbox.spoken() {
-            // not once the model has read something beside it: whatever that says, only the user can agree
-            s.undecided = s.may_decide && s.rounds == 1 && !s.read;
+            s.undecided = s.may_decide && s.rounds == 1;
             return Step::Interrupted;
         }
         return decision(s, &call.function.arguments);

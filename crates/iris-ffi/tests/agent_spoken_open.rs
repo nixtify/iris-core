@@ -13,24 +13,41 @@ use std::sync::Mutex;
 use std::thread;
 
 /// The open question is answered with no, beside a lookup. After a sentence the model decides again, having read what the
-/// lookup found: that must not turn into a yes that the user's words would not be.
+/// lookup found: that must not turn into a yes that the user's words would not be. Whichever of the two the model named
+/// first.
 #[test]
 fn a_no_read_beside_a_result_does_not_become_a_yes() {
-    let (core, fake) = setup_with(vec![(200, calls(&[torch()]))], true);
-    fake.on_prepare(|_, _| json!({"ok": true, "ask": true}));
-    let asked = say(&core, "Licht an", &[]);
-    assert_eq!(asked["kind"], "confirm", "{asked}");
-    let no = ("confirm_decide", json!({"id": asked["id"], "decision": "no"}));
-    fake.replies(vec![calls(&[homework(), no]), agrees(&asked["id"], "flashlight.set"), text("Gut.")]);
-    let speaks = core.clone();
-    fake.on_call(move |action, _| {
-        if action == "school.homework" {
-            assert!(interject(&speaks, "Schnell bitte"));
-        }
-        json!({"ok": true})
-    });
-    let r = turn(&core, "Nein, und was habe ich auf?");
-    assert!(!ids(&r).contains(&"flashlight.set"), "{r}");
+    for lookup_first in [true, false] {
+        let (core, fake) = setup_with(vec![(200, calls(&[torch()]))], true);
+        fake.on_prepare(|action, _| json!({"ok": true, "ask": action == "flashlight.set"}));
+        let asked = say(&core, "Licht an", &[]);
+        assert_eq!(asked["kind"], "confirm", "{asked}");
+        let no = ("confirm_decide", json!({"id": asked["id"], "decision": "no"}));
+        let first = if lookup_first { [homework(), no] } else { [no, homework()] };
+        let (speaks, id, times) = (core.clone(), asked["id"].clone(), AtomicUsize::new(0));
+        fake.model(move |_| match times.fetch_add(1, Ordering::SeqCst) {
+            0 => {
+                // during the lookup where it comes first, else while the model writes
+                if !lookup_first {
+                    assert!(interject(&speaks, "Schnell bitte"));
+                }
+                (200, calls(&first))
+            }
+            1 => (200, agrees(&id, "flashlight.set")),
+            _ => (200, text("Gut.")),
+        });
+        let speaks = core.clone();
+        fake.on_call(move |action, _| {
+            if lookup_first && action == "school.homework" {
+                assert!(interject(&speaks, "Schnell bitte"));
+            }
+            json!({"ok": true})
+        });
+        let r = turn(&core, "Nein, und was habe ich auf?");
+        assert!(!ids(&r).contains(&"flashlight.set"), "lookup first: {lookup_first}: {r}");
+        // the lookup was carried out and the model was asked again after the sentence: its yes is put to the user
+        assert_eq!((ids(&r).contains(&"school.homework"), &r["kind"], requests(&fake).len()), (true, &json!("confirm"), 3), "lookup first: {lookup_first}: {r}");
+    }
 }
 
 /// "Yes, delete" answers an older question also when it is said into another turn, and only when the user says it.

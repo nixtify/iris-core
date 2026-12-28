@@ -24,7 +24,9 @@ impl Agent {
         if words.is_empty() {
             return;
         }
-        if std::mem::take(&mut s.undecided) {
+        // not once the model has read something beside its decision, before or behind it in that reply: whatever that says,
+        // only the user can agree
+        if std::mem::take(&mut s.undecided) && !s.read {
             // the words before these still wait for what they decide, so both count together
             words.iter().for_each(|text| s.said.extend(["\n", text]));
         } else {
