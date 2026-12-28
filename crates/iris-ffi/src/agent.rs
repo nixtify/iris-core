@@ -137,7 +137,7 @@ impl Turn {
     /// The turn behind a draft that has outlived it: the app was restarted.
     fn of_a_draft(lang: &str) -> Self {
         let decision = Decision { route: Route::Local { offline: false }, difficulty: router::Difficulty::Normal, reason: "draft" };
-        Self { lang: lang.to_string(), mode: Mode::OnlyAi, decision, step: StepId::default() }
+        Self { lang: lang.to_string(), mode: Mode::OnlyAi, decision, step: StepId::default(), marks: Vec::new() }
     }
 }
 
