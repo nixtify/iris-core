@@ -13,7 +13,7 @@ mod spoken;
 use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ruled_out, unclear, Does, UNSURE};
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, TimeOfDay, Unclear};
+use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, Scan, TimeError, TimeExpr, TimeOfDay, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
 use serde_json::{json, Value};
 use keep::{save, save_all};
@@ -123,12 +123,29 @@ struct Draft {
 }
 
 impl Draft {
+    /// Whether an answer says something about several times that would be left aside: "nur abends" to a day that was asked
+    /// for, or "um 8" to the question for the title.
+    fn would_lose(&self, answer: &Scan) -> bool {
+        let part_only = answer.expr.period.is_some() && answer.expr.clock.is_none();
+        let beside_title = self.awaiting == "title" && answer.expr.clock.is_some();
+        !self.times.is_empty() && answer.times.is_empty() && (part_only || beside_title)
+    }
+
     /// When it rings: once, or once for each of its times of day, the next one first.
     fn moments(&self, cx: &Cx) -> Result<Vec<Resolved>, TimeError> {
         if self.times.is_empty() {
             return Ok(vec![resolve(&self.time, &cx.now, HalfDay::Nearest)?]);
         }
-        let mut all = self.times.iter().map(|time| resolve(&time.on(&self.time), &cx.now, HalfDay::Nearest)).collect::<Result<Vec<_>, _>>()?;
+        let on = |day: &Option<DayRef>| {
+            self.times.iter().map(|time| resolve(&TimeExpr { day: day.clone(), ..time.on(&self.time) }, &cx.now, HalfDay::Nearest)).collect::<Result<Vec<_>, _>>()
+        };
+        let mut all = on(&self.time.day)?;
+        // "am Dienstag um 7 und um 19 Uhr": the same Tuesday, not the evening of today and the morning in a week
+        if matches!(self.time.day, Some(DayRef::Weekday { .. })) && self.time.repeat.is_none() {
+            if let Some(last) = all.iter().map(|at| at.at.to_zoned(cx.now.time_zone().clone()).date()).max() {
+                all = on(&Some(DayRef::Date { day: last.day() as u8, month: last.month() as u8, year: Some(last.year()) }))?;
+            }
+        }
         all.sort_by_key(|at| at.at);
         all.dedup_by_key(|at| at.at);
         Ok(all)
@@ -147,6 +164,9 @@ fn create(cx: &mut Cx, mut draft: Draft) -> Reply {
         Some(Unclear::Times) => {}
         Some(why) => return unclear(cx, why),
         None => {}
+    }
+    if draft.would_lose(&found) {
+        return unclear(cx, Unclear::Times);
     }
     if !found.times.is_empty() || (draft.waits_for_day && found.expr.clock.is_some()) {
         draft.times = std::mem::take(&mut found.times);
