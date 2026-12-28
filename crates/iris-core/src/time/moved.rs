@@ -85,6 +85,10 @@ impl Scanner<'_> {
         if self.t.get(i + n).is_some_and(|t| self.lang.time.units.seconds(t).is_some()) {
             return None;
         }
+        let mut minutes = scanner(self.t, self.lang);
+        if let Some(end) = minutes.spoken_minutes(i + n, hour) {
+            return Some((minutes.expr.clock?, end));
+        }
         self.bare_hour(hour, i + n)
     }
 

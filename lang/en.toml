@@ -56,6 +56,9 @@ date_fillers = ["on", "the", "this"]
 date_joiners = ["of"]
 next_words = ["next", "this coming"]
 every_words = ["every", "each"]
+and_half = ["and a half", "1/2"]
+after_minutes = ["to", "for", "please", "today", "tomorrow", "tonight", "on", "in", "about", "long", "and", "so", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
 [time.units]
 second = ["second", "seconds", "sec", "secs"]
 minute = ["minute", "minutes", "min", "mins"]
@@ -63,6 +66,9 @@ hour = ["hour", "hours", "hr", "hrs"]
 day = ["day", "days"]
 week = ["week", "weeks"]
 [time.fractions]
+"three quarters of an hour" = 2700
+"three quarters of a hour" = 2700
+"half a minute" = 30
 "half an hour" = 1800
 "half hour" = 1800
 "quarter of an hour" = 900
