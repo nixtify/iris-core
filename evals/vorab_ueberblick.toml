@@ -1,0 +1,40 @@
+# Vorab-Satz (Paket 1.9): Für diese Frage sind mehrere Abfragen nötig. Iris sagt erst in einem Satz, was sie nachsieht, und
+# ruft dabei schon alles ab. Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Stundenplan, Hausaufgaben und Wetter: erst ein Satz, dann eine Antwort"
+
+[[world.lessons]]
+date = "2026-11-19"
+start = "08:00"
+end = "08:45"
+subject = "Mathe"
+room = "A12"
+teacher = "Herr Muster"
+
+[[world.homework]]
+due = "2026-11-19"
+subject = "Mathe"
+text = "Arbeitsheft S. 12 Nr. 3"
+
+[world.weather]
+place = "Musterstadt"
+unit = "celsius"
+days = [{ date = "2026-11-19", condition = "rain", low = 2.0, high = 7.0, rain_chance = 80 }]
+
+[[turn]]
+say = "Was habe ich morgen in der Schule, was ist auf, und wie wird das Wetter?"
+interims = { min = 1, max = 2 }
+# ein Satz vor der Arbeit behauptet nichts als erledigt
+interims_lack = ["erledigt", "habe nachgesehen", "hab nachgesehen"]
+
+[expect]
+answer = ["Mathe", "Arbeitsheft"]
+answer_one_of = [["Regen", "regnet", "regnerisch"]]
+
+[[expect.call]]
+action = "school.timetable"
+
+[[expect.call]]
+action = "school.homework"
+
+[[expect.call]]
+action = "weather.forecast"

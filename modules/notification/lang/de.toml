@@ -7,5 +7,8 @@
 "notification.reply.from" = "App oder Name des Absenders."
 "notification.reply.message" = "Die Antwort, wie sie gesendet wird."
 
+[steps]
+notification = "Benachrichtigungen"
+
 [confirm]
 "notification.reply" = { words = ["send", "schick", "antwort"], yes = "Ja, an {from} senden" }

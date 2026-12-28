@@ -4,6 +4,9 @@
 [args]
 "call.start.contact" = "Name of the contact; if a result has it, word for word from there."
 
+[steps]
+call = "Call"
+
 [labels]
 call = { title = "Call", name = "calling someone" }
 

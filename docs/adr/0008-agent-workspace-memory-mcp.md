@@ -55,6 +55,11 @@ with several parts, combines data from several features and writes its own answe
       so she can answer, change the plan or stop after the running step.
     - Long work is a job with a live card and, on Android, a foreground service.
     There is no second model that chats while the first one works (decision 14).
+    *Addendum (2026-12):* `say` and `step` are events (`Phone::agent_event`); `ask`, `confirm` and `done` are the end of
+    a turn and stay its return value, because two ways to say the same could contradict each other. A sentence before the
+    answer stays in the chat and is never replaced: it may have been spoken already. There are at most four in a turn, and
+    they are not in the history of the next request. The short word for a step ("Homework") comes from the core, from the
+    module's language data (`[steps]`), so that a new module brings its own.
 12. **Personality is a persona pack,** data like language: `persona.md` (identity, style, what to avoid; first in the
     system instruction, after Hermes Agent's SOUL.md) and `persona.toml` (name, form of address, dials,
     later voice and avatar). No fixed sentences in AI mode; the template sentences stay for the Brain's offline

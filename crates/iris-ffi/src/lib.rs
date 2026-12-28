@@ -78,10 +78,17 @@ pub trait Phone: Send + Sync {
     /// action that changes something never overlaps with another call.
     fn call(&self, action: String, args: String, consent: Option<String>) -> String;
 
-    /// The model's answer so far, while it writes it: the whole text each time, without its thinking. Shown until the
-    /// result of `agent_turn` or `agent_confirm` replaces it; text written before a tool call is replaced by the
-    /// next reply's. Called on the thread that runs the turn.
-    fn agent_text(&self, text: String);
+    /// What happens while `agent_turn` or `agent_confirm` runs, as JSON: `turn` (the name the app gave the call), `seq`
+    /// (1, 2, 3 … within it) and `kind`:
+    /// - `say`: text for the user. `id`, `text` (all of it so far, without the model's thinking) and `state`: `open` while
+    ///   it is written; then once `interim` (a sentence before or during the work: it stays, nothing replaces it),
+    ///   `answer` (the text the result has too) or `dropped` (it broke off and is no part of the conversation).
+    /// - `step`: an action is carried out. `id`, `action` (`school.homework`), `word` (what Iris works on, in the language
+    ///   of the request: "Homework"), `state`: `started`, then `finished` with `ok` and, after a failure, `error`.
+    ///
+    /// One event at a time, in order, from several threads. The turn waits for it: return at once and never call the
+    /// core from here. An exception does not end the turn.
+    fn agent_event(&self, event: String);
 
     /// The lists of the user's task app as JSON `[{"id","name"}]`; `None` when there is no such app.
     fn task_lists(&self) -> Option<String>;
@@ -402,7 +409,7 @@ impl IrisCore {
 
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
-    /// `{"text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
+    /// `{"turn","text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
     /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
     /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when names are to be hidden from the
     /// model); `began_at` (milliseconds since 1970, can be missing) is when the conversation began: "undo" does not reach
@@ -411,12 +418,14 @@ impl IrisCore {
     /// has none (the request stays local, reason `no_model`). `thinks` (it can think, and that can be switched off) and
     /// `levels` (`["low","medium"]`) are `reasoning` and `effort_options` of `VeniceConnection::catalog`; missing: it cannot.
     /// `thinking` is `auto`, `off`, `on` (as the model does it by itself) or a level: docs/AI_INTEGRATION.md, "Thinking".
+    /// `turn` is any name the app gives this call; its events carry it (`Phone::agent_event`).
     /// A field that `settings`, its `model` or `options` does not know fails the request with `protocol`.
     ///
     /// Answers JSON with `kind`:
     /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached
     ///   (the user is told).
-    /// - `answer`: `text` (the model's answer), `truncated`.
+    /// - `answer`: `text` (the model's answer), `truncated`, `expects_reply` (it ends with a question: the microphone may
+    ///   open again; it never means a yes to anything).
     /// - `confirm`: the model wants an action the user must say yes to. The question is built from these fields: `id` (of
     ///   this confirmation, for `agent_confirm`), `action` (such as `notification.reply`), `args` (they name the real
     ///   recipient or entry, with what tells it from others), `risk` (`send`, `delete`, `pay`, or `act` where it asks for
@@ -448,14 +457,14 @@ impl IrisCore {
     }
 
     /// The user ticked (`yes`) or dismissed the confirmation `id`. The turn that asked goes on, and the result is like
-    /// that of `agent_turn`. Blocks while the model is asked.
+    /// that of `agent_turn`. Blocks while the model is asked. The events carry `turn`, the app's name for this call.
     ///
     /// Both count at once, also while a turn runs: a ticked action is carried out right after that turn, exactly as it
     /// was shown and once; a dismissed one never. When nothing happens the result is `failed` without `fallback`:
     /// `not_found` (carried out, closed or unknown), `expired` (more than ten minutes old) or `already_confirmed` (a no
     /// after the tick).
-    pub fn agent_confirm(&self, id: String, yes: bool) -> String {
-        self.agent.confirm(&self.engine, self.phone.as_ref(), &id, yes)
+    pub fn agent_confirm(&self, id: String, yes: bool, turn: String) -> String {
+        self.agent.confirm(&self.engine, &self.phone, &id, yes, &turn)
     }
 
     /// Closes the confirmation `id` without an answer of the model: `{"kind":"cancelled","open":[...]}`, or `failed` as

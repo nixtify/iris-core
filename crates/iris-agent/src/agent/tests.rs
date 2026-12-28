@@ -1,6 +1,7 @@
 //! The tool loop against a scripted provider.
 
 use super::*;
+use crate::events::{Event, What};
 use crate::provider::Provider;
 use iris_cloud::{HttpRequest, HttpResponse};
 use iris_core::actions::registry;
@@ -9,6 +10,7 @@ use std::sync::Mutex;
 mod after_results;
 mod confirming;
 mod days;
+mod events;
 mod guidance;
 mod privacy;
 mod room;
@@ -74,11 +76,33 @@ fn model() -> ModelRef {
 pub(super) const NOW: i64 = 1_795_006_800_000;
 
 fn request<'a>(text: &'a str, model: &'a ModelRef, actions: &'a [&'a Action]) -> Request<'a> {
-    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], on_text: None, privacy: None }
+    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], privacy: None }
 }
 
 fn new_agent(transport: Arc<dyn Transport>) -> Agent {
     Agent::new(transport, Arc::default())
+}
+
+type Heard = Arc<Mutex<Vec<Event>>>;
+
+/// An agent whose turns are followed, and what was heard of them.
+fn heard_agent(transport: Arc<dyn Transport>) -> (Agent, Heard) {
+    let mut agent = new_agent(transport);
+    let heard = follow(&mut agent, "t1");
+    (agent, heard)
+}
+
+fn follow(agent: &mut Agent, turn: &str) -> Heard {
+    let heard = Heard::default();
+    let into = heard.clone();
+    agent.report_to(Events::new(turn, "de", Arc::new(move |e: &Event| into.lock().unwrap().push(e.clone()))));
+    heard
+}
+
+/// What was shown of the texts while they were written, in order.
+fn written(heard: &Heard) -> Vec<String> {
+    let text = |e: &Event| if let What::Say { text, state: Said::Open, .. } = &e.what { Some(text.clone()) } else { None };
+    heard.lock().unwrap().iter().filter_map(text).collect()
 }
 
 fn open_questions(agent: &Agent) -> Vec<Question> {
@@ -222,7 +246,7 @@ fn a_tool_that_is_not_on_offer_is_refused() {
     let outcome = new_agent(script.clone()).start(Request { likely: &likely, ..request("Timer eine Minute", &m, &only_notes) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { .. }));
     assert!(phone.ids().is_empty());
-    assert_eq!(names(&script.sent()[0]), ["note_add"]);
+    assert_eq!(names(&script.sent()[0]), ["note_add", "say"]);
     let refused = script.sent()[1]["messages"].as_array().unwrap().last().unwrap().clone();
     assert_eq!(refused["content"], json!({"ok": false, "error": "unsupported"}).to_string());
 }
@@ -359,17 +383,15 @@ fn a_streamed_turn_shows_the_answer_while_it_is_written() {
         sse(&[json!({"content": "Der Timer "}), json!({"content": "läuft zehn Minuten."})]),
     ]);
     let transport = Arc::new(Streamed { replies: Mutex::new(replies), sent: Mutex::new(Vec::new()) });
-    let seen = Arc::new(Mutex::new(Vec::new()));
-    let s = seen.clone();
-    let on_text: crate::stream::TextSink = Arc::new(move |t: &str| s.lock().unwrap().push(t.to_string()));
+    let (mut agent, heard) = heard_agent(transport.clone());
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let outcome = new_agent(transport.clone()).start(Request { on_text: Some(on_text), ..request("Stell einen Timer auf zehn Minuten", &m, &actions) }, &phone);
+    let outcome = agent.start(request("Stell einen Timer auf zehn Minuten", &m, &actions), &phone);
     match outcome {
         Outcome::Answer { text, .. } => assert_eq!(text, "Der Timer läuft zehn Minuten."),
         other => panic!("{other:?}"),
     }
     assert_eq!(phone.ids(), ["timer.set"]);
-    assert_eq!(*seen.lock().unwrap(), ["Der Timer", "Der Timer läuft zehn Minuten."]);
+    assert_eq!(written(&heard), ["Der Timer", "Der Timer läuft zehn Minuten."]);
     assert!(transport.sent.lock().unwrap().iter().all(|r| r["stream"] == true));
 }

@@ -1,5 +1,8 @@
 [tools]
 "search.web" = "Open a web search in the browser. Only when the user wants to search, not to answer a knowledge question."
 
+[steps]
+search = "Web search"
+
 [labels]
 search_web = { title = "Search the web", name = "a web search", refused = '''^(?:no )?(?:(?:please|just|really|better|you) )*(?:don't|dont|do not|never|not|shouldn't|should not) (?:search|google|look)\b''' }

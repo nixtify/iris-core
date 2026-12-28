@@ -50,8 +50,10 @@ pub struct World {
     pub model: Option<Model>,
     /// The model streams its answers as server-sent events, word by word; otherwise as one JSON body.
     pub sse: bool,
-    /// What `agent_text` showed, in order.
-    pub shown: Vec<String>,
+    /// What `agent_event` reported, in order.
+    pub events: Vec<Value>,
+    /// The app throws an exception at every event, after it has noted it.
+    pub fails_at_events: bool,
 }
 
 /// A chat completion as the event stream a provider sends: the text word by word, each tool call whole.
@@ -94,6 +96,12 @@ impl Fake {
         self.0.lock().unwrap().answers = replies.into_iter().map(|r| (200, r)).collect();
     }
 
+    /// The texts of the `say` events in this state.
+    pub fn said(&self, state: &str) -> Vec<String> {
+        let w = self.0.lock().unwrap();
+        w.events.iter().filter(|e| e["kind"] == "say" && e["state"] == state).map(|e| e["text"].as_str().unwrap().to_string()).collect()
+    }
+
     /// Asks the model.
     fn complete(&self, request: &HttpRequest) -> (u16, Value) {
         let (messages, model) = {
@@ -128,8 +136,13 @@ impl Phone for Fake {
         !self.0.lock().unwrap().refuses_alerts
     }
     fn unschedule(&self, _id: String) {}
-    fn agent_text(&self, text: String) {
-        self.0.lock().unwrap().shown.push(text);
+    fn agent_event(&self, event: String) {
+        let fails = {
+            let mut w = self.0.lock().unwrap();
+            w.events.push(serde_json::from_str(&event).unwrap());
+            w.fails_at_events
+        };
+        assert!(!fails, "an exception of the app");
     }
     fn has_capability(&self, name: String) -> bool {
         if self.0.lock().unwrap().missing.contains(&name.as_str()) {
@@ -319,7 +332,7 @@ pub fn open(core: &IrisCore) -> Vec<Value> {
 
 /// The user ticks (or dismisses) the confirmation `id`.
 pub fn decide(core: &IrisCore, id: &str, yes: bool) -> Value {
-    serde_json::from_str(&core.agent_confirm(id.to_string(), yes)).unwrap()
+    serde_json::from_str(&core.agent_confirm(id.to_string(), yes, String::new())).unwrap()
 }
 
 /// The user ticks (or dismisses) the one question that is open.

@@ -1,2 +1,5 @@
 [tools]
 "entry.undo" = "Take back everything Iris changed for the request before this one: reminders, lists, notes, timers, settings."
+
+[steps]
+entry = "Undo"

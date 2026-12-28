@@ -1,7 +1,7 @@
 //! The checks of `[expect]` against the end state of a case. Every object is turned into plain JSON fields first
 //! (times as local `YYYY-MM-DDTHH:MM`), so one matching rule serves entries, calls, tools, events and tasks.
 
-use super::case::{Check, Expect};
+use super::case::{Check, Expect, Interims};
 use super::world::{kind_word, State};
 use serde_json::{json, Value};
 
@@ -58,6 +58,19 @@ impl Checked {
         self.total += 1;
         if rounds > max {
             self.failures.push(format!("{rounds} model rounds, expected at most {max}"));
+        }
+    }
+
+    /// Checks what Iris said before the answer of turn `n`: how many sentences, and that none contains a word of `lack`.
+    pub fn interims(&mut self, n: usize, said: &[String], limits: Option<Interims>, lack: &[String]) {
+        if let Some(Interims { min, max }) = limits {
+            self.total += 1;
+            if !(min..=max).contains(&said.len()) {
+                self.failures.push(format!("turn {n}: {} sentences before the answer, expected {min} to {max}: {said:?}", said.len()));
+            }
+        }
+        if !lack.is_empty() {
+            self.words(&format!("a sentence before the answer of turn {n}"), &said.join(" "), &[], lack);
         }
     }
 
@@ -140,6 +153,21 @@ mod tests {
         assert!(!matches(&json!({"args": {"date": {"contains": "2026"}}}), &have), "a missing field matches nothing");
         assert!(matches(&json!({"items": ["Milch", {"contains": "eier"}]}), &json!({"items": ["Milch", "6 Eier"]})));
         assert!(!matches(&json!({"items": ["Milch"]}), &json!({"items": ["Milch", "Eier"]})));
+    }
+
+    #[test]
+    fn sentences_before_the_answer_are_counted_and_searched() {
+        let failures = |said: &[&str], min, max| {
+            let mut checked = Checked { total: 0, failures: Vec::new() };
+            let said: Vec<String> = said.iter().map(|s| s.to_string()).collect();
+            checked.interims(1, &said, Some(Interims { min, max }), &["erledigt".into()]);
+            assert_eq!(checked.total, 2);
+            checked.failures.len()
+        };
+        assert_eq!(failures(&["Ich sehe nach."], 1, 2), 0);
+        assert_eq!(failures(&[], 0, 0), 0);
+        assert_eq!(failures(&[], 1, 2), 1);
+        assert_eq!(failures(&["Ich stelle den Timer.", "Schon erledigt."], 0, 0), 2);
     }
 
     #[test]
