@@ -3,6 +3,7 @@
 
 use super::answers;
 use super::case::{Notification, World};
+use super::interrupt::Interruptions;
 use iris_core::{Entry, EntryKind, ExternalEvent, ExternalTask, LangPack, Notice};
 use iris_ffi::{Phone, Workspace};
 use iris_store::lists::{Content, Due, DueTime};
@@ -37,6 +38,7 @@ pub struct State {
     first_text: Option<Duration>,
     /// What Iris said in this turn before the answer.
     interims: Vec<String>,
+    interruptions: Interruptions,
 }
 
 /// The local `YYYY-MM-DDTHH:MM` in `zone` as milliseconds.
@@ -116,7 +118,7 @@ impl State {
         }
         let facts = world.memory.clone();
         let workspace = workspace(&world, now_ms)?;
-        Ok(Self { world, now_ms, entries, workspace, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None, interims: Vec::new() })
+        Ok(Self { world, now_ms, entries, workspace, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None, interims: Vec::new(), interruptions: Interruptions::default() })
     }
 
     /// The memory text a request carries, one fact per line.
@@ -143,12 +145,18 @@ impl EvalPhone {
         Self(Arc::new(Mutex::new(state)))
     }
 
-    /// A turn starts now; its time to the first text is measured from here.
-    pub fn start_turn(&self) {
+    /// A turn starts now; its time to the first text is measured from here. `interruptions`: what the user does meanwhile.
+    pub fn start_turn(&self, interruptions: Interruptions) {
         let mut s = self.0.lock().unwrap();
         s.turn_start = Some(Instant::now());
         s.first_text = None;
         s.interims.clear();
+        s.interruptions = interruptions;
+    }
+
+    /// Why something the user was to say or do in the running turn never came.
+    pub fn not_interrupted(&self) -> Option<String> {
+        self.0.lock().unwrap().interruptions.left()
     }
 
     /// What Iris said in the running turn before the answer.
@@ -194,11 +202,15 @@ impl Phone for EvalPhone {
         json!({"ask": false}).to_string()
     }
     fn agent_event(&self, event: String) {
-        let mut s = self.0.lock().unwrap();
         let event: Value = serde_json::from_str(&event).unwrap_or(Value::Null);
+        let due = self.0.lock().unwrap().interruptions.after(&event);
+        for failed in due.into_iter().filter_map(|due| due.happens().err()) {
+            self.0.lock().unwrap().problems.push(failed);
+        }
         if event["kind"] != "say" {
             return;
         }
+        let mut s = self.0.lock().unwrap();
         if s.first_text.is_none() {
             s.first_text = s.turn_start.map(|t| t.elapsed());
         }

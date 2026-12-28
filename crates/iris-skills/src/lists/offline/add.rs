@@ -12,7 +12,7 @@ use iris_store::text::fold_name;
 use serde_json::json;
 
 /// How much of what was dictated is kept as a title.
-const DICTATED: usize = 500;
+pub(super) const DICTATED: usize = 500;
 
 pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
     let state_list = cx.state["list"].as_str().map(str::to_string);
@@ -147,7 +147,7 @@ fn said_items(all: &All, cx: &Cx, names_a_list: bool) -> Vec<String> {
     items
 }
 
-fn add(store: &Access, cx: &mut Cx, list: Option<String>, guided: bool) -> Outcome<Reply> {
+pub(super) fn add(store: &Access, cx: &mut Cx, list: Option<String>, guided: bool) -> Outcome<Reply> {
     let all = All::of(store, cx)?;
     let named = all.named(cx);
     let items = said_items(&all, cx, named.is_some());

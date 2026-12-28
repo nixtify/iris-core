@@ -2,7 +2,7 @@
 //! the user is asked before a list is emptied and before something goes that the sentence did not name.
 
 use super::names::named_in;
-use super::{apart, emptying, in_list_phrase, similar, All};
+use super::{apart, emptying, in_list_phrase, similar, still, All};
 use crate::denied::{self, exception, refused, Does};
 use crate::lists::delete::{keys, those, Doomed};
 use crate::workspace::{Access, Outcome};
@@ -60,6 +60,9 @@ pub(super) fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Re
             return Ok(Some(question));
         }
         return Ok(about_a_list.then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[])))));
+    }
+    if let Some(reply) = if done { still::open_still(cx, &hits) } else { None } {
+        return Ok(Some(reply));
     }
     // the same name on two lists: the recent list decides
     if let Some(recent) = all.recent(cx).filter(|r| hits.iter().any(|e| e.collection == *r)) {

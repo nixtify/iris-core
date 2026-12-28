@@ -39,6 +39,15 @@ load_more_arg = "The value of load_more in the cut result."
 # The say tool: a sentence in the middle of the work (crates/iris-agent/src/say.rs). When, is in rules.
 say = "Tells the user one sentence right away, while you go on working. Not for the answer at the end, which you write as text."
 
+# What the user says while Iris works (crates/iris-agent/src/inbox.rs). Part of a request only when it happens.
+[interject]
+# Beside the first call that was not carried out any more because of it.
+interrupted = "No error: the user has said something in the meantime, so this was not carried out. Read their message first, then call it again if they still want it."
+# What the model is asked after a stop when something was changed already.
+stopped = "Stop. Do nothing more. Say in at most two sentences what of it is done already and what is not. Offer nothing."
+# A sentence of nothing but these stops the work.
+stop = ["stop", "stop it", "stop that", "cancel", "cancel that", "abort", "enough"]
+
 # How the pack addresses the user (`address` in persona.toml). The matching sentence follows the pack's text directly.
 [address]
 informal = "Address the user informally, even if they are formal with you; in a language with two forms of address, use the familiar one."

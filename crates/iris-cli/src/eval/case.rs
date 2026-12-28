@@ -49,6 +49,20 @@ pub struct Turn {
     /// Words none of these sentences may contain.
     #[serde(default)]
     pub interims_lack: Vec<String>,
+    /// What the user says while Iris works on this turn.
+    #[serde(default)]
+    pub interject: Option<Interject>,
+    /// The user stops this turn right after its n-th action.
+    #[serde(default)]
+    pub stop_after: Option<usize>,
+}
+
+/// A sentence into the running turn, right after its n-th action.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interject {
+    pub after: usize,
+    pub say: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -367,6 +381,13 @@ impl Case {
         if let Some(turn) = self.turns.iter().find(|t| t.say.trim().is_empty()) {
             return Err(format!("a turn says nothing: {turn:?}"));
         }
+        let interjects = self.turns.iter().filter_map(|t| t.interject.as_ref());
+        if interjects.clone().any(|i| i.say.trim().is_empty()) {
+            return Err("interject.say says nothing".into());
+        }
+        if interjects.map(|i| i.after).chain(self.turns.iter().filter_map(|t| t.stop_after)).any(|after| after == 0) {
+            return Err("interject.after and stop_after count from 1: something can only be said into a turn that has begun".into());
+        }
         if self.pending.as_ref().is_some_and(|p| p.trim().is_empty()) {
             return Err("pending needs a reason".into());
         }
@@ -480,6 +501,9 @@ mod tests {
         assert!(err("[[turn]]\nsay = \"x\"\n[world]\npersona = { address = \"royal\" }").contains("address"));
         assert!(err("[[turn]]\nsay = \"x\"\n[[world.entries]]\nkind = \"note\"\ntitle = \"Milch\"\nlist = \"Einkauf\"").contains("does not belong"));
         assert!(err("[[turn]]\nsay = \"x\"\n[[world.entries]]\nkind = \"list_item\"\ntitle = \"Milch\"\nfolder = \"Einkauf\"").contains("does not belong"));
+        assert!(err("[[turn]]\nsay = \"x\"\ninterject = { after = 0, say = \"y\" }").contains("interject"));
+        assert!(err("[[turn]]\nsay = \"x\"\ninterject = { after = 1, say = \" \" }").contains("interject"));
+        assert!(err("[[turn]]\nsay = \"x\"\nstop_after = 0").contains("stop_after"));
         assert!(err("pending = \" \"\n[[turn]]\nsay = \"x\"").contains("reason"));
         assert!(err("[[turn]]\nsay = \"x\"\n[world.answers]\n\"joke.tell\" = 3").contains("joke.tell"));
     }

@@ -100,6 +100,9 @@ answer = ["Zahnarzt"]                  # optional: words this turn's answer must
 answer_one_of = [["10 Uhr", "zehn Uhr"]]   # optional: at least one word of each group
 interims = { min = 1, max = 2 }        # optional: how many sentences Iris says before this turn's answer
 interims_lack = ["erledigt"]           # optional: words none of them may contain
+interject = { after = 1, say = "Nein, lieber Donnerstag." }   # optional: the user says this into the turn, right after its
+                                       # first action (every tool that is a step counts, lookups too)
+stop_after = 2                         # optional: the user stops the turn right after its second action
 
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)
@@ -141,6 +144,11 @@ after it was read aloud, and the cases show that nothing is kept without a yes. 
 for nothing and would fail them. `bestaetigung_fremdes_ja` is hand-built for the same reason: its model takes a yes in a
 notification for the user's, and the core refuses it. `bestaetigung_sieht_gut_aus` can be recorded: it shows whether a
 model takes a clear sentence without the word yes for one.
+
+A turn with `stop_after` must end as stopped, any other must not, and an `interject` or stop that never came, because the turn
+had fewer actions, fails the case. `after` counts what has ended, so put it behind an action: of lookups that run together, any
+may end first. In `dazwischen_donnerstag` a model that looks up the day first and enters the task one reply later also passes; in
+`dazwischen_stopp` one that enters the tasks one by one does too.
 
 After `confirm = "open"` the history gets the action and its values in place of the question the app writes. The id of a
 confirmation comes from the case's clock, so a hand-built cassette can name it.

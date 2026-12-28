@@ -8,6 +8,8 @@ mod emptying;
 mod mark;
 mod names;
 mod similar;
+mod still;
+mod swap;
 
 use super::{card, named, RECENT_MS};
 use crate::denied;
@@ -23,6 +25,8 @@ use std::ops::Range;
 pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
     match intent {
         denied::UNSURE => Ok(denied::answered(cx)),
+        "add" | "there" | "off" | "put" | "check" | "remove" | "check_all" | "clear" if still::asks(cx) => Ok(still::told(&All::of(store, cx)?, cx)),
+        "swap" => swap::swap(store, cx),
         "read" | "peek" => read(&All::of(store, cx)?, cx).map(Some),
         "read_all" => Ok(Some(read_all(&All::of(store, cx)?, cx))),
         "check" => mark::mark(store, cx, true),
@@ -41,7 +45,7 @@ pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Optio
 
 /// What a sentence may mean that matches `intent` and that no skill took.
 pub(super) fn guess(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
-    if intent == "remove" { similar::guess(store, cx) } else { Ok(None) }
+    if intent == "remove" && !still::asks(cx) { similar::guess(store, cx) } else { Ok(None) }
 }
 
 /// Everything on the lists as the cards and the matching of names know things.
@@ -183,16 +187,20 @@ fn in_list_phrase(cx: &Cx) -> Vec<bool> {
 
 /// Says what is open on the list that is named, or else on the recent one or the fullest.
 fn read(all: &All, cx: &mut Cx) -> Outcome<Reply> {
-    let Some(list) = all.named(cx).or_else(|| all.recent(cx)).or_else(|| all.names().first().map(|name| name.to_string())) else {
-        return Ok(Reply::done(cx.msg("no_lists", &[])));
-    };
+    let list = all.named(cx).or_else(|| all.recent(cx)).or_else(|| all.names().first().map(|name| name.to_string()));
+    Ok(show(all, cx, list))
+}
+
+/// Says what is open on the list.
+fn show(all: &All, cx: &mut Cx, list: Option<String>) -> Reply {
+    let Some(list) = list else { return Reply::done(cx.msg("no_lists", &[])) };
     cx.remember("list", &list);
     let items = all.open_on(&list);
     if items.is_empty() {
-        return Ok(Reply::done(cx.msg("empty", &[("list", &list)])));
+        return Reply::done(cx.msg("empty", &[("list", &list)]));
     }
     let said = cx.messages.plural("read", items.len() as i64, &[("list", &list), ("items", &all.spoken(cx, &items))]);
-    Ok(Reply::done(said).with_card(all.card(list, items)))
+    Reply::done(said).with_card(all.card(list, items))
 }
 
 /// Every list with what is open on it.

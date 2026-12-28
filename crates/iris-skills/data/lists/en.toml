@@ -2,6 +2,11 @@
 intent = "buy"
 re = '^i need to buy (?P<rest>.+)$'
 
+# one entry for another; not when what is to go is on no list
+[[pattern]]
+intent = "swap"
+re = '^(?:(?:can|could) you )?(?:please )?(?:replace|swap|exchange|substitute) (?P<old>.+?) (?:with|for|by) (?P<new>.+)$'
+
 [[pattern]]
 intent = "check_all"
 re = '\b(?:check|tick|cross)\b.*\b(?:everything|all)\b.*\boff\b'
@@ -35,8 +40,12 @@ intent = "guided"
 re = '\b(?:new|create|add)\b.*\b(?:entry|item)\b'
 
 [[pattern]]
+intent = "swap"
+re = '^(?:(?:put|add|write|buy|get) )?(?P<new>\p{L}+(?: \p{L}+)?) instead of (?P<old>\p{L}+(?: \p{L}+)?)(?: (?:to|on) (?:the |my |our )?(?:\p{L}+ )?list)?$'
+
+[[pattern]]
 intent = "put"
-re = '^(?:add|put|write)\b.*\b(?:to|on) (?:the |my |our )?\p{L}* list\b'
+re = '^(?:add|put|write|note|jot)\b.*\b(?:to|on) (?:the |my |our )?\p{L}* list\b'
 
 [[pattern]]
 intent = "off"
@@ -55,6 +64,32 @@ intent = "more"
 re = '^(?:yes )?(?:and also|and|also|plus) (?P<rest>.+)$'
 
 [expressions]
+# "Note milk" and the like: also the beginning of "… and cheese on the shopping list"
+begins = '^(?:note|write|jot)(?: down)? (?:(?:the|a|an|some|also|me) )*\p{L}+(?: \p{L}+)?$'
+# a question whether something is or was so: nothing changes
+asks = '''(?x)
+    ^(?:and\ |but\ |so\ )?(?:
+        (?:did|have|has|had)\ \p{L}+\ (?:(?:already|just|not)\ )?(?:\p{L}+ed|bought|got|put|done|written|taken|made|buy|add|delete|remove|tick|check|cross|get)\b
+        |(?:is|are|was|were)\ (?:(?:the|my|our)\ )?\p{L}+\ (?:(?:already|still)\ )?(?:done|bought|on|in|checked|ticked|deleted|gone|there|left|here)\b
+        |(?:is|are)\ there\ (?:\p{L}+\ ){1,2}on\b
+        |(?:does|has)\ (?:(?:the|my|our)\ )?(?:\p{L}+\ )?list\b
+        |do\ (?:i|we|you|they)\ (?:have|need)\b
+        |(?:should|shall|must)\ (?:i|we)\b
+        |how\ (?:many|much)\b
+        |who\ (?:bought|got|added|deleted|removed|put|ticked|checked)\b
+        |why\ (?:is|are|was|were|did|does)\b
+        |when\ (?:did|do|does|is|was|will|have|has)\b
+    )
+'''
+# such a sentence asks for something all the same: "Have you got a sec, add …", "… if not add it"
+bids = '\b(?:a sec|a second|a minute|a moment|a chance)\b|\b(?:then|if not) (?:add|put|delete|remove|tick|check|cross|write|note)\b'
+# what says that an entry is done, without its name, in a sentence the network took for that
+is_done = '''(?x)
+    \b(?:check|tick|cross|mark)\w*\b
+    |\b(?:done|bought|finished|packed|purchased|completed|sorted|handled|grabbed)\b|\bpicked\ up\b
+    |\bgot\b|\b(?:is|are)\ (?:here|in)\b|\bin\ (?:the|my|our)\ (?:cart|basket|trolley|bag|fridge|suitcase)\b
+    |^(?:(?:i|we|the|and|already|now)\ )*(?:have|'ve|i've|we've)(?:\ (?:it|them|the|and|already|now))*$
+'''
 # the request names its list: what follows behind "and" belongs to another one
 whole = '\blist\b'
 # "Don't add eggs to the list": nothing is added
@@ -93,12 +128,16 @@ school = ["homework"]
 sentence_start = ["what", "which", "when", "who", "where", "how", "show", "read", "can", "could", "set", "remind", "delete", "remove", "check"]
 list_stop = ["my", "the", "a", "our", "this", "that", "new"]
 drop = ["can you", "could you", "do not forget", "don't forget", "dont forget", "i need", "please"]
-lead = ["add", "put", "write", "note", "me", "yes", "and", "then", "also", "ok", "okay", "so"]
+lead = ["write down", "note down", "jot down", "add", "put", "write", "note", "jot", "me", "yes", "and", "then", "also", "ok", "okay", "so"]
 trail = ["to", "on", "too"]
+# in front of the entries in "Replace the milk with an oat milk"
+article = ["put", "add", "buy", "get", "write", "the", "a", "an", "some", "my"]
 separators = ["and", "plus"]
-placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry", "a new item", "a thing"]
+placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry", "a new item", "a thing", "something else", "something different", "something new", "nothing", "the other", "the other one", "another", "another one"]
 entry_words = ["entry", "entries", "item", "items", "list"]
 but = ["but"]
+# "with oat milk or soy milk" names no one entry
+choice = ["or"]
 # answers to "Which list?" that name none, and are no name for a new one
 not_a_list = ["both", "both of them", "on both", "all", "all of them", "on all of them", "the first", "the first one", "the second", "the second one", "the last one", "the other one", "what", "huh", "how", "thanks", "thank you", "hello"]
 # answers that leave it to Iris
@@ -130,8 +169,12 @@ empty = "The {list} list is empty."
 no_lists = "You have no list yet."
 "checked.one" = "{items} is ticked off."
 "checked.other" = "{items} are ticked off."
+"still.one" = "{items} is still on the {list} list."
+"still.other" = "{items} are still on the {list} list."
 "removed.one" = "{items} is off the list."
 "removed.other" = "{items} are off the list."
+renamed = "The list {list} now says {item} instead of {old}."
+swap_one = "I only replace one entry with one. Tell me which. I have not changed anything."
 not_found = "I did not find that on any list."
 ask_which = "Which entry do you mean: {items}?"
 confirm_one = "Should I delete “{item}” from the {list} list?"
