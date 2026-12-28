@@ -151,3 +151,31 @@
 > Change the grandma reminder to 7 pm
 = count reminder 1
 = reminder "Call grandma" 2026-11-10T19:00
+
+## a reason with a day in it does not put the request off
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp den Nudeltimer, ich muss morgen nicht arbeiten
+= count timer 0
+
+## Lösch die Milch, ich muss morgen früh raus
+> Setz Milch auf die Einkaufsliste
+> Lösch die Milch, ich muss morgen früh raus
+= count item 0
+
+## Um 5 lösch die Milch
+> Setz Milch auf die Einkaufsliste
+> Um 5 lösch die Milch
+= item "Milch" list=Einkauf open
+
+## Lösch den Timer morgen leaves the lists out
+> Setz Milch auf die Einkaufsliste
+> Stell einen Timer auf 10 Minuten
+> Lösch den Timer morgen
+< nicht zu einem späteren
+= count timer 1
+
+## Verkürz den Nudeltimer auf 3 Minuten
+> Stell einen Nudeltimer auf 10 Minuten
+> Verkürz den Nudeltimer auf 3 Minuten
+< nichts geändert
+= timer "Nudel" 600s

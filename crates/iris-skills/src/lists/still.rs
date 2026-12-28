@@ -15,8 +15,10 @@ pub(super) fn asks(cx: &Cx) -> bool {
 /// "Lösch die Milch um 5": not now. What was done and when says nothing about that ("…, die hab ich um 5 gekauft").
 pub(super) fn later(cx: &Cx) -> bool {
     let mut names = super::in_list_phrase(cx);
-    named_in(cx, None, &cx.utt.norms()).iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut names));
-    !cx.expr("is_done").is_some_and(|re| re.is_match(&cx.utt.norm)) && denied::later(cx, &names)
+    let entries = named_in(cx, None, &cx.utt.norms());
+    entries.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut names));
+    // "Lösch den Timer morgen" names nothing of the lists: it is for another skill
+    (!entries.is_empty() || named(cx).is_some()) && !cx.expr("is_done").is_some_and(|re| re.is_match(&cx.utt.norm)) && denied::later(cx, &names)
 }
 
 /// The list such a question is about. `None` when it names neither a list nor an entry: then it is for another skill.

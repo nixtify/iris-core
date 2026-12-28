@@ -30,9 +30,17 @@ pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
 /// words that are names, as a day in them is none ("Lösch Brot für morgen").
 pub(crate) fn later(cx: &Cx, named: &[bool]) -> bool {
     let words: Vec<&str> = cx.utt.norms().into_iter().enumerate().map(|(i, word)| if named.get(i) == Some(&true) { "" } else { word }).collect();
-    let said = scan(&words, cx.lang).expr;
+    let found = scan(&words, cx.lang);
+    let said = found.expr;
     let today = |day: &DayRef| matches!(day, DayRef::Offset(days) if *days <= 0);
-    said.clock.is_some() || said.relative_secs.is_some() || said.day.as_ref().is_some_and(|day| !today(day))
+    if said.clock.is_none() && said.relative_secs.is_none() && said.day.as_ref().is_none_or(today) {
+        return false;
+    }
+    // the time of the request ends it or opens it: "…, ich muss morgen nicht arbeiten" is the reason for one that is for now
+    let used = |used: &bool| *used;
+    let (Some(first), Some(last)) = (found.used.iter().position(used), found.used.iter().rposition(used)) else { return false };
+    let ends = words[last + 1..].iter().all(|word| word.is_empty() || cx.lang.time.later_tail.iter().any(|tail| tail == word));
+    ends || (first == 0 && cx.lang.negation.request.0.is_match(&words[last + 1..].join(" ")))
 }
 
 /// The answer to a time with days left out where nothing repeats: "um 7, sonntags nicht mehr".

@@ -112,6 +112,9 @@ pub struct TimeWords {
     /// "heute", "tonight": the sentence is about today, so another day beside it may belong to something else.
     #[serde(default)]
     pub today_words: Vec<String>,
+    /// What may stand behind the time of a request that is for later: "… um 5 löschen".
+    #[serde(default)]
+    pub later_tail: Vec<String>,
     pub fractions: HashMap<String, i64>,
     pub day_offsets: HashMap<String, i32>,
     #[serde(default)]

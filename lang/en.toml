@@ -62,6 +62,8 @@ after_minutes = ["to", "for", "please", "today", "tomorrow", "tonight", "on", "i
 same_time = ["same time"]
 today_words = ["today", "tonight", "this morning", "this afternoon", "this evening"]
 
+later_tail = ["off", "please", "again"]
+
 [time.units]
 second = ["second", "seconds", "sec", "secs"]
 minute = ["minute", "minutes", "min", "mins"]

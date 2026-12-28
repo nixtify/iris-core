@@ -32,7 +32,8 @@ re = '\b(?:resume|continue|unpause|restart counting)\b.*\b(?:timers?|sequences?)
 
 [[pattern]]
 intent = "change"
-re = '^(?:please )?(?:change|edit|adjust)\b.*\btimers?\b'
+# "shorten … to 3 minutes" names the new length, not how much to take away
+re = '^(?:please )?(?:change|edit|adjust)\b.*\btimers?\b|\bshorten\b.*\btimers?\b.*\bto\b'
 
 [[pattern]]
 intent = "extend"

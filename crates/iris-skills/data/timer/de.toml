@@ -34,7 +34,8 @@ re = '\b(?:setz\w*|lass\w*|mach\w*)\b.*\b(?:\w*timer|abfolge)\b.*\b(?:fort|weite
 
 [[pattern]]
 intent = "change"
-re = '^(?:änder\w*|korrigier\w*)\b.*\b\w*timer\b|\b\w*timer\b.*\b(?:ändern|korrigieren)$'
+# "verkürz … auf 3 Minuten" names the new length, not how much to take away
+re = '^(?:änder\w*|korrigier\w*)\b.*\b\w*timer\b|\b\w*timer\b.*\b(?:ändern|korrigieren)$|\bverkürz\w*\b.*\b\w*timer\b.*\bauf\b'
 
 [[pattern]]
 intent = "extend"
