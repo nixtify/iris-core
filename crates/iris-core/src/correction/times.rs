@@ -244,7 +244,7 @@ pub(super) fn number_as_time(said: &[Token], before: &[Token], times: &Times, la
         let one = words.len() - usize::from(from_now) == 2 && is_number(count, lang) && lang.time.units.seconds(&unit.norm).is_some();
         return one.then(|| vec![number.clone(), unit.clone()]);
     }
-    let default = || lang.time.clock_markers.first().map(|m| Token { norm: m.clone(), orig: m.clone(), sep: false });
+    let default = || lang.time.clock_markers.first().map(|m| Token { norm: m.clone(), orig: m.clone(), sep: false, stop: false });
     let own = clock.and_then(|p| before.get(p.words.start)).filter(|t| has(&lang.time.clock_markers, &t.norm)).cloned();
     Some(vec![lead.cloned().or(own).or_else(default)?, number.clone()])
 }
@@ -276,7 +276,7 @@ fn lengths(tokens: &[Token], range: &Range<usize>, lang: &LangPack) -> usize {
 /// "pm", from "5 pm" as well as from "5pm".
 fn half_of_day(token: &Token, lang: &LangPack) -> Option<Token> {
     let word = lang.time.am.iter().chain(&lang.time.pm).find(|half| token.norm.strip_suffix(half.as_str()).is_some_and(|rest| rest.is_empty() || rest.ends_with(|c: char| c.is_ascii_digit())))?;
-    Some(Token { norm: word.clone(), orig: word.clone(), sep: false })
+    Some(Token { norm: word.clone(), orig: word.clone(), sep: false, stop: false })
 }
 
 /// What `words` say when all of them are about one kind of time.

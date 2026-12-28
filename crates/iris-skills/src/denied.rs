@@ -27,20 +27,30 @@ pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
 }
 
 /// "Lösch die Milch um 5": what is done at once is not done when the sentence names a later time for it. `named` marks the
-/// words that are names, as a day in them is none ("Lösch Brot für morgen").
+/// words that are names, as a day in them is none ("Lösch Brot für morgen"). The time counts in the part of the sentence
+/// that asks or names what is asked about, and in a part that is nothing but it ("…, aber erst um 5"); in any other it
+/// only tells why it is for now ("Stopp alle Timer, wir essen um 7").
 pub(crate) fn later(cx: &Cx, named: &[bool]) -> bool {
-    let words: Vec<&str> = cx.utt.norms().into_iter().enumerate().map(|(i, word)| if named.get(i) == Some(&true) { "" } else { word }).collect();
-    let found = scan(&words, cx.lang);
-    let said = found.expr;
+    let (lang, words) = (cx.lang, cx.utt.norms());
+    let is = |word: &str, list: &[String]| list.iter().any(|x| x == word);
+    let ends = |i: usize| {
+        let next = words.get(i + 1).copied().unwrap_or_default();
+        cx.utt.tokens[i].sep || cx.utt.tokens[i].stop || is(next, &lang.dialog.joiners) || is(next, &lang.time.unknown.purpose)
+    };
+    let clauses = parts(0..words.len(), ends);
+    let asking = clauses.iter().position(|clause| lang.negation.request.0.is_match(&words[clause.clone()].join(" ")));
     let today = |day: &DayRef| matches!(day, DayRef::Offset(days) if *days <= 0);
-    if said.clock.is_none() && said.relative_secs.is_none() && said.day.as_ref().is_none_or(today) {
-        return false;
-    }
-    // the time of the request ends it or opens it: "…, ich muss morgen nicht arbeiten" is the reason for one that is for now
-    let used = |used: &bool| *used;
-    let (Some(first), Some(last)) = (found.used.iter().position(used), found.used.iter().rposition(used)) else { return false };
-    let ends = words[last + 1..].iter().all(|word| word.is_empty() || cx.lang.time.later_tail.iter().any(|tail| tail == word));
-    ends || (first == 0 && cx.lang.negation.request.0.is_match(&words[last + 1..].join(" ")))
+    clauses.iter().enumerate().any(|(n, clause)| {
+        let own: Vec<&str> = clause.clone().map(|i| if named.get(i) == Some(&true) { "" } else { words[i] }).collect();
+        let found = scan(&own, lang);
+        let said = found.expr;
+        if said.clock.is_none() && said.relative_secs.is_none() && said.day.as_ref().is_none_or(today) {
+            return false;
+        }
+        let names = || clause.clone().any(|i| named.get(i) == Some(&true)) || cx.expr("subject").is_some_and(|re| re.is_match(&own.join(" ")));
+        let filler = |word: &str| [&lang.dialog.time_words, &lang.time.later_tail, &lang.dialog.joiners, &lang.dialog.fillers].into_iter().any(|list| is(word, list));
+        asking == Some(n) || names() || own.iter().zip(&found.used).all(|(word, used)| *used || word.is_empty() || filler(word))
+    })
 }
 
 /// The answer to a time with days left out where nothing repeats: "um 7, sonntags nicht mehr".

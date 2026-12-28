@@ -18,7 +18,12 @@ pub(super) fn later(cx: &Cx) -> bool {
     let entries = named_in(cx, None, &cx.utt.norms());
     entries.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut names));
     // "Lösch den Timer morgen" names nothing of the lists: it is for another skill
-    (!entries.is_empty() || named(cx).is_some()) && !cx.expr("is_done").is_some_and(|re| re.is_match(&cx.utt.norm)) && denied::later(cx, &names)
+    (!entries.is_empty() || named(cx).is_some()) && !reports(cx) && denied::later(cx, &names)
+}
+
+/// "Die Milch hab ich um 5 gekauft" tells what was, "Streich die Milch morgen" asks.
+fn reports(cx: &Cx) -> bool {
+    cx.expr("is_done").is_some_and(|re| re.is_match(&cx.utt.norm)) && !cx.lang.negation.request.0.is_match(&cx.utt.norm)
 }
 
 /// The list such a question is about. `None` when it names neither a list nor an entry: then it is for another skill.

@@ -103,18 +103,27 @@ impl Skill for Timer {
             // a bare "weiter" is for a sequence that stands still
             "go_on" => sequence::all_running(cx).iter().any(stands).then(|| not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "keep" => Some(Reply::done(cx.msg(if running(cx).is_empty() { "none" } else { "kept" }, &[]))),
+            "cancel" | "cancel.which" | "pause" | "resume" | "restart" if later(cx) => Some(Reply::failed(cx.lang.messages.get("not_later", &[]))),
             "pause" | "resume" | "extend" | "restart" => Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "control.which" => {
                 let action = cx.state["action"].as_str().unwrap_or("pause").to_string();
                 Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, &action, true)))
             }
             "one.confirm" => spoken::answered(cx),
-            "cancel" if later(cx) => Some(Reply::failed(cx.lang.messages.get("not_later", &[]))),
+            // a timer that is called "Ändern"
+            "change" if says(cx, "ends") => self.handle("cancel", cx),
+            // the network takes "Verkürz ihn" for the end of the timer: without a word that ends it, it does not
+            "cancel" if says(cx, "alters") && !says(cx, "ends") => self.handle(if says(cx, "rewrites") { "change" } else { "extend" }, cx),
             "change" => Some(Reply::failed(cx.msg("no_change", &[]))),
             "cancel" | "cancel.which" => Some(not_clear(cx, Does::End).unwrap_or_else(|| cancel(cx, intent == "cancel.which"))),
             _ => None,
         }
     }
+}
+
+/// Whether the sentence has what the language's expression of that name describes.
+fn says(cx: &Cx, what: &str) -> bool {
+    cx.expr(what).is_some_and(|re| re.is_match(&cx.utt.norm))
 }
 
 /// Whether the sentence without its duration is `what`, as the language's expression of that name describes it.
@@ -160,8 +169,7 @@ fn later(cx: &Cx) -> bool {
 /// Seconds to add, or to take away: "Verkürz den Nudeltimer um 5 Minuten".
 fn change_by(cx: &Cx) -> Option<i64> {
     let (secs, _) = scan_duration(&cx.utt.norms(), cx.lang)?;
-    let less = cx.expr("less").is_some_and(|re| re.is_match(&cx.utt.norm));
-    Some(if less { -secs } else { secs })
+    Some(if says(cx, "less") { -secs } else { secs })
 }
 
 fn set(cx: &mut Cx, answering: Option<String>) -> Option<Reply> {
@@ -409,7 +417,8 @@ fn apply(cx: &mut Cx, target: Entry, action: &str, extra: Option<i64>) -> Reply 
         "skip" => return sequence::finish(cx, &entry),
         "extend" => {
             let Some(secs) = extra else {
-                return Reply::failed(cx.msg("ask_more", &[])).with_error("missing_field", json!({"field": "seconds"}));
+                let key = if says(cx, "less") { "ask_less" } else { "ask_more" };
+                return Reply::failed(cx.msg(key, &[])).with_error("missing_field", json!({"field": "seconds"}));
             };
             // nothing left would ring at once
             if secs < 0 && data::left_seconds(cx, &entry) + secs <= 0 {

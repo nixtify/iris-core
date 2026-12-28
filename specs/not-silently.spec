@@ -179,3 +179,86 @@
 > Verkürz den Nudeltimer auf 3 Minuten
 < nichts geändert
 = timer "Nudel" 600s
+
+## Verkürz ihn does not end the timer, whatever the network guesses
+> Stell einen Nudeltimer auf 10 Minuten
+> Verkürz ihn
+= count timer 1
+> Kürzer
+= count timer 1
+> Änder ihn
+= count timer 1
+> Mach ihn länger
+= count timer 1
+
+## Mach ihn 3 Minuten kürzer
+> Stell einen Nudeltimer auf 10 Minuten
+> Mach ihn 3 Minuten kürzer
+= count timer 1
+
+## shortening without a length asks for one
+> Stell einen Nudeltimer auf 10 Minuten
+> Verkürz den Nudeltimer
+< verkürzen
+
+## Kürze den Nudeltimer um 3 Minuten
+> Stell einen Nudeltimer auf 10 Minuten
+> Kürze den Nudeltimer um 3 Minuten
+< verkürzt
+= count timer 1
+
+## a timer called Ändern can be stopped
+> Stell einen Timer namens Ändern auf 10 Minuten
+> Stopp den Timer Ändern
+= count timer 0
+
+## Stell einen Timer für Haare kürzer schneiden
+> Stell einen Timer für Haare kürzer schneiden auf 5 Minuten
+= count timer 1
+
+## a reason with a time: stopped at once
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp alle Timer, wir essen um 7
+= count timer 0
+
+## a second request with a time: the first is done
+> Setz Milch auf die Einkaufsliste
+> Lösch die Milch, die kaufe ich morgen
+= count item 0
+
+## a time in the middle of the request counts
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp in 5 Minuten alle Timer
+< nicht zu einem späteren
+= count timer 1
+
+## Lösch um 5 die Milch
+> Setz Milch auf die Einkaufsliste
+> Lösch um 5 die Milch
+= item "Milch" list=Einkauf open
+
+## a part that is nothing but a time counts
+> Setz Milch auf die Einkaufsliste
+> Lösch die Milch, aber erst um 5
+= item "Milch" list=Einkauf open
+> Lösch die Milch, und zwar morgen
+= item "Milch" list=Einkauf open
+
+## Streich die Milch morgen
+> Setz Milch auf die Einkaufsliste
+> Streich die Milch morgen
+= item "Milch" list=Einkauf open
+
+## Pausiere den Nudeltimer um 7
+> Stell einen Nudeltimer auf 10 Minuten
+> Pausiere den Nudeltimer um 7
+< nicht zu einem späteren
+
+## the same time, as what it is about
+> Erinnere mich daran, die Pillen zur gleichen Zeit zu nehmen
+< Wann soll ich
+
+## Verschieb beide Erinnerungen
+> Erinnere mich um 18 Uhr an Oma
+> Verschieb beide Erinnerungen auf morgen
+= count reminder 1

@@ -69,7 +69,7 @@ after_minutes = ["an", "ans", "daran", "dass", "zu", "zum", "zur", "bitte", "fü
 same_time = ["gleichen zeit", "gleiche zeit", "selben zeit", "selbe zeit", "gleichen uhrzeit", "gleiche uhrzeit", "selben uhrzeit", "selbe uhrzeit", "dieselbe zeit"]
 today_words = ["heute"]
 
-later_tail = ["löschen", "entfernen", "streichen", "abhaken", "ab", "aus", "weg", "stoppen", "beenden", "abbrechen", "bitte", "wieder", "erst"]
+later_tail = ["zwar", "aber", "löschen", "entfernen", "streichen", "abhaken", "ab", "aus", "weg", "stoppen", "beenden", "abbrechen", "bitte", "wieder", "erst"]
 
 [time.units]
 second = ["sekunde", "sekunden", "sek"]

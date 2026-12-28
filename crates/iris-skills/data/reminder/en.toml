@@ -4,11 +4,11 @@ re = '\bwhat\b.*\b(?:do i have to do|should i do|is on|is planned)\b.*\btoday\b|
 
 [[pattern]]
 intent = "move.all"
-re = '\b(?:move|postpone|reschedule|push|change)\b.*\b(?:all|every)\b.*\breminders\b'
+re = '\b(?:move|postpone|reschedule|push|change)\b.*\b(?:all|every|both|the)\b.*\breminders\b'
 
 [[pattern]]
 intent = "move"
-re = '\b(?:move|postpone|reschedule|push|change)\b.*\breminder\b'
+re = '^(?:(?:please|can you|could you|would you) )?(?:move|postpone|reschedule|push|change)\b.*\breminder\b|\b(?:move|postpone|reschedule|push)\b.*\breminder\b'
 
 [[pattern]]
 intent = "snooze"

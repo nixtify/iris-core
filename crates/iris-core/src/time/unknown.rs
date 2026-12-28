@@ -100,7 +100,9 @@ impl Scanner<'_> {
         let w = &self.lang.time;
         let found = |list: &[String]| (0..self.t.len()).find_map(|at| LangPack::phrase_at(self.t, at, list).map(|n| at..at + n));
         // a time beside it counts: "um 7, gleiche Zeit wie gestern"
-        if self.expr.clock.is_none() && self.expr.relative_secs.is_none() && found(&w.same_time).is_some() {
+        // "daran, die Pillen zur gleichen Zeit zu nehmen" is what it is about
+        let asked = |at: &Range<usize>| !(0..at.start).any(|i| self.word(i, &w.repeat.clause));
+        if self.expr.clock.is_none() && self.expr.relative_secs.is_none() && found(&w.same_time).filter(asked).is_some() {
             return Some(Unclear::SameTime);
         }
         let today = found(&w.today_words)?;
@@ -109,7 +111,7 @@ impl Scanner<'_> {
         if clock_at(today.end) {
             return None;
         }
-        let about = (today.end..self.t.len()).find(|at| self.word(*at, &w.repeat.about))?;
+        let about = (today.end..self.t.len()).find(|at| self.word(*at, &w.repeat.about) || self.word(*at, &w.repeat.clause))?;
         let other = |at: usize| w.weekdays.contains_key(self.t[at]) || w.day_offsets.get(self.t[at]).is_some_and(|days| *days > 0);
         (about + 1..self.t.len()).any(|at| other(at) && clock_at(at + 1)).then_some(Unclear::Day)
     }

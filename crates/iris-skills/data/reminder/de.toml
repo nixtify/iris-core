@@ -4,7 +4,7 @@ re = '\bwas\b.*\bheute\b.*\b(?:tun|machen|erledigen|an)\b|\bwas steht heute an\b
 
 [[pattern]]
 intent = "move.all"
-re = '\b(?:verschieb\w*|schieb\w*|verleg\w*)\b.*\b(?:alle|sämtliche)\b.*\berinnerungen\b|\b(?:alle|sämtliche)\b.*\berinnerungen\b.*\b(?:verschieben|verlegen)$'
+re = '\b(?:verschieb\w*|schieb\w*|verleg\w*)\b.*\b(?:alle|sämtliche|beide|die)\b.*\berinnerungen\b|\b(?:alle|sämtliche|beide)\b.*\berinnerungen\b.*\b(?:verschieben|verlegen)$'
 
 [[pattern]]
 intent = "move"

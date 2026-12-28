@@ -37,9 +37,14 @@ intent = "change"
 # "verkürz … auf 3 Minuten" names the new length, not how much to take away
 re = '^(?:änder\w*|korrigier\w*)\b.*\b\w*timer\b|\b\w*timer\b.*\b(?:ändern|korrigieren)$|\bverkürz\w*\b.*\b\w*timer\b.*\bauf\b'
 
+# "Stell einen Timer für Haare kürzer schneiden": a new one, whatever stands in its name
+[[pattern]]
+intent = "set"
+re = '^(?:stell|start|setz|erstell)\w* (?:mir )?(?:einen|nen|neuen) (?:\w+ )?timer\b'
+
 [[pattern]]
 intent = "extend"
-re = '\bverkürz\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verkürzen|kürzer)\b|\bverlänger\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verlängern|länger)\b|\b(?:gib|pack)\w*\b.*\bauf (?:den |meinen )?(?:\w*timer|abfolge)\b'
+re = '\b(?:verkürz|kürz|reduzier)\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verkürzen|kürzen|reduzieren|kürzer)\b|\bverlänger\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verlängern|länger)\b|\b(?:gib|pack)\w*\b.*\bauf (?:den |meinen )?(?:\w*timer|abfolge)\b'
 
 [[pattern]]
 intent = "restart"
@@ -73,7 +78,7 @@ rounds = ["runden", "durchgänge", "durchgängen"]
 then = ["dann", "danach", "anschließend"]
 but = ["sondern"]
 # what a sentence about a running timer consists of besides a name: none of these is one
-commands = ["verkürz", "verkürze", "verkürzen", "kürzer", "änder", "ändere", "ändern", "beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche", "lösch", "löschen", "brich", "abbrechen", "entferne", "entfernen", "ab", "weg", "pause", "pausiere", "pausier", "pausieren", "halte", "halt", "anhalten", "kurz", "unterbrich", "unterbreche", "unterbrechen", "lass", "lasse", "laufen", "weiter", "weiterlaufen", "weitermachen", "fort", "fortsetzen", "verlängere", "verlänger", "verlängern", "länger", "gib", "pack", "um", "noch", "minuten", "neu", "neustarten", "zurück", "zurücksetzen", "vorn", "vorne", "nochmal", "einmal", "schritt", "nächste", "nächsten", "nächster", "zum", "bitte", "jetzt", "sofort", "gleich", "mal", "wieder", "meinen", "meine", "diesen", "diese", "dieser", "dem", "könntest", "würdest", "doch", "schon", "einfach", "ausmachen", "ausschalten", "ausstellen", "laufenden", "laufende", "aktuellen", "aktuelle", "zusätzlich", "weitere", "ja", "danke", "mehr", "okay", "ok", "klar", "so", "gut", "also", "endlich", "letzten", "letzte", "moment", "ihn"]
+commands = ["verkürz", "verkürze", "verkürzen", "kürzer", "kürz", "kürze", "kürzen", "reduzier", "reduziere", "reduzieren", "änder", "ändere", "ändern", "beende", "beenden", "ende", "stopp", "stoppe", "stoppen", "lösche", "lösch", "löschen", "brich", "abbrechen", "entferne", "entfernen", "ab", "weg", "pause", "pausiere", "pausier", "pausieren", "halte", "halt", "anhalten", "kurz", "unterbrich", "unterbreche", "unterbrechen", "lass", "lasse", "laufen", "weiter", "weiterlaufen", "weitermachen", "fort", "fortsetzen", "verlängere", "verlänger", "verlängern", "länger", "gib", "pack", "um", "noch", "minuten", "neu", "neustarten", "zurück", "zurücksetzen", "vorn", "vorne", "nochmal", "einmal", "schritt", "nächste", "nächsten", "nächster", "zum", "bitte", "jetzt", "sofort", "gleich", "mal", "wieder", "meinen", "meine", "diesen", "diese", "dieser", "dem", "könntest", "würdest", "doch", "schon", "einfach", "ausmachen", "ausschalten", "ausstellen", "laufenden", "laufende", "aktuellen", "aktuelle", "zusätzlich", "weitere", "ja", "danke", "mehr", "okay", "ok", "klar", "so", "gut", "also", "endlich", "letzten", "letzte", "moment", "ihn"]
 # the same for several words that count only together, because one of them alone changes what is meant
 asides = ["brauche ich nicht mehr", "brauch ich nicht mehr", "ich brauche ihn nicht mehr", "ich brauch ihn nicht mehr", "alles klar", "für den moment"]
 # a word is the same one with such an ending and without it: "Nudel", "Nudeln"
@@ -81,7 +86,11 @@ name_endings = ["n"]
 all = ["alle", "alles", "sämtliche", "beide"]
 
 [expressions]
-less = '\bverkürz\w*|\bkürzer\b'
+less = '\b(?:verkürz|kürz|reduzier)\w*'
+# words that change how long it runs, those that ask for another length, and those that end it
+alters = '\b(?:verkürz|kürz|reduzier|verlänger|änder|korrigier)\w*|\blänger\b'
+rewrites = '\b(?:änder|korrigier)\w*'
+ends = '\b(?:beend\w*|stopp\w*|stop|lösch\w*|brich|abbrechen|entfern\w*|aus|ab|weg|ausmachen|ausschalten|ausstellen)\b'
 # the word for the thing: a "not" in front of it is about the request
 subject = '\b(?:\w*timer|zeitgeber|countdown)\b'
 # where a word of `commands` is the name of a timer: right behind the word for the thing, or between it and an article
@@ -136,6 +145,7 @@ too_short = "Der Timer läuft nur noch {left}. Ich habe nichts geändert."
 no_change = "Eine neue Länge kann ich einem laufenden Timer nicht geben. Ich habe nichts geändert. Verlängern und verkürzen geht."
 extended = "{name} um {more} verlängert, noch {left}."
 ask_more = "Um wie viel soll ich ihn verlängern? Sag zum Beispiel „um fünf Minuten“."
+ask_less = "Um wie viel soll ich ihn verkürzen? Sag zum Beispiel „verkürze den Timer um zwei Minuten“."
 restarted = "{name} neu gestartet: {duration}."
 which_control = "Welchen Timer: {names}?"
 sequence_name = "Abfolge"
