@@ -114,7 +114,7 @@ fn at_least_two(s: &str) -> Option<String> {
 /// Whether the sentence asks for a call, and for nothing else that has such words: "Ruf Aurelia an", not "Ruf mich an".
 pub fn asks_to_call(input: &str) -> bool {
     let german = r"(?iu)^(?:(?:(?:hey|hi|hallo)\s+iris,?|bitte)\s+)*(?:(?:ruf|rufe)\s+(?:(?:bitte|mal)\s+)*(?!(?:mich|uns)\b).+\s+an(?:\s+bitte)?|(?:kannst|könntest|würdest)\s+du\s+(?:(?:bitte|mal)\s+)*(?!(?:mich|uns)\b).+\s+anrufen|anruf\s+(?:an|bei)\s+.+|telefonier(?:e)?\s+mit\s+.+)$";
-    let english = r"(?iu)^(?:(?:(?:hey|hi)\s+iris,?|please)\s+)*(?:(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:call|phone|dial)\s+(?!(?:me|us|it|this|that)\b).+|give\s+(?!(?:me|us)\b).+\s+a\s+(?:call|ring))$";
+    let english = r"(?iu)^(?:(?:(?:hey|hi)\s+iris,?|please)\s+)*(?:(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:call|phone|dial)\s+(?!(?:me|us|it|this|that|of|on|off|up the)\b).+|give\s+(?!(?:me|us)\b).+\s+a\s+(?:call|ring))$";
     // not `clean`: it takes away the "kannst du" that makes "… anrufen" a request
     let said = trim(trim(input).trim_end_matches(['?', '.', '!']));
     re(german).whole(said) || re(english).whole(said)
@@ -228,7 +228,7 @@ mod call_tests {
 
     #[test]
     fn other_sentences_with_such_words_ask_for_no_call() {
-        for said in ["Ruf mich um 7 an", "Spiel das Lied Ruf mich an", "Erinnere mich Mama anzurufen", "Erinnere mich Mama anrufen", "Call me Alex", "Spiel Aurelia Beispiel"] {
+        for said in ["Ruf mich um 7 an", "Spiel das Lied Ruf mich an", "Erinnere mich Mama anzurufen", "Erinnere mich Mama anrufen", "Call me Alex", "Spiel Aurelia Beispiel", "Call of Duty", "Call on me", "Dial up the volume"] {
             assert!(!asks_to_call(said), "{said}");
         }
     }

@@ -51,7 +51,8 @@ impl Engine {
             lang.negation.request.0.is_match(&words.norm).then(|| self.intent_of(&words, lang, classifier_too)).flatten()
         };
         let closed = |(skill, name): &(usize, String)| self.skills[*skill].manifest.intents.iter().any(|i| i.id == *name && i.closed);
-        asked(&utt.tokens[..at], true).is_some_and(|first| closed(&first)) && asked(&utt.tokens[at..], false).is_some()
+        let refers_back = || utt.tokens[at..].iter().any(|t| lang.negation.refers_back.0.is_match(&t.norm));
+        !refers_back() && asked(&utt.tokens[..at], true).is_some_and(|first| closed(&first)) && asked(&utt.tokens[at..], false).is_some()
     }
 
     /// "Setz Eier auf die Liste, erinnere mich um 9 an Oma" where the first has to ask which list: the second is done, and

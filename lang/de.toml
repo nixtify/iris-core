@@ -303,6 +303,8 @@ harmless_making = '^(?:kannst|könntest|willst|würdest|magst) du (?:(?:mir|mich
 asks_why = '^(?:warum|wieso) (?:machst|spielst|rufst|öffnest|schreibst|suchst|schaltest|zeigst|startest) du (?:(?:mir|mich|uns) )?(?:(?:(?:der|die|das|den|dem|mein\w*) )?\p{L}+ )?(?:nicht|nichts|kein\w*)\b'
 request = '^(?:(?:und|also|dann|sondern) )?(?:füg|schreib|pack|trag|notier|hak|stell|setz|start|mach|erstell|weck|erinner|leg|stopp|beend|lösch|entfern|streich|brich|schalt|verschieb|verleg|verlänger|pausier|halt)\w*\b'
 content = '^(?:dass|daran|damit|weil|denn|falls|ob)$'
+# means what was named before, so the request it stands in is not one of its own
+refers_back = '\b(?:ihn|ihm|ihnen|es|sie|daran|darauf|davon|dafür)\b'
 before_time = '^(?:auf|um|für|gegen|ab|vor|nach|in|am|den|schon|erst|wieder|mehr|immer|genau|jetzt)$'
 not_made = '\b(?:nicht|nie|niemals) (?:mehr |wieder )?(?:ein)?(?:stellen|starten|setzen|erstellen|machen|anlegen)$|\bnicht mehr$'
 # a whole request for something not to happen ("Ruf Anna nicht an", "Öffne keine App")

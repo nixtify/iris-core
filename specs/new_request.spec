@@ -245,3 +245,9 @@
 = count item 0
 = count reminder 1
 
+## what refers back is no request of its own
+@lang en
+> Set a timer for 10 minutes
+> Stop the timer, set it to 5 minutes
+<! set for 5
+
