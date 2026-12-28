@@ -160,6 +160,7 @@ pub(super) fn message(r: &Row) -> rusqlite::Result<Message> {
             },
         },
         omitted: r.get("omitted")?,
+        heard: r.get::<_, Option<i64>>("heard")?.and_then(|heard| usize::try_from(heard).ok()),
     })
 }
 

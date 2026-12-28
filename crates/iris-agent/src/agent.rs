@@ -2,6 +2,7 @@
 
 use crate::confirm::words as confirming;
 use crate::confirm::{Question, Refused};
+use crate::conversation;
 use crate::events::{Events, Said};
 use crate::guidance;
 use crate::history::{self, Earlier};
@@ -115,6 +116,8 @@ pub struct Request<'a> {
     pub likely: &'a [String],
     /// The names the model must not read ([`crate::veil`]). `None`: it reads everything as it is.
     pub privacy: Option<&'a Privacy>,
+    /// The user speaks and the answer is read aloud ([`crate::conversation`]).
+    pub spoken: bool,
 }
 
 /// An action that was carried out in this turn.
@@ -264,6 +267,10 @@ impl Agent {
         let mut veil = request.privacy.map(|p| Veil::new(p, request.lang));
         let memory = veil.as_mut().map(|v| v.hide(request.memory));
         let mut system = prompt::system_as(&self.character, request.lang, &now, executor.drafts().is_some(), &guidance.text, memory.as_deref().unwrap_or(request.memory));
+        if request.spoken {
+            system.push_str("\n\n");
+            system.push_str(conversation::rules(request.lang));
+        }
         if let Some(veil) = &mut veil {
             system.push_str("\n\n");
             system.push_str(veil.rule());
@@ -274,7 +281,7 @@ impl Agent {
             system.push_str(&confirming::instruction(&open, request.lang));
         }
         let mut messages = vec![Message::System { content: system }];
-        let (earlier, informed) = history::sent(request.history);
+        let (earlier, informed) = history::sent(&history::as_heard(request.history, request.lang));
         let fixed = Fixed {
             character: tokens::estimate(&prompt::opening(&self.character, request.lang)),
             guidance: tokens::estimate(&guidance.text),

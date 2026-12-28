@@ -1,7 +1,7 @@
 //! Writing: conversations and their messages. What is deleted is in `forget`, what topics are about in `topics`.
 
 use super::message::text_of;
-use super::{Content, Conversation, Error, Message, Reader, Result};
+use super::{Content, Conversation, Error, Message, Reader, Result, Table};
 use rusqlite::{named_params, params, Connection};
 use uuid::Uuid;
 
@@ -133,5 +133,16 @@ impl<'a> Writer<'a> {
         self.conn.prepare_cached(sql)?.execute(params![conversation.id, self.now])?;
         self.conn.prepare_cached("UPDATE topic SET last_active_at = ?2 WHERE id = ?1")?.execute(params![conversation.topic, self.now])?;
         self.message(&id)
+    }
+
+    /// The person interrupted the answer at `place` after `count` letters and digits of it. It is all that changes about a
+    /// message once it is written.
+    pub fn heard(&mut self, place: i64, count: usize) -> Result<()> {
+        let sql = "UPDATE message SET heard = ?2 WHERE place = ?1 AND role = 'assistant'";
+        let count = i64::try_from(count).unwrap_or(i64::MAX);
+        if self.conn.prepare_cached(sql)?.execute(params![place, count])? == 0 {
+            return Err(Error::not_found(Table::Message, &place.to_string()));
+        }
+        Ok(())
     }
 }

@@ -30,6 +30,7 @@ zone = "Europe/Berlin"                 # default
 lang = "de"                            # default
 persona = { id = "iris", address = "formal", dials = { humor = 0 } }   # default: the standard pack, its form of
                                        # address, every dial on its default step
+spoken = true                          # a conversation out loud: every turn is sent as `spoken`
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
 drafts = true                          # the host shows drafts: larger changes of notes and lists are proposed as a whole
 missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring_timer",
@@ -104,6 +105,7 @@ interims_lack = ["erledigt"]           # optional: words none of them may contai
 interject = { after = 1, say = "Nein, lieber Donnerstag." }   # optional: the user says this into the turn, right after its
                                        # first action (every tool that is a step counts, lookups too)
 stop_after = 2                         # optional: the user stops the turn right after its second action
+heard = "Montag ist frei."             # optional: the user interrupted the answer before, after hearing this much
 
 [expect]
 answer = ["Zahnarzt"]                  # words the last answer must contain (case does not matter)

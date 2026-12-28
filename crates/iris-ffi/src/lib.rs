@@ -13,12 +13,14 @@ uniffi::setup_scaffolding!();
 
 mod agent;
 mod cloud;
+mod conversation;
 mod history;
 mod nlu;
 mod persona;
 mod understanding;
 mod workspace;
 
+pub use conversation::Heard;
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink, Interjection};
 pub use history::{History, HistoryError};
 pub use persona::{persona_check, personas, personas_load};
@@ -430,9 +432,10 @@ impl IrisCore {
     /// off the main thread. `request` is JSON:
     /// `{"turn","text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
     /// "memory","said","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
-    /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when names are to be hidden from the
+    /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at","spoken"}` (`privacy` only when names are to be hidden from the
     /// model); `began_at` (milliseconds since 1970, can be missing) is when the conversation began: "undo" does not reach
-    /// back further. `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
+    /// back further. `spoken` (false when missing): the user speaks and the answer is read aloud, so it is brief
+    /// and passes over talk that was not meant for Iris ([`Self::agent_heard`]). `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
     /// `{"provider":{"kind":"open_router"|"venice"|"custom","base_url"},"model","thinks","levels"}`, or null while the user
     /// has none (the request stays local, reason `no_model`). `thinks` (it can think, and that can be switched off) and
     /// `levels` (`["low","medium"]`) are `reasoning` and `effort_options` of `VeniceConnection::catalog`; missing: it cannot.

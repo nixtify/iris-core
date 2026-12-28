@@ -179,4 +179,7 @@ pub struct Message {
     pub content: Content,
     /// Why `content.result` is missing, or the text of an answer of the phone, although there was one.
     pub omitted: Option<Omitted>,
+    /// For an answer the person interrupted: how many letters and digits of its text they heard ([`super::Writer::heard`]).
+    /// `None`: all of it.
+    pub heard: Option<usize>,
 }

@@ -239,6 +239,38 @@ that has brought nothing yet the app breaks off). The result is `stopped`:
 - A sentence of nothing but a word that stops ("Stopp", "hör auf"; `stop` in `[interject]`) is a stop. The app hears that by
   `Stops` and does what it does for `agent_stop`. What anything else means ("lass das mit dem Wecker") is up to the model.
 
+### A conversation out loud (`iris_agent`, `conversation.rs`)
+
+For a conversation without hands, in which the user talks and Iris reads her answers aloud.
+
+**`spoken` of `agent_turn`.** True while the conversation runs. The instruction then gets `rules` of `[conversation]`
+(`lang/agent/<code>.toml`): answer briefly and the way one speaks, ask one thing at a time and offer as a question, say a short sentence before
+looking something up, and answer only what was meant for Iris, because the microphone picks up others. About 300
+estimated tokens. Whether a real model keeps to it only a recorded run shows.
+
+**`agent_heard(text, lang, said) -> Heard`** judges what the user said while Iris spoke, or right after it. `said`: what
+she has read aloud of the current answer, or all of her last one. No network, no model, and it never waits.
+
+| `Heard` | What it was | What the app does |
+|---|---|---|
+| `Reaction` | only words of a listener (`reactions`: "mhm", "okay"), or no word | sends nothing, reads on |
+| `Stop` | only words that stop (`stop` in `[interject]`) | falls silent; `agent_stop` when a turn runs |
+| `Sentence` | anything else | `agent_interject` while a turn runs, else `agent_turn` |
+
+A word is **never** a `Reaction` while something is asked: an open confirmation that is `asked` (Iris's last question), a
+question of a skill, or a question mark anywhere in `said`. "Ja" then answers it. A confirmation that is not `asked` any
+more does not count: a bare word cannot agree to it, and a draft would otherwise turn every "mhm" into a request for days.
+
+**The core does not know how far a question was read aloud.** A "ja" heard while the question is still being read is a
+`Sentence` too, and the app must not send it as an answer: a yes counts only once the question was read to its end.
+
+**The place an answer was interrupted.** When Iris falls silent before the end of an answer, the app says how far it was
+heard: `History.apply` with `{"do":"interrupted","place":<the answer>,"heard":"<what was read aloud>"}`, or `heard` on the
+answer in `history`. `heard` is the start of the answer's text; only its letters and digits are counted, so marks a voice
+leaves out (`**`, emojis, line breaks) do not move the cut. The model then reads the answer up to there, to the last whole word, and `cut` of `[conversation]`
+in place of the rest, so that "no, later" refers to what the user heard. The chat keeps the whole answer. Call it after
+`answered`, which gives the place.
+
 ### Room for the conversation (`iris_agent`, `history.rs`)
 
 Of the earlier texts, the latest exchanges go along, each whole with its question and its answer: at most 12

@@ -52,14 +52,14 @@ fn lies_beside_the_workspace_with_the_same_settings() {
     let pragma = |name: &str| inner.conn.pragma_query_value(None, name, |r| r.get::<_, i64>(0)).unwrap();
     // full, on, on, in memory
     let settings = ["synchronous", "foreign_keys", "secure_delete", "temp_store", "user_version"].map(pragma);
-    assert_eq!(settings, [2, 1, 1, 2, 3]);
+    assert_eq!(settings, [2, 1, 1, 2, 4]);
     assert_eq!(inner.conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
 }
 
 /// With what its last user left in the write-ahead log, too: moving that into the file would be a change.
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
-    for version in [4, -1] {
+    for version in [5, -1] {
         let f = fixture();
         let id = f.begin();
         f.say(&id, "Hallo");
@@ -73,7 +73,7 @@ fn leaves_a_file_of_an_unknown_version_alone() {
         let before = files();
         assert!(!before[1].is_empty());
         match History::open(dir.path()).err() {
-            Some(Error::UnknownVersion { found, known: 3 }) => assert_eq!(found, version),
+            Some(Error::UnknownVersion { found, known: 4 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
         assert!(files() == before, "version {version}");
@@ -177,6 +177,34 @@ fn a_file_of_version_2_keeps_its_conversations() {
     assert_eq!((taken.conversation.as_str(), taken.topic.title.as_deref()), ("d", Some("Matheklausur")));
     history.write(|w| w.take_back()).unwrap();
     assert_eq!(history.read(|r| r.conversation("d")).unwrap().topic, None);
+    drop(history);
+    assert_sound(&Connection::open(dir.path().join(FILE)).unwrap());
+}
+
+/// A file as version 3 left it: its answers count as heard to their end.
+#[test]
+fn a_file_of_version_3_keeps_its_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = Connection::open(dir.path().join(FILE)).unwrap();
+    old.execute_batch(include_str!("../schema_v1.sql")).unwrap();
+    old.execute_batch(include_str!("../schema_v2.sql")).unwrap();
+    old.execute_batch(include_str!("../schema_v3.sql")).unwrap();
+    old.execute_batch(
+        "INSERT INTO conversation(id, started_at) VALUES ('c', 1);
+         INSERT INTO message(id, conversation_id, seq, at, role, source, text, shown, state) VALUES ('m', 'c', 1, 1, 'user', 'person', 'Was steht an?', 1, 'complete');
+         INSERT INTO message(id, conversation_id, seq, at, role, source, text, shown, state, answers) VALUES ('n', 'c', 2, 2, 'assistant', 'model', 'Montag Sport.', 1, 'complete', 1);
+         PRAGMA user_version = 3;",
+    )
+    .unwrap();
+    drop(old);
+    let history = History::open(dir.path()).unwrap().with_clock(|| 3);
+    assert_eq!(history.read(|r| r.message("n")).unwrap().heard, None);
+    history.write(|w| w.heard(2, 6)).unwrap();
+    assert_eq!(history.read(|r| r.message("n")).unwrap().heard, Some(6));
+    // only an answer can be interrupted
+    for place in [1, 9] {
+        assert!(history.write(|w| w.heard(place, 1)).is_err(), "{place}");
+    }
     drop(history);
     assert_sound(&Connection::open(dir.path().join(FILE)).unwrap());
 }

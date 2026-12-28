@@ -55,6 +55,9 @@ pub struct Turn {
     /// The user stops this turn right after its n-th action.
     #[serde(default)]
     pub stop_after: Option<usize>,
+    /// The user interrupted the answer before this turn, and this is as far as they heard it.
+    #[serde(default)]
+    pub heard: Option<String>,
 }
 
 /// A sentence into the running turn, right after its n-th action.
@@ -98,6 +101,8 @@ pub struct World {
     /// IANA time zone.
     pub zone: String,
     pub lang: String,
+    /// The case is a conversation out loud: every turn is sent as `spoken`.
+    pub spoken: bool,
     /// Who speaks and where its dials stand; the standard pack with its standard dials without it.
     pub persona: Persona,
     /// What Iris knows about the user: sent with the request and answered by `memory.recall`.
@@ -132,6 +137,7 @@ impl Default for World {
             now: DEFAULT_NOW.into(),
             zone: DEFAULT_ZONE.into(),
             lang: "de".into(),
+            spoken: false,
             persona: Persona::default(),
             memory: Vec::new(),
             missing: Vec::new(),
