@@ -23,6 +23,8 @@ const TITLE_CHARS: usize = 80;
 pub(super) struct Previews {
     store: Option<Arc<Workspace>>,
     shown: bool,
+    /// The draft whose question the user has dismissed while it still waits to be dropped.
+    dismissed: Option<DraftRef>,
 }
 
 /// What a running turn has to do with drafts.
@@ -87,6 +89,10 @@ impl AgentSlot {
         // when the file is busy the next turn sees to it
         let Ok(waiting) = store.draft() else { return };
         let waiting = waiting.filter(|draft| draft.state == DraftState::Previewing);
+        // the user has said no, and that is about to be carried out
+        if waiting.as_ref().is_some_and(|draft| self.previews().dismissed.as_ref() == Some(&reference(draft))) {
+            return;
+        }
         if self.desk.asks_about(waiting.as_ref().map(reference).as_ref()) {
             return;
         }
@@ -109,6 +115,11 @@ impl AgentSlot {
         self.turns().entry(question.id).or_insert_with(|| Turn { step, ..turn() }).step = step;
     }
 
+    /// From here until `None`: the user's no to this draft is on its way, so nobody asks about it anew.
+    pub(super) fn dismissing(&self, draft: Option<&DraftRef>) {
+        self.previews().dismissed = draft.cloned();
+    }
+
     /// The user has dismissed the question about `draft`, and no turn goes on with that.
     pub(super) fn discard(&self, draft: &DraftRef) -> Option<Value> {
         Some(discard(self.drafts()?.as_ref(), draft))
@@ -129,7 +140,11 @@ impl Drafts for Run<'_> {
                 twice(|| store.reject_draft(&draft.id))?;
             }
             // what was changed at once before the draft began is in it now, so it is not done any more
-            self.replies.borrow_mut().retain(|reply| !registry().get(&reply.intent).is_some_and(|action| action.need.contains(&Capability::Workspace)));
+            let mut at = 0;
+            self.replies.borrow_mut().retain(|reply| {
+                at += 1;
+                at <= self.settled.get() || !registry().get(&reply.intent).is_some_and(|action| action.need.contains(&Capability::Workspace))
+            });
             Ok(proposed)
         };
         ask().map_err(|error| code(error)["error"].as_str().unwrap_or_default().to_string())
@@ -157,6 +172,7 @@ impl Drafts for Run<'_> {
                     // the yes has ended it: what the model does now is taken back by itself
                     self.step.set(engine.begin_step());
                 }
+                self.settled.set(self.replies.borrow().len());
                 json!({"ok": true, "draft": "kept"})
             }
             Err(error) => code(error),
@@ -173,6 +189,7 @@ impl Drafts for Run<'_> {
             Ok(draft) => {
                 self.step.set(self.engine.lock().unwrap().step_of(&draft.step_id));
                 self.drafting.as_shown.set(true);
+                self.settled.set(self.replies.borrow().len());
                 json!({"ok": true, "draft": "open"})
             }
             Err(error) => code(error),

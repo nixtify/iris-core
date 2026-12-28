@@ -47,7 +47,7 @@ impl Agent {
     pub(super) fn conclude(&mut self, mut s: Session, drafting: bool) -> Outcome {
         self.informed = s.results;
         if drafting {
-            s.done.retain(|done| done.result["preview"] != true);
+            super::draft::forget(&mut s.done);
             return Outcome::Stopped { text: None, done: s.done };
         }
         if !s.done.iter().any(Done::changed) || s.inbox.stops(2) {

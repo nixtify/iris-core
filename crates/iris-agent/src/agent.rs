@@ -31,7 +31,7 @@ mod draft;
 pub(crate) mod room;
 mod spoken;
 
-use calls::{answer_calls, finished, tell, Pause};
+use calls::{answer_calls, decided_call, tell, Pause};
 pub use desk::{Asked, Begun, Closed, Desk};
 pub use draft::{DraftRef, Drafts, Proposed, DRAFT};
 use desk::{Open, Paused};
@@ -125,6 +125,9 @@ pub struct Done {
     pub risk: Risk,
     pub args: Map<String, Value>,
     pub result: Value,
+    /// Carried out before the turn took up a draft again, or by the yes to one: no draft holds it any more.
+    #[serde(skip)]
+    pub(crate) for_good: bool,
 }
 
 /// How a turn ended, or where it waits.
@@ -363,9 +366,10 @@ impl Agent {
         }
         let result = self.events.step(&open.checked.id, || open.execute(executor));
         let told = open.told(&result);
+        let risk = open.draft_risk();
         let Open { checked, paused, .. } = *open;
-        let Some(paused) = paused else { return Ok(self.decided(checked, result)) };
-        Ok(self.resume(paused, |s, call| finished(s, call, checked, result, Some(&told)), executor))
+        let Some(paused) = paused else { return Ok(self.decided(checked, risk, result)) };
+        Ok(self.resume(paused, |s, call| decided_call(s, call, checked, risk, result, &told), executor))
     }
 
     /// Tells the model that the user does not want the action, and goes on with the turn that asked. What Iris says to that
@@ -380,17 +384,18 @@ impl Agent {
             _ => json!({"ok": false, "error": "declined"}),
         };
         let told = closed.0.told(&result);
+        let risk = closed.0.draft_risk();
         let Open { checked, paused, .. } = *closed.0;
-        let Some(paused) = paused else { return self.decided(checked, result) };
+        let Some(paused) = paused else { return self.decided(checked, risk, result) };
         self.resume(paused, |s, call| tell(s, call, &told), executor)
     }
 
     /// What came of a decision that no turn waited for: no model is asked, so nothing was spent.
-    fn decided(&mut self, checked: Checked, result: Value) -> Outcome {
+    fn decided(&mut self, checked: Checked, risk: Option<Risk>, result: Value) -> Outcome {
         self.spent = Spent::default();
         self.left_out.clear();
-        let risk = registry().get(&checked.id).map_or(Risk::Act, |a| a.risk);
-        Outcome::Decided { done: vec![Done { id: checked.id, risk, args: checked.args, result }] }
+        let risk = risk.unwrap_or_else(|| registry().get(&checked.id).map_or(Risk::Act, |a| a.risk));
+        Outcome::Decided { done: vec![Done { id: checked.id, risk, args: checked.args, result, for_good: true }] }
     }
 
     /// Goes on with a turn once `answer` has given its waiting call a result.
@@ -416,7 +421,14 @@ impl Agent {
     fn drive(&mut self, s: Session, executor: &dyn Executor) -> Outcome {
         let (lang, imported) = (s.lang.clone(), s.imported);
         let building = Building::new(executor);
-        match self.rounds(s, executor) {
+        let outcome = self.rounds(s, executor);
+        let drafting = draft::building(executor);
+        match outcome {
+            // the draft is given up with this, and what was only in it never happened
+            Outcome::Failed { error, mut done } if drafting => {
+                draft::forget(&mut done);
+                Outcome::Failed { error, done }
+            }
             Outcome::Answer { text, mut done, truncated } => match building.proposed(&lang, &done) {
                 Ok(proposed) => {
                     if let Some(proposed) = proposed {
@@ -425,7 +437,10 @@ impl Agent {
                     }
                     Outcome::Answer { text, done, truncated }
                 }
-                Err(error) => Outcome::Failed { error, done },
+                Err(error) => {
+                    draft::forget(&mut done);
+                    Outcome::Failed { error, done }
+                }
             },
             other => other,
         }

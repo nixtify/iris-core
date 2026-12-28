@@ -486,7 +486,8 @@ that everything is changed at once, and the tools that only make sense in a draf
   of a change says `"preview": true`. What the turn had changed at once before goes into the draft too, so at the end `done`
   marks that as well and `replies` has no cards for it. A call that asks for a yes of its own is refused with
   `draft_confirming`; a deletion with `preview = true` in its module needs none, the question about the draft names it.
-  Everything else outside the notes, such as a timer, runs at once.
+  Everything else outside the notes, such as a timer, runs at once. `entry.undo` is refused with `draft_open` while a draft
+  is being built. A call that is refused begins no draft.
 - **The end of the turn.** With an answer the draft is finished and becomes a question in `open`. The result is `answer`, not
   `confirm`: the model's text is what Iris says about it. Without an answer (an error, the limits, a stop, an exception of the app)
   the draft is given up and what the turn had changed before it comes back: the result has
@@ -503,7 +504,8 @@ that everything is changed at once, and the tools that only make sense in a draf
 
 - **What it says.** `spoken` is the question in short, `args` the same as data (also `loses_text` and `merged`; at most ten titles
   each), all counted in the draft and nothing taken from the model. `done` names what the same turn has carried out already.
-  `risk` is `delete` when text of the user goes, else `act`.
+  `risk` is `delete` when text of the user goes, also when a note is only emptied, else `act`. The entry in `done` of a yes
+  or no has the same `risk`.
 - **The yes** is the tick, or words as for any question: with `delete` they must name the deletion. It never expires, but words
   count only while the question is what Iris `asked` last. Exactly the `revision` shown is carried out. The result is
   `{"ok": true, "draft": "kept"}`, and the whole turn is what `entry.undo` takes back next.
@@ -515,6 +517,9 @@ that everything is changed at once, and the tools that only make sense in a draf
   `revision`. When it fails before it has changed anything, the draft waits as it was; later it is given up.
 - **On the screen.** No turn waits for the tick, so no model is asked: the result of `agent_confirm` is
   `{"kind": "decided", "done": [{"id": "entry.draft", …}]}`.
+- **Without the model** (`set_http` has not been called) a yes or no is `not_found`, and the question stays open.
+- **Local mode.** A waiting draft sends every request to the model only while it is what Iris asked last, or for as long as
+  another question would count.
 - **After a restart** the draft is still there. `show_drafts` puts the question back, with a new `id` and not `asked`.
 - **Beside it** other requests go on as always, with questions of their own. Only a second draft is refused (`draft_exists`)
   until the user has decided.

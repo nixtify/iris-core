@@ -251,6 +251,7 @@ impl AgentSlot {
     /// The tick counts from now on, also while a turn runs: that turn cannot decide about the action any more, and the
     /// action is carried out right after it.
     fn ticked(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &Call) -> Result<Value, Refused> {
+        self.reachable()?;
         let tick = self.gate.announce();
         self.desk.tick(id, phone.now_ms())?;
         let _pass = tick.enter();
@@ -259,10 +260,15 @@ impl AgentSlot {
 
     /// The question is closed from now on; the model gets to answer after the running turn.
     fn declined(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &Call) -> Result<Value, Refused> {
+        self.reachable()?;
         let closed = self.desk.close(id)?;
+        self.dismissing(closed.draft());
         let turn = self.turn_of(id);
         let _pass = self.gate.enter();
-        self.goes_on(engine, phone, call, turn.or_else(|| self.turn_of(id)), |agent, run| Ok(agent.decline(closed, run)))
+        let result = self.goes_on(engine, phone, call, turn.or_else(|| self.turn_of(id)), |agent, run| Ok(agent.decline(closed, run)));
+        // when the draft could not be dropped it is asked about again
+        self.dismissing(None);
+        result
     }
 
     /// Goes on with a turn that waited for the user, as `call` from here on.
@@ -297,6 +303,12 @@ impl AgentSlot {
     /// Everything that waits for the user, oldest first.
     pub(crate) fn open(&self, phone: &dyn Phone) -> Vec<Question> {
         self.desk.questions(phone.now_ms())
+    }
+
+    /// Before an answer to a question counts: somebody has to carry the turn on. Otherwise the question would be left as
+    /// answered, with nobody to act on it.
+    fn reachable(&self) -> Result<(), Refused> {
+        self.agent().map(drop).ok_or(Refused::NotFound)
     }
 
     /// `None`: the app has not said who carries the requests.

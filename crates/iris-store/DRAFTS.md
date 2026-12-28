@@ -160,7 +160,8 @@ drops or rewrites some of it, the note is a deletion again.
 
 The note that took others in is held to the same, because to the person it is all the same which one went into which: when
 its own title or text from before the step no longer stands in it, `deletions` names it, although the note stays. A note
-that took nothing in may be rewritten freely, that is a change.
+that took nothing in may be rewritten freely, that is a change. Only a note that had text and has none any more is named
+like a note that took others in and lost words: nothing of what the person wrote is left in it.
 
 ## What the person sees
 

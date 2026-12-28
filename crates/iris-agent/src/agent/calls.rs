@@ -15,6 +15,9 @@ use iris_core::actions::{registry, Checked, Rejection};
 use iris_core::tool::Risk;
 use serde_json::{json, Map, Value};
 
+/// The engine's own action that takes back the request before.
+const UNDO: &str = "entry.undo";
+
 /// What becomes of one call of the model.
 enum Step {
     /// Not carried out; the model gets this result.
@@ -158,6 +161,10 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     if risk != Risk::Read && s.inbox.spoken() {
         return Step::Interrupted;
     }
+    // it would take back from the notes what the draft was built on
+    if checked.id == UNDO && building(executor) {
+        return Step::Refuse(json!({"ok": false, "error": "draft_open"}));
+    }
     let written = checked.shown();
     // the question about the whole draft takes the place of one about each change in it
     let previewed = action.is_some_and(|a| a.preview) && executor.drafts().is_some();
@@ -220,12 +227,17 @@ fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &
         Verdict::Run(open) => {
             let result = s.events.step(&open.checked.id, || open.execute(executor));
             let told = open.decided(Some(&result));
-            finished(s, call, open.checked, result, Some(&told));
+            let risk = open.draft_risk();
+            decided_call(s, call, open.checked, risk, result, &told);
         }
         Verdict::Closed(open) => {
             s.inbox.answered();
             let result = match (open.draft(), executor.drafts()) {
-                (Some(draft), Some(drafts)) if decide.decision == Decision::Change => Some(drafts.resume(draft)),
+                (Some(draft), Some(drafts)) if decide.decision == Decision::Change => {
+                    // what the turn has done until here is beside the draft it goes back into
+                    s.done.iter_mut().for_each(|done| done.for_good = true);
+                    Some(drafts.resume(draft))
+                }
                 (Some(draft), Some(drafts)) => Some(drafts.reject(draft)),
                 _ => None,
             };
@@ -292,8 +304,20 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
     }
 }
 
+/// `checked` was carried out after the user's yes. `risk`: that of the question, where it says more than the action's
+/// own. The yes to a draft settles what was done until then as well.
+pub(super) fn decided_call(s: &mut Session, call: &ToolCall, checked: Checked, risk: Option<Risk>, result: Value, told: &Value) {
+    finished(s, call, checked, result, Some(told));
+    let Some(risk) = risk else { return };
+    s.done.iter_mut().for_each(|done| done.for_good = true);
+    if let Some(done) = s.done.last_mut() {
+        done.risk = risk;
+    }
+    s.inbox.answered();
+}
+
 /// `checked` was carried out with `result`. The model reads that, or what `told` makes of it.
-pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value, told: Option<&Value>) {
+fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value, told: Option<&Value>) {
     tell(s, call, told.unwrap_or(&result));
     let action = registry().get(&checked.id);
     // what an action keeps for later requests is the user's or was confirmed, and it returns nothing of others
@@ -302,9 +326,10 @@ pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, resul
     s.results |= others;
     s.read |= others;
     let risk = action.map_or(Risk::Act, |a| a.risk);
-    let done = Done { id: checked.id, risk, args: checked.args, result };
-    // what the user said before this request has had its effect: it is not to be sent again
-    if done.changed() {
+    let done = Done { id: checked.id, risk, args: checked.args, result, for_good: false };
+    // what the user said before this request has had its effect: it is not to be sent again. A change in a draft has none
+    // yet
+    if done.changed() && done.result["preview"] != true {
         s.inbox.answered();
     }
     s.done.push(done);

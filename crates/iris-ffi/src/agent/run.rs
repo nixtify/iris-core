@@ -5,7 +5,7 @@
 use super::drafts::Drafting;
 use super::{reads, AgentSlot};
 use crate::Phone;
-use iris_agent::{Drafts, Events, Executor, Inbox, Prepared};
+use iris_agent::{DRAFT, Drafts, Events, Executor, Inbox, Prepared};
 use iris_core::actions::{registry, Action, Checked};
 use iris_core::tool::Risk;
 use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
@@ -26,6 +26,8 @@ pub(super) struct Run<'a> {
     pub slot: &'a AgentSlot,
     /// What the core's skills said to what worked, with their cards.
     pub replies: RefCell<Vec<Reply>>,
+    /// How many of them no draft of this turn can take back: they were said before it took one up again, or before a yes.
+    pub settled: Cell<usize>,
     pub drafting: Drafting,
 }
 
@@ -79,7 +81,7 @@ fn prepare(phone: &dyn Phone, def: &Action, mut action: Checked, ask: bool) -> R
 
 impl<'a> Run<'a> {
     pub fn new(engine: &'a Mutex<Engine>, phone: &'a Arc<dyn Phone>, inbox: &'a Inbox, lang: &'a str, step: StepId, slot: &'a AgentSlot) -> Self {
-        let run = Self { engine, phone, inbox, lang, step: Cell::new(step), slot, replies: RefCell::default(), drafting: slot.drafting() };
+        let run = Self { engine, phone, inbox, lang, step: Cell::new(step), slot, replies: RefCell::default(), settled: Cell::default(), drafting: slot.drafting() };
         // half a draft of an earlier turn, which could not be given up then
         run.abandon();
         run
@@ -110,7 +112,8 @@ impl<'a> Run<'a> {
             reply
         };
         let result = reply.tool_result();
-        if reply.preview {
+        // to ask for the draft again changes nothing in it
+        if reply.preview && action.id != DRAFT {
             self.drafting.changed();
         }
         // "There is no timer." is a finished sentence, but nothing was done. What is in a draft is not done either

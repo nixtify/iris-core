@@ -88,17 +88,22 @@ impl Drop for Building<'_> {
 
 /// Whether it changed something that the draft does not hold.
 fn counts(done: &Done) -> bool {
-    done.risk != Risk::Read && done.result["ok"] == true && !is_held(&done.id)
+    done.risk != Risk::Read && done.result["ok"] == true && !is_held(done)
 }
 
 /// Whether what the action does is in the draft of its turn: also what was changed at once before the draft began.
-fn is_held(action: &str) -> bool {
-    registry().get(action).is_some_and(|action| action.need.contains(&Capability::Workspace))
+fn is_held(done: &Done) -> bool {
+    !done.for_good && registry().get(&done.id).is_some_and(|action| action.need.contains(&Capability::Workspace))
+}
+
+/// Drops from `done` what was only in a draft that has been given up.
+pub(super) fn forget(done: &mut Vec<Done>) {
+    done.retain(|done| done.result["preview"] != true);
 }
 
 /// Marks what a turn has `done` that waits for the user now, as the results in the draft say it themselves.
 pub(super) fn mark(done: &mut [Done]) {
-    for of_the_draft in done.iter_mut().filter(|d| d.risk != Risk::Read && d.result["ok"] == true && is_held(&d.id)) {
+    for of_the_draft in done.iter_mut().filter(|d| d.risk != Risk::Read && d.result["ok"] == true && is_held(d)) {
         of_the_draft.result["preview"] = json!(true);
     }
 }

@@ -40,7 +40,8 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
     let drafted = cx.preview() == Preview::Always;
     let target = cx.target().map(<[String]>::to_vec);
     let deleted = store.write_near(cx, |r| place(r, args), |e| {
-        let doomed = match target.as_deref() {
+        // what a question named is no matter in a draft, where nobody was asked about one note
+        let doomed = match target.as_deref().filter(|_| !drafted) {
             Some([id, state]) => match again(e, action, id)? {
                 Some(now) if now.state == *state => now,
                 now => return Ok(Err(now.is_some())),

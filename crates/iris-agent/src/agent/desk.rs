@@ -136,6 +136,11 @@ impl Open {
         self.question.about_draft.as_ref().map(|about| &about.draft)
     }
 
+    /// What a yes to the draft risks, which the action itself cannot tell. `None` for the question about an action.
+    pub fn draft_risk(&self) -> Option<Risk> {
+        self.draft().map(|_| self.question.risk)
+    }
+
     /// The result the model reads once it is decided. `result` is what the executor said, or why nothing was done.
     pub fn told(&self, result: &Value) -> Value {
         let mut out = if self.paused.as_ref().is_some_and(|p| p.call.function.name == DECIDE) { self.decided(Some(result)) } else { result.clone() };
@@ -237,7 +242,10 @@ impl Desk {
 
     /// Whether anything waits for the user at `now`.
     pub fn waits(&self, now: i64) -> bool {
-        self.papers().open.iter().any(|o| !o.lapsed_at(now))
+        // a draft waits for as long as the user likes, but only for as long as any other question does it sends every
+        // request to the model
+        let fresh = |o: &Open| o.kind != Kind::Draft || o.question.asked || !Kind::Action.lapsed(o.question.opened_at, now);
+        self.papers().open.iter().any(|o| !o.lapsed_at(now) && fresh(o))
     }
 
     /// Whether `id` is still here, answered or not.

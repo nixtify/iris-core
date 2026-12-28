@@ -73,18 +73,39 @@ impl Access {
     pub fn write_near<T>(&self, cx: &mut Cx, near: impl Fn(&Reader) -> refusal::Result<Option<Scope>>, change: impl Fn(&mut Edit) -> refusal::Result<T>) -> Outcome<T> {
         let ws = self.open()?;
         let step = cx.workspace_step().map_err(error_of_a_step)?;
-        let draft = match (self.draft(cx)?, cx.preview()) {
-            (Some(draft), _) => draft,
+        let (draft, begun) = match (self.draft(cx)?, cx.preview()) {
+            (Some(draft), _) => (draft, false),
             (None, Preview::Never) => return persistent(|| ws.try_edit(&step, &change), is_busy).map_err(no),
-            (None, Preview::Always) => self.begin(cx, &near)?,
+            (None, Preview::Always) => (self.begin(cx, &near)?, true),
             (None, Preview::WhenLarge) => match persistent(|| ws.try_edit_directly(&step, &change), is_busy) {
-                Err(refusal::Error::Store(workspace::Error::Draft(DraftFault::Needed))) => self.begin(cx, &near)?,
+                Err(refusal::Error::Store(workspace::Error::Draft(DraftFault::Needed))) => (self.begin(cx, &near)?, true),
                 direct => return direct.map_err(no),
             },
         };
-        let done = draft.try_edit(&change).map_err(no)?;
-        cx.went_into_draft();
-        Ok(done)
+        match draft.try_edit(&change) {
+            Ok(done) => {
+                cx.went_into_draft();
+                Ok(done)
+            }
+            Err(error) => {
+                // a call that is refused begins nothing: what the request had changed before stays done
+                if begun {
+                    drop(draft);
+                    self.give_up()?;
+                }
+                Err(no(error))
+            }
+        }
+    }
+
+    /// Gives up the draft that was just begun.
+    fn give_up(&self) -> Outcome<()> {
+        let ws = self.open()?;
+        let give_up = || match ws.draft()? {
+            Some(draft) => ws.abort_draft(&draft.id).map(drop),
+            None => Ok(()),
+        };
+        persistent(give_up, |e| matches!(e, workspace::Error::Busy)).map_err(|error| no(error.into()))
     }
 
     /// Begins the draft of the running request, or finds the one it has.
