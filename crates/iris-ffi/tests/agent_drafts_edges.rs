@@ -183,3 +183,18 @@ fn deleting_no_items_is_not_worth_a_draft() {
     let r = say(&s.core, "Leer die Einkaufsliste", &[]);
     assert_eq!((&r["open"], s.state(), &r["done"][0]["result"]["deleted"]), (&json!([]), None, &json!(0)), "{r}");
 }
+
+#[test]
+fn an_item_the_person_wiped_away_themselves_does_not_block_the_yes() {
+    let s = studio();
+    s.by_hand(|e| {
+        let id = list::create(e, "Einkauf", "", ListSort::default())?;
+        ["Milch", "Brot"].iter().try_for_each(|title| item::create(e, Target::AboveSections(&id), &Content { title: title.to_string(), ..Content::default() }).map(drop))
+    });
+    s.fake.replies(vec![calls(&[("list_delete_items", json!({"list": "Einkauf"}))]), text("Soll ich?")]);
+    say(&s.core, "Leer die Einkaufsliste", &[]);
+    let (milk, _) = item_id(&s.ws, "Milch");
+    s.by_hand(|e| item::delete(e, &[milk.as_str()], true).map(drop));
+    let r = yes(&s.core);
+    assert_eq!((&r["done"][0]["result"]["ok"], open(&s.core).len(), items(&s.ws)), (&json!(true), 0, Vec::new()), "{r}");
+}

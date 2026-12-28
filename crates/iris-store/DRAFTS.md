@@ -56,7 +56,9 @@ Only the difference between the two ends counts: one line per row the draft left
 A folder the draft made and deleted again, or a title it changed there and back, is not in it.
 
 1. A column the draft changed must still have the value the draft found. Other columns of the row do not matter, they stay
-   as the person left them. A row the draft deletes must be unchanged as a whole.
+   as the person left them. A row the draft deletes must be unchanged as a whole, or gone: what the person has deleted
+   themselves is as the draft wants it. Only a note that was merged into another one must still be there, or the yes
+   would bring its words back.
 2. The lines are written: folders before what lies in them, deletions last. What moved goes behind the same neighbour as in
    the draft. `position` and `modified_at` alone are never a conflict.
 3. The result has to keep the rules of the workspace: references, unique names, no circles, sections and subtasks in the

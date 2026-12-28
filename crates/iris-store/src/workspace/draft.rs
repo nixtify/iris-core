@@ -192,11 +192,12 @@ impl Workspace {
         };
         let open = self.open_draft(id)?;
         let lines = open.changes(&withdrawn)?;
+        let merged = open.merged_away()?;
         let now = self.now();
         let kept = self
             .transact(|tx| {
                 let draft = record::previewed(tx, id, Some(revision))?;
-                land::commit(tx, &draft, &lines, &now)
+                land::commit(tx, &draft, &lines, &merged, &now)
             })
             .map_err(|error| open.name(fault::full(error), &lines))?;
         self.remove_draft_file(id);

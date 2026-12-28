@@ -6,6 +6,7 @@ use crate::text::unix;
 use crate::workspace::{journal, DraftFault, Edit, Reader, Result, Row, Table};
 use rusqlite::{params, Connection};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// Only the file of a draft has this table, as it has `outside`: after the yes or the no nobody asks any more.
 const TABLE: &str = "CREATE TABLE merged(note_id TEXT NOT NULL PRIMARY KEY, into_id TEXT NOT NULL) STRICT, WITHOUT ROWID";
@@ -26,6 +27,11 @@ impl Edit<'_> {
 }
 
 impl OpenDraft {
+    /// The notes that went into another one.
+    pub(super) fn merged_away(&self) -> Result<BTreeSet<String>> {
+        self.read(|r| Ok(r.rows("SELECT note_id FROM merged", [], |r| r.get(0))?.into_iter().collect()))
+    }
+
     /// The rows of the workspace that are gone after a yes. With any, the yes has to name the deletion; without, the
     /// draft only changes things. Not among them are tags taken from something that stays, reminders that go with what
     /// they are about, and merged notes whose title and text, as they were before the step, still stand word for word in
