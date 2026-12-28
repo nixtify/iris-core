@@ -5,7 +5,11 @@ use crate::stream::TextSink;
 use iris_core::modules::step_word;
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+/// The result of an action that the user stopped, or that did not begin any more after that.
+pub const STOPPED: &str = "stopped";
 
 /// Gets the events of a turn, one at a time and in order. It must return at once: the turn waits for it.
 pub type EventSink = Arc<dyn Fn(&Event) + Send + Sync>;
@@ -44,7 +48,8 @@ pub enum What {
 pub enum Said {
     /// It is still being written.
     Open,
-    /// Finished, and the work goes on: it stays, and nothing takes its place.
+    /// Finished, and the work goes on: it stays, and nothing takes its place. Also an answer, when the user said something
+    /// more before it was finished.
     Interim,
     /// Finished: the answer of the turn.
     Answer,
@@ -77,6 +82,10 @@ struct State {
     id: u32,
     /// The `say` that is being written.
     open: Option<(u32, String)>,
+    /// The actions being carried out: their ids and names.
+    steps: BTreeMap<u32, String>,
+    /// The user stopped the turn: no action is reported any more.
+    stopped: bool,
 }
 
 impl Line {
@@ -88,6 +97,10 @@ impl Line {
     fn send(&self, state: &mut State, what: What) {
         state.seq += 1;
         (self.sink)(&Event { turn: self.turn.clone(), seq: state.seq, what });
+    }
+
+    fn step(&self, state: &mut State, id: u32, action: &str, progress: Progress, ok: Option<bool>, error: Option<String>) {
+        self.send(state, What::Step { id, action: action.to_string(), word: step_word(action, &self.lang), state: progress, ok, error });
     }
 }
 
@@ -119,15 +132,16 @@ impl Events {
     }
 
     /// The reply is there: what was written of it becomes `text`, for good. Returns whether the user saw any of it. A
-    /// text nobody saw being written may be a thought the model did not mark: only an answer is shown all the same.
-    pub(crate) fn close(&self, text: Option<&str>, said: Said) -> bool {
+    /// text nobody saw being written may be a thought the model did not mark: it is shown all the same only when it is
+    /// `whole`, a reply that calls no tool.
+    pub(crate) fn close(&self, text: Option<&str>, said: Said, whole: bool) -> bool {
         let Some(line) = &self.0 else { return false };
         let mut state = line.lock();
         let open = state.open.take();
         let (id, text, said) = match (open, text.filter(|t| !t.trim().is_empty())) {
             (Some((id, _)), Some(text)) => (id, text.to_string(), said),
             (Some((id, shown)), None) => (id, shown, Said::Dropped),
-            (None, Some(text)) if said == Said::Answer => (state.new_id(), text.to_string(), said),
+            (None, Some(text)) if whole => (state.new_id(), text.to_string(), said),
             (None, _) => return false,
         };
         line.send(&mut state, What::Say { id, text, state: said });
@@ -146,17 +160,36 @@ impl Events {
     /// Carries out `action` with `run` and reports its beginning and its end.
     pub fn step(&self, action: &str, run: impl FnOnce() -> Value) -> Value {
         let Some(line) = &self.0 else { return run() };
-        let word = step_word(action, &line.lang);
-        let send = |id: Option<u32>, state, ok, error| {
-            let mut now = line.lock();
-            let id = id.unwrap_or_else(|| now.new_id());
-            line.send(&mut now, What::Step { id, action: action.to_string(), word, state, ok, error });
+        let id = {
+            let mut state = line.lock();
+            if state.stopped {
+                drop(state);
+                return run();
+            }
+            let id = state.new_id();
+            state.steps.insert(id, action.to_string());
+            line.step(&mut state, id, action, Progress::Started, None, None);
             id
         };
-        let id = send(None, Progress::Started, None, None);
         let result = run();
-        let ok = result["ok"] == true;
-        send(Some(id), Progress::Finished, Some(ok), result["error"].as_str().filter(|_| !ok).map(str::to_string));
+        let mut state = line.lock();
+        // the user may have stopped it, and its end was told then
+        if state.steps.remove(&id).is_some() {
+            let ok = result["ok"] == true;
+            line.step(&mut state, id, action, Progress::Finished, Some(ok), result["error"].as_str().filter(|_| !ok).map(str::to_string));
+        }
+        drop(state);
         result
+    }
+
+    /// The user stopped the turn, and nobody waits any more for the lookups that still run: they end here, and what comes
+    /// of them is not reported.
+    pub fn stop(&self) {
+        let Some(line) = &self.0 else { return };
+        let mut state = line.lock();
+        state.stopped = true;
+        for (id, action) in std::mem::take(&mut state.steps) {
+            line.step(&mut state, id, &action, Progress::Finished, Some(false), Some(STOPPED.into()));
+        }
     }
 }

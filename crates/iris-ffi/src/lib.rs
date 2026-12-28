@@ -19,7 +19,7 @@ mod persona;
 mod understanding;
 mod workspace;
 
-pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
+pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink, Interjection};
 pub use history::{History, HistoryError};
 pub use persona::{persona_check, personas, personas_load};
 pub use workspace::{Workspace, WorkspaceError, WorkspaceListener};
@@ -88,8 +88,8 @@ pub trait Phone: Send + Sync {
     /// - `step`: an action is carried out. `id`, `action` (`school.homework`), `word` (what Iris works on, in the language
     ///   of the request: "Homework"), `state`: `started`, then `finished` with `ok` and, after a failure, `error`.
     ///
-    /// One event at a time, in order, from several threads. The turn waits for it: return at once and never call the
-    /// core from here. An exception does not end the turn.
+    /// One event at a time, in order, from several threads. The turn waits for it: return at once and call nothing of
+    /// the core from here but `agent_interject` and `agent_stop`. An exception does not end the turn.
     fn agent_event(&self, event: String);
 
     /// The lists of the user's task app as JSON `[{"id","name"}]`; `None` when there is no such app.
@@ -447,9 +447,13 @@ impl IrisCore {
     ///   was asked first). Only when there is something to say: `consent` (the online service the yes also agrees to; the question
     ///   names it), `yes_text` (a sentence that agrees, shown as it is; there whenever the yes must name the action),
     ///   `needs_named` (the user agreed without naming it), `confirmed` (ticked, carried out after the running turn).
+    /// - `stopped`: the user stopped the turn (`agent_stop`). `text`: how far it got, in the model's words. Missing when
+    ///   nothing was changed, when the model could not be reached for it or the user stopped that too; the app then says
+    ///   from `done` what was carried out.
     /// - `failed`: `error` (a stable code: `authentication`, `credits`, `rate_limit`, `network`, `cancelled`, `model`,
     ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
-    ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user).
+    ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user). `unheard`: the
+    ///   sentences of `agent_interject` that nobody answered, only when there are any; the app sends them as a new request.
     ///
     /// Except for `local` it carries `informed`: the answer may repeat what was looked up and so words of others. The app
     /// gives it back with the answer in `history`; missing there, it counts as true (docs/AI_INTEGRATION.md, "The loop").
@@ -486,6 +490,25 @@ impl IrisCore {
     /// after the tick).
     pub fn agent_confirm(&self, id: String, yes: bool, turn: String) -> String {
         self.agent.confirm(&self.engine, &self.phone, &id, yes, &turn)
+    }
+
+    /// The user says `text` while `agent_turn` or `agent_confirm` runs under the name `turn`. What it became:
+    /// [`Interjection`].
+    ///
+    /// Never waits. May be called at any time and from any thread, also from `Phone::agent_event`.
+    pub fn agent_interject(&self, turn: String, text: String) -> Interjection {
+        self.agent.interject(&turn, &text).into()
+    }
+
+    /// The user stops the call `turn`. An action that changes something is finished, and nothing begins after it. Nobody
+    /// waits for lookups that still run: the app ends them, as well as a request to the model that has brought nothing yet
+    /// (`Http`); `HttpSink::chunk` answers false. The result is `stopped`. A second stop also ends the sentence in which
+    /// the model says how far it got. False: the call is over.
+    ///
+    /// It agrees to nothing: open confirmations stay open, also one that was ticked and not carried out yet. Never waits,
+    /// like `agent_interject`.
+    pub fn agent_stop(&self, turn: String) -> bool {
+        self.agent.stop(&turn)
     }
 
     /// Closes the confirmation `id` without an answer of the model: `{"kind":"cancelled","open":[...]}`, or `failed` as

@@ -72,14 +72,14 @@ pub(super) fn apply(history: &History, change: Change) -> Result<Value, Error> {
             };
             let local = local || foreign || history.withheld().contains(&to);
             store.write(|w| {
-            let content = match by {
-                By::Model => Content { informed, action, ..Content::model(text, true) },
-                By::Phone => Content::phone(text, action.unwrap_or_else(|| NO_ACTION.into())),
-            };
-            let state = if failed { Completion::Failed } else { Completion::Complete };
-            let content = Content { answers: Some(to), local, marks, state, ..content };
-            let answer = w.add(&w.at(to)?.conversation, &content)?;
-            Ok(json!({"place": answer.place}))
+                let content = match by {
+                    By::Model => Content { informed, action, ..Content::model(text, true) },
+                    By::Phone => Content::phone(text, action.unwrap_or_else(|| NO_ACTION.into())),
+                };
+                let state = if failed { Completion::Failed } else { Completion::Complete };
+                let content = Content { answers: Some(to), local, marks, state, ..content };
+                let answer = w.add(&w.at(to)?.conversation, &content)?;
+                Ok(json!({"place": answer.place}))
             })
         }
         Change::Delete { talk } => store.write(|w| w.forget_conversation(&talk)).map(|()| json!({})),

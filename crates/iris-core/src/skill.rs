@@ -69,6 +69,11 @@ pub struct Intent {
     /// ("Einkaufsliste mitnehmen" as the title of a reminder is not a list request).
     #[serde(default = "yes")]
     pub interrupts: bool,
+    /// Such a sentence may also be the end of a request for one of these intents: "Käse auf die Einkaufsliste" in "Schreib
+    /// Milch und Käse auf die Einkaufsliste". What stands before the "und" is then none of its own, unless it is a whole one:
+    /// a pattern fits it, and not the language file's expression `begins` ("Notier Milch").
+    #[serde(default)]
+    pub ends: Vec<String>,
     /// Behind "und", such a part is the end of a request of the same skill and none of its own: "Brot von der Einkaufsliste"
     /// in "Lösch Milch und Brot von der Einkaufsliste". A request that the language file's expression `whole` fits needs no
     /// such end: "Lösch Milch von der Einkaufsliste und …".

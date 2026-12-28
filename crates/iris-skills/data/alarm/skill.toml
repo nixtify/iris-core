@@ -21,6 +21,9 @@ acts = ["alarm_list"]
 id = "set.time"
 
 [[intent]]
+id = "set.confirm"
+
+[[intent]]
 id = "dismiss"
 
 [[intent]]

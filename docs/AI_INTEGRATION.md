@@ -192,12 +192,51 @@ call of `agent_turn` or `agent_confirm`, so the app can tell late events of an e
   calls was already shown while it was written, so it counts but is never taken back. `say` takes none of the 8 calls of an
   answer, is not in `done` and is no `step`. When to use it is in the rules of `lang/agent/<code>.toml`.
 - `dropped`: the text broke off (no connection, stopped). It is no answer.
+- After a stop the steps that still run are `finished` at once with the error `stopped`, and no later one is reported.
 - Text that may still be a thought of the model is reported only when it turns out to be the answer.
 - `word` says in a word or two, in the language of the request, what Iris works on ("Homework"): `[steps]` in
   `modules/<id>/lang/<code>.toml`. A step names neither its arguments nor its result. Refused calls, `load_module`,
   `load_more` and what waits for a yes are no steps.
 - How a turn ends (`answer`, `confirm`, `failed`) is what the call returns, not an event. `expects_reply` of an answer is
   true when it ends with a question mark: the app may open the microphone again, nothing more.
+
+### Speaking into a turn, and "Stopp" (`iris_agent::Inbox`, `inbox.rs`, `agent/spoken.rs`)
+
+While `agent_turn` or `agent_confirm` runs, the app reaches it by the name it gave the call. Both functions may be called at
+any time and never wait.
+
+**`agent_interject(turn, text) -> Interjection`.** `Taken`: the sentence belongs to the turn and is answered in it. `Refused`: the app
+sends it as a request of its own; the turn has not begun, is over or was stopped, five sentences wait already, or it has more than
+8 KiB. The core decides under one lock whether a sentence still comes in or the turn ends, so none is lost and none is
+answered twice.
+
+- The model reads it as a message of the user before its next reply, after all results.
+- An answer that was just written becomes a sentence before the answer (`interim`), and the turn goes on. So does a
+  question for a yes: it is not asked, the model hears of the sentence first.
+- **Actions of the same reply that have not begun are not carried out any more**, only lookups are, so that "no, don't"
+  still works. The model gets `interrupted` for them and calls them again if the user still wants them. What the code means is
+  told beside the first one (`[interject]` in `lang/agent/<code>.toml`), about 40 tokens; a turn nobody speaks into pays
+  nothing.
+- The 6 rounds begin anew after every sentence, 18 are the most in a turn.
+- It counts as a new message of the user for open confirmations too: the next reply, and no other, may decide one. Asked
+  last is none of them any more, so "ja, lösch die Notiz" works and a mere "ja" is asked about.
+- Router, model, thinking and the step for undo stay those of the turn.
+- When the turn fails, `unheard` has the sentences the model has neither answered in words nor changed anything for; a
+  lookup alone is no answer. The app sends them again. After a sentence `fallback` is always `error`: the phone does not
+  answer in the model's place, for it would carry out what the sentence may have taken back.
+- A sentence that comes while the answer of the 18th round is written goes to `unheard`; the answer stands.
+
+**`agent_stop(turn) -> bool`.** It also holds for a call that still waits for another one, and then even one the phone would have answered ends as `stopped`. An action that changes something is finished, and nothing begins after it, neither on the
+phone nor in the core. Nobody waits for lookups any more, and the request to the model ends (`HttpSink::chunk` is false; one
+that has brought nothing yet the app breaks off). The result is `stopped`:
+
+- Nothing was changed: no further request, no `text`.
+- Otherwise the model is asked once more, without tools, to say what is done and what is not: `text`. It is missing when that
+  fails or the user stops again. `done` has every action that was carried out.
+- A stop takes nothing back; "undo" afterwards takes back the whole turn. It agrees to nothing: open confirmations stay open,
+  and one that was ticked but not begun is open again, without the tick.
+- A sentence of nothing but a word that stops ("Stopp", "hör auf"; `stop` in `[interject]`) is a stop. The app hears that by
+  `Stops` and does what it does for `agent_stop`. What anything else means ("lass das mit dem Wecker") is up to the model.
 
 ### Room for the conversation (`iris_agent`, `history.rs`)
 
@@ -236,7 +275,10 @@ What the model is told of a kept conversation:
 Before the app deletes, it closes the open confirmations: a yes would otherwise send what was said before once more.
 Without "keep what is said", the app opens `History.in_memory()` instead of a file.
 
-Not yet: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
+The answer of a turn that ended as `stopped` is kept with `failed`: half a sentence is no answer.
+
+Not yet: a sentence spoken into a running turn (`agent_interject`) has no answer of its own, so a model is not told it
+later although it changed the answer. Also missing: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
 
 ### What a turn took (`usage`, `iris_agent`, `usage.rs`)
 
@@ -263,7 +305,7 @@ of the research tool are not in here.
 
 ### The loop (`Agent`)
 
-1. The model answers with tool calls or text, at most 6 rounds per request. The first 8 calls of an answer are carried
+1. The model answers with tool calls or text, at most 6 rounds per request (more when the user speaks into it, see above). The first 8 calls of an answer are carried
    out; each further one comes back as `too_many_calls`, and the model can make it again in the next round. An answer
    with more than 32 calls ends the turn (`limit`). Every answer is
    streamed (`stream: true`, `Http::stream`): `Phone::agent_event` gets the text written so far, whole each time and

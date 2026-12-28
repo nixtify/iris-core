@@ -24,6 +24,10 @@ intent = "off"
 re = '''^(?:(?:can|could|would) you )?(?:please )?(?:(?:don't|dont|do not|never) )?(?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove|clear|get rid of)\b.*\balarm\b|\balarm\b.*\boff$|\bneed\b.*\balarm\b|^no\b.*\balarm\b'''
 
 [expressions]
+# what a request for an alarm speaks of: "I have to be at the doctor at 5" is none, though the network takes it for one
+wakes = '\balarms?\b|\bw[ao]ke\w*\b|\bawake\b|\bsleep\b|\b(?:get|getting|be|am) (?:\p{L}+ )?up\b|\bup (?:at|by)\b|\bout of bed\b|\bring\b'
+# or it is only a time ("Tomorrow morning at 7"): what stands beside it
+beside_time = '^(?:(?:set|for|to|please|from|around) ?)*$'
 # the word for the thing: a "not" in front of it is about the request
 subject = '\b(?:alarms?|wake me|wake up call)\b'
 # a request to turn an alarm off, once the time is taken out of the sentence
@@ -56,6 +60,7 @@ old_stays = "If your alarm from before is still in the clock app, it rings as we
 old_stays_at = "An alarm at {time} that is already in the clock app rings as well unless you turn it off."
 handed_over = "Alarm for {when} sent to the clock app. Android has not confirmed it."
 ask_time = "What time should the alarm ring?"
+ask_first = "Should I set an alarm for {when}?"
 ask_day = "Without the online AI I cannot be sure which day you mean. On which date should the alarm ring?"
 time_unclear = "I cannot hand over that time unambiguously. What time should the alarm ring?"
 no_clock = "No clock app that accepts alarms is installed. No alarm was requested."
