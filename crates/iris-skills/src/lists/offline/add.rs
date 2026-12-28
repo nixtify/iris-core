@@ -16,8 +16,8 @@ const DICTATED: usize = 500;
 pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
     let state_list = cx.state["list"].as_str().map(str::to_string);
     Ok(Some(match intent {
-        "add" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) => Reply::done(cx.msg("left_alone", &[])),
-        "add" | "put" => add(store, cx, None, false)?,
+        "add" | "there" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) => Reply::done(cx.msg("left_alone", &[])),
+        "add" | "there" | "put" => add(store, cx, None, false)?,
         "add.confirm" => return add_confirmed(store, cx),
         // "Ich muss Milch kaufen": the shopping list, without asking
         "buy" => {

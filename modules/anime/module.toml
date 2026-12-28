@@ -46,7 +46,7 @@ id = "anime.info"
 exec = "host"
 risk = "read"
 need = ["tracker"]
-args = [{ name = "title", kind = "text", required = true, max = 80 }]
+args = [{ name = "title", kind = "line", required = true, max = 80 }]
 
 [[action]]
 id = "anime.progress"

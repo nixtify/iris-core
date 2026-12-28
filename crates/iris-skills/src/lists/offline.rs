@@ -25,6 +25,8 @@ pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Optio
         "read_all" => Ok(Some(read_all(&All::of(store, cx)?, cx))),
         "check" => mark::mark(store, cx, true),
         "remove" => mark::mark(store, cx, false),
+        // "Brot von der Einkaufsliste": without a verb it is asked about
+        "off" => similar::ask(store, &All::of(store, cx)?, cx),
         "remove.which" => similar::which(store, cx),
         "remove.confirm" => similar::answered(store, cx),
         "check_all" => mark::everything(store, cx, true),

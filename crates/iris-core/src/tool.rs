@@ -325,8 +325,8 @@ mod tests {
         assert!(p["properties"]["date"]["description"].as_str().unwrap().contains("YYYY-MM-DD"));
         assert!(p["properties"]["title"]["description"].as_str().unwrap().contains("punctuation allowed"));
         // a plain phrase may not hold sentence punctuation (actions::clean); the model is told so instead of finding out by an error
-        let song = tool(registry().get("lyrics.show").unwrap(), "en").unwrap();
-        assert!(song.parameters["properties"]["song"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
+        let timer = tool(registry().get("timer.set").unwrap(), "en").unwrap();
+        assert!(timer.parameters["properties"]["label"]["description"].as_str().unwrap().contains("no . : ; ! ?"));
         let list = tool(registry().get("list.add").unwrap(), "de").unwrap();
         assert_eq!(list.parameters["properties"]["items"]["maxItems"], 20);
         assert_eq!(list.parameters["properties"]["items"]["minItems"], 1);
