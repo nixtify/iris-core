@@ -215,3 +215,20 @@ fn the_rest_hides_names_as_its_beginning_did() {
     assert_eq!(contents.iter().map(|c| c.contains("Müller")).collect::<Vec<_>>(), [true, false, true, false]);
     assert!(contents[3].contains("[Kontakt 1]"));
 }
+
+/// The largest request there can be with real tools: results of nothing but quotation marks, each of which needs a
+/// backslash, a full memory and a long conversation.
+#[test]
+fn not_even_the_largest_results_and_a_long_conversation_end_a_turn_with_limit() {
+    let quotes = Fixed(vec![("calendar.show", json!({"ok": true, "text": "\" ".repeat(20_000)}))]);
+    let many = vec![show(); 8];
+    let script = Script::new([&many; 5].iter().map(|r| calls(r)).chain([text("Fertig.")]).collect());
+    let memory = "trinkt gerne Tee. ".repeat(500);
+    let history: Vec<Earlier> = (0..12).map(|n| serde_json::from_value(json!({"role": if n % 2 == 0 { "user" } else { "assistant" }, "content": "Wort ".repeat(600)})).unwrap()).collect();
+    let (m, actions) = (model(), every());
+    let request = Request { memory: &memory, history: &history, ..request("Was steht an?", &m, &actions) };
+    let outcome = new_agent(script.clone()).start(request, &quotes);
+    assert!(matches!(outcome, Outcome::Answer { .. }), "{outcome:?}");
+    let largest = script.sent().iter().map(|r| r["messages"].to_string().len()).max().unwrap();
+    assert!(largest > crate::provider::MAX_REQUEST_BYTES * 2 / 3, "{largest} is no large request");
+}

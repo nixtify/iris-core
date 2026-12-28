@@ -122,7 +122,7 @@ fn a_contact_written_with_its_last_digits_comes_back_character_by_character() {
         let read: Value = serde_json::from_str(&v.hide_json(&result)).unwrap();
         assert_eq!(read["choices"], json!(shown));
         for (clear, shown) in clear.iter().zip(shown) {
-            let chosen = Reply { text: None, tool_calls: vec![call("a", "call_start", &json!({"contact": shown}).to_string())], truncated: false };
+            let chosen = Reply { text: None, tool_calls: vec![call("a", "call_start", &json!({"contact": shown}).to_string())], truncated: false, usage: None };
             let arguments = v.reader().reply(chosen).tool_calls[0].function.arguments.clone();
             assert_eq!(serde_json::from_str::<Value>(&arguments).unwrap(), json!({"contact": clear}));
             assert!(!v.unresolved(&arguments));
@@ -175,7 +175,7 @@ fn a_reply_comes_back_in_clear_text_also_inside_json() {
     let name = v.hide("Anna \"Anni\" Groß");
     assert_eq!(name, "[Kontakt 1]");
     let arguments = json!({"[Kontakt 1]": 1, "text": "Für [Kontakt 1]", "items": [{"to": "[Kontakt 1]"}]}).to_string();
-    let reply = Reply { text: Some("[Kontakt 1] und [Kontakt 7]".into()), tool_calls: vec![call("a", "note_add", &arguments), call("b", "note_add", "{\"text\": [Kontakt 1]")], truncated: true };
+    let reply = Reply { text: Some("[Kontakt 1] und [Kontakt 7]".into()), tool_calls: vec![call("a", "note_add", &arguments), call("b", "note_add", "{\"text\": [Kontakt 1]")], truncated: true, usage: None };
     let shown = v.reader().reply(reply);
     assert_eq!(shown.text.as_deref(), Some("Anna \"Anni\" Groß und [Kontakt 7]"));
     let read: Value = serde_json::from_str(&shown.tool_calls[0].function.arguments).unwrap();

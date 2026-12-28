@@ -11,6 +11,8 @@ use crate::prompt;
 use crate::say;
 use crate::select;
 use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
+use crate::tokens;
+use crate::usage::{Fixed, Spent};
 use crate::veil::{self, Privacy, Veil};
 use crate::Error;
 use iris_cloud::Transport;
@@ -155,6 +157,8 @@ struct Session {
     /// Open confirmations were shown to the model: its first reply may decide about them.
     may_decide: bool,
     rounds: usize,
+    /// How large the parts of every request are.
+    fixed: Fixed,
     done: Vec<Done>,
     /// What the results may still take up, and what of them was cut off.
     room: Room,
@@ -177,13 +181,14 @@ pub struct Agent {
     guidance: guidance::Source,
     left_out: Vec<String>,
     informed: bool,
+    spent: Spent,
     character: Character,
     events: Events,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>, desk: Arc<Desk>) -> Self {
-        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, character: Character::new(persona::standard()), events: Events::default() }
+        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, spent: Spent::default(), character: Character::new(persona::standard()), events: Events::default() }
     }
 
     /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
@@ -203,6 +208,7 @@ impl Agent {
     pub fn start(&mut self, request: Request, executor: &dyn Executor) -> Outcome {
         self.left_out.clear();
         self.informed = true;
+        self.spent = Spent::default();
         let Some(now) = prompt::clock(request.begun.at, request.zone) else {
             return failed(Error::Protocol, Vec::new());
         };
@@ -228,6 +234,12 @@ impl Agent {
         }
         let mut messages = vec![Message::System { content: system }];
         let (earlier, informed) = history::sent(request.history);
+        let fixed = Fixed {
+            character: tokens::estimate(&prompt::opening(&self.character, request.lang)),
+            guidance: tokens::estimate(&guidance.text),
+            memory: tokens::estimate(prompt::kept(memory.as_deref().unwrap_or(request.memory))),
+            earlier: earlier.len(),
+        };
         messages.extend(earlier);
         messages.push(Message::User { content: request.text.to_string() });
         // a character somebody else wrote is their words too
@@ -251,6 +263,7 @@ impl Agent {
             said: request.text.to_string(),
             may_decide: !open.is_empty(),
             rounds: 0,
+            fixed,
             done: Vec::new(),
             room: Room::default(),
             results: informed,
@@ -274,6 +287,11 @@ impl Agent {
     /// it back ([`Earlier::informed`]).
     pub fn informed(&self) -> bool {
         self.informed
+    }
+
+    /// What the turn asked the model since its last result, and what the provider says about it.
+    pub fn spent(&self) -> &Spent {
+        &self.spent
     }
 
     /// The user's direct answer to the confirmation `id`: [`Desk::tick`] and [`Agent::carry_out`], or [`Desk::close`]
@@ -311,6 +329,7 @@ impl Agent {
         self.left_out.clone_from(&session.left_out);
         self.informed = session.informed;
         session.events = self.events.clone();
+        self.spent = Spent::default();
         answer(&mut session, &call);
         // the user's words have been answered: what the model makes of them now comes too late
         session.may_decide = false;
@@ -360,6 +379,7 @@ impl Agent {
             if s.may_decide && s.rounds == 1 {
                 sent.push(confirming::tool(&s.lang));
             }
+            self.spent.ask(&s.fixed, &s.messages, &sent);
             let (transport, m) = (self.transport.as_ref(), &s.model);
             let reply = veil::around(s.veil.as_mut(), &s.messages, s.events.text(), |messages, on_text| match on_text {
                 Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, messages, &sent, &s.options, sink),
@@ -372,6 +392,9 @@ impl Agent {
                     return failed(e, s.done);
                 }
             };
+            if let Some(usage) = reply.usage {
+                self.spent.told(usage);
+            }
             let said = if reply.tool_calls.is_empty() { Said::Answer } else { Said::Interim };
             if s.events.close(reply.text.as_deref(), said) && said == Said::Interim {
                 s.interims.extend(reply.text.clone());
