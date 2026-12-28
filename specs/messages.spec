@@ -59,3 +59,7 @@
 ## "Tagebuch" is nobody to write to
 > Schreib Tagebuch dass ich Milch brauche
 <! Nachrichten an Kontakte
+
+## "Idee" is nobody to write to
+> Schreib Idee dass wir campen
+<! Nachrichten an Kontakte

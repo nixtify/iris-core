@@ -61,7 +61,7 @@ query = '(?i)^(?:search|look up|google)(?: the (?:web|internet))?(?: for)?\s+(?P
 
 [words]
 # in the place of a name these are none: "Write down that …", "Tell me that …"
-not_to = ["me", "us", "down", "on", "in", "to", "the", "a", "an", "this", "that", "it", "my", "up", "out", "again", "please", "note", "i", "you", "also", "just", "now", "memo", "reminder", "todo", "to-do", "entry"]
+not_to = ["me", "us", "down", "on", "in", "to", "the", "a", "an", "this", "that", "it", "my", "up", "out", "again", "please", "note", "i", "you", "also", "just", "now", "memo", "reminder", "todo", "to-do", "entry", "idea", "following", "homework", "timer"]
 not_to_endings = ["list", "note", "notes", "memo", "reminder", "diary", "journal"]
 up = ["louder", "brighter", "up", "higher", "more"]
 down = ["quieter", "softer", "dimmer", "darker", "down", "lower", "less"]
