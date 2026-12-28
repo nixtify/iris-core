@@ -49,7 +49,7 @@ fn save(store: &Access, cx: &mut Cx, text: String) -> Outcome<Reply> {
     // a long one goes on in the text, which then has all of it
     let body = if title == text { "" } else { text.as_str() };
     let inbox = store.inbox(cx)?;
-    store.write(cx, |e| note::create(e, Some(&inbox), &title, body))?;
+    store.write(cx, |e| note::create(e, inbox.as_deref(), &title, body))?;
     Ok(Reply::done(cx.msg("added", &[("text", &text)])))
 }
 
@@ -66,7 +66,7 @@ fn says(asked: &str) -> &str {
 /// Every note as the cards and the matching of names know things, the one written first at the beginning, each with
 /// [`as_asked`]. The title is what one would read out: a title that was cut goes on.
 fn entries(store: &Access, cx: &Cx) -> Outcome<Vec<(Entry, String)>> {
-    let mut notes = store.read(notes::all)?;
+    let mut notes = store.read(cx, notes::all)?;
     notes.sort_by_key(|(note, _)| note.created_at);
     let zone = cx.host.zone();
     let entry = |(note, text): (Note, String)| {

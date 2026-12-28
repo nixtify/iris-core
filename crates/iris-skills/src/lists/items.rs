@@ -140,7 +140,7 @@ impl Scope {
     pub fn of(store: &Access, args: &Args, cx: &Cx) -> Outcome<Self> {
         let Some(name) = args.text("list") else { return Ok(Self { list: None, section: None }) };
         let list = named::existing(store, cx, name, "list")?;
-        let section = args.text("section").map(|name| named::section_in(store, &list, name, "section")).transpose()?;
+        let section = args.text("section").map(|name| named::section_in(store, cx, &list, name, "section")).transpose()?;
         Ok(Self { list: Some((list.id, list.name)), section: section.map(|section| (section.id, section.name)) })
     }
 

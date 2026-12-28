@@ -30,14 +30,17 @@ impl OpenDraft {
     /// draft only changes things. Not among them are tags taken from something that stays, reminders that go with what
     /// they are about, and merged notes whose title and text, as they were before the step, still stand word for word in
     /// the note they went into. That note is held to the same: it is named, although it stays, when words of its own are
-    /// gone.
+    /// gone. So is a note that had text and has none any more.
     pub fn deletions(&self) -> Result<Vec<Named>> {
         self.read(|r| {
             let mut gone = Vec::new();
             for line in changes::of(r.connection(), &journal::entries(r.connection(), &self.step)?)? {
                 let Some(old) = &line.after else { continue };
-                if line.before.is_some() && !(line.table == Table::Note && took_in(r, &line.id)?) {
-                    continue;
+                // a row that is still there is named only for words it has lost
+                if let Some(new) = &line.before {
+                    if !(line.table == Table::Note && (emptied(old, new) || took_in(r, &line.id)?)) {
+                        continue;
+                    }
                 }
                 let link = matches!(line.table, Table::NoteTag | Table::TaskTag);
                 if line.before.is_none() && goes_along(r, line.table, old)? {
@@ -64,6 +67,13 @@ impl OpenDraft {
 /// Whether this is a deleted reminder about something that is gone too.
 pub(super) fn goes_along(r: &Reader, table: Table, old: &Row) -> Result<bool> {
     table.about(old).map_or(Ok(false), |(to, id)| Ok(r.get(to, id)?.is_none()))
+}
+
+/// Whether a note that had text has none any more: that is a loss like a deletion. Of a changed row there may be only
+/// the changed columns.
+pub(super) fn emptied(old: &Row, new: &Row) -> bool {
+    let text = |row: &Row| row.get("body").and_then(Value::as_str).map(|body| !body.trim().is_empty());
+    text(old) == Some(true) && text(new) == Some(false)
 }
 
 /// Whether another note went into this one.

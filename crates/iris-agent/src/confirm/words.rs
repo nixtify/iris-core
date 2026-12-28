@@ -2,6 +2,7 @@
 //! and the tool with which it says what the user's message means for one of them. Both are there only while something
 //! is open.
 
+use crate::DRAFT;
 use iris_core::modules::ConfirmWords;
 use iris_core::tool::{Risk, Tool};
 use serde::Deserialize;
@@ -19,6 +20,7 @@ const EN: &str = include_str!("../../../../lang/confirm/en.toml");
 #[serde(deny_unknown_fields)]
 pub(super) struct Words {
     open: String,
+    draft: String,
     decide: String,
     decide_id: String,
     decide_named: String,
@@ -44,7 +46,10 @@ pub(super) fn words(lang: &str) -> &'static Words {
 /// The part of the system instruction about the `open` confirmations. The values can hold words of others (who a
 /// message goes to), so they stand in it as JSON, behind a sentence that says what they are.
 pub(crate) fn instruction(open: &[Value], lang: &str) -> String {
-    format!("{}\n{}", words(lang).open, Value::from(open))
+    let words = words(lang);
+    // the list stands last, so nothing in it can look like a part of the instruction
+    let about = if open.iter().any(|q| q["action"] == DRAFT) { format!("{}\n{}", words.draft, words.open) } else { words.open.clone() };
+    format!("{about}\n{}", Value::from(open))
 }
 
 /// What the user's message means for an open confirmation, as the model says it.
@@ -106,7 +111,7 @@ mod tests {
     #[test]
     fn what_an_open_confirmation_costs_is_bounded() {
         for lang in ["de", "en"] {
-            let fixed = tokens::estimate(&instruction(&[], lang)) + tokens::estimate(&tool(lang).function().to_string());
+            let fixed = tokens::estimate(&instruction(&[json!({"action": DRAFT})], lang)) + tokens::estimate(&tool(lang).function().to_string());
             assert!(fixed <= 750, "{lang}: {fixed} tokens by the estimate");
         }
     }

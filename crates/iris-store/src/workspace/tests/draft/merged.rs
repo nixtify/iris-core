@@ -117,13 +117,21 @@ fn a_draft_that_only_changes_deletes_nothing() {
     let f = notes();
     let (_, open) = drafted(&f, |e| {
         note::rename(e, "a", "Torte")?;
-        note::rewrite(e, "a", 1, 2, "")?;
+        note::rewrite(e, "a", 1, 2, "Teig")?;
         note::move_to(e, "b", None)?;
         tags::remove(e, Owner::Note, "a", "Süß")?;
         let new = note::create(e, None, "Entwurf", "")?;
         note::delete(e, &new)
     });
     assert_eq!(deleted(&open), [""; 0]);
+}
+
+/// Rewriting is a change, however much of the text is another. Leaving nothing of it is not.
+#[test]
+fn a_note_that_is_emptied_is_a_loss() {
+    let f = notes();
+    let (_, open) = drafted(&f, |e| note::rewrite(e, "a", 1, 2, " \n").map(drop));
+    assert_eq!(deleted(&open), ["a"]);
 }
 
 /// The person hears the name the note has in the preview.

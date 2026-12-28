@@ -306,7 +306,7 @@ impl<'a> States<'a> {
             }
         };
         let loses = match (&old, &new) {
-            (Some(old), Some(_)) if table == Table::Note => merged::took_in(self.reader, &id)? && merged::home(self.reader, table, &id, old)?.is_none(),
+            (Some(old), Some(new)) if table == Table::Note => (merged::emptied(old, new) || merged::took_in(self.reader, &id)?) && merged::home(self.reader, table, &id, old)?.is_none(),
             _ => false,
         };
         let lines = match kind {

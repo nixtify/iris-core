@@ -4,6 +4,17 @@
 
 use serde_json::Value;
 
+/// Whether what a call changes in the workspace is first shown to the user. It then goes into a draft, which only counts
+/// when they agree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Preview {
+    /// Nobody would show it: the change is made, whatever it is.
+    Never,
+    /// When it is more than a small one, which is for the store to say.
+    WhenLarge,
+    Always,
+}
+
 /// The ids are those of the store.
 pub trait StepStore: Send + Sync {
     /// Begins a step of the agent.

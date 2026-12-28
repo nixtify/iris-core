@@ -70,6 +70,11 @@ impl Steps {
         self.open.get(&step).map(String::as_str)
     }
 
+    /// The request that has the step `id` of the workspace open.
+    pub fn of(&self, id: &str) -> Option<StepId> {
+        self.open.iter().find(|(_, open)| *open == id).map(|(step, _)| *step)
+    }
+
     /// The steps that have to be ended in the workspace, or told to it.
     pub fn unsettled(&self) -> Vec<StepId> {
         let untold = self.kept.iter().filter(|s| !s.recorded).map(|s| s.id);

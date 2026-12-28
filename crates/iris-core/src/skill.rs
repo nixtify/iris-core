@@ -3,7 +3,7 @@
 use crate::host::Host;
 use crate::lang::{LangPack, Messages};
 use crate::reply::Reply;
-use crate::steps::{Refused, StepStore};
+use crate::steps::{Preview, Refused, StepStore};
 use crate::store::Store;
 use crate::text::Utterance;
 use jiff::Zoned;
@@ -184,6 +184,8 @@ pub struct Cx<'a> {
     pub(crate) first_half: bool,
     pub(crate) target: Option<&'a [String]>,
     pub(crate) workspace: Option<StepInUse<'a>>,
+    pub(crate) preview: Preview,
+    pub(crate) in_draft: bool,
 }
 
 /// The step of the workspace that belongs to the running request. It begins with the first change.
@@ -267,6 +269,21 @@ impl Cx<'_> {
             step.id = Some(step.store.begin_step()?);
         }
         Ok(step.id.clone().expect("just set"))
+    }
+
+    /// The same step, if the request has begun one. For looking at what it has made so far.
+    pub fn running_step(&self) -> Option<&str> {
+        self.workspace.as_ref()?.id.as_deref()
+    }
+
+    /// Whether this call may change the workspace itself.
+    pub fn preview(&self) -> Preview {
+        self.preview
+    }
+
+    /// The change went into a draft: the user has not agreed to it yet, and the answer says so ([`Reply::preview`]).
+    pub fn went_into_draft(&mut self) {
+        self.in_draft = true;
     }
 
     /// A word list from the skill's language file; empty when the file has none of that name.

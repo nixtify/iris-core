@@ -20,8 +20,8 @@ const READ: usize = 400;
 
 pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &Cx) -> Option<Outcome<Did>> {
     let looked = match action {
-        "note.tree" => tree(store, args),
-        "note.search" => search(store, args),
+        "note.tree" => tree(store, args, cx),
+        "note.search" => search(store, args, cx),
         "note.read" => read(store, args, cx),
         _ => return None,
     };
@@ -30,9 +30,9 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &Cx) -> Option<
 
 /// `{"folder"?, "total", "notes": [...], "folders": [{"path", "total", "notes", "more"?}], "more"?}`: every folder shown
 /// is one entry with its path, the upper levels first, so what is cut from the end is the deepest.
-fn tree(store: &Access, args: &Args) -> Outcome<Value> {
+fn tree(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     let extent = Extent { depth: count(args, "depth", DEPTH), lines: LINES, skip: count(args, "skip", 0) };
-    store.read(|r| {
+    store.read(cx, |r| {
         let start = folder_at(r, args, "folder")?;
         let tree = notes::tree(r, start.as_deref(), Sort::default(), extent)?;
         let ids = Ids::of(r, Table::Note)?;
@@ -54,12 +54,12 @@ fn content(ids: &Ids, branch: &Branch) -> Value {
 }
 
 /// `left_out`: short words of the query that no note has beside the longer ones, so these were found without them.
-fn search(store: &Access, args: &Args) -> Outcome<Value> {
+fn search(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     let (query, tag) = (args.text("query"), args.text("tag"));
     if query.or(tag).is_none() {
         return Err(missing("query"));
     }
-    store.read(|r| {
+    store.read(cx, |r| {
         let ids = Ids::of(r, Table::Note)?;
         let (shown, total, left_out) = match (query, tag) {
             (Some(query), tag) => {
@@ -83,7 +83,7 @@ fn search(store: &Access, args: &Args) -> Outcome<Value> {
 /// The text is exactly as stored, so a part of it can be the `old` of `note.edit`.
 fn read(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     let first = count(args, "first", 1);
-    let (facts, modified, lines) = store.read(|r| {
+    let (facts, modified, lines) = store.read(cx, |r| {
         let id = named(r, args, "id")?;
         let (note, _) = notes::get(r, &id)?;
         Ok((facts(r, &Ids::of(r, Table::Note)?, &note)?, note.modified_at, note::read(r, &id, first, READ)?))

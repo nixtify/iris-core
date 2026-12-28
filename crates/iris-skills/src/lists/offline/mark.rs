@@ -86,7 +86,7 @@ pub(super) fn remove(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<
     if let Some(entry) = entries.last() {
         cx.remember("list", &entry.collection);
     }
-    let (asked, count) = keys(store, entries.iter().map(|e| &e.id))?;
+    let (asked, count) = keys(store, cx, entries.iter().map(|e| &e.id))?;
     if count > entries.len() {
         let titles: Vec<String> = entries.iter().map(|e| e.title.clone()).collect();
         return Ok(really(cx, &titles, &asked, count));

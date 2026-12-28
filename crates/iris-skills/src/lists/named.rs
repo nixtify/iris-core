@@ -40,7 +40,7 @@ pub(super) fn fitting<'a>(cx: &Cx, lists: &'a [List], name: &str) -> Vec<&'a Lis
 
 /// The one list called `name`, `None` when there is none yet.
 pub(super) fn known(store: &Access, cx: &Cx, name: &str, field: &str) -> Outcome<Option<List>> {
-    let lists = store.read(list::all)?;
+    let lists = store.read(cx, list::all)?;
     match fitting(cx, &lists, name).as_slice() {
         [] => Ok(None),
         [one] => Ok(Some((*one).clone())),
@@ -51,7 +51,7 @@ pub(super) fn known(store: &Access, cx: &Cx, name: &str, field: &str) -> Outcome
 /// The one list called `name`, or the only one with `name` in its name ("Einkauf" for "Einkauf Rewe"). A refusal names
 /// the lists there are.
 pub(super) fn existing(store: &Access, cx: &Cx, name: &str, field: &str) -> Outcome<List> {
-    let lists = store.read(list::all)?;
+    let lists = store.read(cx, list::all)?;
     let mut fits = fitting(cx, &lists, name);
     if fits.is_empty() {
         let part = key(cx, name);
@@ -69,11 +69,11 @@ fn ambiguous(lists: &[&List], field: &str) -> No {
 }
 
 /// The section called `name` in `list`. A refusal names the sections there are; none is made by the way.
-pub(super) fn section_in(store: &Access, list: &List, name: &str, field: &str) -> Outcome<Section> {
-    if let Some(section) = store.read(|r| section::find(r, &list.id, name))? {
+pub(super) fn section_in(store: &Access, cx: &Cx, list: &List, name: &str, field: &str) -> Outcome<Section> {
+    if let Some(section) = store.read(cx, |r| section::find(r, &list.id, name))? {
         return Ok(section);
     }
-    let sections = store.read(|r| section::all(r, &list.id))?;
+    let sections = store.read(cx, |r| section::all(r, &list.id))?;
     let offered = meant::offer("sections", &sections, |section| json!(section.name));
     Err(No::new("not_found", crate::data::with(json!({"at": field, "value": name, "list": list.name}), offered)))
 }

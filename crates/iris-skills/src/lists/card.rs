@@ -22,7 +22,7 @@ pub(super) fn entries(listing: Listing, home: &str, cx: &Cx) -> Vec<(Entry, Stri
 /// The list called `name` as it is now, with what is done on it only where that was asked for. None when nothing is left
 /// to draw.
 pub(super) fn of_list(store: &Access, name: &str, done: bool, cx: &Cx) -> Outcome<Option<Card>> {
-    let listing = store.read(|r| match list::find(r, name)? {
+    let listing = store.read(cx, |r| match list::find(r, name)? {
         Some(list) => contents(r, &list.id, cx.now.time_zone(), None).map(Some),
         None => Ok(None),
     })?;

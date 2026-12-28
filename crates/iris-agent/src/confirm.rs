@@ -2,6 +2,7 @@
 //! Which sentence is such a yes is judged by the model and checked in [`named`]; the open questions themselves are kept
 //! by [`crate::Desk`].
 
+use crate::DraftRef;
 use iris_core::tool::Risk;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -36,6 +37,18 @@ pub struct Question {
     /// The yes also lets this online service be used from now on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub consent: Option<String>,
+    /// It is about a draft, and `args` has what the draft comes to.
+    #[serde(flatten)]
+    pub about_draft: Option<Box<AboutDraft>>,
+}
+
+/// What a question about a draft has beside the fields of any other.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct AboutDraft {
+    /// Names the draft for whoever shows all of it.
+    pub draft: DraftRef,
+    /// What it comes to as a sentence, for a user who only listens.
+    pub spoken: String,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -61,14 +74,15 @@ pub enum Refused {
 pub(crate) enum Kind {
     /// One action of the model that takes effect at once.
     Action,
+    /// A draft. It waits for as long as the user likes, also over a restart: whether it still fits is checked at the yes.
+    Draft,
 }
 
 impl Kind {
     /// Whether a yes at `now` comes too late for a question of `opened_at`. A clock that went back says nothing about
     /// how much time has passed, so that is too late as well.
     pub fn lapsed(self, opened_at: i64, now: i64) -> bool {
-        let Kind::Action = self;
-        !(0..rules().action.lapses_after_minutes * 60_000).contains(&(now - opened_at))
+        self == Kind::Action && !(0..rules().action.lapses_after_minutes * 60_000).contains(&(now - opened_at))
     }
 }
 
@@ -137,5 +151,6 @@ mod tests {
         let lapsed = |after: i64| Kind::Action.lapsed(5 * MINUTE, 5 * MINUTE + after);
         assert!(!lapsed(0) && !lapsed(10 * MINUTE - 1));
         assert!(lapsed(10 * MINUTE) && lapsed(-1));
+        assert!(!Kind::Draft.lapsed(5 * MINUTE, 50_000 * MINUTE) && !Kind::Draft.lapsed(5 * MINUTE, 0), "a draft waits");
     }
 }

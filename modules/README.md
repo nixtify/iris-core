@@ -98,6 +98,12 @@ args = [{ name = "seconds", kind = "seconds", required = true, min = 1, max = 86
   does. Such an action must return nothing that others wrote: its own result does not count, or "remember this too"
   would ask. No list says which other results hold words of others: a new tool missing from it would open the gap
   unnoticed. A misspelt field of an action or an argument is refused by the loader.
+- `preview`: a change of the workspace (`need` has `workspace`) that the user always sees before it counts. When the host
+  shows drafts (`Engine::set_previews`), a call of it in a turn of the agent goes into a draft, and so does every change
+  after it. One question about the whole draft at the end of the turn takes the place of a confirmation of its own: four
+  deletions need one yes. Its result says `"preview": true`. Without such a host it runs like any other action. One that
+  can only be done in a draft has `preview` in its `need` as well and is not offered there (`note.merge`). Other changes
+  go into a draft when they are large; `crates/iris-store/DRAFTS.md` says when.
 - An action that waits for the user's yes and names a thing of the core (a reminder, a conversation) has a
   `Skill::resolve`: it finds the thing before the question, so that the question carries its real name, and the action
   then acts on `Cx::target` alone. For an action of the

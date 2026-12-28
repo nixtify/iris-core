@@ -60,7 +60,7 @@ struct All {
 impl All {
     fn of(store: &Access, cx: &Cx) -> Outcome<Self> {
         let (zone, home) = (cx.now.time_zone(), cx.host.zone());
-        let (lists, listings) = store.read(|r| {
+        let (lists, listings) = store.read(cx, |r| {
             let lists = list::all(r)?;
             let listings = lists.iter().map(|list| contents(r, &list.id, zone, None)).collect::<iris_store::refusal::Result<Vec<_>>>()?;
             Ok((lists, listings))

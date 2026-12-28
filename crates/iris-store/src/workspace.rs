@@ -120,6 +120,12 @@ impl Workspace {
         self
     }
 
+    /// Up to how many bytes of data a draft holds everything, instead of 64 MiB (`DRAFTS.md`, "A part of the workspace").
+    pub fn with_draft_limit(mut self, bytes: i64) -> Self {
+        self.limits.data = bytes;
+        self
+    }
+
     /// Takes the ids of new rows from `new_id`, which must give another one each time, for whoever compares what a run
     /// writes with an earlier run.
     pub fn with_ids(mut self, new_id: impl Fn() -> String + Send + Sync + 'static) -> Self {

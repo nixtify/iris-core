@@ -1,6 +1,8 @@
 //! The fake phone and the fake model of the agent tests. The sentences are invented examples.
 #![allow(dead_code)]
 
+pub mod studio;
+
 use iris_ffi::{Http, HttpRequest, HttpResponse, HttpSink, IrisCore, Phone, Workspace};
 use iris_store::lists::{contents, item, list, Content, Sort, Target};
 use iris_store::refusal::Result;

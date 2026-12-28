@@ -133,3 +133,16 @@ fn a_yes_names_only_what_the_action_has() {
     }
     assert_eq!(confirm_words("reminder.delete", "xx").map(|c| &c.words), confirm_words("reminder.delete", "en").map(|c| &c.words));
 }
+
+#[test]
+fn a_preview_is_for_changes_of_the_workspace_only() {
+    let flagged = |action: &str| {
+        let module = format!("[module]\nid = \"box\"\nprofiles = [\"mobile\"]\n[[action]]\nid = \"box.empty\"\npreview = true\n{action}\n");
+        parse("box", &module, &[], None).map(|m| m.actions[0].preview)
+    };
+    assert_eq!(flagged("risk = \"delete\"\nexec = \"skill:notes\"\nneed = [\"workspace\"]"), Ok(true));
+    for wrong in ["risk = \"delete\"\nexec = \"host\"\nneed = [\"workspace\"]", "risk = \"delete\"\nexec = \"skill:lists\"", "risk = \"read\"\nexec = \"skill:notes\"\nneed = [\"workspace\"]"] {
+        let error = flagged(wrong).unwrap_err();
+        assert!(error.contains("box.empty") && error.contains("preview"), "{error}");
+    }
+}

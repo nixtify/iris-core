@@ -27,7 +27,7 @@ pub(super) fn ask(store: &Access, all: &All, cx: &mut Cx, list: Option<String>, 
         return Ok(ask_which(cx, &lists));
     }
     let name = list.unwrap_or_default();
-    let (asked, count) = keys(store, meant(all, cx, &name, today).map(|e| &e.id))?;
+    let (asked, count) = keys(store, cx, meant(all, cx, &name, today).map(|e| &e.id))?;
     if count == 0 {
         return Ok(Reply::done(cx.msg("empty", &[("list", &name)])));
     }

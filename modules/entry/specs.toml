@@ -4,3 +4,7 @@
 [[case]]
 text = "Mach das rückgängig"
 calls = [{ tool = "entry_undo", args = {} }]
+
+[[case]]
+text = "Räum den Ordner Schule auf"
+calls = [{ tool = "entry_draft", args = { folder = "Schule" } }]
