@@ -34,17 +34,26 @@ impl<'a> Writer<'a> {
     /// fits every conversation. It is only compared here; [`Self::send_to`] notes it. Add the message in the same change,
     /// or another window may begin a new conversation in between.
     pub fn go_on(&mut self, receiver: Option<&str>) -> Result<Conversation> {
+        let taken_for = self.taken_up()?.and_then(|t| t.receiver);
         match self.running()? {
-            Some(running) if self.fits(&running, receiver) => Ok(running),
+            Some(running) if self.fits(&running, receiver, taken_for.as_deref()) => Ok(running),
             _ => self.begin(),
         }
     }
 
-    fn fits(&self, running: &Conversation, receiver: Option<&str>) -> bool {
-        // in both directions, or a clock that was once far ahead would keep the conversation going until then
-        let quiet = self.now.abs_diff(running.last_at.unwrap_or(running.started_at));
-        let other = matches!((running.receiver.as_deref(), receiver), (Some(told), Some(next)) if told != next);
-        quiet <= PAUSE_MS.unsigned_abs() && !other
+    /// `taken_for` is the provider the person agreed to when they took up a topic.
+    fn fits(&self, running: &Conversation, receiver: Option<&str>, taken_for: Option<&str>) -> bool {
+        let other = |told: Option<&str>| matches!((told, receiver), (Some(told), Some(next)) if told != next);
+        self.goes_on(running) && !other(running.receiver.as_deref()) && !other(taken_for)
+    }
+
+    /// Ends the conversation that goes on when it has been quiet for too long, for when the app is opened: only then is the
+    /// run after it due, and no topic is taken up any more.
+    pub fn end_idle(&mut self) -> Result<()> {
+        match self.running()? {
+            Some(running) if !self.goes_on(&running) => self.end(),
+            _ => Ok(()),
+        }
     }
 
     /// Begins a conversation, as when the person asks for a new one. The one that went on until now ends.
@@ -59,6 +68,7 @@ impl<'a> Writer<'a> {
     /// in which nothing was said, or nothing is left, goes.
     pub fn end(&mut self) -> Result<()> {
         let Some(running) = self.running()? else { return Ok(()) };
+        self.let_go()?;
         match running.last_at {
             Some(at) => {
                 self.conn.execute("UPDATE conversation SET ended_at = ?2 WHERE id = ?1", params![running.id, at])?;
@@ -119,7 +129,7 @@ impl<'a> Writer<'a> {
             ":local": content.local,
             ":marks": marks,
         })?;
-        let sql = "UPDATE conversation SET ended_at = iif(ended_at IS NULL, NULL, ?2), processed = 'open', revision = revision + 1 WHERE id = ?1";
+        let sql = "UPDATE conversation SET ended_at = iif(ended_at IS NULL, NULL, ?2), processed = 'open', attempts = 0, revision = revision + 1 WHERE id = ?1";
         self.conn.prepare_cached(sql)?.execute(params![conversation.id, self.now])?;
         self.conn.prepare_cached("UPDATE topic SET last_active_at = ?2 WHERE id = ?1")?.execute(params![conversation.topic, self.now])?;
         self.message(&id)

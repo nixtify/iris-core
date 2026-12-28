@@ -469,6 +469,33 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
 - A model reads a question only once it has a complete answer, and none of a line with a `local` answer. This holds for
   everything that sends kept messages, also the run after a conversation.
 
+**Addendum (2026-12-28, package J6a3, the part without FFI).** How topics come about and are taken up again. Nothing in the
+app calls it yet.
+
+- **The run after a conversation** (`History::conclude_due`, `iris-agent::digest`) is one request. The model answers with one
+  tool call and has no other tool, so it cannot do or remember anything. At most as many conversations as the caller says, the
+  oldest first. Three unusable answers and the conversation is given up until something new is said in it (`attempts`); no
+  network, no credit or a cancelled request counts for nothing and ends the round. If something was deleted, added or moved
+  while the model wrote, its answer is dropped and it is asked again.
+- **Who reads what.** A run reads only conversations held with its own provider, so what stayed on the device never leaves it.
+  A topic exists for a provider only if it was talked about with that one and with no other (`Reader::may_know`). In a topic
+  others know too, a run sums up the conversation and neither sees nor changes the topic. Of an answer of the phone the model
+  gets to know the action, never the text (`iris-agent::stored`).
+- **A topic the person chose stays.** A run only picks one for a conversation without a topic. A conversation the person moves
+  is due again, so that the summary of the topic it comes to learns of it. If a topic has lost its summary because something
+  was deleted, the run makes a new one from the summaries of its conversations.
+- **Taking a topic up** (`Writer::take_up`, table `taken_up`). When the person does it, a new conversation begins in the topic
+  if something was said in the one that goes on; what was said before stays where it is. When the model does it, the
+  conversation moves there with the question that led to it. It holds until the conversation ends, also across a restart.
+  `take_back` puts the conversation back; if nothing was said in it yet, the one before goes on.
+- **What the model then reads** (`Reader::recall`, `iris-agent::recall`): the topic's summary, that of its last conversation and
+  its last messages, at most 12 and at most 4,000 tokens together. The summaries are marked as such. They count as `informed` as
+  soon as one answer of the model in the topic was. If the topic was talked about with other providers
+  (`Reader::receivers`), the app asks the person first, and it goes only to the provider they agreed to.
+- **Until a run was there**, or when it was given up, a conversation goes by its first words (`Reader::first_words`).
+- Still open: calling the run in the background, consent, the tools `history.topics` and `history.open`, and
+  summing up the older part of a conversation that no longer fits.
+
 ### 9. Tools for notes (D1) and task lists (D2)
 
 Names and risk only; schemas come with the packages. Every action id is `<module>.<verb>` (`modules.rs`, `parse`), so

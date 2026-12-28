@@ -4,11 +4,11 @@ use super::*;
 
 impl Fixture {
     /// The person says something; the place of it.
-    fn asks(&self, conversation: &str, text: &str) -> i64 {
+    pub(super) fn asks(&self, conversation: &str, text: &str) -> i64 {
         self.say(conversation, text).place
     }
 
-    fn answers(&self, conversation: &str, to: i64, content: Content) -> Message {
+    pub(super) fn answers(&self, conversation: &str, to: i64, content: Content) -> Message {
         self.write(|w| w.add(conversation, &Content { answers: Some(to), ..content })).unwrap()
     }
 
