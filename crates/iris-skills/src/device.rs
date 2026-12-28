@@ -197,8 +197,8 @@ fn id(action: &DeviceAction) -> &'static str {
 /// Whether the words in the place of a name can be one.
 fn names_someone(cx: &Cx) -> bool {
     cx.slots.get("someone").is_none_or(|words| {
-        let not = cx.list("not_to");
-        words.into_iter().all(|i| !not.contains(&cx.utt.tokens[i].norm))
+        let (not, endings) = (cx.list("not_to"), cx.list("not_to_endings"));
+        words.into_iter().map(|i| &cx.utt.tokens[i].norm).all(|word| !not.contains(word) && !endings.iter().any(|e| word.ends_with(e.as_str())))
     })
 }
 

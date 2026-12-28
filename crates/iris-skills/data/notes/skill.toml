@@ -3,7 +3,6 @@ priority = 12
 
 [[intent]]
 id = "add"
-open_end = true
 acts = ["note_add"]
 
 [[intent]]

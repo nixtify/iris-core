@@ -35,3 +35,27 @@
 <! cannot write
 > Tell me that joke again
 <! cannot write
+
+## "Notiz" is nobody to write to
+> Schreib Notiz dass ich Milch brauche
+<! Nachrichten an Kontakte
+
+## "Memo" is nobody to write to
+> Schreib Memo dass ich Milch brauche
+<! Nachrichten an Kontakte
+
+## "Einkaufszettel" is nobody to write to
+> Schreib Einkaufszettel dass ich Milch brauche
+<! Nachrichten an Kontakte
+
+## "Erinnerung" is nobody to write to
+> Schreib Erinnerung dass ich Milch brauche
+<! Nachrichten an Kontakte
+
+## "Sprachnotiz" is nobody to write to
+> Schreib Sprachnotiz dass ich Milch brauche
+<! Nachrichten an Kontakte
+
+## "Tagebuch" is nobody to write to
+> Schreib Tagebuch dass ich Milch brauche
+<! Nachrichten an Kontakte

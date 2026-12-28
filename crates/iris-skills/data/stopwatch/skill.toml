@@ -4,12 +4,15 @@ priority = 26
 
 [[intent]]
 id = "start"
+closed = true
 
 [[intent]]
 id = "stop"
+closed = true
 
 [[intent]]
 id = "reset"
+closed = true
 
 [[intent]]
 id = "read"

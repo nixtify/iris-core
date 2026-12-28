@@ -50,8 +50,8 @@ impl Engine {
             let words = Utterance::new(&part.iter().map(|t| t.orig.as_str()).collect::<Vec<_>>().join(" "), lang);
             lang.negation.request.0.is_match(&words.norm).then(|| self.intent_of(&words, lang, classifier_too)).flatten()
         };
-        let open_end = |(skill, name): &(usize, String)| self.skills[*skill].manifest.intents.iter().any(|i| i.id == *name && i.open_end);
-        asked(&utt.tokens[..at], true).is_some_and(|first| !open_end(&first)) && asked(&utt.tokens[at..], false).is_some()
+        let closed = |(skill, name): &(usize, String)| self.skills[*skill].manifest.intents.iter().any(|i| i.id == *name && i.closed);
+        asked(&utt.tokens[..at], true).is_some_and(|first| closed(&first)) && asked(&utt.tokens[at..], false).is_some()
     }
 
     /// "Setz Eier auf die Liste, erinnere mich um 9 an Oma" where the first has to ask which list: the second is done, and

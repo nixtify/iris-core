@@ -3,6 +3,7 @@ priority = 15
 
 [[intent]]
 id = "put"
+closed = true
 
 # "Brot von der Einkaufsliste": the end of "Lösch Milch und …"; alone it is asked about
 [[intent]]
@@ -19,6 +20,7 @@ ends = ["put"]
 
 [[intent]]
 id = "add"
+closed = true
 # its patterns also fit answers to other questions
 interrupts = false
 acts = ["list_add"]
@@ -44,10 +46,12 @@ interrupts = false
 
 [[intent]]
 id = "remove"
+closed = true
 acts = ["list_remove"]
 
 [[intent]]
 id = "check"
+closed = true
 acts = ["list_check"]
 
 # "Hafermilch statt Milch": also an answer to another question

@@ -60,7 +60,9 @@ query = '(?i)^.*?\bnach\s+(?P<m>.+)$'
 
 [words]
 # in the place of a name these are none: "Schreib mir auf dass …", "Sag Bescheid dass …"
-not_to = ["mir", "mich", "dir", "uns", "auf", "in", "im", "ins", "das", "den", "die", "der", "ein", "eine", "einen", "einfach", "bitte", "mal", "dass", "bescheid", "es", "doch", "mit", "zu", "zur", "zum", "an", "für", "als", "nicht", "jetzt", "dann", "gleich", "nochmal", "kurz", "eben", "noch", "was", "etwas", "auch", "so", "nur", "ruhig", "schon", "lieber", "ich"]
+not_to = ["mir", "mich", "dir", "uns", "auf", "in", "im", "ins", "das", "den", "die", "der", "ein", "eine", "einen", "einfach", "bitte", "mal", "dass", "bescheid", "es", "doch", "mit", "zu", "zur", "zum", "an", "für", "als", "nicht", "jetzt", "dann", "gleich", "nochmal", "kurz", "eben", "noch", "was", "etwas", "auch", "so", "nur", "ruhig", "schon", "lieber", "ich", "nieder", "runter", "hin", "rein", "dazu", "fest", "notiz", "memo", "termin", "aufgabe", "eintrag", "erinnerung", "todo", "to-do"]
+# "Einkaufszettel", "Sprachnotiz", "Tagebuch": where something is written, not who it is for
+not_to_endings = ["liste", "zettel", "notiz", "notizen", "memo", "erinnerung", "buch"]
 up = ["lauter", "heller", "hoch", "höher", "rauf", "nach oben", "mehr"]
 down = ["leiser", "dunkler", "runter", "niedriger", "nach unten", "weniger"]
 max = ["maximal", "maximum", "max", "ganz laut", "ganz hell", "voll", "ganz hoch", "auf voll"]

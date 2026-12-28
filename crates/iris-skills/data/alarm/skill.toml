@@ -7,6 +7,7 @@ corrections = true
 
 [[intent]]
 id = "set"
+closed = true
 acts = ["alarm_set"]
 
 [[intent]]

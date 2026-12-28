@@ -232,3 +232,16 @@
 ## a comma in a list is none of that
 > Setz Eier, Milch und Brot auf die Einkaufsliste
 = count item 3
+
+## what stands behind a comma is what a reminder is about, and is not carried out
+> Stell einen Timer auf 10 Minuten
+> Erinnere mich morgen, lösch alle Timer
+= count timer 1
+> Erinnere mich um 8 an Oma, stopp den Timer
+= count timer 1
+
+## the same for something for a list in a reminder
+> Erinnere mich in 10 Minuten, setz Milch auf die Einkaufsliste
+= count item 0
+= count reminder 1
+
