@@ -191,7 +191,8 @@ fn set(cx: &mut Cx) -> Reply {
     let before: Option<TimeExpr> = serde_json::from_value(cx.state["without_day"].clone()).ok();
     let waits_for_day = before.is_some();
     let day_unknown = match found.unclear {
-        Some(Unclear::Day) => true,
+        Some(Unclear::Day) if found.times.is_empty() => true,
+        Some(Unclear::Day) => return unclear(cx, Unclear::Times),
         Some(why) => return unclear(cx, why),
         None => false,
     };

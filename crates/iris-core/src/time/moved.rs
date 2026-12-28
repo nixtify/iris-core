@@ -15,6 +15,8 @@ impl Scanner<'_> {
         if self.word(i, &w.moved_to) && !(i > 0 && (self.num(i - 1).is_some() || w.units.seconds(self.t[i - 1]).is_some())) {
             // "auf 7, nicht auf 8", "auf 7 statt auf 8": the time to set was said before
             let said = (0..i).any(|at| self.used[at] && self.word(at, &w.moved_to));
+            // "to 6 and to 7": two alarms, and only one can be meant
+            self.heard.unclear |= said && i > 0 && self.word(i - 1, &w.and_words) && self.hour_at(i + 1).is_some();
             if said || (i > 0 && self.word(i - 1, &w.repeat.not)) {
                 return None;
             }
