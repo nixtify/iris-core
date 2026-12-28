@@ -125,8 +125,8 @@ pub(super) fn deleted(conn: &Connection, table: Table, id: &str) -> Result<bool>
     Ok(newest.unwrap_or(false))
 }
 
-/// The name of a row that is gone, from the line of its deletion.
-pub(super) fn last_name(conn: &Connection, table: Table, id: &str) -> Result<Option<String>> {
+/// A row that is gone as it was when it was deleted for the last time.
+pub(super) fn last_row(conn: &Connection, table: Table, id: &str) -> Result<Option<Row>> {
     let deleted: Option<String> = conn
         .prepare_cached(
             "SELECT before FROM journal WHERE table_name = ?1 AND row_id = ?2 AND before IS NOT NULL AND after IS NULL
@@ -134,6 +134,10 @@ pub(super) fn last_name(conn: &Connection, table: Table, id: &str) -> Result<Opt
         )?
         .query_row([table.name(), id], |r| r.get(0))
         .optional()?;
-    let row = deleted.map(|json| serde_json::from_str(&json)).transpose()?;
-    row.map(|row| Reader::new(conn).name_of(table, &row)).transpose()
+    Ok(deleted.map(|json| serde_json::from_str(&json)).transpose()?)
+}
+
+/// The name of a row that is gone.
+pub(super) fn last_name(conn: &Connection, table: Table, id: &str) -> Result<Option<String>> {
+    last_row(conn, table, id)?.map(|row| Reader::new(conn).name_of(table, &row)).transpose()
 }

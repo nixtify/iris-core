@@ -181,6 +181,42 @@ fn brought_back_after_its_time_it_still_rings() {
     assert_eq!(f.look(|r| due(r, None, Some(berlin("2027-01-17T09:00")))).len(), 1);
 }
 
+/// An undo that was taken back itself counts again once the step is undone anew, and its id brings back the same row. What it
+/// knows of the ringing is old by then.
+#[test]
+fn brought_back_by_an_older_undo_it_does_not_ring_again() {
+    for (repeat, after) in [("", (State::Over, None)), ("daily", open("2027-01-16T10:00"))] {
+        let f = fixture();
+        let (made, id) = f.step(|e| create(e, &Content { repeat: repeat.into(), ..at_time("Müll", "2027-01-15T10:00") }));
+        let id = id.unwrap();
+        let older = f.ws.undo(&made).unwrap().by;
+        f.ws.undo(&older).unwrap();
+        f.rings(&id);
+        f.ws.undo(&made).unwrap();
+        assert_eq!(f.all(), []);
+        f.ws.undo(&older).unwrap();
+        assert_eq!(f.next(&id), after, "{repeat}");
+    }
+}
+
+/// The same when the step had first put it off and then deleted it.
+#[test]
+fn a_deletion_with_more_before_it_knows_of_the_ringing_too() {
+    let f = fixture();
+    let id = f.at("2027-01-15T10:00", "daily");
+    let (deleted, done) = f.step(|e| {
+        snooze(e, &id, berlin("2027-01-15T12:00"))?;
+        delete(e, &id)
+    });
+    done.unwrap();
+    let back = f.ws.undo(&deleted).unwrap().by;
+    assert_eq!(f.next(&id), open("2027-01-15T10:00"));
+    f.rings(&id);
+    f.ws.undo(&back).unwrap();
+    f.ws.undo(&deleted).unwrap();
+    assert_eq!(f.next(&id), open("2027-01-16T10:00"));
+}
+
 /// The steps of the ringing do not push out what the person can take back.
 #[test]
 fn ringing_does_not_use_up_the_undo() {

@@ -59,6 +59,11 @@ After ringing, the host calls `Workspace::rang(id, at)`. It plans the next time 
 off before it has rung rings only at the new time. One that repeats rings at both. Done is about the reminder: the item
 stays open, and one that repeats goes on.
 
+A time long past can be due at once: after an undo, after the phone was off, and for a whole list that comes back all at the
+same moment. The store sets no limit, because a reminder would be gone without a word then. How it is shown is up to the
+host: what is more than about a day late belongs into one silent notification with the old times. For one that repeats,
+`due` names the first time that was missed, not the last.
+
 ## Undo and drafts
 
 The course is no content. That a reminder has rung, or was put off, is never a conflict (`Left::write` in `replay.rs`),
@@ -66,8 +71,9 @@ and it stays when something else about the reminder is taken back. So:
 
 - **Nothing happened since:** the course is exactly as it was before the step, also when that time has passed by now.
   Then the reminder rings at once: late is better than never.
-- **It has rung or was put off since** (`gone_on`): its course stays. Only when the step had changed when it rings, it
-  is planned anew from now on.
+- **It has rung or was put off since** (`gone_on`): its course stays, also when it was deleted after that: it comes back as
+  far as it had come, whichever step brings it back. Only when it is to ring at another moment again, or
+  repeats in another way (`is_moved`), it is planned anew from now on.
 - **Its item has changed since:** what comes back follows it (`catch_up`): the due time as it is now, silent if the item was
   done after the step. A reminder made for an item that was done already goes on ringing.
 - **Its item has no due time any more:** the undo or the yes is refused, and the reminder is named (`no_due_time`).
@@ -75,8 +81,9 @@ and it stays when something else about the reminder is taken back. So:
 What an undo names (`TakenBack::changes`) leaves out the reminders that only followed: the item is there already.
 
 While a preview waits, the reminders of the workspace go on ringing: `rang` always writes there, never into the draft. What
-the step had set before the draft, and what is set in it, rings only after the yes. In a preview, a reminder stands under
-what it is about; its course is not shown, and neither is one that only goes along with something deleted.
+the step has set is among them, whether before the draft or beside it (`edit_at_once`); `DRAFTS.md`, "Reminders do not
+wait", has the rules. In a preview, a reminder stands under what it is about; one that only goes along with something
+deleted is not shown.
 
 Reminders do not count for the limit of `edit_directly`, except deleted ones whose item, list or note is not deleted too.
 They are for a certain time and cannot wait for a preview.
@@ -84,7 +91,9 @@ They are for a certain time and cannot wait for a preview.
 ## From before the workspace
 
 `reminders::import` takes the rows of `entries`. Each keeps its id and the moment it rings next, so an alarm that is
-planned stays the same one. Rows that have rung more than **30 days** ago stay behind. A second run adds nothing.
+planned stays the same one. Rows that have rung more than **30 days** ago stay behind; one that has still to ring never does, however long its time is
+over. A text of more than 500 characters is cut there without a word, the limit the app has set for typing it so far. A
+second run adds nothing.
 
 ## Not in here
 

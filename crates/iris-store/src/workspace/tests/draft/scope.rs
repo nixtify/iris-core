@@ -309,11 +309,41 @@ fn the_reminders_of_the_step_are_always_held() {
     assert_eq!(ids_by_name(&open.copy), ["zu Dose"]);
     // its item lies in another one
     assert_eq!(ids_in(&open, Table::Task).len(), 2);
+    // it stands in the workspace as well, and the yes changes nothing about it
+    assert_eq!(f.column(Table::Reminder, "zu Dose", "task_id"), "Dose");
     let diff = open.diff().unwrap();
-    assert_eq!((diff.rows.len(), &diff.rows[0].path[..]), (1, &["Einkauf".into(), "Aldi".into(), "Milch".into(), "Dose".into()][..]));
+    assert_eq!((diff.rows.len(), diff.done.len(), &diff.done[0].path[..]), (0, 1, &["Einkauf".into(), "Aldi".into(), "Milch".into(), "Dose".into()][..]));
     f.freeze_draft(&draft.id).unwrap();
     f.commit_draft(&draft.id, 1).unwrap();
     assert_eq!(f.column(Table::Reminder, "zu Dose", "state"), "open");
+}
+
+/// A reminder that is set at once may be about something the draft does not hold. Only the workspace has it then.
+#[test]
+fn a_reminder_set_at_once_may_lie_outside_the_part() {
+    let f = large();
+    let start = picture(&f);
+    let step = begin_step(&f);
+    let (draft, open) = begin(&f, &step, Scope::Folder("Schule".into()));
+    f.edit_at_once(&step, |e| reminder(e, "draußen", json!({"task_id": "Dose"}))).unwrap();
+    f.edit_at_once(&step, |e| reminder(e, "drin", json!({"note_id": "Brüche"}))).unwrap();
+    f.edit_at_once(&step, |e| e.update(Table::Reminder, "draußen", row(json!({"title": "Dose!"})))).unwrap();
+    assert_eq!(fault(open.read(|r| r.get(Table::Reminder, "draußen"))), DraftFault::Scope);
+    assert_eq!(ids_by_name(&f), ["draußen", "drin"]);
+    // both in one go cannot be: the draft would not know of the change to its own
+    let both = f.edit_at_once(&step, |e| {
+        e.update(Table::Reminder, "drin", row(json!({"title": "x"})))?;
+        e.update(Table::Reminder, "draußen", row(json!({"title": "x"})))
+    });
+    assert_eq!(fault(both), DraftFault::Scope);
+    let diff = f.open_draft(&draft.id).unwrap().diff().unwrap();
+    assert_eq!((diff.rows.len(), diff.done.iter().map(|change| change.title.as_str()).collect::<BTreeSet<_>>()), (0, BTreeSet::from(["Dose!", "drin"])));
+    f.freeze_draft(&draft.id).unwrap();
+    f.commit_draft(&draft.id, 1).unwrap();
+    let column = |id, column| f.column(Table::Reminder, id, column);
+    assert_eq!((column("draußen", "task_id"), column("draußen", "title"), column("drin", "note_id")), ("Dose".into(), "Dose!".into(), "Brüche".into()));
+    f.undo(&step).unwrap();
+    assert_eq!(picture(&f), start);
 }
 
 fn ids_by_name(ws: &Workspace) -> Vec<String> {
