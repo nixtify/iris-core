@@ -111,6 +111,11 @@ pub(super) fn run(store: &Workspace, json: &str) -> Answer {
         // a draft has a file of its own
         Query::Draft { draft } => draft::diff(store, &draft),
         Query::DraftText { draft, object, id } => draft::text(store, &draft, &object, &id),
+        query @ Query::About {} => {
+            let mut about = store.try_read(|r| read(r, query)).map_err(refused)?;
+            about["draft"] = draft::state(store)?;
+            Ok(about)
+        }
         query => store.try_read(|r| read(r, query)).map_err(refused),
     }
 }

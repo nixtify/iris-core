@@ -18,6 +18,8 @@ pub const DRAFT: &str = "entry.draft";
 pub struct DraftRef {
     pub id: String,
     pub revision: i64,
+    /// The step the whole change becomes with a yes, for the host's undo of exactly this one.
+    pub step: String,
 }
 
 /// A finished draft, as the user is asked about it. None of it comes from the model.

@@ -505,7 +505,7 @@ that everything is changed at once, and the tools that only make sense in a draf
 ```json
 {"id": "mwm4pb40", "action": "entry.draft", "risk": "delete", "asked": true, "opened_at": 1795006800000,
  "args": {"counts": {"note": {"moved": 5, "removed": 1}}, "deleted": ["Alte Liste"], "done": ["timer.set"]},
- "draft": {"id": "…", "revision": 1}, "spoken": "5 Notizen verschoben, 1 Notiz gelöscht: Alte Liste",
+ "draft": {"id": "…", "revision": 1, "step": "…"}, "spoken": "5 Notizen verschoben, 1 Notiz gelöscht: Alte Liste",
  "yes_text": "Ja, 1 Notiz löschen"}
 ```
 
@@ -513,6 +513,9 @@ that everything is changed at once, and the tools that only make sense in a draf
   each), all counted in the draft and nothing taken from the model. `done` names what the same turn has carried out already.
   `risk` is `delete` when text of the user goes, also when a note is only emptied, else `act`. The entry in `done` of a yes
   or no has the same `risk`.
+- **While it is built** the host shows its notes and lists as they were, with a hint: `{"get":"about"}` answers `draft`
+  (`building`, `waiting` or null), and the workspace listener hears `["draft"]` whenever that changes. `step` in the question
+  is what `Workspace.undo` takes back after a yes, however many requests came after it.
 - **The yes** is the tick, or words as for any question: with `delete` they must name the deletion. It never expires, but words
   count only while the question is what Iris `asked` last. Exactly the `revision` shown is carried out. The result is
   `{"ok": true, "draft": "kept"}`, and the whole turn is what `entry.undo` takes back next.
