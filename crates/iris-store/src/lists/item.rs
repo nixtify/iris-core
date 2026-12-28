@@ -70,6 +70,11 @@ pub fn get(r: &Reader, id: &str) -> Result<Item> {
     Err(Refusal::not_found("id", id).into())
 }
 
+/// The ids of the subtasks of an item and of theirs, each after the one it belongs to.
+pub fn below(r: &Reader, id: &str) -> Result<Vec<String>> {
+    tree::below(r, id)
+}
+
 /// Adds an item behind the others at `target` and returns its id. A subtask opens the items above it again.
 pub fn create(e: &mut Edit, target: Target, content: &Content) -> Result<String> {
     let spot = target.spot(e, None)?;

@@ -1,5 +1,6 @@
 # What the app shows when the model does not answer any more. There are no sentences about tags without the online AI.
 [messages]
 renamed = "The tag is called “{title}” now."
+colored = "The tag “{title}” has another colour."
 merged = "The tags are one now: “{title}”."
 removed = "Deleted tags: {title}."

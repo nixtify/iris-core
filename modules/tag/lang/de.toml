@@ -1,6 +1,6 @@
 [tools]
 "tag.list" = "Die Schlagworte von Notizen und Listen zeigen und wie viele Notizen und Einträge sie tragen, höchstens 50."
-"tag.rename" = "Ein Schlagwort überall umbenennen oder mit einem anderen zusammenführen."
+"tag.rename" = "Ein Schlagwort überall umbenennen, färben oder mit einem anderen zusammenführen."
 "tag.delete" = "Schlagworte überall entfernen. Iris fragt vorher nach. Notizen und Einträge bleiben."
 
 [args]

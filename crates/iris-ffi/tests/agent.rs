@@ -34,17 +34,18 @@ fn in_local_mode_nothing_goes_online() {
 #[test]
 fn a_shopping_sentence_becomes_list_entries_not_a_reminder() {
     let (core, fake) = setup(vec![
-        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch", "Eier"]}))])),
+        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": [{"title": "Milch"}, {"title": "Eier"}]}))])),
         (200, text("Milch und Eier stehen auf der Einkaufsliste.")),
     ]);
+    let ws = with_lists(&core, &[]);
     let r = turn(&core, "ai_first", true, "Setz Milch und Eier auf die Einkaufsliste");
     assert_eq!(r["kind"], "answer", "{r}");
     assert_eq!(r["done"][0]["id"], "list.add");
     assert_eq!(r["replies"].as_array().unwrap().len(), 1, "the skill's reply goes to the app, with its card");
     let w = fake.0.lock().unwrap();
-    let items: Vec<&str> = w.entries.iter().filter(|e| e["kind"] == "LIST_ITEM").map(|e| e["title"].as_str().unwrap()).collect();
-    assert_eq!(items, ["Milch", "Eier"]);
-    assert!(w.entries.iter().all(|e| e["kind"] != "REMINDER"));
+    let titles: Vec<String> = items(&ws).into_iter().map(|(_, _, title)| title).collect();
+    assert_eq!(titles, ["Milch", "Eier"]);
+    assert!(w.entries.is_empty(), "no reminder, and no second copy of the list");
     // the model was offered the tools and told what came of the call
     assert_eq!(w.requests[0]["tool_choice"], "auto");
     assert!(w.requests[1]["messages"].as_array().unwrap().iter().any(|m| m["role"] == "tool"));
@@ -54,9 +55,10 @@ fn a_shopping_sentence_becomes_list_entries_not_a_reminder() {
 #[test]
 fn only_what_worked_has_a_reply() {
     let (core, _fake) = setup(vec![
-        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch"]})), ("timer_cancel", json!({}))])),
+        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": [{"title": "Milch"}]})), ("timer_cancel", json!({}))])),
         (200, text("Milch steht drauf, ein Timer läuft nicht.")),
     ]);
+    with_lists(&core, &[]);
     let r = turn(&core, "ai_first", true, "Setz Milch auf die Einkaufsliste und stopp den Timer");
     let done: Vec<_> = r["done"].as_array().unwrap().iter().map(|a| (a["id"].as_str().unwrap(), a["result"]["ok"].as_bool().unwrap())).collect();
     assert_eq!(done, [("list.add", true), ("timer.cancel", false)], "{r}");
@@ -150,7 +152,7 @@ fn a_request_the_app_got_wrong_is_refused() {
 #[test]
 fn a_streamed_answer_is_shown_while_the_model_writes_it() {
     let (core, fake) = setup(vec![
-        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": ["Milch"]}))])),
+        (200, calls(&[("list_add", json!({"list": "Einkauf", "items": [{"title": "Milch"}]}))])),
         (200, text("Milch steht auf der Einkaufsliste.")),
     ]);
     fake.0.lock().unwrap().sse = true;

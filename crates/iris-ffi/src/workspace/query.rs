@@ -1,11 +1,16 @@
 //! What the screens read.
 
+mod list;
+
 use super::answer::{refused, request, Answer};
 use iris_store::notes::{self, folder, Folder, Note, Sort, SortBy};
 use iris_store::search::Piece;
 use iris_store::tags;
 use iris_store::workspace::Reader;
-use iris_store::{refusal, Workspace};
+use iris_store::refusal::Refusal;
+use iris_store::{lists, refusal, Workspace};
+use jiff::tz::TimeZone;
+use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -30,7 +35,50 @@ enum Query {
     Note { id: String },
     Search { text: String },
     Tags { notes: Vec<String> },
+    Lists { here: Here },
+    List { id: String, here: Here },
+    SearchItems { text: String, here: Here },
     About {},
+}
+
+/// When and where the person is: what is overdue depends on it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Here {
+    now: i64,
+    zone: String,
+}
+
+impl Here {
+    fn read(&self) -> refusal::Result<(Timestamp, TimeZone)> {
+        let invalid = |field: &str| Refusal::Invalid { field: field.into(), fault: None };
+        let now = Timestamp::from_millisecond(self.now).map_err(|_| invalid("now"))?;
+        Ok((now, TimeZone::get(&self.zone).map_err(|_| invalid("zone"))?))
+    }
+}
+
+/// [`lists::SortBy`] by its name.
+#[derive(Deserialize, Default, Clone, Copy)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ListOrder {
+    #[default]
+    Manual,
+    Due,
+    Priority,
+    Title,
+    Created,
+}
+
+impl ListOrder {
+    pub fn by(self) -> lists::SortBy {
+        match self {
+            ListOrder::Manual => lists::SortBy::Manual,
+            ListOrder::Due => lists::SortBy::Due,
+            ListOrder::Priority => lists::SortBy::Priority,
+            ListOrder::Title => lists::SortBy::Title,
+            ListOrder::Created => lists::SortBy::Created,
+        }
+    }
 }
 
 /// [`SortBy`] by its name.
@@ -83,7 +131,6 @@ fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
         }
         Query::Search { text } => {
             let hits = notes::hits(r, &text)?;
-            let pieces = |pieces: &[Piece]| pieces.iter().map(|p| json!({"text": p.text, "hit": p.hit})).collect::<Vec<_>>();
             let shown: Vec<Value> = hits.first.iter().map(|hit| json!({"note": note_json(&hit.row), "path": hit.path, "title": pieces(&hit.title), "found": pieces(&hit.found)})).collect();
             json!({"hits": shown, "total": hits.total, "left_out": hits.left_out})
         }
@@ -91,8 +138,15 @@ fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
             let used: Vec<Value> = tags::usage_among(r, &notes)?.iter().map(|(tag, notes)| json!({"name": tag.name, "color": tag.color, "notes": notes})).collect();
             json!({"tags": used})
         }
+        Query::Lists { here } => list::overview(r, here.read()?)?,
+        Query::List { id, here } => list::one(r, &id, here.read()?)?,
+        Query::SearchItems { text, here } => list::search(r, &text, here.read()?)?,
         Query::About {} => json!({"inbox": notes::known_inbox(r)?, "sqlite": iris_store::sqlite_version()}),
     })
+}
+
+fn pieces(pieces: &[Piece]) -> Vec<Value> {
+    pieces.iter().map(|p| json!({"text": p.text, "hit": p.hit})).collect()
 }
 
 fn path(r: &Reader, folder: Option<&str>) -> refusal::Result<Vec<Value>> {

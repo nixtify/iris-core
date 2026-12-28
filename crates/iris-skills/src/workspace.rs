@@ -42,6 +42,12 @@ impl No {
         self
     }
 
+    /// The same about one of several: `items[14]` makes the field `due_date` to `items[14].due_date`.
+    pub fn within(self, place: &str) -> Self {
+        let at = format!("{place}.{}", self.data["at"].as_str().unwrap_or_default());
+        self.about(&at)
+    }
+
     /// The answer to the user is short: a tool's refusal is for the model, and offline little can be refused.
     pub fn reply(self, cx: &Cx) -> Reply {
         let key = if self.code == "unavailable" { "action_unavailable" } else { "action_failed" };
@@ -100,7 +106,7 @@ fn no(error: refusal::Error) -> No {
         Refusal::NameTaken { name, .. } | Refusal::Cycle { name, .. } => data["name"] = json!(name),
         Refusal::NotEmpty { name, content, .. } => {
             data["name"] = json!(name);
-            for (table, key) in [(Table::Folder, "folders"), (Table::Note, "notes")] {
+            for (table, key) in [(Table::Folder, "folders"), (Table::Note, "notes"), (Table::Section, "sections"), (Table::Task, "items")] {
                 if let Some(count) = content.get(&table) {
                     data[key] = json!(count);
                 }
