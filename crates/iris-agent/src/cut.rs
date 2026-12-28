@@ -258,8 +258,9 @@ pub(crate) fn split(text: &str, room: usize) -> Option<(&str, &str)> {
         !(before.ends_with(number) && after.starts_with(number)) && !names()
     };
     let word = |at: &usize| text[*at..].starts_with(char::is_whitespace) && !text[..*at].trim().is_empty();
-    let places = || (1..=end).rev().filter(|at| text.is_char_boundary(*at)).filter(apart);
-    let at = places().find(word).or_else(|| places().next()).unwrap_or(end);
+    let places = || (1..=end).rev().filter(|at| text.is_char_boundary(*at));
+    // the cheap question first: `apart` reads the words around a place, which without any space are the whole text
+    let at = places().filter(word).find(apart).or_else(|| places().find(apart)).unwrap_or(end);
     Some((text[..at].trim_end(), text[at..].trim_start()))
 }
 

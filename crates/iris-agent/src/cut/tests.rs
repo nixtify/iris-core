@@ -264,3 +264,15 @@ fn a_short_name_is_not_taken_apart() {
     let names = "Li Wu ".repeat(40);
     assert!(split(&names, 60).is_some_and(|(begin, rest)| !begin.is_empty() && !rest.is_empty()));
 }
+
+/// A pasted key, a long address or Chinese has no space to end at. Looking for one must not take longer with every letter.
+#[test]
+fn a_long_text_without_a_space_is_cut_at_once() {
+    for piece in ["aGVsbG8=", "汉字汉字"] {
+        let text = piece.repeat(20_000);
+        let started = std::time::Instant::now();
+        let (begin, rest) = split(&text, 12_000).unwrap();
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "{:?}", started.elapsed());
+        assert!(!begin.is_empty() && !rest.is_empty() && begin.len() + rest.len() == text.len());
+    }
+}
