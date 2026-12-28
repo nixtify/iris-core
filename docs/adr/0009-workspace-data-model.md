@@ -468,6 +468,7 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   never reach the core otherwise. The question is written first, so a crash loses the answer at most.
 - A model reads a question only once it has a complete answer, and none of a line with a `local` answer. This holds for
   everything that sends kept messages, also the run after a conversation.
+- What the person said into a running turn has `answers` set to that turn's question and is read with it.
 
 **Addendum (2026-12-28, package J6a3, the part without FFI).** How topics come about and are taken up again. Nothing in the
 app calls it yet.

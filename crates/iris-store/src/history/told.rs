@@ -6,9 +6,11 @@ use rusqlite::{params, OptionalExtension};
 
 /// A message of the person counts from when it is answered: only then is it known whether the line stays on the phone.
 /// So one that was never answered, because the answer failed or the app died, is read by nobody, and neither is one
-/// with an answer that is `local`. An answer goes with what it answers, and one that answers nothing is not read.
+/// with an answer that is `local`. An answer goes with what it answers, and one that answers nothing is not read. What
+/// the person said into the work on a question ([`Content::answers`](super::Content::answers) of their message) goes
+/// with that question.
 const TOLD: &str = "SELECT m.* FROM message AS m JOIN message AS asked
-    ON asked.place = iif(m.role = 'user', m.place, m.answers) AND asked.role = 'user'
+    ON asked.place = iif(m.role = 'user', coalesce(m.answers, m.place), m.answers) AND asked.role = 'user'
     WHERE m.conversation_id = ?1 AND m.place < ?2 AND (m.role = 'user' OR (m.role = 'assistant' AND m.state = 'complete'))
     AND EXISTS (SELECT 1 FROM message WHERE answers = asked.place AND role = 'assistant' AND state = 'complete')
     AND NOT EXISTS (SELECT 1 FROM message WHERE answers = asked.place AND local)
