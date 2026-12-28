@@ -342,3 +342,8 @@
 > Set a pasta timer for 10 minutes
 > Make the pasta timer shorter to 3 minutes
 = timer "Pasta" 600s
+
+## Pausiere den Timer für einen Moment is a pause now
+> Stell einen Nudeltimer auf 10 Minuten
+> Pausiere den Timer für einen Moment
+<! nicht zu einem späteren

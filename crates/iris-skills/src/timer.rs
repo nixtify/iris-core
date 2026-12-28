@@ -174,6 +174,8 @@ fn stands(timer: &Entry) -> bool {
 fn later(cx: &Cx) -> bool {
     let mut names = vec![false; cx.utt.len()];
     cx.store.all(Some(EntryKind::Timer)).iter().for_each(|timer| denied::mark_phrase(cx.utt, &timer.title, &mut names));
+    // "pause the timer for a moment" names no time
+    cx.list("asides").iter().for_each(|aside| denied::mark_phrase(cx.utt, aside, &mut names));
     denied::later(cx, &names)
 }
 
