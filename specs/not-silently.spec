@@ -269,3 +269,76 @@
 > Beende den kürzesten Timer
 < beenden
 = count timer 2
+
+## auf 3 Minuten names a new length, however it is said
+> Stell einen Nudeltimer auf 10 Minuten
+> Kürz den Nudeltimer auf 3 Minuten
+= timer "Nudel" 600s
+> Reduzier den Nudeltimer auf 3 Minuten
+= timer "Nudel" 600s
+> Kannst du den Timer auf 3 Minuten verkürzen
+= timer "Nudel" 600s
+> Mach den Timer kürzer auf 3 Minuten
+= timer "Nudel" 600s
+> Verlängere den Nudeltimer auf 20 Minuten
+= timer "Nudel" 600s
+= count timer 1
+
+## Verlängere den Timer Hose kürzen
+> Stell einen Timer namens Hose kürzen auf 10 Minuten
+> Verlängere den Timer Hose kürzen um 3 Minuten
+< verlängert
+> Stopp den Timer Hose kürzen
+= count timer 0
+
+## Timer Kürzen 5 Minuten is a new one
+> Stell einen Nudeltimer auf 10 Minuten
+> Timer Kürzen 5 Minuten
+= count timer 2
+= timer "Nudel" 600s
+> Timer Hose kürzen 5 Minuten
+= count timer 3
+
+## Kannst du einen Timer für Haare kürzen stellen
+> Stell einen Nudeltimer auf 10 Minuten
+> Kannst du einen Timer für Haare kürzen auf 5 Minuten stellen
+= count timer 2
+= timer "Nudel" 600s
+
+## Stell einen Timer für Ändern
+> Stell einen Timer auf 5 Minuten für Ändern
+= count timer 1
+
+## Stopp den Timer Ändern, when only another one runs
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp den Timer Ändern
+= count timer 1
+
+## Timer verkürzen, the verb last or with um
+> Stell einen Nudeltimer auf 10 Minuten
+> Timer um 3 Minuten verkürzen
+< noch 7 Minuten
+> Timer verkürzen um 3 Minuten
+< noch 4 Minuten
+
+## Stopp den Timer, der muss kürzer sein
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp den Timer, der muss kürzer sein
+<! verlängern
+
+## für splits nothing off
+> Setz Milch auf die Einkaufsliste
+> Stell einen Nudeltimer auf 10 Minuten
+> Stopp alle Timer, das Essen ist für 7 Uhr
+= count timer 0
+
+## Extend the shorter haircut timer
+@lang en
+> Set a timer for 10 minutes for shorter haircut
+> Extend the shorter haircut timer by 3 minutes
+< extended
+## Shorten to 3 minutes
+@lang en
+> Set a pasta timer for 10 minutes
+> Make the pasta timer shorter to 3 minutes
+= timer "Pasta" 600s

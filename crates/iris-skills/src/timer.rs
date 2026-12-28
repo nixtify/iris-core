@@ -104,14 +104,14 @@ impl Skill for Timer {
             "go_on" => sequence::all_running(cx).iter().any(stands).then(|| not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "keep" => Some(Reply::done(cx.msg(if running(cx).is_empty() { "none" } else { "kept" }, &[]))),
             "cancel" | "cancel.which" | "pause" | "resume" | "restart" if later(cx) => Some(Reply::failed(cx.lang.messages.get("not_later", &[]))),
+            // "Stopp den Timer Hose kürzen" and a timer that is called "Ändern"
+            "change" | "extend" if says(cx, "stops") && scan_duration(&cx.utt.norms(), cx.lang).is_none() => self.handle("cancel", cx),
             "pause" | "resume" | "extend" | "restart" => Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, intent, false))),
             "control.which" => {
                 let action = cx.state["action"].as_str().unwrap_or("pause").to_string();
                 Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, &action, true)))
             }
             "one.confirm" => spoken::answered(cx),
-            // a timer that is called "Ändern"
-            "change" if says(cx, "ends") => self.handle("cancel", cx),
             // the network takes "Verkürz ihn" for the end of the timer: without a word that ends it, it does not
             "cancel" if says(cx, "alters") && !says(cx, "ends") => self.handle(if says(cx, "rewrites") { "change" } else { "extend" }, cx),
             "change" => Some(Reply::failed(cx.msg("no_change", &[]))),
@@ -121,9 +121,20 @@ impl Skill for Timer {
     }
 }
 
-/// Whether the sentence has what the language's expression of that name describes.
+/// Whether the sentence has what the language's expression of that name describes, outside the names of the timers:
+/// "Verlängere den Timer Hose kürzen" shortens nothing.
 fn says(cx: &Cx, what: &str) -> bool {
-    cx.expr(what).is_some_and(|re| re.is_match(&cx.utt.norm))
+    let mut names = vec![false; cx.utt.len()];
+    cx.store.all(Some(EntryKind::Timer)).iter().filter_map(|timer| label(cx, timer)).for_each(|name| denied::mark_phrase(cx.utt, &name, &mut names));
+    let words: Vec<&str> = cx.utt.norms().into_iter().zip(names).filter_map(|(word, named)| (!named).then_some(word)).collect();
+    cx.expr(what).is_some_and(|re| re.is_match(&words.join(" ")))
+}
+
+/// "auf 3 Minuten", "to 3 minutes": a new length, and not how much to add or take away.
+fn new_length(cx: &Cx) -> bool {
+    let words = cx.utt.norms();
+    let first = scan_duration(&words, cx.lang).and_then(|(_, used)| used.iter().position(|used| *used));
+    first.is_some_and(|at| at > 0 && cx.list("new_length").iter().any(|word| word == words[at - 1]))
 }
 
 /// Whether the sentence without its duration is `what`, as the language's expression of that name describes it.
@@ -387,6 +398,9 @@ fn control(cx: &mut Cx, action: &str, answering: bool) -> Reply {
     }
     if let Some(reply) = denied::exception(cx, &[]) {
         return reply;
+    }
+    if action == "extend" && new_length(cx) {
+        return Reply::failed(cx.msg("no_change", &[]));
     }
     // said with the request, or with the answer to "which one?"
     let extra = if action == "extend" { change_by(cx).or(cx.state["seconds"].as_i64()) } else { None };

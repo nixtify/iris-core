@@ -104,7 +104,10 @@ fn rest(cx: &Cx, leave_out: &[bool], phrase: &[bool]) -> Vec<String> {
     let norms = cx.utt.norms();
     let mut used = scan_duration(&norms, cx.lang).map_or_else(|| vec![false; norms.len()], |(_, used)| used);
     used.iter_mut().zip(asides(cx, &norms)).for_each(|(used, aside)| *used |= aside);
-    let command = |word: &str| ["noise", "commands", "sequence", "all"].iter().any(|list| cx.list(list).iter().any(|w| w == word));
+    // "Stopp den Timer Ändern" ends one of that name, "Verkürz ihn" has no name in it
+    let ending = cx.expr("stops").is_some_and(|re| re.is_match(&cx.utt.norm));
+    let lists = ["noise", "commands", "sequence", "all", "change"];
+    let command = |word: &str| lists.iter().filter(|list| !(ending && **list == "change")).any(|list| cx.list(list).iter().any(|w| w == word));
     let names = names_despite_command(cx);
     let mut left = Vec::new();
     // a number is one only behind the word for the thing or behind a name: "Timer 2", but not "um 5"

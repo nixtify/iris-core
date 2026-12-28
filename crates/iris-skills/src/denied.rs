@@ -35,7 +35,7 @@ pub(crate) fn later(cx: &Cx, named: &[bool]) -> bool {
     let is = |word: &str, list: &[String]| list.iter().any(|x| x == word);
     let ends = |i: usize| {
         let next = words.get(i + 1).copied().unwrap_or_default();
-        cx.utt.tokens[i].sep || cx.utt.tokens[i].stop || is(next, &lang.dialog.joiners) || is(next, &lang.time.unknown.purpose)
+        cx.utt.tokens[i].sep || cx.utt.tokens[i].stop || is(next, &lang.dialog.joiners) || lang.negation.content.0.is_match(next)
     };
     let clauses = parts(0..words.len(), ends);
     let asking = clauses.iter().position(|clause| lang.negation.request.0.is_match(&words[clause.clone()].join(" ")));
