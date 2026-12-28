@@ -52,14 +52,14 @@ fn lies_beside_the_workspace_with_the_same_settings() {
     let pragma = |name: &str| inner.conn.pragma_query_value(None, name, |r| r.get::<_, i64>(0)).unwrap();
     // full, on, on, in memory
     let settings = ["synchronous", "foreign_keys", "secure_delete", "temp_store", "user_version"].map(pragma);
-    assert_eq!(settings, [2, 1, 1, 2, 2]);
+    assert_eq!(settings, [2, 1, 1, 2, 3]);
     assert_eq!(inner.conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
 }
 
 /// With what its last user left in the write-ahead log, too: moving that into the file would be a change.
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
-    for version in [3, -1] {
+    for version in [4, -1] {
         let f = fixture();
         let id = f.begin();
         f.say(&id, "Hallo");
@@ -73,7 +73,7 @@ fn leaves_a_file_of_an_unknown_version_alone() {
         let before = files();
         assert!(!before[1].is_empty());
         match History::open(dir.path()).err() {
-            Some(Error::UnknownVersion { found, known: 2 }) => assert_eq!(found, version),
+            Some(Error::UnknownVersion { found, known: 3 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
         assert!(files() == before, "version {version}");
@@ -150,4 +150,33 @@ fn several_can_create_the_file_at_once() {
     // each ended the one before, in which nothing was said
     assert_eq!(history.read(|r| r.conversations(None)).unwrap().len(), 1);
     assert!(history.read(|r| r.running()).unwrap().is_some());
+}
+
+/// A file as version 2 left it, with a conversation that goes on and one that was summed up.
+#[test]
+fn a_file_of_version_2_keeps_its_conversations() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = Connection::open(dir.path().join(FILE)).unwrap();
+    old.execute_batch(include_str!("../schema_v1.sql")).unwrap();
+    old.execute_batch(include_str!("../schema_v2.sql")).unwrap();
+    old.execute_batch(
+        "INSERT INTO topic(id, title, summary, last_active_at) VALUES ('t', 'Matheklausur', 'Übt Brüche', 1);
+         INSERT INTO conversation(id, topic_id, started_at, ended_at, summary, receiver, processed) VALUES ('c', 't', 1, 1, 'Brüche', 'venice', 'done');
+         INSERT INTO conversation(id, started_at) VALUES ('d', 2);
+         INSERT INTO message(id, conversation_id, seq, at, role, source, text, shown, state) VALUES ('m', 'c', 1, 1, 'user', 'person', 'Brüche üben', 1, 'complete');
+         INSERT INTO message(id, conversation_id, seq, at, role, source, text, shown, state) VALUES ('n', 'd', 1, 2, 'user', 'person', 'Hallo', 1, 'complete');
+         PRAGMA user_version = 2;",
+    )
+    .unwrap();
+    drop(old);
+    let history = History::open(dir.path()).unwrap().with_clock(|| 3);
+    let texts = history.read(|r| r.page(Scope::Everything, true, None, 9)).unwrap().messages.into_iter().map(|m| m.content.text);
+    assert!(texts.eq(["Brüche üben", "Hallo"]));
+    assert_eq!(history.read(|r| r.taken_up()).unwrap(), None);
+    let taken = history.write(|w| w.take_up_asked("d", "t", "venice")).unwrap();
+    assert_eq!((taken.conversation.as_str(), taken.topic.title.as_deref()), ("d", Some("Matheklausur")));
+    history.write(|w| w.take_back()).unwrap();
+    assert_eq!(history.read(|r| r.conversation("d")).unwrap().topic, None);
+    drop(history);
+    assert_sound(&Connection::open(dir.path().join(FILE)).unwrap());
 }

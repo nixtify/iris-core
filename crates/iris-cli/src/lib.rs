@@ -47,6 +47,7 @@
 
 mod desktop;
 pub mod eval;
+pub mod lists;
 pub mod notes;
 
 use iris_core::{AlarmApp, AlarmRequest, AlarmState, Capability, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, LevelChange, MemoryStore, Notice, NowPlaying, Reply, ReplyKind};
@@ -352,10 +353,10 @@ pub fn run_spec(source: &str) -> (usize, Vec<Failure>) {
                 }
                 "item" => match quoted(value) {
                     Some((title, list)) => {
-                        let n = session.store.all(None).len();
-                        let mut entry = Entry::new(format!("seed-{n}"), EntryKind::ListItem, title, host.now_ms, &host.zone);
-                        entry.collection = list.to_string();
-                        session.store.put(entry);
+                        // the clock of the workspace is that of the phone, so the phone must not be held meanwhile
+                        drop(host);
+                        session.puts(&title, list);
+                        continue;
                     }
                     None => fail(format!("bad @item {value:?}")),
                 },
@@ -429,7 +430,6 @@ fn kind_of(word: &str) -> Option<EntryKind> {
     match word {
         "reminder" => Some(EntryKind::Reminder),
         "timer" => Some(EntryKind::Timer),
-        "item" => Some(EntryKind::ListItem),
         _ => None,
     }
 }
@@ -490,17 +490,22 @@ fn verify(check: &str, session: &Session, last: Option<&Reply>) -> Result<(), St
             if kind == "note" {
                 return notes::check_count(&session.workspace, n.trim());
             }
+            if kind == "item" {
+                return lists::check_count(&session.workspace, n.trim());
+            }
             let kind = kind_of(kind).ok_or(format!("unknown kind {kind:?}"))?;
             let have = session.store.all(Some(kind)).iter().filter(|e| e.pending).count();
-            let have = if let Some((_, list)) = n.split_once(" list=") { session.store.all(Some(kind)).iter().filter(|e| e.pending && e.collection == list).count() } else { have };
-            let n = n.split(' ').next().unwrap_or(n);
             (have.to_string() == n).then_some(()).ok_or(format!("expected {n} {kind:?}, found {have}: {}", everything()))
         }
         "note" => {
             let (title, rest) = quoted(rest).ok_or("a title in quotes is needed")?;
             notes::check(&session.workspace, &title, rest)
         }
-        "reminder" | "timer" | "item" => {
+        "item" => {
+            let (title, rest) = quoted(rest).ok_or("a title in quotes is needed")?;
+            lists::check(&session.workspace, &title, rest)
+        }
+        "reminder" | "timer" => {
             let kind = kind_of(word).unwrap();
             let (title, rest) = quoted(rest).ok_or("a title in quotes is needed")?;
             let found: Vec<Entry> = session.store.all(Some(kind)).into_iter().filter(|e| e.title == title).collect();
@@ -508,9 +513,7 @@ fn verify(check: &str, session: &Session, last: Option<&Reply>) -> Result<(), St
                 return Err(format!("no {word} titled {title:?}; stored: {}", everything()));
             }
             for part in rest.split_whitespace() {
-                let ok = if let Some(list) = part.strip_prefix("list=") {
-                    found.iter().any(|e| e.collection == list)
-                } else if part == "done" || part == "open" {
+                let ok = if part == "done" || part == "open" {
                     found.iter().any(|e| e.pending == (part == "open"))
                 } else if let Some(code) = part.strip_prefix("repeat=") {
                     found.iter().any(|e| e.repeat == code)

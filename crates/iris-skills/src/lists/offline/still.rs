@@ -1,7 +1,7 @@
 //! Sentences that name an entry and ask for no change of it: a question whether it is done, a wish for more of it.
 
 use super::names::named_in;
-use super::{named, show, spoken};
+use super::{show, spoken, All};
 use crate::denied;
 use iris_core::{Cx, Entry, Reply};
 
@@ -13,9 +13,9 @@ pub(super) fn asks(cx: &Cx) -> bool {
 }
 
 /// The list such a question is about. `None` when it names neither a list nor an entry: then it is for another skill.
-pub(super) fn told(cx: &mut Cx) -> Option<Reply> {
-    let list = named(cx).or_else(|| named_in(cx, None, &cx.utt.norms()).first().map(|e| e.collection.clone()))?;
-    Some(show(cx, Some(list)))
+pub(super) fn told(all: &All, cx: &mut Cx) -> Option<Reply> {
+    let list = all.named(cx).or_else(|| named_in(all, None, &cx.utt.norms()).first().map(|e| e.collection.clone()))?;
+    Some(show(all, cx, Some(list)))
 }
 
 /// "Die Milch ist leer", "Kauf Milch", "Ich mag Milch": the network takes any word about an entry for ticking it off. Only

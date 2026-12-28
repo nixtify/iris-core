@@ -144,7 +144,7 @@ mod tests {
         let load = load_tool(&rest, "en").unwrap().function();
         assert_eq!(load["function"]["name"], "load_module");
         let description = load["function"]["description"].as_str().unwrap();
-        assert!(description.contains("weather (show, forecast, hourly)") && description.contains("list (add,"), "{description}");
+        assert!(description.contains("weather (show, forecast, hourly)") && description.contains("list (lists,"), "{description}");
         assert!(load_tool(&[], "de").is_none());
     }
 

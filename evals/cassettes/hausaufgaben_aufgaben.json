@@ -29,7 +29,7 @@
           },
           {
             "role": "user",
-            "content": "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für Stunden, die nicht ausfallen."
+            "content": "Trag mir die Hausaufgaben für morgen in Tasks.org ein, aber nur für Stunden, die nicht ausfallen."
           }
         ]
       },
@@ -90,7 +90,7 @@
           },
           {
             "role": "user",
-            "content": "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für Stunden, die nicht ausfallen."
+            "content": "Trag mir die Hausaufgaben für morgen in Tasks.org ein, aber nur für Stunden, die nicht ausfallen."
           },
           {
             "role": "assistant",
@@ -183,7 +183,7 @@
           },
           {
             "role": "user",
-            "content": "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für Stunden, die nicht ausfallen."
+            "content": "Trag mir die Hausaufgaben für morgen in Tasks.org ein, aber nur für Stunden, die nicht ausfallen."
           },
           {
             "role": "assistant",

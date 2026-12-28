@@ -58,8 +58,26 @@ impl Writer<'_> {
         }
     }
 
-    /// Moves a conversation to a topic, or out of any. The topic it leaves loses what the model made with it.
+    /// Moves a conversation to a new topic with this title, which the person gave.
+    pub fn file_in_new(&mut self, conversation: &str, title: &str) -> Result<String> {
+        let topic = self.new_topic()?;
+        self.rename_topic(&topic, title)?;
+        self.file(conversation, Some(&topic))?;
+        Ok(topic)
+    }
+
+    /// The person moves a conversation to a topic, or takes it out of any; then it stays without one. The topic it leaves loses what the model made with it, and the run
+    /// after the conversation is due again to tell the other one. When a topic was taken up, it is so no longer.
     pub fn file(&mut self, conversation: &str, topic: Option<&str>) -> Result<()> {
+        let taken_out = topic.is_none() && self.conversation(conversation)?.topic.is_some();
+        self.move_to(conversation, topic)?;
+        let sql = "UPDATE conversation SET unfiled = iif(?2 IS NOT NULL, 0, unfiled OR ?3) WHERE id = ?1";
+        self.conn.execute(sql, params![conversation, topic, taken_out])?;
+        Ok(())
+    }
+
+    /// [`Self::file`] without saying anything about what the person wants.
+    pub(super) fn move_to(&mut self, conversation: &str, topic: Option<&str>) -> Result<()> {
         let before = self.conversation(conversation)?;
         if before.topic.as_deref() == topic {
             return Ok(());
@@ -67,7 +85,11 @@ impl Writer<'_> {
         if let Some(topic) = topic {
             self.topic(topic)?;
         }
-        self.conn.execute("UPDATE conversation SET topic_id = ?2, revision = revision + 1 WHERE id = ?1", params![conversation, topic])?;
+        // the summary of the topic it comes to does not know of it yet
+        let sql = "UPDATE conversation SET topic_id = ?2, revision = revision + 1,
+            processed = iif(?2 IS NOT NULL AND processed = 'done', 'open', processed) WHERE id = ?1";
+        self.conn.execute(sql, params![conversation, topic])?;
+        self.conn.execute("DELETE FROM taken_up WHERE conversation_id = ?1", [conversation])?;
         self.left(&before)?;
         self.refresh_activity(topic)
     }
@@ -81,7 +103,7 @@ impl Writer<'_> {
             return Err(Error::Changed(seen.id.clone()));
         }
         if let Some(topic) = &digest.topic {
-            self.file(&seen.id, Some(topic.id))?;
+            self.move_to(&seen.id, Some(topic.id))?;
             self.conn.execute("UPDATE topic SET summary = ?2 WHERE id = ?1", [topic.id, topic.summary])?;
             if let Some(title) = repair_name(topic.title, MAX_TITLE) {
                 self.conn.execute("UPDATE topic SET title = ?2 WHERE id = ?1 AND named_by_user = 0", [topic.id, &title])?;
@@ -97,7 +119,7 @@ impl Writer<'_> {
     }
 
     fn set_processed(&self, conversation: &str, processed: Processed) -> Result<()> {
-        self.conn.execute("UPDATE conversation SET processed = ?2 WHERE id = ?1", params![conversation, processed])?;
+        self.conn.execute("UPDATE conversation SET processed = ?2, attempts = 0 WHERE id = ?1", params![conversation, processed])?;
         Ok(())
     }
 

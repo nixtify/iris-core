@@ -281,5 +281,5 @@ fn a_rename_and_what_is_wrong_with_a_call_read_the_same_in_a_draft() {
 #[test]
 fn only_changes_of_the_workspace_have_a_preview() {
     let with: Vec<&str> = registry().all().iter().filter(|a| a.preview).map(|a| a.id.as_str()).collect();
-    assert_eq!(with, ["note.rewrite", "note.merge", "note.delete", "note.delete_folder", "tag.delete"]);
+    assert_eq!(with, ["list.delete", "list.delete_section", "list.delete_items", "note.rewrite", "note.merge", "note.delete", "note.delete_folder", "tag.delete"]);
 }

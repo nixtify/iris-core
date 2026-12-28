@@ -14,7 +14,7 @@ id = "tag.rename"
 risk = "act"
 exec = "skill:tags"
 need = ["workspace"]
-args = [{ name = "tag", kind = "line", required = true, max = 40 }, { name = "name", kind = "line", required = true, max = 40 }, { name = "merge", kind = "bool" }]
+args = [{ name = "tag", kind = "line", required = true, max = 40 }, { name = "name", kind = "line", max = 40 }, { name = "color", kind = "enum", values = ["none", "red", "orange", "yellow", "green", "teal", "sky", "blue", "purple", "pink"] }, { name = "merge", kind = "bool" }]
 
 [[action]]
 id = "tag.delete"

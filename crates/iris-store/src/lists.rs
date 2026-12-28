@@ -27,16 +27,17 @@ mod target;
 mod tree;
 
 pub use content::{Content, Due, DueTime};
+pub use due::is_overdue;
 pub use import::import;
 pub use item::Item;
 pub use list::List;
 pub use listing::{contents, Line, Listing};
 pub use overview::{overview, Overview};
 pub use place::Place;
-pub use search::{hits, search};
+pub use search::{hits, hits_tagged, search, tagged};
 pub use section::Section;
 pub use sort::{Sort, SortBy};
-pub use target::Target;
+pub use target::{section_of, Target};
 
 #[cfg(test)]
 mod tests;

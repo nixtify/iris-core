@@ -7,6 +7,7 @@ mod common;
 use common::studio::*;
 use common::*;
 use iris_ffi::{IrisCore, Workspace};
+use iris_store::lists::{item, list, section, Content, Sort as ListSort, Target};
 use iris_store::workspace::DraftState;
 use serde_json::{json, Value};
 
@@ -25,6 +26,8 @@ fn a_call_that_is_refused_begins_no_draft() {
         ("note_rewrite", json!({"id": "n999", "text": "Neu"})),
         ("note_merge", json!({"ids": ["n999"], "into": "n998"})),
         ("note_delete_folder", json!({"folder": "Gibtsnicht"})),
+        ("list_delete", json!({"list": "Gibtsnicht"})),
+        ("list_delete_items", json!({"list": "Gibtsnicht"})),
     ];
     for call in refused {
         let s = studio();
@@ -145,4 +148,38 @@ fn a_no_while_another_request_runs_does_not_bring_the_question_back() {
     let r = say(&s.core, "Öffne Karten", &[]);
     no.lock().unwrap().take().unwrap().join().unwrap();
     assert_eq!((&r["open"], s.state()), (&json!([]), None), "{r}");
+}
+
+#[test]
+fn what_goes_from_the_lists_goes_into_the_draft_too() {
+    let s = studio();
+    s.by_hand(|e| {
+        for (name, titles) in [("Einkauf", &["Milch", "Brot"][..]), ("Urlaub", &["Zelt"][..])] {
+            let id = list::create(e, name, "", ListSort::default())?;
+            section::create(e, &id, "Später")?;
+            titles.iter().try_for_each(|title| item::create(e, Target::AboveSections(&id), &Content { title: title.to_string(), ..Content::default() }).map(drop))?;
+        }
+        Ok(())
+    });
+    let before = items(&s.ws);
+    s.fake.replies(vec![
+        calls(&[("list_delete_items", json!({"list": "Einkauf"})), ("list_delete_section", json!({"list": "Einkauf", "section": "Später"})), ("list_delete", json!({"list": "Urlaub"}))]),
+        text("Soll ich?"),
+    ]);
+    let r = say(&s.core, "Räum die Listen auf", &[]);
+    assert_eq!(items(&s.ws), before, "nothing is gone before the yes: {r}");
+    let asked = open(&s.core);
+    assert_eq!((asked.len(), &r["open"][0]["risk"]), (1, &json!("delete")), "{r}");
+    assert_eq!(s.state(), Some(DraftState::Previewing), "{r}");
+    yes(&s.core);
+    assert_eq!((items(&s.ws), s.state()), (Vec::new(), None));
+}
+
+#[test]
+fn deleting_no_items_is_not_worth_a_draft() {
+    let s = studio();
+    s.by_hand(|e| list::create(e, "Einkauf", "", ListSort::default()).map(drop));
+    s.fake.replies(vec![calls(&[("list_delete_items", json!({"list": "Einkauf"}))]), text("Da ist nichts.")]);
+    let r = say(&s.core, "Leer die Einkaufsliste", &[]);
+    assert_eq!((&r["open"], s.state(), &r["done"][0]["result"]["deleted"]), (&json!([]), None, &json!(0)), "{r}");
 }

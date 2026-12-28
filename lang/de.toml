@@ -53,7 +53,7 @@ moved_by = ["um"]           # um eine Stunde
 half = ["halb"]
 half_means = "before"     # halb fünf = 4:30
 quarter_past = ["viertel nach"]
-quarter_to = ["viertel vor", "dreiviertel"]
+quarter_to = ["viertel vor", "dreiviertel", "drei viertel"]
 past = ["nach"]
 to = ["vor"]
 am = []
@@ -64,7 +64,7 @@ next_words = ["nächsten", "nächste", "nächster", "kommenden", "kommende"]
 every_words = ["jeden", "jede", "jedes", "jedem", "jeder"]
 and_half = ["1/2", "einhalb", "und ein halb", "und eine halbe"]
 half_suffix = ["einhalb"]
-after_minutes = ["an", "ans", "daran", "dass", "zu", "zum", "zur", "bitte", "für", "lang", "heute", "morgen", "übermorgen", "früh", "abends", "morgens", "nachmittags", "vormittags", "mittags", "nachts", "starten", "stellen", "ein", "auf", "los", "aus", "und", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag", "am"]
+after_minutes = ["an", "ans", "daran", "dass", "zu", "zum", "zur", "bitte", "für", "lang", "heute", "morgen", "übermorgen", "früh", "abends", "morgens", "nachmittags", "vormittags", "mittags", "nachts", "starten", "stellen", "ein", "auf", "los", "aus", "und", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag", "am", "jeden", "jede", "jedes", "täglich", "werktags", "wochentags", "oder"]
 
 [time.units]
 second = ["sekunde", "sekunden", "sek"]

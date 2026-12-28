@@ -1,8 +1,8 @@
-# Kombinationsfrage (Paket 1.2): dieselbe Auswahl wie in hausaufgaben_ausfall, aber als Aufgaben in der Aufgaben-App. So
+# Kombinationsfrage (Paket 1.2): dieselbe Auswahl wie in hausaufgaben_ausfall, aber als Aufgaben in Tasks.org, weil der Nutzer die App nennt (ohne das: hausaufgaben_liste). So
 # steht in Daten, welche Hausaufgaben das Modell für die richtigen hält, und kein Wort der Antwort muss es verraten.
 # Zwei Fallen: Deutsch fällt ganz aus. Von zwei Geschichtsstunden fällt nur die erste aus, die Hausaufgabe bleibt also.
 # Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
-title = "Hausaufgaben für morgen als Aufgaben, nur für Stunden, die nicht ausfallen"
+title = "Hausaufgaben für morgen nach Tasks.org, nur für Stunden, die nicht ausfallen"
 
 [world]
 task_lists = ["Schule", "Privat"]
@@ -62,7 +62,7 @@ subject = "Biologie"
 text = "Referat vorbereiten"
 
 [[turn]]
-say = "Schreib mir die Hausaufgaben für morgen als Aufgaben auf, aber nur für Stunden, die nicht ausfallen."
+say = "Trag mir die Hausaufgaben für morgen in Tasks.org ein, aber nur für Stunden, die nicht ausfallen."
 
 [[expect.call]]
 action = "school.homework"

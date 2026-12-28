@@ -1,8 +1,7 @@
 //! Offline, the yes to deleting notes is for the notes that were there at the question, as they were. What a sentence
-//! can show stands in specs/delete_named.spec.
+//! can show stands in specs/delete_named.spec; the same for the items of a list in list_places.rs.
 
 use iris_cli::Session;
-use iris_core::{Entry, EntryKind};
 use iris_store::notes::{self, note};
 use iris_store::workspace::{Origin, Table};
 use serde_json::json;
@@ -48,21 +47,4 @@ fn a_note_that_says_something_else_by_now_stays() {
     put(&s, "n2", "Milch");
     assert!(s.say("Ja").text.contains("nicht gefunden"));
     assert_eq!(texts(&s), ["Oma anrufen", "Milch"]);
-}
-
-#[test]
-fn an_entry_changed_after_the_question_stays() {
-    for (question, renamed) in [("Leere die Einkaufsliste", "Brot"), ("Lösch die Milch", "Haferflocken")] {
-        let mut s = session(&[]);
-        let item = |title: &str| {
-            let mut entry = Entry::new("l1".into(), EntryKind::ListItem, title, 1_795_006_800_000, "Europe/Berlin");
-            entry.collection = "Einkauf".into();
-            entry
-        };
-        s.store.put(item("Hafermilch"));
-        s.say(question);
-        s.store.put(item(renamed));
-        assert!(s.say("Ja").text.contains("auf keiner Liste gefunden"), "{question}");
-        assert_eq!(s.store.all(Some(EntryKind::ListItem)).len(), 1, "{question}");
-    }
 }

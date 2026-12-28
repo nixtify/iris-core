@@ -11,15 +11,27 @@ mod keep;
 mod spoken;
 
 use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ruled_out, unclear, Does, UNSURE};
+use crate::workspace::Access;
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, scan_whole, DayRef, HalfDay, Repeat, Resolved, Scan, TimeError, TimeExpr, TimeOfDay, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
+use iris_store::lists::list;
+use iris_store::Workspace;
 use serde_json::{json, Value};
 use keep::{save, save_all};
 use spoken::Spoken;
+use std::sync::Arc;
 
-pub struct Reminder;
+/// Reminders are entries; the workspace is only looked at for how much is open on the lists.
+#[derive(Default)]
+pub struct Reminder(Access);
+
+impl Reminder {
+    pub fn over(workspace: Arc<Workspace>) -> Self {
+        Self(Access(Some(workspace)))
+    }
+}
 
 impl Skill for Reminder {
     fn manifest(&self) -> &'static str {
@@ -76,7 +88,7 @@ impl Skill for Reminder {
                 Some(shift(cx, id, TimeExpr::default(), true))
             }
             "snooze" => not_clear(cx, Does::Write).or_else(|| snooze(cx)),
-            "today" => Some(today(cx)),
+            "today" => Some(today(&self.0, cx)),
             "list" => Some(list(cx)),
             "delete" => Some(not_clear(cx, Does::Delete).unwrap_or_else(|| delete(cx, false))),
             "delete.which" => Some(not_that_one(cx).unwrap_or_else(|| delete(cx, true))),
@@ -433,6 +445,11 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
     };
     // only a clock time ("auf 9 Uhr"): the same day as before, at the half of the day nearest the old time
     let at = same_day(&expr, &target, &cx.now).unwrap_or(resolved.at);
+    // "von 18 Uhr um eine Stunde" comes out where it was: nothing moved, so it is asked
+    if target.due_at == Some(at.as_millisecond()) {
+        cx.ask("move.time", json!({ "id": target.id }));
+        return Reply::question(cx.msg("ask_move_time", &[("title", &target.title)]));
+    }
     let resolved = Resolved { at, ..resolved };
     relocate(cx, target, resolved.at)
 }
@@ -510,12 +527,13 @@ fn snooze_by(cx: &mut Cx, secs: i64) -> Option<Reply> {
 }
 
 /// "Was muss ich heute tun?": today's reminders and how much is still open on the lists.
-fn today(cx: &mut Cx) -> Reply {
+fn today(lists: &Access, cx: &mut Cx) -> Reply {
     let tz = cx.now.time_zone().clone();
     let day = cx.now.date();
     let mut due: Vec<Entry> = open(cx).into_iter().filter(|e| e.due_at.and_then(|d| jiff::Timestamp::from_millisecond(d).ok()).is_some_and(|t| t.to_zoned(tz.clone()).date() == day)).collect();
     due.sort_by_key(|e| e.due_at);
-    let open_items = cx.store.all(Some(EntryKind::ListItem)).into_iter().filter(|e| e.pending).count();
+    // without the lists the reminders are still an answer
+    let open_items: usize = lists.read(cx, list::all).unwrap_or_default().iter().map(|list| list.open).sum();
     if due.is_empty() && open_items == 0 {
         return Reply::done(cx.msg("nothing_today", &[]));
     }
