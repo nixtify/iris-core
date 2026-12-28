@@ -80,3 +80,35 @@
 > Remind me at 6 pm to call grandma
 > Move the reminder from 6 pm to 7 pm
 < 19:00
+
+## um 6 45 jeden Tag
+> Weck mich um 6 45 jeden Tag
+< täglich um 6:45
+
+## wake me at 6 45 every day
+@lang en
+> Wake me at 6 45 every day
+< 6:45
+
+## um 7 05
+> Weck mich um 7 05
+< 7:05
+
+## sieben null fünf
+> Weck mich um sieben null fünf
+< 7:05
+
+## um drei viertel acht
+> Weck mich um drei viertel acht
+< 7:45
+
+## von 18 Uhr um eine Stunde moves nothing and says so
+> Erinnere mich um 18 Uhr an Oma
+> Verschieb die Erinnerung Oma von 18 Uhr um eine Stunde
+< Auf wann
+> um 19 Uhr
+< 19:00
+
+## a new length behind "nein"
+> Timer 5 Minuten 30 nein 40
+= timer "Timer" 340s
