@@ -4,7 +4,7 @@ mod common;
 mod spoken;
 
 use common::*;
-use iris_ffi::Interjection;
+use iris_ffi::{Interjection, Workspace};
 use serde_json::{json, Value};
 use spoken::{turn, *};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -55,9 +55,12 @@ fn a_no_read_beside_a_result_does_not_become_a_yes() {
 fn a_yes_said_into_a_turn_counts_and_one_that_was_read_does_not() {
     for by_the_user in [true, false] {
         let (core, fake) = setup_with(vec![(200, calls(&[("note_create", json!({"title": "Milch"}))])), (200, text("Notiert."))], true);
-        with_lists(&core, &[]);
-        let made = say(&core, "Notiere Milch", &[]);
-        fake.replies(vec![calls(&[("note_delete", json!({"id": made["done"][0]["result"]["id"]}))])]);
+        core.set_workspace(Workspace::over(iris_store::Workspace::in_memory().unwrap()));
+        say(&core, "Notiere Milch", &[]);
+        // the model names a note by the short id that creating it gave
+        let made = requests(&fake)[1]["messages"].as_array().unwrap().iter().find(|m| m["role"] == "tool").unwrap().clone();
+        let note = serde_json::from_str::<Value>(made["content"].as_str().unwrap()).unwrap()["id"].clone();
+        fake.replies(vec![calls(&[("note_delete", json!({"id": note}))])]);
         let asked = say(&core, "Lösch die Notiz Milch", &[]);
         assert_eq!(asked["kind"], "confirm", "{asked}");
         fake.replies(vec![calls(&[homework()]), agrees(&asked["id"], "note.delete"), text("Gut.")]);
