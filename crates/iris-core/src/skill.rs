@@ -79,6 +79,9 @@ pub struct Intent {
     /// such end: "Lösch Milch von der Einkaufsliste und …".
     #[serde(default)]
     pub completes: bool,
+    /// What it writes or searches for goes on to the end of the sentence, commas and all: a note, a reply.
+    #[serde(default)]
+    pub open_end: bool,
 }
 
 fn yes() -> bool {

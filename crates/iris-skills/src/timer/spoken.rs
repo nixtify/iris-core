@@ -78,7 +78,13 @@ pub(super) fn ask(cx: &mut Cx, timer: &Entry, action: &str, extra: Option<i64>) 
     cx.ask("one.confirm", json!({ "action": action, "seconds": extra, "id": timer.id, "title": timer.title }));
     let left = describe_duration(crate::data::left_seconds(cx, timer), cx.lang);
     let key = if label(cx, timer).is_some() { "confirm_one" } else { "confirm_unnamed" };
-    Reply::question(cx.msg(key, &[("name", &timer.title), ("left", &left)]))
+    let mut question = cx.msg(key, &[("name", &timer.title), ("left", &left)]);
+    // what a yes does, where it changes the length
+    if let Some(secs) = extra.filter(|_| action == "extend") {
+        let more = describe_duration(secs.abs(), cx.lang);
+        question = format!("{question} {}", cx.msg(if secs < 0 { "then_shorten" } else { "then_extend" }, &[("more", &more)]));
+    }
+    Reply::question(question)
 }
 
 /// The answer to that question. The yes is for the timer in it: if that one is over or has another name by now, nothing

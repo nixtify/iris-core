@@ -133,8 +133,11 @@ fn says(cx: &Cx, what: &str) -> bool {
 /// "auf 3 Minuten", "to 3 minutes": a new length, and not how much to add or take away.
 fn new_length(cx: &Cx) -> bool {
     let words = cx.utt.norms();
-    let first = scan_duration(&words, cx.lang).and_then(|(_, used)| used.iter().position(|used| *used));
-    first.is_some_and(|at| at > 0 && cx.list("new_length").iter().any(|word| word == words[at - 1]))
+    let Some(first) = scan_duration(&words, cx.lang).and_then(|(_, used)| used.iter().position(|used| *used)) else { return false };
+    // "auf noch 3 Minuten", "auf die 3 Minuten"
+    let filler = |word: &str| cx.list("before_length").iter().any(|w| w == word);
+    let lead = words[..first].iter().rev().find(|word| !filler(word));
+    lead.is_some_and(|word| cx.list("new_length").iter().any(|w| w == word))
 }
 
 /// Whether the sentence without its duration is `what`, as the language's expression of that name describes it.

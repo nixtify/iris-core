@@ -17,6 +17,7 @@ id = "dnd"
 
 [[intent]]
 id = "web_search"
+open_end = true
 
 [[intent]]
 id = "send_message"
@@ -29,6 +30,7 @@ id = "notifications"
 
 [[intent]]
 id = "reply"
+open_end = true
 
 [[intent]]
 id = "reply.pick"

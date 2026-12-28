@@ -413,22 +413,23 @@ impl Engine {
         let whole = self.grammar(utt, lang);
         // "um 7 und um 19 Uhr" is one request with two times
         let times = crate::time::scan(&utt.norms(), lang);
-        for at in 1..utt.len().saturating_sub(1) {
-            if !joiners.contains(&utt.tokens[at].norm) || (!times.times.is_empty() && times.used[at]) {
-                continue;
-            }
+        let inner = 1..utt.len().saturating_sub(1);
+        let comma = inner.clone().find(|&at| self.starts_anew(utt, at, lang));
+        let joined = inner.filter(|&at| joiners.contains(&utt.tokens[at].norm) && (times.times.is_empty() || !times.used[at]));
+        // a new request behind a comma goes first: what stands on each side of it is split again by itself
+        for (at, parted) in comma.map(|at| (at, true)).into_iter().chain(joined.map(|at| (at, false))) {
             let left: Vec<&str> = utt.tokens[..at].iter().map(|t| t.orig.as_str()).collect();
-            let right: Vec<&str> = utt.tokens[at + 1..].iter().map(|t| t.orig.as_str()).collect();
+            let right: Vec<&str> = utt.tokens[at + usize::from(!parted)..].iter().map(|t| t.orig.as_str()).collect();
             if left.len() < 2 || right.len() < 2 {
                 continue;
             }
             let (left, right) = (left.join(" "), right.join(" "));
             let Some(second) = self.intent_of(&Utterance::new(&right, lang), lang, false) else { continue };
-            if self.begins(&Utterance::new(&left, lang), &second, &whole, lang) {
+            if !parted && self.begins(&Utterance::new(&left, lang), &second, &whole, lang) {
                 continue;
             }
             let Some(first) = self.intent_of(&Utterance::new(&left, lang), lang, true) else { continue };
-            if first == second || self.completes(&utt.tokens, at, &first, lang) {
+            if !parted && (first == second || self.completes(&utt.tokens, at, &first, lang)) {
                 continue;
             }
             let _ = text;
@@ -436,6 +437,9 @@ impl Engine {
             let outer = std::mem::replace(&mut self.first_half, true);
             let a = self.answer(&left, code);
             self.first_half = outer;
+            if a.kind == ReplyKind::Question && parted {
+                return self.ask_behind(&left, &right, code);
+            }
             if a.kind == ReplyKind::Question || a.kind == ReplyKind::Unhandled {
                 self.pending = None;
                 return None;
