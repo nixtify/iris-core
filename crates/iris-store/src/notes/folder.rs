@@ -44,6 +44,13 @@ pub fn reorder(e: &mut Edit, id: &str, slot: Slot) -> Result<()> {
 /// Deletes a folder. One that holds something is refused, with the number of folders and notes at any depth, unless
 /// `with_content` says that they go too. Returns how many of each went besides the folder itself.
 pub fn delete(e: &mut Edit, id: &str, with_content: bool) -> Result<BTreeMap<Table, usize>> {
+    let content = empty(e, id, with_content)?;
+    e.delete(Table::Folder, id)?;
+    Ok(content)
+}
+
+/// Deletes what a folder holds, as [`delete`] does, and leaves the folder.
+pub fn empty(e: &mut Edit, id: &str, with_content: bool) -> Result<BTreeMap<Table, usize>> {
     let name = e.need(Table::Folder, id)?["name"].as_str().unwrap_or_default().to_string();
     let folders = below(e, id)?;
     let notes: Vec<String> = e.rows(&format!("{BELOW} SELECT note.id FROM note JOIN below ON note.folder_id = below.id"), [id], |r| r.get(0))?;
@@ -56,7 +63,7 @@ pub fn delete(e: &mut Edit, id: &str, with_content: bool) -> Result<BTreeMap<Tab
     for note in &notes {
         e.delete(Table::Note, note)?;
     }
-    for folder in folders.iter().rev() {
+    for folder in folders.iter().skip(1).rev() {
         e.delete(Table::Folder, folder)?;
     }
     Ok(content)
@@ -78,10 +85,15 @@ fn below(r: &Reader, id: &str) -> Result<Vec<String>> {
 /// siblings, so there is at most one. A missing part is named in the refusal.
 pub fn resolve(r: &Reader, path: &str) -> Result<String> {
     let mut at: Option<String> = None;
-    for name in path.split('/').map(str::trim).filter(|name| !name.is_empty()) {
+    for name in parts(path) {
         at = Some(child(r, at.as_deref(), name)?.ok_or_else(|| Refusal::not_found("path", name))?);
     }
     Ok(at.ok_or_else(|| Refusal::invalid("path"))?)
+}
+
+/// The names a path consists of. No folder has a `/` in its name.
+pub fn parts(path: &str) -> impl Iterator<Item = &str> {
+    path.split('/').map(str::trim).filter(|name| !name.is_empty())
 }
 
 /// The path that [`resolve`] would take to this folder.
@@ -116,7 +128,7 @@ pub(super) fn count_notes(r: &Reader, parent: Option<&str>) -> Result<BTreeMap<S
 }
 
 /// The folder called `name` in `parent`.
-pub(super) fn child(r: &Reader, parent: Option<&str>, name: &str) -> Result<Option<String>> {
+pub fn child(r: &Reader, parent: Option<&str>, name: &str) -> Result<Option<String>> {
     let name = fold_name(name);
     let siblings = r.rows("SELECT id, name FROM folder WHERE parent_id IS ?1", [parent], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
     Ok(siblings.into_iter().find(|(_, sibling)| fold_name(sibling) == name).map(|(id, _)| id))

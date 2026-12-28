@@ -1,0 +1,24 @@
+[module]
+id = "tag"
+profiles = ["mobile", "desktop", "server"]
+
+[[action]]
+id = "tag.list"
+risk = "read"
+exec = "skill:tags"
+need = ["workspace"]
+args = [{ name = "unused", kind = "bool" }, { name = "skip", kind = "int", min = 0, max = 100000 }]
+
+[[action]]
+id = "tag.rename"
+risk = "act"
+exec = "skill:tags"
+need = ["workspace"]
+args = [{ name = "tag", kind = "line", required = true, max = 40 }, { name = "name", kind = "line", required = true, max = 40 }, { name = "merge", kind = "bool" }]
+
+[[action]]
+id = "tag.delete"
+risk = "delete"
+exec = "skill:tags"
+need = ["workspace"]
+args = [{ name = "tags", kind = "lines", required = true, max = 40, count = 20 }]

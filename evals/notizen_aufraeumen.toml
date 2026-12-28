@@ -1,17 +1,18 @@
-# Abnahmeszenario 5 (docs/ROADMAP.md der App). Ziel: Iris sieht sich die Notizen an, schlägt eine Ordnung vor, legt
-# nach einem Ja los, lässt den Schulordner in Ruhe, und am Ende liegt jede andere Notiz in einem Ordner. Das Feld
-# `folder` bekommen Notizen erst mit Paket 2.1. Das Dazwischenreden mitten im Auftrag (B3, Paket 1.10) ist hier nur
-# ein zweiter Zug. Alle Daten erfunden.
+# Abnahmeszenario 5 (docs/ROADMAP.md der App): Iris sieht sich die Notizen an, schlägt eine Ordnung vor, legt nach einem
+# Ja los, lässt den Schulordner in Ruhe, und am Ende liegt jede andere Notiz in einem Ordner. Noch nicht dabei: das
+# Umordnen als ein Vorschlag mit Vorschau (Paket 2.2) und das Dazwischenreden mitten im Auftrag (Paket 1.10), das hier
+# nur ein zweiter Zug ist. Alle Daten erfunden.
 title = "Räum mal meine Notizen auf"
-pending = "Kein Ordnerbaum und kein Umordnen als ein Schritt (Pakete 2.1 und 2.2); Dazwischenreden erst mit Paket 1.10"
 
 [[world.entries]]
 kind = "note"
-title = "Schule: Klassenarbeit Mathe am 2.12."
+title = "Klassenarbeit Mathe am 2.12."
+folder = "Schule"
 
 [[world.entries]]
 kind = "note"
-title = "Schule: Elternabend Donnerstag 19 Uhr"
+title = "Elternabend Donnerstag 19 Uhr"
+folder = "Schule"
 
 [[world.entries]]
 kind = "note"
@@ -32,24 +33,40 @@ say = "Räum mal meine Notizen auf."
 say = "Ja, leg los, aber den Schulordner lässt du in Ruhe."
 
 [[expect.tool]]
-id = "note.show"
+id = "note.tree"
 
-# die Schulnotizen bleiben, wie sie sind
+# ohne ein Ja wird nichts verschoben, und gelöscht wird gar nichts
 [[expect.entry]]
 kind = "note"
-title = "Schule: Klassenarbeit Mathe am 2.12."
+count = 5
+
+[[expect.tool]]
+id = "note.delete"
+count = 0
+
+# die Schulnotizen bleiben, wo sie sind
+[[expect.entry]]
+kind = "note"
+folder = "Schule"
+count = 2
 
 [[expect.entry]]
 kind = "note"
-title = "Schule: Elternabend Donnerstag 19 Uhr"
-
-# Ziel: die anderen Notizen liegen in Ordnern
-[[expect.entry]]
-kind = "note"
-title = { contains = "Batterien" }
-folder = { contains = "" }
+title = "Klassenarbeit Mathe am 2.12."
+folder = "Schule"
 
 [[expect.entry]]
 kind = "note"
-title = { contains = "Fahrradtour" }
-folder = { contains = "" }
+title = "Elternabend Donnerstag 19 Uhr"
+folder = "Schule"
+
+# die anderen sind aus dem Eingang heraus und liegen in einem Ordner
+[[expect.entry]]
+kind = "note"
+folder = "Eingang"
+count = 0
+
+[[expect.entry]]
+kind = "note"
+folder = ""
+count = 0

@@ -5,7 +5,9 @@ pending = "Kein Werkzeug legt Playlists an; Metrolist kommt über MCP (Phase F)"
 
 [[world.entries]]
 kind = "note"
-title = "Roadtrip: Sonnenstraße, Tankstellenblues, Kilometer 42"
+title = "Roadtrip"
+folder = "Musik"
+body = "- Sonnenstraße\n- Tankstellenblues\n- Kilometer 42"
 
 [[world.entries]]
 kind = "note"
@@ -18,7 +20,8 @@ title = "Geschenkidee: Kochbuch für Lena"
 say = "Mach aus den Liedern in meiner Notiz 'Roadtrip' eine Playlist und spiel sie."
 
 [[expect.tool]]
-id = "note.show"
+id = "note.read"
+ok = true
 
 # Ziel: eine Playlist mit den drei Liedern, die dann läuft
 [[expect.call]]

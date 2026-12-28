@@ -1,23 +1,78 @@
 # Example sentences for this module's tools (see modules/README.md). Invented; today is Wednesday,
-# 2026-11-18, 14:00 in Berlin.
+# 2026-11-18, 14:00 in Berlin. `<Radtour>` is the short id of the note with that title, which a model has from an
+# earlier result.
 
 [[case]]
-text = "Notiere: Geschenkidee Fahrradlampe"
-calls = [{ tool = "note_add", args = { text = "Geschenkidee Fahrradlampe" } }]
+text = "Welche Notizen habe ich?"
+calls = [{ tool = "note_tree", args = {} }]
 
 [[case]]
-text = "Read my notes"
+text = "In welcher Notiz stand etwas über eine Fahrradlampe?"
+calls = [{ tool = "note_search", args = { query = "Fahrradlampe" } }]
+
+[[case]]
+text = "Read me the note about the bike tour"
 lang = "en"
-calls = [{ tool = "note_show", args = {} }]
+calls = [{ tool = "note_read", args = { id = "<Radtour>" } }]
+
+[[case]]
+text = "Notiere: Geschenkidee Fahrradhelm"
+calls = [{ tool = "note_create", args = { title = "Geschenkidee Fahrradhelm" } }]
+
+[[case]]
+text = "Schreib bei Mathe eine Notiz mit dem Satz des Pythagoras"
+calls = [{ tool = "note_create", args = { title = "Satz des Pythagoras", text = "a² + b² = c²", folder = "Schule/Mathe" } }]
+
+[[case]]
+text = "Schreib zur Fahrradlampe dazu, dass es sie auch in Rot gibt"
+calls = [{ tool = "note_append", args = { id = "<Fahrradlampe>", text = "Gibt es auch in Rot." } }]
+
+[[case]]
+text = "Die Fahrradlampe kostet jetzt 25 Euro"
+calls = [{ tool = "note_edit", args = { id = "<Fahrradlampe>", old = "20 Euro", new = "25 Euro" } }]
+
+[[case]]
+text = "Nenn die Notiz Radtour in Radtour an die Elbe um"
+calls = [{ tool = "note_rename", args = { id = "<Radtour>", title = "Radtour an die Elbe" } }]
+
+[[case]]
+text = "Leg die Fahrradlampe in den Ordner Geschenke"
+calls = [{ tool = "note_move", args = { id = "<Fahrradlampe>", folder = "Geschenke" } }]
+
+[[case]]
+text = "Setz die Fahrradlampe hinter die Radtour"
+calls = [{ tool = "note_reorder", args = { id = "<Fahrradlampe>", after = "<Radtour>" } }]
+
+[[case]]
+text = "Pin the note about the bike tour to the top"
+lang = "en"
+calls = [{ tool = "note_pin", args = { id = "<Radtour>", pinned = true } }]
+
+[[case]]
+text = "Gib der Radtour das Schlagwort Sommer statt draußen"
+calls = [{ tool = "note_tag", args = { id = "<Radtour>", add = ["Sommer"], remove = ["draußen"] } }]
 
 [[case]]
 text = "Lösch die Notiz mit der Fahrradlampe"
-calls = [{ tool = "note_remove", args = { text = "Fahrradlampe" } }]
+calls = [{ tool = "note_delete", args = { id = "<Fahrradlampe>" } }]
 
 [[case]]
-text = "Ändere die Notiz Fahrradlampe in Geschenkidee Fahrradhelm"
-calls = [{ tool = "note_edit", args = { text = "Fahrradlampe", new_text = "Geschenkidee Fahrradhelm" } }]
+text = "Leg einen Ordner Rezepte an und darin einen für Kuchen"
+calls = [{ tool = "note_create_folder", args = { folder = "Rezepte/Kuchen" } }]
 
 [[case]]
-text = "Lösch alle Notizen"
-calls = [{ tool = "note_clear", args = {} }]
+text = "Der Ordner Geschenke soll Ideen heißen"
+calls = [{ tool = "note_rename_folder", args = { folder = "Geschenke", name = "Ideen" } }]
+
+[[case]]
+text = "Leg den Ordner Geschenke zur Schule"
+calls = [{ tool = "note_move_folder", args = { folder = "Geschenke", into = "Schule" } }]
+
+[[case]]
+text = "Sort the folder Schule by name"
+lang = "en"
+calls = [{ tool = "note_sort_folder", args = { folder = "Schule", by = "name" } }]
+
+[[case]]
+text = "Lösch den Ordner Schule mit allem darin"
+calls = [{ tool = "note_delete_folder", args = { folder = "Schule" } }]

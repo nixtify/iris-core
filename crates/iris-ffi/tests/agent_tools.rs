@@ -10,9 +10,14 @@ use common::*;
 use iris_core::actions::registry;
 use iris_core::tool::{name_of, tool, Risk};
 use iris_core::{Entry, EntryKind};
+use iris_ffi::Workspace;
+use iris_store::notes::{self, folder, note, Extent, Sort};
+use iris_store::short::Ids;
+use iris_store::tags::{self, Owner};
+use iris_store::workspace::{Origin, Slot, Table};
 use serde::Deserialize;
 use serde_json::{json, Value};
-
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 struct Spec {
@@ -36,6 +41,53 @@ struct Call {
 
 fn de() -> String {
     "de".into()
+}
+
+/// The notes, folders and tags that the examples speak of.
+fn workspace() -> Arc<Workspace> {
+    let ws = Workspace::over(iris_store::Workspace::in_memory().unwrap().with_clock(|| NOW));
+    let store = ws.store();
+    let user = store.begin_step(Origin::User, None, "").unwrap();
+    let made = store.try_edit(&user, |e| {
+        let inbox = notes::inbox(e, "Eingang")?;
+        let lamp = note::create(e, Some(&inbox), "Fahrradlampe", "Kostet 20 Euro.")?;
+        let tour = note::create(e, Some(&inbox), "Radtour", "- [ ] Karte\n- [ ] Brote")?;
+        note::reorder(e, &lamp, Slot::First)?;
+        let school = folder::create(e, None, "Schule", Sort::default())?;
+        folder::create(e, Some(&school), "Mathe", Sort::default())?;
+        folder::create(e, None, "Geschenke", Sort::default())?;
+        for (note, tag) in [(&tour, "draußen"), (&tour, "Lad"), (&lamp, "Laden")] {
+            tags::add(e, Owner::Note, note, tag)?;
+        }
+        tags::create(e, "alt", "").map(drop)
+    });
+    made.unwrap();
+    store.end_step(&user).unwrap();
+    ws
+}
+
+/// Everything in it that a person sees, in a form to compare.
+fn seen(ws: &Workspace) -> String {
+    let seen = ws.store().try_read(|r| {
+        let notes: Vec<_> = notes::all(r)?.into_iter().map(|(n, text)| (n.title, text, n.folder_id, n.pinned, n.tags)).collect();
+        let tree = notes::tree(r, None, Sort::default(), Extent { depth: 9, lines: 999, skip: 0 })?;
+        Ok(format!("{notes:?} {tree:?} {:?}", tags::all(r)?))
+    });
+    seen.unwrap()
+}
+
+/// `args` with the short id of a note in the place of `<its title>`.
+fn with_ids(ws: &Workspace, args: Value) -> Value {
+    let id = |title: &str| {
+        let short = ws.store().try_read(|r| {
+            let note = notes::all(r)?.into_iter().find(|(n, _)| n.title == title).unwrap_or_else(|| panic!("no note {title}")).0;
+            Ok(Ids::of(r, Table::Note)?.short(&note.id).to_string())
+        });
+        json!(short.unwrap())
+    };
+    let title = |v: &Value| v.as_str().and_then(|s| s.strip_prefix('<')?.strip_suffix('>').map(str::to_string));
+    let Value::Object(args) = args else { panic!("arguments are an object") };
+    args.into_iter().map(|(name, v)| (name, title(&v).map_or(v, |t| id(&t)))).collect()
 }
 
 /// Every module's `specs.toml`, found on disk like the modules themselves, and the sentences without a tool.
@@ -67,7 +119,8 @@ fn request(text: &str, lang: &str) -> String {
 #[test]
 fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
     for case in spec() {
-        let wanted: Vec<(String, Value)> = case.calls.iter().map(|c| (c.tool.clone(), serde_json::to_value(&c.args).unwrap())).collect();
+        let ws = workspace();
+        let wanted: Vec<(String, Value)> = case.calls.iter().map(|c| (c.tool.clone(), with_ids(&ws, serde_json::to_value(&c.args).unwrap()))).collect();
         let pairs: Vec<(&str, Value)> = wanted.iter().map(|(t, a)| (t.as_str(), a.clone())).collect();
         let mut answers = Vec::new();
         if !pairs.is_empty() {
@@ -75,13 +128,13 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         }
         answers.push((200, text("Erledigt.")));
         let (core, fake) = setup_with(answers, true);
-        // what the examples delete is there: nobody is asked about a reminder, a note or an alarm that does not exist
+        core.set_workspace(ws);
+        // what the examples delete is there: nobody is asked about a reminder, an entry or an alarm that does not exist
         let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
         dentist.due_at = Some(NOW + 86_400_000);
-        let lamp = Entry::new("n1".into(), EntryKind::Note, "Fahrradlampe reparieren", NOW, "Europe/Berlin");
         let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
         bread.collection = "Einkauf".into();
-        fake.0.lock().unwrap().entries = [dentist, lamp, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+        fake.0.lock().unwrap().entries = [dentist, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
         fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
         let mut r: Value = serde_json::from_str(&core.agent_turn(request(&case.text, &case.lang))).unwrap();
         let mut phone_calls = Vec::new();
@@ -117,10 +170,15 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         assert_eq!(done, ids.iter().map(String::as_str).collect::<Vec<_>>(), "{}: {r}", case.text);
         for d in r["done"].as_array().unwrap() {
             assert_ne!(d["result"]["error"], "unavailable", "{}: {} is unknown to its executor", case.text, d["id"]);
-            // the core's own actions give the model data, never a sentence to repeat (notes and lists follow with their
-            // new stores, roadmap 2.1d and 2.4b)
+            // the core's own actions give the model data, never a sentence to repeat (lists follow with their new store,
+            // roadmap 2.4b)
             let exec = registry().get(d["id"].as_str().unwrap()).unwrap().exec.as_str();
-            if !matches!(exec, "host" | "skill:notes" | "skill:lists") {
+            if matches!(exec, "skill:notes" | "skill:tags") {
+                assert_eq!(d["result"]["ok"], true, "{}: {d}", case.text);
+            }
+            // the text of a note is data
+            let has_a_text = d["id"] == "note.read" || d["id"] == "note.delete";
+            if !matches!(exec, "host" | "skill:lists") && !has_a_text {
                 assert!(d["result"]["text"].is_null() && d["result"]["question"].is_null(), "{}: {d}", case.text);
             }
         }
@@ -144,12 +202,13 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
                 continue;
             }
             let (core, fake) = setup_with(Vec::new(), true);
+            let ws = workspace();
+            core.set_workspace(ws.clone());
             let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
             dentist.due_at = Some(NOW + 86_400_000);
-            let lamp = Entry::new("n1".into(), EntryKind::Note, "Fahrradlampe reparieren", NOW, "Europe/Berlin");
-        let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
-        bread.collection = "Einkauf".into();
-        fake.0.lock().unwrap().entries = [dentist, lamp, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
+            let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
+            bread.collection = "Einkauf".into();
+            fake.0.lock().unwrap().entries = [dentist, bread].iter().map(|e| serde_json::to_value(e).unwrap()).collect();
             fake.0.lock().unwrap().next_alarm = Some(NOW + 17 * 3_600_000);
             let ask = |tool: &str, args: Value| {
                 fake.replies(vec![calls(&[(tool, args)]), text("Gut."), text("Gut.")]);
@@ -166,22 +225,22 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
                 _ => {}
             }
             ask("reminder_create", json!({"title": "Oma", "date": "2026-11-19", "time": "16:00"}));
-            ask("note_add", json!({"text": "Fahrradlampe"}));
+            ask("note_create", json!({"title": "Zahnarzt fragen"}));
             for (list, items) in [("Shopping", json!(["Milk"])), ("Einkauf", json!(["Milch", "Brot", "Zahnpasta"]))] {
                 ask("list_add", json!({"list": list, "items": items}));
             }
             let there = |fake: &Fake| {
                 let mut entries = fake.0.lock().unwrap().entries.clone();
                 entries.sort_by_key(|e| e["id"].to_string());
-                entries
+                (entries, seen(&ws))
             };
             let before = there(&fake);
-            let r = ask(&call.tool, serde_json::to_value(&call.args).unwrap());
+            let r = ask(&call.tool, with_ids(&ws, serde_json::to_value(&call.args).unwrap()));
             if r["done"][0]["result"]["ok"] != true {
                 continue;
             }
             // only entries, and none of them is different: like a question, it did nothing that could be meant
-            if there(&fake) == before && matches!(action.exec.as_str(), "skill:lists" | "skill:notes" | "skill:timer") {
+            if there(&fake) == before && matches!(action.exec.as_str(), "skill:lists" | "skill:notes" | "skill:tags" | "skill:timer") {
                 continue;
             }
             tried.insert(action.id.clone());
@@ -199,7 +258,7 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
     assert_eq!(tried, changing.collect(), "an example of each action does something here");
     // spot checks: with a way back or without
     assert!(["alarm.set", "call.start", "music.control", "notification.reply", "task.create"].iter().all(|id| cannot.contains(*id)), "{cannot:?}");
-    assert!(cannot.iter().all(|id| !["list.", "note.", "timer.", "reminder."].iter().any(|own| id.starts_with(own))), "{cannot:?}");
+    assert!(cannot.iter().all(|id| !["list.", "note.", "tag.", "timer.", "reminder."].iter().any(|own| id.starts_with(own))), "{cannot:?}");
 }
 
 /// The values the registry passes on: weekdays in order, a message with single spaces.

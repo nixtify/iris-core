@@ -18,9 +18,12 @@ mod meant;
 mod notes;
 mod reminder;
 mod stopwatch;
+mod tags;
 mod timer;
+mod workspace;
 
 use iris_core::{Engine, Host, Skill, SkillError, Store, Utterance};
+use iris_store::Workspace;
 use std::sync::Arc;
 
 pub use alarm::Alarm;
@@ -32,11 +35,12 @@ pub use lists::Lists;
 pub use notes::Notes;
 pub use reminder::Reminder;
 pub use stopwatch::Stopwatch;
+pub use tags::Tags;
 pub use timer::Timer;
 
-/// Every built-in skill.
+/// Every built-in skill. Those of the core's own notes and tags have no workspace yet ([`open_workspace`]).
 pub fn all() -> Vec<Box<dyn Skill>> {
-    vec![Box::new(Reminder), Box::new(Lists), Box::new(Notes), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
+    vec![Box::new(Reminder), Box::new(Lists), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
 }
 
 /// An engine with all built-in skills registered.
@@ -46,6 +50,14 @@ pub fn engine(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Result<Engine, Skil
         engine.register(skill)?;
     }
     Ok(engine)
+}
+
+/// Gives the engine the core's own notes and tags. "Undo" reaches back to what the agent did there since `began_ms`.
+pub fn open_workspace(engine: &mut Engine, workspace: Arc<Workspace>, began_ms: i64) -> Result<(), SkillError> {
+    engine.register(Box::new(Notes::over(workspace.clone())))?;
+    engine.register(Box::new(Tags::over(workspace.clone())))?;
+    engine.set_workspace(workspace, began_ms);
+    Ok(())
 }
 
 /// How many tokens the longest of `phrases` covers at position `at` of `tokens` (indexes into `utt`).

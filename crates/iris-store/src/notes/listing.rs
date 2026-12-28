@@ -64,6 +64,10 @@ pub struct Note {
 }
 
 impl Folder {
+    pub(super) fn need(r: &Reader, id: &str) -> Result<Self> {
+        Ok(Self::select(r, "id = ?1", Some(id))?.pop().ok_or_else(|| Refusal::not_found("folder_id", id))?)
+    }
+
     /// The folders for which `condition` holds, with `id` as `?1`.
     fn select(r: &Reader, condition: &str, id: Option<&str>) -> Result<Vec<Self>> {
         let sql = format!("SELECT id, parent_id, name, sort, sort_desc, created_at, modified_at FROM folder WHERE {condition}");
@@ -134,7 +138,7 @@ pub fn get(r: &Reader, id: &str) -> Result<(Note, String)> {
 
 /// How a folder is sorted.
 pub fn sort_of(r: &Reader, folder: &str) -> Result<Sort> {
-    Ok(Folder::select(r, "id = ?1", Some(folder))?.pop().ok_or_else(|| Refusal::not_found("folder_id", folder))?.sort)
+    Ok(Folder::need(r, folder)?.sort)
 }
 
 /// The folders and notes directly in `folder` as a screen shows them, in the order of [`names`].

@@ -10,9 +10,9 @@ use jiff::civil::Date;
 use serde_json::{Map, Value};
 
 /// Fields that hold words, of a person or of another app. One that looks like a date is still only a name.
-const WORDS: [&str; 24] = [
+const WORDS: [&str; 28] = [
     "title", "text", "name", "label", "subject", "message", "question", "answer", "query", "expression", "place", "list", "calendar", "app", "contact", "artist",
-    "teacher", "room", "kind", "from", "to", "episode", "info", "short",
+    "teacher", "room", "kind", "from", "to", "episode", "info", "short", "folder", "path", "found", "tag",
 ];
 /// An object with this field names its day already (`clock.date`).
 const NAMED: &str = "weekday";

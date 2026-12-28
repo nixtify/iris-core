@@ -6,6 +6,7 @@ mod crash;
 mod draft;
 mod file;
 mod order;
+mod published;
 mod random;
 mod redo;
 mod rules;

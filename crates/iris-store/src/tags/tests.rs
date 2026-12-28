@@ -204,6 +204,44 @@ fn a_missing_row_is_named() {
 }
 
 #[test]
+fn how_many_carry_a_tag_is_counted_per_kind() {
+    let ws = workspace();
+    change(&ws, |e| {
+        add(e, Owner::Note, "Referat", "Deutsch")?;
+        add(e, Owner::Task, "Aufsatz", "Deutsch")?;
+        add(e, Owner::Task, "Vokabeln", "Deutsch")?;
+        create(e, "Alt", "")
+    });
+    let found: Vec<_> = ws.try_read(usage).unwrap().into_iter().map(|u| (u.tag.name, u.notes, u.tasks)).collect();
+    assert_eq!(found, [("Alt".to_string(), 0, 0), ("Deutsch".to_string(), 1, 2)]);
+}
+
+#[test]
+fn two_spellings_become_one_tag_and_undo_brings_both_back() {
+    let ws = workspace();
+    let (wrong, right) = change(&ws, |e| {
+        let wrong = add(e, Owner::Note, "Referat", "Schuel")?;
+        add(e, Owner::Task, "Aufsatz", "Schuel")?;
+        // this one has both already
+        add(e, Owner::Task, "Vokabeln", "Schuel")?;
+        Ok((wrong, add(e, Owner::Task, "Vokabeln", "Schule")?))
+    });
+    let before = picture(&ws);
+    let (merged, out) = step(&ws, |e| merge(e, &wrong, &right));
+    out.unwrap();
+    assert_eq!(names(ws.try_read(all).unwrap()), ["Schule"]);
+    for (owner, id) in [(Owner::Note, "Referat"), (Owner::Task, "Aufsatz"), (Owner::Task, "Vokabeln")] {
+        assert_eq!(of_owner(&ws, owner, id), ["Schule"]);
+    }
+    ws.undo(&merged).unwrap();
+    assert_eq!(picture(&ws), before);
+
+    assert_eq!(refused(&ws, |e| merge(e, &right, &right)), Refusal::invalid("into"));
+    assert_eq!(refused(&ws, |e| merge(e, &right, "weg")), Refusal::not_found("into", "weg"));
+    assert_eq!(refused(&ws, |e| merge(e, "weg", &right)), Refusal::not_found("id", "weg"));
+}
+
+#[test]
 fn tags_are_counted_among_some_notes() {
     let ws = workspace();
     let other = change(&ws, |e| {

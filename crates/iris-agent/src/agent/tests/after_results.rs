@@ -95,7 +95,7 @@ fn an_answer_is_informed_once_the_model_has_read_a_result() {
     assert!(!informed(vec![]));
     assert!(informed(vec![calls(&[read()])]));
     // a question that says only what the model wrote, and one that comes with what was read in the same reply
-    let remove = ("note_remove", json!({"text": "Milch"}));
+    let remove = ("note_delete", json!({"id": "Milch"}));
     assert!(!informed(vec![calls(std::slice::from_ref(&remove))]));
     assert!(informed(vec![calls(&[read(), remove])]));
 }
@@ -114,7 +114,7 @@ fn calls_of_one_reply_do_not_count_for_each_other() {
 fn what_brings_no_words_of_others_does_not_count() {
     let load = ("load_module", json!({"modules": ["weather"]}));
     let refused = ("timer_set", json!({"seconds": 0}));
-    let declined = ("note_remove", json!({"text": "Milch"}));
+    let declined = ("note_delete", json!({"id": "Milch"}));
     for made in [load, refused, declined] {
         let phone = Phone::default();
         let (mut agent, mut outcome) = {
@@ -124,8 +124,8 @@ fn what_brings_no_words_of_others_does_not_count() {
             let outcome = agent.start(Request { likely: &likely, ..request("Merk dir, dass ich Tee mag", &m, &actions) }, &phone);
             (agent, outcome)
         };
-        if made.0 == "note_remove" {
-            assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.remove"), "{outcome:?}");
+        if made.0 == "note_delete" {
+            assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.delete"), "{outcome:?}");
             outcome = answer(&mut agent, false, &phone);
         }
         assert!(matches!(outcome, Outcome::Answer { .. }), "{}: {outcome:?}", made.0);
@@ -135,12 +135,12 @@ fn what_brings_no_words_of_others_does_not_count() {
 
 #[test]
 fn a_yes_to_another_action_is_no_yes_to_remember() {
-    let delete = || ("note_remove", json!({"text": "Milch"}));
+    let delete = || ("note_delete", json!({"id": "Milch"}));
     // in the next reply, and in the same reply after a result was read
     for replies in [vec![calls(&[delete()]), calls(&[remember(FACT)])], vec![calls(&[read()]), calls(&[delete(), remember(FACT)])]] {
         let phone = Phone::default();
         let (mut agent, outcome) = turn(replies, &phone);
-        assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.remove"), "{outcome:?}");
+        assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.delete"), "{outcome:?}");
         assert_eq!(asked(&answer(&mut agent, true, &phone)), FACT);
         assert!(!phone.ids().contains(&"memory.remember".to_string()));
     }

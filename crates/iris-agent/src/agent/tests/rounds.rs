@@ -60,8 +60,8 @@ fn timer(seconds: u32) -> (&'static str, Value) {
     ("timer_set", json!({"seconds": seconds}))
 }
 
-fn delete_note(text: &str) -> (&'static str, Value) {
-    ("note_remove", json!({"text": text}))
+fn delete_note(id: &str) -> (&'static str, Value) {
+    ("note_delete", json!({"id": id}))
 }
 
 fn timetable() -> (&'static str, Value) {
@@ -102,9 +102,9 @@ fn lookups_next_to_each_other_run_together_and_an_action_separates_them() {
 fn everything_but_a_plain_lookup_of_the_phone_separates_a_group() {
     let load = ("load_module", json!({"modules": ["weather"]}));
     let refused = ("weather_show", json!({"date": "gestern"}));
-    let of_the_core = ("note_show", json!({}));
+    let of_the_core = ("note_tree", json!({}));
     let of_the_phone = ("flashlight_set", json!({"on": true}));
-    for (border, ran) in [(load, None), (refused, None), (of_the_core, Some("note.show")), (of_the_phone, Some("flashlight.set"))] {
+    for (border, ran) in [(load, None), (refused, None), (of_the_core, Some("note.tree")), (of_the_phone, Some("flashlight.set"))] {
         let phone = Steps::default();
         let likely = ["school".to_string()];
         let script = Script::new(vec![calls(&[timetable(), border.clone(), homework()]), text("Erledigt.")]);
@@ -204,7 +204,7 @@ fn a_no_in_the_middle_of_a_round_concerns_only_its_own_call() {
     let (m, actions) = (model(), every());
     let mut agent = new_agent(script.clone());
     let outcome = agent.start(request("Lösch die Notiz mit dem Rezept und stell einen Timer", &m, &actions), &phone);
-    assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.remove"), "{outcome:?}");
+    assert!(matches!(&outcome, Outcome::Confirm { question: Question { action: id, .. }, .. } if id == "note.delete"), "{outcome:?}");
     assert_eq!(phone.taken(), [vec!["school.timetable"]], "what stands before is done, what stands behind waits");
     assert_eq!(script.sent().len(), 1, "the model is not asked before every call has its result");
     assert!(matches!(answer(&mut agent, false, &phone), Outcome::Answer { .. }));
@@ -221,15 +221,15 @@ fn a_yes_counts_for_one_call_only() {
     let (m, actions) = (model(), every());
     let mut agent = new_agent(script.clone());
     let asked = |outcome: Outcome| match outcome {
-        Outcome::Confirm { question: Question { args, .. }, .. } => args["text"].as_str().unwrap().to_string(),
+        Outcome::Confirm { question: Question { args, .. }, .. } => args["id"].as_str().unwrap().to_string(),
         other => panic!("{other:?}"),
     };
     assert_eq!(asked(agent.start(request("Lösch die Notizen mit Milch und Brot", &m, &actions), &phone)), "Milch");
     assert_eq!(asked(answer(&mut agent, true, &phone)), "Brot");
-    assert_eq!(phone.ids(), ["note.remove"], "the second deletion waits for its own yes");
+    assert_eq!(phone.ids(), ["note.delete"], "the second deletion waits for its own yes");
     assert!(waits(&agent));
     assert!(matches!(answer(&mut agent, true, &phone), Outcome::Answer { .. }));
-    assert_eq!(phone.ids(), ["note.remove", "note.remove"]);
+    assert_eq!(phone.ids(), ["note.delete", "note.delete"]);
     assert_eq!(results(&script.sent()[1]).len(), 2);
 }
 

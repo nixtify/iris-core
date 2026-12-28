@@ -4,7 +4,8 @@ mod workspace_room;
 
 use iris_cli::Session;
 use iris_core::steps::{Refused, StepStore, TakenBack};
-use iris_core::Host;
+use iris_core::actions::Args;
+use iris_core::{Cx, Host, Reply, Skill};
 use iris_store::notes::{self, note};
 use iris_store::workspace::{Origin, State};
 use iris_store::Workspace;
@@ -94,15 +95,58 @@ fn a_step_goes_on_while_it_waits_and_not_after_it_has_ended() {
     assert_eq!(r.undo()["undone"].as_array().unwrap().len(), 2);
 }
 
+/// The first note makes the inbox. Something else is in there by the time the note is taken back.
+#[test]
+fn the_inbox_stays_when_the_first_note_goes_back() {
+    let mut r = room();
+    let step = r.step();
+    r.note(step, "Milch");
+    r.s.engine.settle(&[]);
+    r.by_hand(|e| {
+        let inbox = notes::known_inbox(e)?;
+        note::create(e, inbox.as_deref(), "von Hand", "").map(drop)
+    });
+    let undone = r.undo();
+    assert_eq!(names(&undone), [("note", "Milch", "created")]);
+    assert_eq!(r.notes(), ["von Hand"]);
+}
+
+/// The notes, but what they write is followed by an error.
+struct Broken(Arc<Workspace>);
+
+impl Skill for Broken {
+    fn manifest(&self) -> &'static str {
+        "id = \"notes\"\npriority = 1"
+    }
+
+    fn language(&self, _code: &str) -> Option<&'static str> {
+        Some("")
+    }
+
+    fn handle(&self, _intent: &str, _cx: &mut Cx) -> Option<Reply> {
+        None
+    }
+
+    fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
+        if action != "note.create" {
+            return Some(Reply::done(""));
+        }
+        let step = cx.workspace_step().ok()?;
+        self.0.try_edit(&step, |e| note::create(e, None, args.text("title").unwrap_or_default(), "")).unwrap();
+        Some(Reply::failed(""))
+    }
+}
+
 #[test]
 fn looking_leaves_no_step_and_an_error_after_writing_leaves_one() {
     let mut r = room();
+    r.s.engine.register(Box::new(Broken(r.ws.clone()))).unwrap();
     let step = r.step();
     assert_eq!(r.note(step, "kaputt")["ok"], false);
     r.s.engine.settle(&[]);
     assert_eq!(names(&r.undo()), [("note", "kaputt", "created")]);
     let asks = r.step();
-    r.act(asks, "note.show", json!({}));
+    r.act(asks, "note.tree", json!({}));
     r.s.engine.settle(&[]);
     assert!(r.ws.open_steps().unwrap().is_empty());
 }
@@ -110,8 +154,8 @@ fn looking_leaves_no_step_and_an_error_after_writing_leaves_one() {
 #[test]
 fn an_action_outside_of_a_step_ends_its_own() {
     let mut r = room();
-    let args = json!({"text": "Milch"});
-    r.s.engine.execute("note.add", args.as_object().unwrap(), "de", true);
+    let args = json!({"title": "Milch"});
+    r.s.engine.execute("note.create", args.as_object().unwrap(), "de", true);
     assert!(r.ws.open_steps().unwrap().is_empty());
     assert_eq!(r.notes(), ["Milch"]);
     assert_eq!(names(&r.undo()), [("note", "Milch", "created")]);
@@ -123,7 +167,7 @@ fn a_request_that_only_looks_does_not_come_between() {
     let waits = r.step();
     r.note(waits, "Milch");
     let looks = r.step();
-    r.act(looks, "note.show", json!({}));
+    r.act(looks, "note.tree", json!({}));
     r.s.engine.settle(&[waits]);
     let new = r.step();
     assert_eq!(r.s.engine.go_on(waits, new), waits);
@@ -159,11 +203,12 @@ fn the_changes_of_the_person_and_an_import_are_not_the_agents() {
 fn a_renamed_tag_that_is_gone_is_told_as_lost() {
     let mut r = room();
     let first = r.step();
-    r.note(first, "Brot #laden");
+    r.note(first, "Brot");
+    r.tag(first, "Brot", "laden");
     r.s.engine.settle(&[]);
     let step = r.step();
     r.note(step, "Milch");
-    r.act(step, "note.edit", json!({"text": "#laden", "new_text": "Einkauf"}));
+    r.rename_tag(step, "laden", "Einkauf");
     r.s.engine.settle(&[]);
     r.delete_tag("Einkauf");
     let undone = r.undo();
@@ -177,10 +222,11 @@ fn a_renamed_tag_that_is_gone_is_told_as_lost() {
 fn a_renamed_tag_that_is_gone_refuses_a_step_that_did_nothing_else() {
     let mut r = room();
     let first = r.step();
-    r.note(first, "Brot #laden");
+    r.note(first, "Brot");
+    r.tag(first, "Brot", "laden");
     r.s.engine.settle(&[]);
     let step = r.step();
-    r.act(step, "note.edit", json!({"text": "#laden", "new_text": "Einkauf"}));
+    r.rename_tag(step, "laden", "Einkauf");
     r.s.engine.settle(&[]);
     r.delete_tag("Einkauf");
     let refused = r.undo();
@@ -195,7 +241,7 @@ fn a_tag_that_was_only_put_on_and_is_gone_leaves_nothing_to_do() {
     r.note(first, "Brot");
     r.s.engine.settle(&[]);
     let step = r.step();
-    r.act(step, "note.edit", json!({"text": "Brot", "new_text": "laden"}));
+    r.tag(step, "Brot", "laden");
     r.s.engine.settle(&[]);
     r.delete_tag("laden");
     assert_eq!(r.undo(), json!({"ok": true, "undone": [], "changed": false}));
@@ -279,8 +325,8 @@ fn a_busy_workspace_loses_no_step() {
 fn without_a_workspace_there_is_no_step_in_it() {
     let now: Zoned = "2026-11-18T14:00[Europe/Berlin]".parse().unwrap();
     let mut s = Session::new(now.timestamp().as_millisecond(), "Europe/Berlin", "de");
-    let ws = Arc::new(Workspace::in_memory().unwrap());
-    s.engine.register(Box::new(Notes(ws.clone()))).unwrap();
+    let ws = s.workspace.clone();
+    s.engine = iris_skills::engine(s.host.clone(), s.store.clone()).unwrap();
     let mut r = Room { s, ws };
     let step = r.step();
     assert_eq!(r.note(step, "Milch"), json!({"ok": false, "error": "unavailable"}));

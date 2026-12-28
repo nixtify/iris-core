@@ -33,7 +33,7 @@ fn contents(body: &Value) -> Vec<&str> {
 
 #[test]
 fn no_name_is_in_the_body_except_in_results_of_plain_modules() {
-    let replies = vec![calls(&[("note_show", json!({})), ("calendar_show", json!({}))]), text("[Kontakt 1] kommt am Freitag.")];
+    let replies = vec![calls(&[("note_tree", json!({})), ("calendar_show", json!({}))]), text("[Kontakt 1] kommt am Freitag.")];
     let script = Script::new(replies);
     let (m, actions, privacy, history) = (model(), every(), privacy(), history());
     let request = Request { privacy: Some(&privacy), memory: "Anna ist die Schwester.", history: &history, ..request("Wann kommt Anna Müller nach Musterstadt?", &m, &actions) };
@@ -60,7 +60,7 @@ fn no_name_is_in_the_body_except_in_results_of_plain_modules() {
 #[test]
 fn without_privacy_the_body_is_as_before() {
     let body = |privacy: Option<&Privacy>| {
-        let script = Script::new(vec![calls(&[("note_show", json!({}))]), text("Ja.")]);
+        let script = Script::new(vec![calls(&[("note_tree", json!({}))]), text("Ja.")]);
         let (m, actions, history) = (model(), every(), history());
         let _ = new_agent(script.clone()).start(Request { privacy, memory: "Anna", history: &history, ..request("Anna?", &m, &actions) }, &Named::default());
         script.sent()
@@ -81,7 +81,7 @@ fn without_privacy_the_body_is_as_before() {
 #[test]
 fn an_action_gets_the_name_and_a_made_up_placeholder_is_refused() {
     let replies = vec![
-        calls(&[("note_add", json!({"text": "Geschenk für [Kontakt 1]"})), ("note_add", json!({"text": "Geschenk für [Kontakt 2]"}))]),
+        calls(&[("note_create", json!({"title": "Geschenk für [Kontakt 1]"})), ("note_create", json!({"title": "Geschenk für [Kontakt 2]"}))]),
         text("Notiert für [Kontakt 1]."),
     ];
     let script = Script::new(replies);
@@ -89,7 +89,7 @@ fn an_action_gets_the_name_and_a_made_up_placeholder_is_refused() {
     let (m, actions, privacy) = (model(), every(), privacy());
     let outcome = new_agent(script.clone()).start(Request { privacy: Some(&privacy), ..request("Notiz: Geschenk für Anna", &m, &actions) }, &phone);
     assert!(matches!(outcome, Outcome::Answer { ref text, .. } if text == "Notiert für Anna."), "{outcome:?}");
-    let notes: Vec<Value> = phone.0.lock().unwrap().iter().map(|c| c.args["text"].clone()).collect();
+    let notes: Vec<Value> = phone.0.lock().unwrap().iter().map(|c| c.args["title"].clone()).collect();
     assert_eq!(notes, ["Geschenk für Anna"]);
     let second = &script.sent()[1];
     assert_eq!(*contents(second).last().unwrap(), json!({"ok": false, "error": "unknown_placeholder"}).to_string());

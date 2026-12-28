@@ -1,5 +1,5 @@
-//! Which note or list entry a tool call means, for the calls that delete: exactly one, or what the model can choose
-//! from. A note has no short `id` as a reminder does: two with the same text are the same to the user, so either will do.
+//! Which list entry a tool call means, for the calls that delete: exactly one, or what the model can choose from. An
+//! entry has no short `id` as a reminder does: two with the same text are the same to the user, so either will do.
 
 use crate::data;
 use iris_core::Entry;

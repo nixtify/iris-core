@@ -66,6 +66,20 @@ fn markdown(text: &str, max_bytes: usize) -> Result<String, Reject> {
     Ok(text)
 }
 
+/// A list of texts, each checked by `check` with the longest it may be. One that does not fit rejects the list.
+fn list(spec: &ArgSpec, raw: &Value, check: impl Fn(&str, usize) -> Option<String>) -> Result<Value, Rejection> {
+    let list = raw.as_array().ok_or(Reject::Malformed)?;
+    if list.is_empty() || list.len() > spec.count.unwrap_or(DEFAULT_COUNT) {
+        return Err(Reject::Count.into());
+    }
+    let max = spec.max.unwrap_or(80) as usize;
+    let entry = |(i, item): (usize, &Value)| {
+        let text = item.as_str().ok_or(Reject::Malformed).and_then(|t| check(t, max).ok_or(Reject::Text));
+        text.map(Value::String).map_err(|r| Rejection::from(r).in_entry(i))
+    };
+    list.iter().enumerate().map(entry).collect()
+}
+
 /// Checks one value by the rules of its kind. A rejection names the entry when the value is a list and one entry of it
 /// is at fault; the caller adds the argument's name.
 fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Rejection> {
@@ -88,18 +102,8 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
             }
             Ok(json!(n))
         }
-        Kind::Texts => {
-            let list = raw.as_array().ok_or(Reject::Malformed)?;
-            if list.is_empty() || list.len() > spec.count.unwrap_or(DEFAULT_COUNT) {
-                return Err(Reject::Count.into());
-            }
-            let mut out = Vec::with_capacity(list.len());
-            for (i, item) in list.iter().enumerate() {
-                let phrase = item.as_str().ok_or(Reject::Malformed).and_then(|t| clean(t, spec.max.unwrap_or(80) as usize).ok_or(Reject::Text));
-                out.push(json!(phrase.map_err(|r| Rejection::from(r).in_entry(i))?));
-            }
-            Ok(Value::Array(out))
-        }
+        Kind::Texts => list(spec, raw, clean),
+        Kind::Lines => list(spec, raw, |t, max| line(t, max).map(str::to_string)),
         Kind::Expression => {
             let t = raw.as_str().ok_or(Reject::Malformed)?.trim();
             let ok = !t.is_empty() && t.chars().count() <= spec.max.unwrap_or(80) as usize && t.chars().all(|c| c.is_ascii_digit() || " +-*/^().,%×÷".contains(c));
@@ -130,7 +134,11 @@ fn check_value(spec: &ArgSpec, raw: &Value, now: &Zoned) -> Result<Value, Reject
         }
         Kind::Markdown => {
             let text = raw.as_str().ok_or(Reject::Malformed)?;
-            Ok(json!(markdown(text, spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES))?))
+            let text = markdown(text, spec.max_bytes.unwrap_or(DEFAULT_MARKDOWN_BYTES))?;
+            if spec.nonempty && text.trim().is_empty() {
+                return Err(Reject::Text.into());
+            }
+            Ok(json!(text))
         }
         Kind::Weekdays => {
             let list = raw.as_array().ok_or(Reject::Malformed)?;

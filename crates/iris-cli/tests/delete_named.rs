@@ -3,6 +3,9 @@
 
 use iris_cli::Session;
 use iris_core::{Entry, EntryKind};
+use iris_store::notes::{self, note};
+use iris_store::workspace::{Origin, Table};
+use serde_json::json;
 
 fn session(notes: &[(&str, &str)]) -> Session {
     let s = Session::new(1_795_006_800_000, "Europe/Berlin", "de");
@@ -10,12 +13,21 @@ fn session(notes: &[(&str, &str)]) -> Session {
     s
 }
 
+/// The person writes the note `id`, or gives it another title.
 fn put(s: &Session, id: &str, text: &str) {
-    s.store.put(Entry::new(id.into(), EntryKind::Note, text, 1_795_006_800_000, "Europe/Berlin"));
+    let step = s.workspace.begin_step(Origin::User, None, "").unwrap();
+    let write = |e: &mut iris_store::workspace::Edit| match e.get(Table::Note, id)? {
+        Some(_) => note::rename(e, id, text),
+        None => Ok(e.insert(Table::Note, json!({"id": id, "title": text}).as_object().unwrap().clone()).map(drop)?),
+    };
+    s.workspace.try_edit(&step, write).unwrap();
+    s.workspace.end_step(&step).unwrap();
 }
 
 fn texts(s: &Session) -> Vec<String> {
-    s.store.all(Some(EntryKind::Note)).into_iter().map(|n| n.title).collect()
+    let mut notes = s.workspace.try_read(notes::all).unwrap();
+    notes.sort_by(|(a, _), (b, _)| a.id.cmp(&b.id));
+    notes.into_iter().map(|(note, _)| note.title).collect()
 }
 
 #[test]

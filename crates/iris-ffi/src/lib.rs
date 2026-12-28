@@ -347,7 +347,7 @@ impl IrisCore {
         // an open step is in nobody's way: whatever keeps it from being ended, the next start tries again
         let _ = workspace.store.end_orphans();
         let now = self.phone.now_ms();
-        self.engine.lock().unwrap().set_workspace(workspace.store.clone(), now);
+        iris_skills::open_workspace(&mut self.engine.lock().unwrap(), workspace.store.clone(), now).expect("built-in skills are valid");
     }
 
     /// Where the conversations are kept: a turn of the agent that names its message (`said`) reads from it what was

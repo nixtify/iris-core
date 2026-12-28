@@ -18,7 +18,7 @@ pub enum Reject {
     UnknownField,
     /// A required argument, or a required field of an entry, is missing (or `null`).
     MissingField,
-    /// A list ([`super::Kind::Texts`], [`super::Kind::Objects`]) is empty or has more entries than its `count`.
+    /// A list ([`super::Kind::Texts`], [`super::Kind::Lines`], [`super::Kind::Objects`]) is empty or has more entries than its `count`.
     Count,
     /// The arguments of a call are larger than [`crate::tool::MAX_ARGUMENTS_BYTES`], or a [`super::Kind::Markdown`] value
     /// is larger than its `max_bytes`: the content has to come in parts.
@@ -51,9 +51,14 @@ impl Reject {
 pub struct Rejection {
     pub reason: Reject,
     /// The argument (`seconds`), the entry of a list (`items[14]`) or the field of an entry (`items[14].unit`), counted
-    /// from 0. `None` when the reason concerns the call as a whole. Only names and positions, never a value.
+    /// from 0. `None` when the reason concerns the call as a whole. Only names and positions, never a value; the name of an
+    /// unknown field is the model's own and cut at [`NAME_MAX`].
     pub at: Option<String>,
 }
+
+/// So much of an unknown field's name is said back. A model that mixes up name and content would otherwise read a whole
+/// text again.
+const NAME_MAX: usize = 64;
 
 impl From<Reject> for Rejection {
     fn from(reason: Reject) -> Self {
@@ -65,7 +70,8 @@ impl Rejection {
     /// The place seen from the object that holds the value under `name`.
     pub(super) fn in_field(self, name: &str) -> Self {
         // what a value knows about itself is at most a position in its list, which starts with a bracket
-        Self { at: Some(format!("{name}{}", self.at.unwrap_or_default())), ..self }
+        let name: String = name.chars().take(NAME_MAX).collect();
+        Self { at: Some(name + &self.at.unwrap_or_default()), ..self }
     }
 
     /// The place seen from the list that holds the value at `index`.

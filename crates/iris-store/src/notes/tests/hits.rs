@@ -1,5 +1,6 @@
 use super::*;
 use crate::excerpt::Piece;
+use crate::tags::{self, Owner};
 
 /// The pieces as a line, with brackets around what was found.
 fn line(pieces: &[Piece]) -> String {
@@ -94,6 +95,19 @@ fn only_the_first_hits_are_shown_in_the_order_of_the_search() {
     assert_eq!((hits.first.len(), hits.total), (50, 61));
     let all = f.look(|r| search(r, "milch"));
     assert!(hits.first.iter().map(|hit| &hit.row).eq(&all[..50]));
+}
+
+#[test]
+fn a_tag_narrows_a_search_down() {
+    let f = fixture();
+    let cake = f.note(None, "Kuchen", "mit Äpfeln");
+    f.note(None, "Apfelbaum", "");
+    f.change(|e| tags::add(e, Owner::Note, &cake, "Rezept"));
+    let with = |query: &str, tag: &str| f.ws.try_read(|r| hits_tagged(r, query, tag));
+    let found = with("apfel", "rezept").unwrap();
+    assert_eq!((found.total, line(&found.first[0].title), line(&found.first[0].found)), (1, "Kuchen".into(), "mit [Äpfel]n".into()));
+    assert_eq!(with("baum", "Rezept").unwrap().total, 0);
+    assert_eq!(refusal(with("apfel", "Rezpt")), Refusal::not_found("tag", "Rezpt"));
 }
 
 /// Soft hyphens from a web page, and the joiners that make one picture of three.

@@ -2,7 +2,9 @@
 //! `iris spec <files>` runs conversation specs.
 //! `iris eval <name|all>` measures the agent against recorded model answers (evals/README.md).
 //! `iris tools [--lang de]` prints the actions as tools: name, description, argument schema, risk.
-//! `--db <file>` (or IRIS_DB) keeps entries in a SQLite file between runs.
+//! `--db <file>` (or IRIS_DB) keeps everything between runs: reminders, timers and lists in this SQLite file, notes in the
+//! directory `<file>.workspace` beside it. Notes that an older version left in the file move there at the start; when that
+//! fails, the program ends with a message and the file stays as it is. Without `--db` nothing is kept.
 //! `--brain <dir>` (or IRIS_BRAIN_DIR) plugs in the trained network: a directory with brain.onnx, meta.txt, pieces.tsv.
 
 use iris_cli::{run_spec, Session};
@@ -49,11 +51,14 @@ fn main() {
         args.drain(i..(i + 2).min(args.len()));
     }
     let now = jiff::Zoned::now();
-    let store: std::sync::Arc<dyn iris_core::Store> = match db {
-        Some(path) => std::sync::Arc::new(iris_store::SqliteStore::open(std::path::Path::new(&path)).expect("the database could not be opened")),
-        None => std::sync::Arc::new(iris_core::MemoryStore::new()),
+    let (now_ms, zone) = (now.timestamp().as_millisecond(), now.time_zone().iana_name().unwrap_or("UTC"));
+    let mut session = match db {
+        Some(file) => Session::on_files(now_ms, zone, &lang, std::path::Path::new(&file)).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }),
+        None => Session::new(now_ms, zone, &lang),
     };
-    let mut session = Session::with_store(now.timestamp().as_millisecond(), now.time_zone().iana_name().unwrap_or("UTC"), &lang, store);
     if let Some(dir) = brain_dir {
         match iris_brain::Brain::load(std::path::Path::new(&dir)) {
             Ok(brain) => session.engine.set_classifier(Box::new(brain)),

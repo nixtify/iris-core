@@ -144,7 +144,7 @@ fn a_failure_in_the_middle_of_a_text_leaves_nothing_open() {
 
 #[test]
 fn a_confirmed_action_is_a_step_of_the_turn_that_carries_it_out() {
-    let script = Script::new(vec![beside("Ich lösche sie.", &[("note_remove", json!({"text": "Milch"}))]), text("Sie ist weg.")]);
+    let script = Script::new(vec![beside("Ich lösche sie.", &[("note_delete", json!({"id": "Milch"}))]), text("Sie ist weg.")]);
     let (mut agent, asked) = heard_agent(script);
     let (m, actions) = (model(), every());
     assert!(matches!(agent.start(request("Lösch die Notiz mit Milch", &m, &actions), &Phone::default()), Outcome::Confirm { .. }));
@@ -153,7 +153,7 @@ fn a_confirmed_action_is_a_step_of_the_turn_that_carries_it_out() {
     answer(&mut agent, true, &Phone::default());
     assert_eq!(asked.lock().unwrap().len(), 2, "nothing more in the turn that asked");
     assert_eq!(ticked.lock().unwrap()[0].turn, "t2");
-    assert_eq!(story(&ticked), ["start note.remove Notizen", "end note.remove ok", "say 2 open Sie ist weg.", "say 2 answer Sie ist weg."]);
+    assert_eq!(story(&ticked), ["start note.delete Notizen", "end note.delete ok", "say 2 open Sie ist weg.", "say 2 answer Sie ist weg."]);
 }
 
 #[test]

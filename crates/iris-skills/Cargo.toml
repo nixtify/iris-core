@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 iris-core.workspace = true
+iris-store = { path = "../iris-store" }
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true

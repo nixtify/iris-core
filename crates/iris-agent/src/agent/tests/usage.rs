@@ -69,7 +69,7 @@ fn a_failure_says_what_came_before_it() {
 
 #[test]
 fn what_came_before_a_question_is_not_counted_again_after_it() {
-    let remove = calls(&[("note_remove", json!({"text": "Milch"}))]);
+    let remove = calls(&[("note_delete", json!({"id": "Milch"}))]);
     for yes in [true, false] {
         let mut agent = new_agent(Script::new(vec![took(remove.clone(), 1_000, 20, json!({})), took(text("Gut."), 1_200, 4, json!({})), took(text("Hallo."), 900, 3, json!({}))]));
         let (m, actions) = (model(), every());

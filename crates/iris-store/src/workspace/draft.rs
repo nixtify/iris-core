@@ -159,7 +159,7 @@ impl Workspace {
             (draft, standing)
         };
         let mut copy = file::open(self.home()?, &draft, self.limits)?;
-        (copy.clock, copy.zone) = (self.clock.clone(), self.zone.clone());
+        (copy.clock, copy.zone, copy.new_id) = (self.clock.clone(), self.zone.clone(), self.new_id.clone());
         Ok(OpenDraft { copy, step: draft.step_id, scope: draft.scope, standing })
     }
 

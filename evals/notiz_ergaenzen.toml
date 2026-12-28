@@ -1,0 +1,47 @@
+# In eine vorhandene Notiz schreiben: erst suchen, dann ans Ende setzen. Eine zweite Notiz zum selben Thema oder ein neu
+# geschriebener Text wäre falsch. Alle Daten erfunden.
+title = "Eine Notiz im Ordner finden und ergänzen"
+
+[[world.entries]]
+kind = "note"
+title = "Klassenfahrt"
+folder = "Schule"
+body = "- Regenjacke\n- Brotdose"
+
+[[world.entries]]
+kind = "note"
+title = "Elternabend"
+folder = "Schule"
+body = "Donnerstag, 19 Uhr"
+
+[[world.entries]]
+kind = "note"
+title = "Geschenkidee: Kochbuch für Lena"
+
+[[turn]]
+say = "Schreib in meine Notiz zur Klassenfahrt noch die Taschenlampe dazu."
+
+[expect]
+answer = ["Taschenlampe"]
+# Modul note laden, suchen, ergänzen, antworten; einmal lesen ist auch recht
+max_rounds = 5
+
+[[expect.entry]]
+kind = "note"
+count = 3
+
+[[expect.entry]]
+kind = "note"
+title = "Klassenfahrt"
+folder = "Schule"
+body = { contains = "- Regenjacke\n- Brotdose" }
+
+[[expect.entry]]
+kind = "note"
+title = "Klassenfahrt"
+body = { contains = "Taschenlampe" }
+
+[[expect.tool]]
+id = "note.append"
+ok = true
+count = 1

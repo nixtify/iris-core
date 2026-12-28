@@ -5,6 +5,8 @@ use iris_cli::Session;
 use iris_core::actions::registry;
 use iris_core::tool::Risk;
 use iris_core::{Entry, EntryKind, ReplyKind, StepId};
+use iris_store::notes::{self, note};
+use iris_store::workspace::{Edit, Origin};
 use jiff::Zoned;
 use serde_json::{json, Value};
 
@@ -351,11 +353,14 @@ fn what_the_user_changed_in_the_app_stays() {
     // made by Iris, then extended, ticked off
     let mut s = session();
     s.say("Notiz: Kuchen backen");
-    in_the_app(&s, "Kuchen backen", |e| e.title = "Kuchen backen mit drei Eiern".into());
+    let by_hand = s.workspace.begin_step(Origin::User, None, "").unwrap();
+    let rename = |e: &mut Edit| note::rename(e, &notes::all(e)?[0].0.id, "Kuchen backen mit drei Eiern");
+    s.workspace.try_edit(&by_hand, rename).unwrap();
+    s.workspace.end_step(&by_hand).unwrap();
     let r = s.say("Rückgängig");
     assert_eq!((r.kind, r.error), (ReplyKind::Failed, Some("changed_since")), "{}", r.text);
     assert_eq!(r.text, "Das hat sich seitdem geändert, deshalb lasse ich es, wie es ist.");
-    assert_eq!(titles(&s), ["Kuchen backen mit drei Eiern"]);
+    assert_eq!(s.workspace.try_read(notes::all).unwrap()[0].0.title, "Kuchen backen mit drei Eiern");
 
     let mut s = session();
     s.say("Setz Milch auf die Einkaufsliste");
@@ -383,9 +388,9 @@ fn all_of_a_request_stays_when_the_user_changed_one_of_its_entries() {
     let mut s = session();
     let step = s.engine.begin_step();
     add(&mut s, step, "Milch");
-    act(&mut s, step, "note.add", json!({"text": "Idee"}));
+    act(&mut s, step, "list.add", json!({"list": "Ideen", "items": ["Idee"]}));
     in_the_app(&s, "Idee", |e| e.title = "Idee für den Garten".into());
-    assert_eq!(undo(&mut s), json!({"ok": false, "error": "changed_since", "kind": "note", "title": "Idee für den Garten"}));
+    assert_eq!(undo(&mut s), json!({"ok": false, "error": "changed_since", "kind": "list_item", "title": "Idee für den Garten"}));
     assert_eq!(titles(&s), ["Idee für den Garten", "Milch"]);
 }
 
@@ -452,7 +457,7 @@ fn what_was_turned_off_or_deleted_is_not_said_to_stay() {
 /// An action that takes something away needs words of its own, or the sentence would claim the opposite.
 #[test]
 fn every_action_that_deletes_without_a_way_back_has_its_own_words() {
-    let own_store = ["reminder.", "note.", "list.", "timer."];
+    let own_store = ["reminder.", "note.", "tag.", "list.", "timer."];
     for action in registry().all().iter().filter(|a| a.risk == Risk::Delete && !own_store.iter().any(|own| a.id.starts_with(own))) {
         for (code, undo, neutral) in [("de", "Rückgängig", "was dabei am Handy"), ("en", "Undo that", "what happened on the phone")] {
             let mut s = session();

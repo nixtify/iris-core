@@ -43,6 +43,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const FILE: &str = "workspace.db";
 
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+type NewId = Arc<dyn Fn() -> String + Send + Sync>;
 type Zone = Arc<dyn Fn() -> TimeZone + Send + Sync>;
 
 /// When a change happens, and where.
@@ -60,6 +61,8 @@ pub struct Workspace {
     conn: Mutex<Connection>,
     /// Now, in epoch milliseconds.
     clock: Clock,
+    /// The id of a new row.
+    new_id: NewId,
     /// The zone of the device. A reminder counts in its own one; this stands in for one the device does not know.
     zone: Zone,
     /// The directory of the file; `None` in memory, where there are no drafts.
@@ -103,6 +106,7 @@ impl Workspace {
             conn: Mutex::new(conn),
             clock: Arc::new(system_time),
             zone: Arc::new(TimeZone::system),
+            new_id: Arc::new(|| uuid::Uuid::new_v4().to_string()),
             home: None,
             copy: None,
             limits: draft::Limits::default(),
@@ -113,6 +117,13 @@ impl Workspace {
     /// Takes the time from `clock` (epoch milliseconds) instead of the system.
     pub fn with_clock(mut self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         self.clock = Arc::new(clock);
+        self
+    }
+
+    /// Takes the ids of new rows from `new_id`, which must give another one each time, for whoever compares what a run
+    /// writes with an earlier run.
+    pub fn with_ids(mut self, new_id: impl Fn() -> String + Send + Sync + 'static) -> Self {
+        self.new_id = Arc::new(new_id);
         self
     }
 
@@ -153,7 +164,7 @@ impl Workspace {
         self.transact(|tx| {
             step::require_open(tx, step)?;
             draft::forbid(tx, step)?;
-            let mut edit = Edit::new(tx, step, now, self.copy, directly);
+            let mut edit = Edit::new(tx, step, now, self.new_id.as_ref(), self.copy, directly);
             let out = f(&mut edit)?;
             edit.finish()?;
             if directly && direct::changed(tx, step)? > direct::ROWS {

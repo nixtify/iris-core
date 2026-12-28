@@ -48,6 +48,9 @@ impl ArgSpec {
         } else if self.max_bytes.is_some() {
             return Some(format!("argument {name}: only a markdown argument has max_bytes"));
         }
+        if self.nonempty && self.kind != Kind::Markdown {
+            return Some(format!("argument {name}: only a markdown argument can be nonempty, every other text is refused when it is empty"));
+        }
         if self.kind != Kind::Objects {
             return (!self.fields.is_empty()).then(|| format!("argument {name}: only an objects argument has fields"));
         }

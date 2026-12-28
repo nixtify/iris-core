@@ -291,7 +291,7 @@ impl Workspace {
                 // what the person has changed is only shown to `f`; of what `f` makes, both files get what it has set
                 inner.execute_batch("SAVEPOINT shown")?;
                 let waiting = by_hand::show(inner, &Reader::new(tx), step, &of(tx, step)?, &now)?;
-                let (out, set) = changed(inner, step, &now, copy.copy, &waiting, &mut f)?;
+                let (out, set) = changed(inner, step, &now, self.new_id.as_ref(), copy.copy, &waiting, &mut f)?;
                 inner.execute_batch("ROLLBACK TO shown; RELEASE shown")?;
                 for file in [inner, tx] {
                     let mut writer = Writer::new(file, step);
@@ -306,7 +306,7 @@ impl Workspace {
         }
         copy.transact(|inner| {
             self.building(&draft.id, |tx| {
-                let (out, set) = changed(tx, step, &now, None, &BTreeMap::new(), &mut f)?;
+                let (out, set) = changed(tx, step, &now, self.new_id.as_ref(), None, &BTreeMap::new(), &mut f)?;
                 for Set { id, .. } in &set {
                     if Reader::new(inner).get(Table::Reminder, id)?.is_some() && !scope::is_outside(inner, Table::Reminder, id)? {
                         return Err(DraftFault::Scope.into()); // one that the draft knows would differ there from now on
@@ -333,12 +333,13 @@ fn changed<T>(
     conn: &Connection,
     step: &str,
     now: &Now,
+    new_id: &dyn Fn() -> String,
     copy: Option<Copy>,
     waiting: &BTreeMap<String, BTreeSet<String>>,
     f: &mut impl FnMut(&mut Edit) -> Result<T>,
 ) -> Result<(T, Vec<Set>)> {
     let before = journal::entries(conn, step)?.len();
-    let mut edit = Edit::new(conn, step, now.clone(), copy, true);
+    let mut edit = Edit::new(conn, step, now.clone(), new_id, copy, true);
     let out = f(&mut edit)?;
     let spoken_of = std::mem::take(&mut edit.reminders);
     edit.finish()?;

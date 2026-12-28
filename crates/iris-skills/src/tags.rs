@@ -1,0 +1,149 @@
+//! Tags, which notes and lists share: looking at them and tidying them up, by the tools of the module `tag`. A note gets
+//! its tags with `note.tag`.
+
+use crate::data::known;
+use crate::workspace::{about, count, Access, No, Outcome};
+use iris_core::actions::Args;
+use iris_core::{Cx, Reply, Skill, Target};
+use iris_store::refusal::{Refusal, Result as Refusable};
+use iris_store::tags::{self, Usage};
+use iris_store::text::fold_name;
+use iris_store::workspace::{Edit, Reader};
+use iris_store::Workspace;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// How many tags one answer lists.
+const SHOWN: usize = 50;
+
+/// Without a workspace every request is answered with `unavailable`.
+#[derive(Default)]
+pub struct Tags(Access);
+
+impl Tags {
+    pub fn over(workspace: Arc<Workspace>) -> Self {
+        Self(Access(Some(workspace)))
+    }
+}
+
+impl Skill for Tags {
+    fn manifest(&self) -> &'static str {
+        include_str!("../data/tags/skill.toml")
+    }
+
+    fn language(&self, code: &str) -> Option<&'static str> {
+        match code {
+            "de" => Some(include_str!("../data/tags/de.toml")),
+            "en" => Some(include_str!("../data/tags/en.toml")),
+            _ => None,
+        }
+    }
+
+    fn handle(&self, _intent: &str, _cx: &mut Cx) -> Option<Reply> {
+        None
+    }
+
+    fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
+        let done = match action {
+            "tag.list" => list(&self.0, args).map(|data| (String::new(), data)),
+            "tag.rename" => rename(&self.0, args, cx),
+            "tag.delete" => delete(&self.0, args, cx),
+            _ => return None,
+        };
+        Some(done.map_or_else(|no| no.reply(cx), |(said, data)| Reply::done(said).with_data(data)))
+    }
+
+    /// The question names every tag with how many carry it.
+    fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
+        let named = (action == "tag.delete").then(|| self.0.read(|r| named(r, &args.texts("tags"))))?;
+        let target = |found: Vec<Usage>| {
+            let names: Vec<&str> = found.iter().map(|usage| usage.tag.name.as_str()).collect();
+            Target::new(found.iter().map(key).collect(), json!({"tags": names}), json!({"used": found.iter().map(facts).collect::<Vec<_>>()}))
+        };
+        Some(named.map(target).map_err(|no| Box::new(no.reply(cx))))
+    }
+}
+
+/// A tag and what carries it. Nothing is said of what is zero, except when nothing carries it at all.
+fn facts(usage: &Usage) -> Value {
+    let Usage { tag, notes, tasks } = usage;
+    known(json!({"tag": tag.name, "notes": (*notes > 0 || *tasks == 0).then_some(notes), "items": (*tasks > 0).then_some(tasks)}))
+}
+
+/// What the yes is held to: the tag under its name, on as many notes and items as the question said.
+fn key(usage: &Usage) -> String {
+    json!([usage.tag.id, usage.tag.name, usage.notes, usage.tasks]).to_string()
+}
+
+fn list(store: &Access, args: &Args) -> Outcome<Value> {
+    let mut tags = store.read(tags::usage)?;
+    if args.flag("unused") == Some(true) {
+        tags.retain(|usage| usage.notes + usage.tasks == 0);
+    }
+    let shown: Vec<Value> = tags.iter().skip(count(args, "skip", 0)).take(SHOWN).map(facts).collect();
+    let more = tags.len().saturating_sub(count(args, "skip", 0) + shown.len());
+    Ok(known(json!({"tags": shown, "more": (more > 0).then_some(more)})))
+}
+
+/// The tags with these names, each once.
+fn named(r: &Reader, names: &[String]) -> Refusable<Vec<Usage>> {
+    let all = tags::usage(r)?;
+    let mut found: Vec<Usage> = Vec::new();
+    for (at, name) in names.iter().enumerate() {
+        let name = bare(name);
+        let folded = fold_name(name);
+        let usage = all.iter().find(|usage| fold_name(&usage.tag.name) == folded);
+        let usage = usage.ok_or_else(|| Refusal::NotFound { field: format!("tags[{at}]"), value: name.into() })?;
+        if !found.contains(usage) {
+            found.push(usage.clone());
+        }
+    }
+    Ok(found)
+}
+
+/// A leading `#` is a way to write a tag and no part of its name.
+fn bare(name: &str) -> &str {
+    name.trim_start_matches('#').trim()
+}
+
+fn rename(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<(String, Value)> {
+    let (tag, name) = (bare(args.text("tag").unwrap_or_default()), bare(args.text("name").unwrap_or_default()));
+    if name.is_empty() || name.contains(',') {
+        return Err(No::new("text", json!({"at": "name"})));
+    }
+    let (merged, usage) = store.write(cx, |e| {
+        let old = find(e, tag, "tag")?;
+        // the same tag under another spelling of its name is no second one
+        let other = tags::find(e, name)?.filter(|other| other.id != old);
+        match &other {
+            Some(other) if args.flag("merge") == Some(true) => tags::merge(e, &old, &other.id)?,
+            Some(other) => return Err(Refusal::NameTaken { field: "name".into(), name: other.name.clone() }.into()),
+            None => tags::rename(e, &old, name).map_err(about("name"))?,
+        }
+        let now = other.as_ref().map_or(old, |other| other.id.clone());
+        let usage = tags::usage(e)?.into_iter().find(|usage| usage.tag.id == now);
+        Ok((other.is_some(), usage.ok_or_else(|| Refusal::NotFound { field: "name".into(), value: name.into() })?))
+    })?;
+    let data = crate::data::with(facts(&usage), json!({"was": tag, "merged": merged.then_some(true)}));
+    Ok((cx.msg(if merged { "merged" } else { "renamed" }, &[("title", &usage.tag.name)]), data))
+}
+
+fn find(e: &Edit, name: &str, field: &str) -> Refusable<String> {
+    let tag = tags::find(e, name)?.ok_or_else(|| Refusal::NotFound { field: field.into(), value: name.into() })?;
+    Ok(tag.id)
+}
+
+fn delete(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<(String, Value)> {
+    let target = cx.target().map(<[String]>::to_vec);
+    let gone = store.write(cx, |e| {
+        let found = named(e, &args.texts("tags"))?;
+        if target.as_ref().is_some_and(|keys| !found.iter().map(key).eq(keys.iter().cloned())) {
+            return Ok(None);
+        }
+        found.iter().try_for_each(|usage| tags::delete(e, &usage.tag.id))?;
+        Ok(Some(found))
+    })?;
+    let gone = gone.ok_or_else(|| No::new("changed", json!({})))?;
+    let names = gone.iter().map(|usage| usage.tag.name.as_str()).collect::<Vec<_>>().join(", ");
+    Ok((cx.msg("removed", &[("title", &names)]), json!({"tags": gone.iter().map(facts).collect::<Vec<_>>()})))
+}

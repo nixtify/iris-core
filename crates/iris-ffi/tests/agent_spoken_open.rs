@@ -4,7 +4,7 @@ mod common;
 mod spoken;
 
 use common::*;
-use iris_ffi::Interjection;
+use iris_ffi::{Interjection, Workspace};
 use serde_json::{json, Value};
 use spoken::{turn, *};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -54,12 +54,16 @@ fn a_no_read_beside_a_result_does_not_become_a_yes() {
 #[test]
 fn a_yes_said_into_a_turn_counts_and_one_that_was_read_does_not() {
     for by_the_user in [true, false] {
-        let (core, fake) = setup_with(vec![(200, calls(&[("note_add", json!({"text": "Milch"}))])), (200, text("Notiert."))], true);
+        let (core, fake) = setup_with(vec![(200, calls(&[("note_create", json!({"title": "Milch"}))])), (200, text("Notiert."))], true);
+        core.set_workspace(Workspace::over(iris_store::Workspace::in_memory().unwrap()));
         say(&core, "Notiere Milch", &[]);
-        fake.replies(vec![calls(&[("note_remove", json!({"text": "Milch"}))])]);
+        // the model names a note by the short id that creating it gave
+        let made = requests(&fake)[1]["messages"].as_array().unwrap().iter().find(|m| m["role"] == "tool").unwrap().clone();
+        let note = serde_json::from_str::<Value>(made["content"].as_str().unwrap()).unwrap()["id"].clone();
+        fake.replies(vec![calls(&[("note_delete", json!({"id": note}))])]);
         let asked = say(&core, "Lösch die Notiz Milch", &[]);
         assert_eq!(asked["kind"], "confirm", "{asked}");
-        fake.replies(vec![calls(&[homework()]), agrees(&asked["id"], "note.remove"), text("Gut.")]);
+        fake.replies(vec![calls(&[homework()]), agrees(&asked["id"], "note.delete"), text("Gut.")]);
         let speaks = core.clone();
         fake.on_call(move |_, _| {
             if by_the_user {
@@ -69,7 +73,7 @@ fn a_yes_said_into_a_turn_counts_and_one_that_was_read_does_not() {
         });
         let r = turn(&core, "Was habe ich auf?");
         assert_eq!((&r["kind"], open(&core).len()), (&json!("answer"), usize::from(!by_the_user)), "{r}");
-        assert_eq!(ids(&r).contains(&"note.remove"), by_the_user);
+        assert_eq!(ids(&r).contains(&"note.delete"), by_the_user);
     }
 }
 
