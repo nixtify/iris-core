@@ -112,6 +112,8 @@ pub struct World {
     pub settings: BTreeMap<String, String>,
     /// Entries the core keeps: reminders, notes, list items, timers.
     pub entries: Vec<EntrySpec>,
+    /// The host shows drafts: a larger change of notes and lists is proposed as a whole and lands on a yes.
+    pub drafts: bool,
     pub lessons: Vec<Lesson>,
     pub homework: Vec<Homework>,
     /// The school's exams cannot be read, and this is the code (`failed`, `denied`).
@@ -141,6 +143,7 @@ impl Default for World {
             missing: Vec::new(),
             settings: BTreeMap::new(),
             entries: Vec::new(),
+            drafts: false,
             lessons: Vec::new(),
             homework: Vec::new(),
             exams_unread: None,

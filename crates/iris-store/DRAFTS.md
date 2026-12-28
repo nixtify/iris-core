@@ -56,12 +56,17 @@ Only the difference between the two ends counts: one line per row the draft left
 A folder the draft made and deleted again, or a title it changed there and back, is not in it.
 
 1. A column the draft changed must still have the value the draft found. Other columns of the row do not matter, they stay
-   as the person left them. A row the draft deletes must be unchanged as a whole.
+   as the person left them. A row the draft deletes must be unchanged as a whole, or gone: what the person has deleted
+   themselves is as the draft wants it. Only a note that was merged into another one must still be there, or the yes
+   would bring its words back.
 2. The lines are written: folders before what lies in them, deletions last. What moved goes behind the same neighbour as in
    the draft. `position` and `modified_at` alone are never a conflict.
 3. The result has to keep the rules of the workspace: references, unique names, no circles, sections and subtasks in the
    list of their item.
 4. The row in `draft` and its hidden step go in the same transaction, the file after it.
+
+The step of a yes is the latest one from then on, also when the person had made all the changes themselves and nothing was
+left to write: "undo" then finds nothing to take back there and does not reach the request before.
 
 Undo uses the same code for 1 to 3. Two things differ. A commit does not leave a deleted tag out but refuses, because the
 person has said yes to a note that has it. And a row's `modified_at` is the time it was changed in the draft, or that of

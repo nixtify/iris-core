@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 /// Everything the phone knows and everything the core did to it.
 pub struct State {
@@ -24,6 +25,8 @@ pub struct State {
     /// What the phone stores for the core; notes and lists are in the workspace.
     pub entries: Vec<Entry>,
     pub workspace: Arc<Workspace>,
+    /// Where the files of the workspace are, when it has drafts.
+    _drafts_dir: Option<TempDir>,
     /// Memory facts, changed by `memory.remember` and `memory.forget`.
     pub facts: Vec<String>,
     /// The phone's own actions the model called, with their checked arguments.
@@ -74,10 +77,14 @@ pub fn kind_word(kind: EntryKind) -> &'static str {
 
 /// The notes and list items of the case in a workspace whose ids are the same in every run (`n001`, `n002`), so that a
 /// cassette can name them.
-fn workspace(world: &World, now_ms: i64) -> Result<Arc<Workspace>, String> {
+///
+/// A draft needs files of its own, so a case with drafts gets a directory, which lives as long as the case does.
+fn workspace(world: &World, now_ms: i64) -> Result<(Arc<Workspace>, Option<TempDir>), String> {
     let count = AtomicUsize::new(0);
     let ids = move || format!("n{:03}", count.fetch_add(1, Ordering::Relaxed) + 1);
-    let store = iris_store::Workspace::in_memory().map_err(|e| e.to_string())?.with_clock(move || now_ms).with_ids(ids);
+    let dir = world.drafts.then(tempfile::tempdir).transpose().map_err(|e| e.to_string())?;
+    let store = dir.as_ref().map_or_else(iris_store::Workspace::in_memory, |dir| iris_store::Workspace::open(dir.path()));
+    let store = store.map_err(|e| e.to_string())?.with_clock(move || now_ms).with_ids(ids);
     let packs = LangPack::builtin();
     let inbox = packs.iter().find(|pack| pack.code == world.lang).map(|pack| pack.messages.get("workspace.inbox", &[])).unwrap_or_default();
     let step = store.begin_step(Origin::User, None, "").map_err(|e| e.to_string())?;
@@ -102,7 +109,7 @@ fn workspace(world: &World, now_ms: i64) -> Result<Arc<Workspace>, String> {
         store.try_edit(&step, |e| crate::lists::put(e, &spec.list, &spec.section, &content, spec.done)).map_err(|e| format!("world.entries {:?}: {e}", spec.title))?;
     }
     store.end_step(&step).map_err(|e| e.to_string())?;
-    Ok(Workspace::over(store))
+    Ok((Workspace::over(store), dir))
 }
 
 impl State {
@@ -117,8 +124,8 @@ impl State {
             entries.push(entry);
         }
         let facts = world.memory.clone();
-        let workspace = workspace(&world, now_ms)?;
-        Ok(Self { world, now_ms, entries, workspace, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None, interims: Vec::new(), interruptions: Interruptions::default() })
+        let (workspace, drafts_dir) = workspace(&world, now_ms)?;
+        Ok(Self { world, now_ms, entries, workspace, _drafts_dir: drafts_dir, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None, interims: Vec::new(), interruptions: Interruptions::default() })
     }
 
     /// The memory text a request carries, one fact per line.

@@ -266,7 +266,7 @@ impl Agent {
         let (mut open, quoted) = self.desk.for_model(now.date());
         let mut veil = request.privacy.map(|p| Veil::new(p, request.lang));
         let memory = veil.as_mut().map(|v| v.hide(request.memory));
-        let mut system = prompt::system_as(&self.character, request.lang, &now, &guidance.text, memory.as_deref().unwrap_or(request.memory));
+        let mut system = prompt::system_as(&self.character, request.lang, &now, executor.drafts().is_some(), &guidance.text, memory.as_deref().unwrap_or(request.memory));
         if request.spoken {
             system.push_str("\n\n");
             system.push_str(conversation::rules(request.lang));

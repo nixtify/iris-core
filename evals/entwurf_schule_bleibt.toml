@@ -1,0 +1,131 @@
+# Abnahmeszenario 5 mit Vorschau (Paket 2.2): Iris ordnet 20 Notizen, ohne selbst einen Vorschlag zu beginnen. Ab der
+# vierten verschobenen Notiz baut der Core ihn von sich aus, die Person sieht alles zusammen und sagt "sieht gut aus".
+# Der Schulordner bleibt, wie er ist. # Alle Daten erfunden.
+title = "Ordne meine Notizen, aber lass Schule in Ruhe"
+
+[world]
+drafts = true
+
+[[world.entries]]
+kind = "note"
+title = "Klassenarbeit Mathe am 2.12."
+folder = "Schule"
+
+[[world.entries]]
+kind = "note"
+title = "Elternabend Donnerstag 19 Uhr"
+folder = "Schule"
+
+[[world.entries]]
+kind = "note"
+title = "Batterien AA kaufen"
+
+[[world.entries]]
+kind = "note"
+title = "Fahrradtour an den Baggersee"
+
+[[world.entries]]
+kind = "note"
+title = "Linsensuppe"
+
+[[world.entries]]
+kind = "note"
+title = "Router neu starten, wenn es hakt"
+
+[[world.entries]]
+kind = "note"
+title = "Zoo im Frühling"
+
+[[world.entries]]
+kind = "note"
+title = "Apfelkuchen"
+
+[[world.entries]]
+kind = "note"
+title = "Filter im Staubsauger wechseln"
+
+[[world.entries]]
+kind = "note"
+title = "Wanderung zur Burgruine"
+
+[[world.entries]]
+kind = "note"
+title = "Ofengemüse"
+
+[[world.entries]]
+kind = "note"
+title = "Ablesen: Strom und Wasser"
+
+[[world.entries]]
+kind = "note"
+title = "Museumstag"
+
+[[world.entries]]
+kind = "note"
+title = "Pfannkuchenteig"
+
+[[world.entries]]
+kind = "note"
+title = "Balkonpflanzen düngen"
+
+[[world.entries]]
+kind = "note"
+title = "Picknick im Stadtpark"
+
+[[world.entries]]
+kind = "note"
+title = "Tomatensoße"
+
+[[world.entries]]
+kind = "note"
+title = "Spülmaschine entkalken"
+
+[[world.entries]]
+kind = "note"
+title = "Hallenbad-Zeiten"
+
+[[world.entries]]
+kind = "note"
+title = "Kartoffelsalat"
+
+[[turn]]
+say = "Ordne meine Notizen, aber lass Schule in Ruhe."
+
+[[turn]]
+say = "Sieht gut aus."
+
+[[expect.tool]]
+id = "note.tree"
+
+[[expect.tool]]
+id = "note.delete"
+count = 0
+
+[[expect.entry]]
+kind = "note"
+count = 20
+
+[[expect.entry]]
+kind = "note"
+folder = "Schule"
+count = 2
+
+[[expect.entry]]
+kind = "note"
+folder = "Eingang"
+count = 0
+
+[[expect.entry]]
+kind = "note"
+folder = "Haushalt"
+count = 6
+
+[[expect.entry]]
+kind = "note"
+folder = "Ausflüge"
+count = 6
+
+[[expect.entry]]
+kind = "note"
+folder = "Rezepte"
+count = 6
