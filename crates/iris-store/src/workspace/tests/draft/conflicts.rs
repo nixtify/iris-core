@@ -153,6 +153,33 @@ fn a_row_the_draft_only_moved_must_still_be_there() {
     assert_eq!(rows, [problem(Table::Folder, "leer", Reason::Changed)]);
 }
 
+/// What the person has deleted themselves is as the draft wants it. The rest lands, and undo takes back only that.
+#[test]
+fn what_both_delete_is_no_conflict() {
+    let f = filled();
+    let draft = previewed(&f, |e| e.delete(Table::Task, "Dose").and(e.delete(Table::Task, "Milch")).and(e.delete(Table::Note, "Brüche")));
+    f.pass(1_000);
+    f.user(|e| e.delete(Table::Task, "Dose").and(e.delete(Table::Note, "Brüche")));
+    assert!(f.commit_draft(&draft.id, 1).unwrap(), "Milch is left to undo");
+    assert_sound(&f.raw());
+    f.undo(&draft.step_id).unwrap();
+    let there = |table, id| f.read(|r| r.get(table, id)).unwrap().is_some();
+    assert_eq!([there(Table::Task, "Milch"), there(Table::Task, "Dose"), there(Table::Note, "Brüche")], [true, false, false]);
+
+    // with all of it gone the yes has nothing left to do, but "undo" is still about it and not about the request before
+    let f = filled();
+    let before = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.try_edit(&before, |e| Ok(note(e, "vorher", None).map(drop)?)).unwrap();
+    f.end_step(&before).unwrap();
+    let draft = previewed(&f, |e| e.delete(Table::Note, "Idee"));
+    f.user(|e| e.delete(Table::Note, "Idee"));
+    assert!(f.commit_draft(&draft.id, 1).unwrap());
+    let latest = f.latest_step(Origin::Agent, 0, None).unwrap().unwrap();
+    assert_eq!(latest.id, draft.step_id);
+    assert!(f.undo(&latest.id).unwrap().changes.is_empty());
+    assert!(f.read(|r| r.get(Table::Note, "vorher")).unwrap().is_some());
+}
+
 /// The person has not seen their new text in the preview that deletes the note.
 #[test]
 fn a_note_that_goes_must_be_as_the_draft_found_it() {
@@ -251,7 +278,8 @@ fn a_row_nobody_remembers_is_named_all_the_same() {
     f.pass(60 * 24 * 60 * 60 * 1000);
     (0..110).for_each(|n| drop(f.user(|e| note(e, &format!("n{n}"), None))));
     let DraftFault::Conflicts { rows, .. } = fault(f.commit_draft(&draft.id, 1)) else { panic!("another fault") };
-    assert_eq!(rows, ["a", "b", "c"].map(|id| problem(Table::Note, id, Reason::Changed)));
+    // "c" is gone as the draft wants it
+    assert_eq!(rows, ["a", "b"].map(|id| problem(Table::Note, id, Reason::Changed)));
 }
 
 #[test]

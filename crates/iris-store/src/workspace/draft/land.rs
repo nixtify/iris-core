@@ -41,25 +41,28 @@ pub(super) fn withdraw(tx: &Connection, id: &str, step: &str, built: &Built, now
     record::add(tx, id, step, built.scope.as_ref(), now.ms)
 }
 
-/// Writes the draft's changes. Returns whether the step has anything to undo now.
-pub(super) fn commit(tx: &Connection, draft: &Draft, lines: &[Entry], now: &Now) -> Result<bool> {
-    let conflicts = conflicts(tx, draft, lines, now)?;
+/// Writes the draft's changes. Returns whether "undo" is about this step from now on: it is whenever the draft had
+/// changes, also when the person had made all of them themselves and there is nothing left to take back.
+pub(super) fn commit(tx: &Connection, draft: &Draft, lines: &[Entry], merged: &BTreeSet<String>, now: &Now) -> Result<bool> {
+    let conflicts = conflicts(tx, draft, lines, merged, now)?;
     if !conflicts.is_empty() {
         let total = conflicts.len();
         return Err(DraftFault::Conflicts { rows: conflicts.into_iter().take(NAMED).collect(), total }.into());
     }
     record::remove(tx, &draft.id)?;
-    if !lines.is_empty() {
-        step::renew(tx, &draft.step_id, now.ms)?;
+    if lines.is_empty() {
+        return step::end(tx, &draft.step_id, now.ms);
     }
-    step::end(tx, &draft.step_id, now.ms)
+    step::renew(tx, &draft.step_id, now.ms)?;
+    step::keep(tx, &draft.step_id, now.ms)?;
+    Ok(true)
 }
 
 /// Writes `lines` for the step of `draft` and returns what stands in the way, one problem per row. If there is any, the
 /// caller rolls back: rows that have changed are written all the same, so that the rules are checked on the result the
 /// draft wanted and nothing is reported that only follows from another conflict.
-fn conflicts(tx: &Connection, draft: &Draft, lines: &[Entry], now: &Now) -> Result<Vec<Problem>> {
-    let mut found = replay::changed(tx, lines, excused(tx, lines))?;
+fn conflicts(tx: &Connection, draft: &Draft, lines: &[Entry], merged: &BTreeSet<String>, now: &Now) -> Result<Vec<Problem>> {
+    let mut found = replay::changed(tx, lines, gone_both(lines, merged))?;
     let changed: BTreeSet<Key> = found.iter().map(|problem| (problem.table, problem.id.clone())).collect();
     let mut replay = Replay::new(tx, &draft.step_id, Times::OfTheLine, now, lines, draft.created_at)?;
     for (table, id) in &changed {
@@ -84,9 +87,21 @@ fn conflicts(tx: &Connection, draft: &Draft, lines: &[Entry], now: &Now) -> Resu
     Ok(rows)
 }
 
+/// The rows that `lines` delete.
+fn deleted(lines: &[Entry]) -> BTreeSet<(Table, &str)> {
+    lines.iter().filter(|line| line.before.is_none()).map(|line| (line.table, line.id.as_str())).collect()
+}
+
+/// What the draft deletes may be gone already: the person has done that part themselves. Not so a note that went into
+/// another one, whose words the yes would bring back there.
+fn gone_both<'a>(lines: &'a [Entry], merged: &'a BTreeSet<String>) -> impl Fn(Table, &str) -> Result<bool> + 'a {
+    let gone = deleted(lines);
+    move |table, id| Ok(gone.iter().any(|row| *row == (table, id)) && !(table == Table::Note && merged.contains(id)))
+}
+
 /// A tag that is deleted, and links that went with it, are no conflict when the lines want them gone as well.
 fn excused<'a>(tx: &'a Connection, lines: &'a [Entry]) -> impl Fn(Table, &str) -> Result<bool> + 'a {
-    let gone: BTreeSet<(Table, &str)> = lines.iter().filter(|line| line.before.is_none()).map(|line| (line.table, line.id.as_str())).collect();
+    let gone = deleted(lines);
     move |table, id| Ok(gone.iter().any(|row| *row == (table, id)) && undo::went_with_a_tag(tx, table, id)?)
 }
 
