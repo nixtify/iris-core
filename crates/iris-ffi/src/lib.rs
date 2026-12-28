@@ -348,6 +348,16 @@ impl IrisCore {
         let _ = workspace.store.end_orphans();
         let now = self.phone.now_ms();
         iris_skills::open_workspace(&mut self.engine.lock().unwrap(), workspace.store.clone(), now).expect("built-in skills are valid");
+        self.agent.set_workspace(workspace.store.clone());
+    }
+
+    /// The app shows drafts and asks about them. From now on the model does larger changes of the notes in one, and at the
+    /// end of its answer `open` has a question about it: `draft` is there, and `spoken` says what a yes does. Without this
+    /// call everything is changed at once. Call it once, after [`Self::set_workspace`]; it waits for a running turn.
+    ///
+    /// A draft that waits from before a restart is among `agent_open` afterwards, its words in the language `lang`.
+    pub fn show_drafts(&self, lang: String) {
+        self.agent.show_drafts(&self.engine, self.phone.now_ms(), &lang);
     }
 
     /// Where the conversations are kept: a turn of the agent that names its message (`said`) reads from it what was
@@ -446,10 +456,12 @@ impl IrisCore {
     ///   another reason), `asked` (Iris's last words were this question), `opened_at` (milliseconds since 1970, when it
     ///   was asked first). Only when there is something to say: `consent` (the online service the yes also agrees to; the question
     ///   names it), `yes_text` (a sentence that agrees, shown as it is; there whenever the yes must name the action),
-    ///   `needs_named` (the user agreed without naming it), `confirmed` (ticked, carried out after the running turn).
+    ///   `needs_named` (the user agreed without naming it), `confirmed` (ticked, carried out after the running turn), and for
+    ///   the question about a draft `draft` (`{"id","revision"}`) and `spoken` (what a yes does, to say aloud).
+    /// - `decided`: only from `agent_confirm`, about a draft. `done` has what came of it; no model was asked.
     /// - `stopped`: the user stopped the turn (`agent_stop`). `text`: how far it got, in the model's words. Missing when
     ///   nothing was changed, when the model could not be reached for it or the user stopped that too; the app then says
-    ///   from `done` what was carried out.
+    ///   from `done` what was carried out. Missing as well when the stop gave up a draft (`abandoned`).
     /// - `failed`: `error` (a stable code: `authentication`, `credits`, `rate_limit`, `network`, `cancelled`, `model`,
     ///   `provider`, `protocol`, `limit`, `steps`) and `fallback` (`local`: the app calls `process`;
     ///   `local_with_notice`: also tells the user the model could not be reached; `error`: tells the user). `unheard`: the
@@ -464,7 +476,8 @@ impl IrisCore {
     /// then), and always `difficulty` and `reason` (a stable code for the log); `persona_fallback` (`[{"what","id"}]`, what
     /// of the request's `persona` no longer exists and stood on its default: `what` is `persona`, `address`, `dial` or `step`,
     /// `id` the pack or the dial) and `guidance_left_out` (ids of modules whose guidance had no
-    /// room, for the log) only when there are any.
+    /// room, for the log) only when there are any; `abandoned` (`{"back","missing"}`) when the turn gave up a draft
+    /// (docs/AI_INTEGRATION.md, "Drafts").
     ///
     /// `usage` is what this call asked the model, and `rounds` is 0 when it asked nothing: `rounds`, `input` and `output`
     /// (tokens), `cached` (how much of `input` came from the provider's cache), `cost_usd`, `unknown_rounds` (rounds the
@@ -512,7 +525,8 @@ impl IrisCore {
     }
 
     /// Closes the confirmation `id` without an answer of the model: `{"kind":"cancelled","open":[...]}`, or `failed` as
-    /// for `agent_confirm`. Counts at once and never waits.
+    /// for `agent_confirm`. A draft is discarded with it, and `result` has what came of that. Counts at once and never waits
+    /// for a turn.
     pub fn agent_cancel(&self, id: String) -> String {
         self.agent.cancel(self.phone.as_ref(), &id)
     }

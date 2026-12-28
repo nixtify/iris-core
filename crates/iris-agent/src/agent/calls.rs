@@ -1,9 +1,10 @@
 //! The calls of one reply: each is checked, refused, carried out or held for the user's yes, and gets exactly one result.
 
 use super::desk::{Asking, Desk, Verdict};
+use super::draft::building;
 use super::room::LOAD_MORE;
 use super::{Done, Executor, Prepared, Session};
-use crate::confirm::words::{Decide, DECIDE};
+use crate::confirm::words::{Decide, Decision, DECIDE};
 use crate::days;
 use crate::events::STOPPED;
 use crate::inbox::{self, End};
@@ -13,6 +14,9 @@ use crate::select;
 use iris_core::actions::{registry, Checked, Rejection};
 use iris_core::tool::Risk;
 use serde_json::{json, Map, Value};
+
+/// The engine's own action that takes back the request before.
+const UNDO: &str = "entry.undo";
 
 /// What becomes of one call of the model.
 enum Step {
@@ -141,7 +145,7 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
             s.undecided = s.may_decide && s.rounds == 1;
             return Step::Interrupted;
         }
-        return decision(s, &call.function.arguments);
+        return decision(s, &call.function.arguments, executor);
     }
     if s.veil.as_ref().is_some_and(|v| v.unresolved(&call.function.arguments)) {
         return Step::Refuse(json!({"ok": false, "error": "unknown_placeholder"}));
@@ -157,8 +161,15 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     if risk != Risk::Read && s.inbox.spoken() {
         return Step::Interrupted;
     }
+    // it would take back from the notes what the draft was built on
+    if checked.id == UNDO && building(executor) {
+        return Step::Refuse(json!({"ok": false, "error": "draft_open"}));
+    }
     let written = checked.shown();
-    let checked = match executor.prepare(checked, after_results || tool.is_some_and(|t| t.confirm)) {
+    // the question about the whole draft takes the place of one about each change in it
+    let previewed = action.is_some_and(|a| a.preview) && executor.drafts().is_some();
+    let checked = match executor.prepare(checked, !previewed && (after_results || tool.is_some_and(|t| t.confirm))) {
+        Ok(Prepared { ask: true, .. }) if building(executor) => return Step::Refuse(json!({"ok": false, "error": "draft_confirming"})),
         Ok(Prepared { action, ask: true, consent }) => {
             return Step::Confirm(Box::new(Asking { found: action.shown() != written, checked: action, risk, consent }));
         }
@@ -196,9 +207,12 @@ fn sentence(s: &Session, arguments: &str) -> Step {
 
 /// A decision about an open confirmation counts only in the first reply to the user's message. Later the model has read
 /// results, and whatever they say, only the user can agree.
-fn decision(s: &Session, arguments: &str) -> Step {
+fn decision(s: &Session, arguments: &str, executor: &dyn Executor) -> Step {
     if s.rounds != 1 || !s.may_decide {
         return Step::Refuse(json!({"ok": false, "error": "too_late"}));
+    }
+    if building(executor) {
+        return Step::Refuse(json!({"ok": false, "error": "draft_confirming"}));
     }
     match serde_json::from_str(arguments) {
         Ok(decide) => Step::Decide(decide),
@@ -213,11 +227,21 @@ fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &
         Verdict::Run(open) => {
             let result = s.events.step(&open.checked.id, || open.execute(executor));
             let told = open.decided(Some(&result));
-            finished(s, call, open.checked, result, Some(&told));
+            let risk = open.draft_risk();
+            decided_call(s, call, open.checked, risk, result, &told);
         }
         Verdict::Closed(open) => {
             s.inbox.answered();
-            let told = open.decided(None);
+            let result = match (open.draft(), executor.drafts()) {
+                (Some(draft), Some(drafts)) if decide.decision == Decision::Change => {
+                    // what the turn has done until here is beside the draft it goes back into
+                    s.done.iter_mut().for_each(|done| done.for_good = true);
+                    Some(drafts.resume(draft))
+                }
+                (Some(draft), Some(drafts)) => Some(drafts.reject(draft)),
+                _ => None,
+            };
+            let told = open.decided(result.as_ref());
             tell(s, call, &told);
         }
         Verdict::Refused(refused) => tell(s, call, &json!({"ok": false, "error": refused.to_string()})),
@@ -280,8 +304,20 @@ fn run_reads(s: &mut Session, reads: Vec<(ToolCall, Checked)>, executor: &dyn Ex
     }
 }
 
+/// `checked` was carried out after the user's yes. `risk`: that of the question, where it says more than the action's
+/// own. The yes to a draft settles what was done until then as well.
+pub(super) fn decided_call(s: &mut Session, call: &ToolCall, checked: Checked, risk: Option<Risk>, result: Value, told: &Value) {
+    finished(s, call, checked, result, Some(told));
+    let Some(risk) = risk else { return };
+    s.done.iter_mut().for_each(|done| done.for_good = true);
+    if let Some(done) = s.done.last_mut() {
+        done.risk = risk;
+    }
+    s.inbox.answered();
+}
+
 /// `checked` was carried out with `result`. The model reads that, or what `told` makes of it.
-pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value, told: Option<&Value>) {
+fn finished(s: &mut Session, call: &ToolCall, checked: Checked, result: Value, told: Option<&Value>) {
     tell(s, call, told.unwrap_or(&result));
     let action = registry().get(&checked.id);
     // what an action keeps for later requests is the user's or was confirmed, and it returns nothing of others
@@ -290,9 +326,10 @@ pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, resul
     s.results |= others;
     s.read |= others;
     let risk = action.map_or(Risk::Act, |a| a.risk);
-    let done = Done { id: checked.id, risk, args: checked.args, result };
-    // what the user said before this request has had its effect: it is not to be sent again
-    if done.changed() {
+    let done = Done { id: checked.id, risk, args: checked.args, result, for_good: false };
+    // what the user said before this request has had its effect: it is not to be sent again. A change in a draft has none
+    // yet
+    if done.changed() && done.result["preview"] != true {
         s.inbox.answered();
     }
     s.done.push(done);

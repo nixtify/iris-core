@@ -43,11 +43,14 @@ pub struct Reply {
     /// The stable code a language model gets when what it asked for did not happen, whatever the user is told.
     #[serde(skip)]
     pub error: Option<&'static str>,
+    /// It was only done in a draft, so nothing of it counts before the user agrees. The text says it as if it were done.
+    #[serde(skip)]
+    pub preview: bool,
 }
 
 impl Reply {
     pub fn new(kind: ReplyKind, text: impl Into<String>) -> Self {
-        Self { kind, text: text.into(), speech: None, card: None, skill: String::new(), intent: String::new(), data: None, error: None }
+        Self { kind, text: text.into(), speech: None, card: None, skill: String::new(), intent: String::new(), data: None, error: None, preview: false }
     }
     pub fn done(text: impl Into<String>) -> Self {
         Self::new(ReplyKind::Done, text)
@@ -96,7 +99,11 @@ impl Reply {
                     result[key] = value.clone();
                 }
             }
+            None if self.preview => {}
             None => result[if self.kind == ReplyKind::Question { "question" } else { "text" }] = json!(self.text),
+        }
+        if self.preview && error.is_none() {
+            result["preview"] = json!(true);
         }
         result
     }
@@ -126,6 +133,15 @@ mod tests {
         assert_eq!(Reply::done("Notiert.").tool_result(), json!({"ok": true, "text": "Notiert."}));
         assert_eq!(Reply::failed("Nicht gefunden.").tool_result(), json!({"ok": false, "error": "failed", "text": "Nicht gefunden."}));
         assert_eq!(Reply::question("Welche?").tool_result(), json!({"ok": false, "error": "needs_answer", "question": "Welche?"}));
+    }
+
+    #[test]
+    fn what_was_only_done_in_a_draft_says_so() {
+        let mut moved = Reply::done("Verschoben.").with_data(json!({"title": "Radtour"}));
+        moved.preview = true;
+        assert_eq!(moved.tool_result(), json!({"ok": true, "title": "Radtour", "preview": true}));
+        moved.error = Some("not_found");
+        assert_eq!(moved.tool_result(), json!({"ok": false, "error": "not_found", "title": "Radtour"}));
     }
 
     #[test]

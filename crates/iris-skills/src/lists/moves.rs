@@ -29,7 +29,7 @@ enum Goal {
 
 pub(super) fn move_items(store: &Access, args: &Args, cx: &mut Cx) -> Did {
     let list = args.text("list").map(|name| named::existing(store, cx, name, "list")).transpose()?;
-    let section = args.text("section").map(|name| section(store, list.as_ref(), args, name)).transpose()?;
+    let section = args.text("section").map(|name| section(store, cx, list.as_ref(), args, name)).transpose()?;
     let zone = cx.now.time_zone().clone();
     let first = args.flag("first") == Some(true);
     if list.is_none() && section.is_none() && !first && args.flag("no_section") != Some(true) && args.text("parent").or(args.text("after")).is_none() {
@@ -73,17 +73,17 @@ pub(super) fn move_items(store: &Access, args: &Args, cx: &mut Cx) -> Did {
 }
 
 /// The section in the list the call names, or else in the one all its items are in.
-fn section(store: &Access, list: Option<&List>, args: &Args, name: &str) -> Outcome<Section> {
+fn section(store: &Access, cx: &Cx, list: Option<&List>, args: &Args, name: &str) -> Outcome<Section> {
     if let Some(list) = list {
-        return named::section_in(store, list, name, "section");
+        return named::section_in(store, cx, list, name, "section");
     }
-    let of_items = store.read(|r| {
+    let of_items = store.read(cx, |r| {
         let mut lists = items_of(r, args)?.iter().map(|id| Ok(item::get(r, id)?.list_id)).collect::<Result<Vec<_>>>()?;
         lists.dedup();
         let all = list::all(r)?;
         Ok(if let [id] = lists.as_slice() { all.into_iter().find(|list| list.id == *id) } else { None })
     })?;
-    named::section_in(store, &of_items.ok_or_else(|| missing("list"))?, name, "section")
+    named::section_in(store, cx, &of_items.ok_or_else(|| missing("list"))?, name, "section")
 }
 
 fn other(r: &Reader, args: &Args, field: &str) -> Result<Option<Item>> {

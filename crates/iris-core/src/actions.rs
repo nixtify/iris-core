@@ -124,6 +124,10 @@ pub struct Action {
     /// of others (a notification, a web page) and not from the user. For what goes into every later request.
     #[serde(default)]
     pub confirm_after_results: bool,
+    /// A change of the workspace that the user always sees before it counts: it is made in a draft, and the one question
+    /// about the whole draft takes the place of a confirmation of its own ([`crate::Engine::set_previews`]).
+    #[serde(default)]
+    pub preview: bool,
     /// What carrying it out can do (see [`crate::tool::Risk`]). Required, so no action is added without deciding it.
     pub risk: crate::tool::Risk,
     /// `[date argument, time argument, date optional]`.

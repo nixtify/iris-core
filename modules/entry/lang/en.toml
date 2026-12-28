@@ -1,5 +1,13 @@
 [tools]
 "entry.undo" = "Take back everything Iris changed for the request before this one: reminders, lists, notes, timers, settings."
+"entry.draft" = "Before a larger rebuild of notes: from here on it is a proposal, which the user sees as a whole before it counts."
+
+[args]
+"entry.draft.folder" = "Only needed when a call says too_large: the folder it is about."
+
+[confirm]
+"entry.draft" = { words = ["appl", "accept", "change", "proposal"], yes = "Yes, accept the proposal" }
 
 [steps]
 entry = "Undo"
+"entry.draft" = "Proposal"

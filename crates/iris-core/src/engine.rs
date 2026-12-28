@@ -22,7 +22,7 @@ use crate::lang::LangPack;
 use crate::reply::{Reply, ReplyKind};
 use crate::sequence::Moved;
 use crate::skill::{Cx, Manifest, Skill, SkillError, Slots, StepInUse};
-use crate::steps::StepStore;
+use crate::steps::{Preview, StepStore};
 use crate::store::{RecordingStore, Store};
 use crate::text::Utterance;
 use crate::time::next_occurrence;
@@ -103,6 +103,10 @@ pub struct Engine {
     step: Option<StepId>,
     /// The core's own notes and lists, once the host has opened them.
     workspace: Option<Arc<dyn StepStore>>,
+    /// Whether the host asks the user about drafts ([`Engine::set_previews`]).
+    previews: bool,
+    /// How the action being carried out may change the workspace.
+    preview: Preview,
     /// When the conversation began: "undo" never reaches back further.
     began_ms: i64,
     /// The acts of the last turns (newest first), the last answer and the last request, for context and for "say that again".
@@ -124,7 +128,7 @@ pub struct Engine {
 
 impl Engine {
     pub fn new(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Self {
-        Self { langs: loaded::builtin(), skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, correctable: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
+        Self { langs: loaded::builtin(), skills: Vec::new(), host, store, classifier: Box::new(NoClassifier), pending: None, confirmed: false, first_half: false, target: None, steps: Steps::default(), step: None, workspace: None, previews: false, preview: Preview::Never, began_ms: 0, history: Vec::new(), last_reply: None, last_request: None, correctable: None, last_turn_ms: 0, memory: HashMap::new(), ids: 0, cutoff: 0.60, question_ttl_ms: 120_000, undo_ttl_ms: 600_000 }
     }
 
     pub fn add_language(&mut self, pack: LangPack) {
@@ -200,7 +204,7 @@ impl Engine {
     /// again. While a question of the core is open, nothing happens (`Unhandled`). An action of the host is not run
     /// here (`Unhandled`): the frontend carries it out.
     pub fn execute(&mut self, action: &str, args: &serde_json::Map<String, serde_json::Value>, code: &str, confirmed: bool) -> Reply {
-        let lang = self.langs.get(code).or_else(|| self.langs.get("en")).cloned();
+        let lang = self.words(code);
         let unhandled = |text: String| {
             let mut r = Reply::new(ReplyKind::Unhandled, text);
             r.skill = "core".into();
@@ -217,8 +221,14 @@ impl Engine {
                 let Some(index) = self.skills.iter().position(|r| r.manifest.id == skill_id) else { return nothing() };
                 let empty = Utterance::new("", &lang);
                 self.confirmed = confirmed;
+                self.preview = match (self.previews && self.step.is_some(), def.preview) {
+                    (false, _) => Preview::Never,
+                    (true, false) => Preview::WhenLarge,
+                    (true, true) => Preview::Always,
+                };
                 let reply = self.run_with(index, action, &empty, Slots::default(), &lang, serde_json::Value::Null, |skill, cx| skill.act(action, &crate::actions::Args(args), cx));
                 self.confirmed = false;
+                self.preview = Preview::Never;
                 reply
             }
             // the engine's own actions
@@ -261,7 +271,7 @@ impl Engine {
     }
 
     fn answer(&mut self, text: &str, code: &str) -> Reply {
-        let Some(lang) = self.langs.get(code).or_else(|| self.langs.get("en")).cloned() else {
+        let Some(lang) = self.words(code) else {
             return Reply::new(ReplyKind::Unhandled, "");
         };
         // an answer may be any text, so it loses its beginning only in front of a request
@@ -457,11 +467,12 @@ impl Engine {
         let recording = RecordingStore::new(self.store.as_ref());
         let workspace = self.workspace.clone();
         let in_use = workspace.as_deref().map(|store| StepInUse::new(store, self.steps.open(step)));
-        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, first_half: self.first_half, target: self.target.as_deref(), workspace: in_use };
+        let mut cx = Cx { utt, slots, lang, messages: &loaded.messages, words: &loaded.words, expressions: &loaded.expressions, rewrites: &loaded.rewrites, tables: &loaded.tables, memory: &mut self.memory, skill_id: &reg.manifest.id, host: self.host.as_ref(), store: &recording, now, state, ask: None, ids: &mut self.ids, restore: Vec::new(), lasting: Vec::new(), confirmed: self.confirmed, first_half: self.first_half, target: self.target.as_deref(), workspace: in_use, preview: self.preview, in_draft: false };
         let handled = call(reg.skill.as_ref(), &mut cx);
         let asked = cx.ask.take();
         let restore = std::mem::take(&mut cx.restore);
         let lasting = std::mem::take(&mut cx.lasting);
+        let in_draft = cx.in_draft;
         let written = cx.workspace.take().and_then(StepInUse::written);
         drop(cx);
         let journal = recording.into_journal();
@@ -483,6 +494,7 @@ impl Engine {
         let mut reply = handled?;
         reply.skill = skill_id;
         reply.intent = intent.to_string();
+        reply.preview = in_draft;
         if let Some(question) = asked {
             reply.kind = ReplyKind::Question;
             let skill = self.skills.iter().position(|r| r.manifest.id == question.skill).unwrap_or(index);
@@ -543,6 +555,11 @@ impl Engine {
                 let _ = self.host.schedule(&entry);
             }
         }
+    }
+
+    /// The words of a language, English for one it does not have.
+    pub fn words(&self, code: &str) -> Option<Arc<LangPack>> {
+        self.langs.get(code).or_else(|| self.langs.get("en")).cloned()
     }
 
     /// Languages the engine can be spoken to in.

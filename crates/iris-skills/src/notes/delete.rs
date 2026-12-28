@@ -1,10 +1,12 @@
 //! Deleting a note or a folder. The user is asked first, about what the store holds then, and the yes is held to that:
-//! when the note or the folder is no longer as the question said, nothing is deleted and the model has to ask anew.
+//! when the note or the folder is no longer as the question said, nothing is deleted and the model has to ask anew. In a
+//! draft there is no question before it, because the one about the draft names what it deletes.
 
-use super::{folder_at, named, path, Did};
+use super::{folder_at, named, path, place, Did};
 use crate::data::known;
 use crate::workspace::{Access, No, Outcome};
 use iris_core::actions::Args;
+use iris_core::steps::Preview;
 use iris_core::{Cx, Target};
 use iris_store::notes::{self, folder, note, Branch, Extent, Sort};
 use iris_store::refusal::{Refusal, Result};
@@ -25,23 +27,26 @@ struct Doomed {
     stays: bool,
 }
 
-pub(super) fn resolve(store: &Access, action: &str, args: &Args) -> Option<Outcome<Target>> {
+pub(super) fn resolve(store: &Access, action: &str, args: &Args, cx: &Cx) -> Option<Outcome<Target>> {
     let look = looker(action)?;
     // the real path takes the place of the one that was sent
     let real = |doomed: &Doomed| if action == "note.delete_folder" { json!({"folder": doomed.name}) } else { json!({}) };
-    Some(store.read(|r| look(r, args)).map(|doomed| Target::new(vec![doomed.id.clone(), doomed.state.clone()], real(&doomed), doomed.facts)))
+    Some(store.read(cx, |r| look(r, args)).map(|doomed| Target::new(vec![doomed.id.clone(), doomed.state.clone()], real(&doomed), doomed.facts)))
 }
 
-/// Deletes what was asked about. Without a question before it nothing is deleted.
-pub(super) fn act(store: &Access, action: &str, cx: &mut Cx) -> Option<Outcome<Did>> {
-    looker(action)?;
+/// Deletes what was asked about, and in a draft, where nobody was, what the arguments name. Without either nothing is deleted.
+pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Option<Outcome<Did>> {
+    let look = looker(action)?;
+    let drafted = cx.preview() == Preview::Always;
     let target = cx.target().map(<[String]>::to_vec);
-    let deleted = store.write(cx, |e| {
-        let doomed = match target.as_deref() {
+    let deleted = store.write_near(cx, |r| place(r, args), |e| {
+        // what a question named is no matter in a draft, where nobody was asked about one note
+        let doomed = match target.as_deref().filter(|_| !drafted) {
             Some([id, state]) => match again(e, action, id)? {
                 Some(now) if now.state == *state => now,
                 now => return Ok(Err(now.is_some())),
             },
+            None if drafted => look(e, args)?,
             _ => return Ok(Err(true)),
         };
         if action == "note.delete" {

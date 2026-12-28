@@ -535,7 +535,7 @@ fn today(lists: &Access, cx: &mut Cx) -> Reply {
     let mut due: Vec<Entry> = open(cx).into_iter().filter(|e| e.due_at.and_then(|d| jiff::Timestamp::from_millisecond(d).ok()).is_some_and(|t| t.to_zoned(tz.clone()).date() == day)).collect();
     due.sort_by_key(|e| e.due_at);
     // without the lists the reminders are still an answer
-    let open_items: usize = lists.read(list::all).unwrap_or_default().iter().map(|list| list.open).sum();
+    let open_items: usize = lists.read(cx, list::all).unwrap_or_default().iter().map(|list| list.open).sum();
     if due.is_empty() && open_items == 0 {
         return Reply::done(cx.msg("nothing_today", &[]));
     }

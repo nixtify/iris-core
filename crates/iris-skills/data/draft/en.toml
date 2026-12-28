@@ -1,0 +1,2 @@
+# Only the model begins a draft, and it writes the answer itself. The words for the question at the end are in
+# lang/en.toml under "draft.".

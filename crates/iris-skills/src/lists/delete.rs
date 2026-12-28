@@ -1,11 +1,13 @@
 //! Deleting a list, a section or items. The user is asked first, about what the store holds then, and the yes is held to
-//! that: a list that is no longer as the question said stays, and of the items only those go that are still the same.
+//! that: a list that is no longer as the question said stays, and of the items only those go that are still the same. In a
+//! draft there is no question before it, because the one about the draft names what it deletes.
 
 use super::items::Scope;
 use super::{card, named, Did};
 use crate::data::{known, with};
 use crate::workspace::{about, Access, No, Outcome};
 use iris_core::actions::Args;
+use iris_core::steps::Preview;
 use iris_core::{Cx, Reply, Target};
 use iris_store::lists::list::{self, List};
 use iris_store::lists::section::{self, Section};
@@ -55,7 +57,7 @@ pub(super) fn resolve(store: &Access, action: &str, args: &Args, cx: &Cx) -> Opt
     Some(found.map_err(|no| Box::new(no.reply(cx))))
 }
 
-/// Deletes what was asked about. Without a question before it nothing is deleted.
+/// Deletes what was asked about, and in a draft, where nobody was, what the arguments name. Without either nothing is deleted.
 pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Option<Did> {
     Some(match action {
         "list.delete" => delete_list(store, args, cx),
@@ -67,7 +69,7 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
 
 /// What the question calls the first of them: with amount and remark, since two may have the same title.
 fn told(store: &Access, cx: &Cx, doomed: &[Doomed]) -> Outcome<Vec<String>> {
-    store.read(|r| doomed.iter().take(NAMED).map(|one| Ok(card::said(cx, &item::get(r, &one.id)?.content))).collect())
+    store.read(cx, |r| doomed.iter().take(NAMED).map(|one| Ok(card::said(cx, &item::get(r, &one.id)?.content))).collect())
 }
 
 fn state(of: &impl Hash) -> String {
@@ -83,7 +85,7 @@ fn count(doomed: &[Doomed]) -> usize {
 
 fn a_list(store: &Access, args: &Args, cx: &Cx) -> Outcome<(Doomed, Value)> {
     let list = named::existing(store, cx, args.text("list").unwrap_or_default(), "list")?;
-    store.read(|r| whole_list(r, &list, cx.now.time_zone()))
+    store.read(cx, |r| whole_list(r, &list, cx.now.time_zone()))
 }
 
 fn whole_list(r: &Reader, list: &List, zone: &TimeZone) -> Result<(Doomed, Value)> {
@@ -102,9 +104,14 @@ fn whole(item: &Item, tags: &[String]) -> String {
     format!("{:?}", (&item.id, place, &item.content, item.completed_at.is_some(), tags))
 }
 
-/// Whether the yes was given for just this. Without a question before it nothing is deleted.
+/// Whether it goes into a draft, which is asked about as a whole.
+fn drafted(cx: &Cx) -> bool {
+    cx.preview() == Preview::Always
+}
+
+/// Whether the yes was given for just this. In a draft none is needed yet.
 fn confirmed(cx: &Cx, doomed: &Doomed) -> bool {
-    cx.target().and_then(<[String]>::first).is_some_and(|key| *key == doomed.key())
+    drafted(cx) || cx.target().and_then(<[String]>::first).is_some_and(|key| *key == doomed.key())
 }
 
 fn delete_list(store: &Access, args: &Args, cx: &mut Cx) -> Did {
@@ -122,8 +129,8 @@ fn without_count(facts: Value) -> Value {
 
 fn a_section(store: &Access, args: &Args, cx: &Cx) -> Outcome<(Doomed, String, Value)> {
     let list = named::existing(store, cx, args.text("list").unwrap_or_default(), "list")?;
-    let Section { id, name, .. } = named::section_in(store, &list, args.text("section").unwrap_or_default(), "section")?;
-    let listing = store.read(|r| contents(r, &list.id, cx.now.time_zone(), None))?;
+    let Section { id, name, .. } = named::section_in(store, cx, &list, args.text("section").unwrap_or_default(), "section")?;
+    let listing = store.read(cx, |r| contents(r, &list.id, cx.now.time_zone(), None))?;
     let stay = listing.sections.iter().find(|(section, _)| section.id == id).map_or(0, |(_, lines)| lines.len());
     let doomed = Doomed { state: state(&(&list.name, &name)), id, title: name, count: 0 };
     Ok((doomed, list.name, json!({"items_stay": stay})))
@@ -143,7 +150,7 @@ fn delete_section(store: &Access, args: &Args, cx: &mut Cx) -> Did {
 fn some_items(store: &Access, args: &Args, cx: &Cx) -> Outcome<(Value, Vec<Doomed>)> {
     let scope = Scope::of(store, args, cx)?;
     let only_done = args.flag("only_done") == Some(true);
-    let doomed = store.read(|r| {
+    let doomed = store.read(cx, |r| {
         // below an open item there may be some that are done
         let mut items = scope.items(r, args, cx.now.time_zone(), only_done)?.iter().map(|id| item::get(r, id)).collect::<Result<Vec<_>>>()?;
         items.retain(|item| !only_done || item.completed_at.is_some());
@@ -174,7 +181,16 @@ fn an_item(r: &Reader, id: &str) -> Result<Doomed> {
 
 /// Deletes the items of the question that are still as they were. What came since then was not in it, and stays.
 fn delete_items(store: &Access, args: &Args, cx: &mut Cx) -> Did {
-    let Some(asked) = cx.target().map(<[String]>::to_vec) else { return Err(No::new("changed", json!({}))) };
+    let asked = if drafted(cx) {
+        let named: Vec<String> = some_items(store, args, cx)?.1.iter().map(Doomed::key).collect();
+        // an empty one is not worth a draft
+        if named.is_empty() {
+            return Ok((cx.msg("nothing_to_do", &[]), json!({"deleted": 0})));
+        }
+        named
+    } else {
+        cx.target().map(<[String]>::to_vec).ok_or_else(|| No::new("changed", json!({})))?
+    };
     let scope = Scope::of(store, args, cx)?.facts();
     let (gone, there) = those(store, cx, &asked)?;
     if gone.is_empty() && !asked.is_empty() {
@@ -188,9 +204,9 @@ fn delete_items(store: &Access, args: &Args, cx: &mut Cx) -> Did {
 }
 
 /// What stands for these items in the state of a question, and how many go with everything below them.
-pub(super) fn keys<'a>(store: &Access, ids: impl Iterator<Item = &'a String>) -> Outcome<(Vec<String>, usize)> {
+pub(super) fn keys<'a>(store: &Access, cx: &Cx, ids: impl Iterator<Item = &'a String>) -> Outcome<(Vec<String>, usize)> {
     let ids: Vec<&String> = ids.collect();
-    store.read(|r| {
+    store.read(cx, |r| {
         let items = ids.iter().map(|id| item::get(r, id)).collect::<Result<Vec<_>>>()?;
         let doomed = topmost(r, &items)?.iter().map(|id| an_item(r, id)).collect::<Result<Vec<_>>>()?;
         Ok((doomed.iter().map(Doomed::key).collect(), count(&doomed)))

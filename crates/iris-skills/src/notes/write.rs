@@ -1,21 +1,21 @@
 //! The tools that change notes and folders. Each call is one change: all of it, or nothing and the reason.
 
-use super::{facts, folder_at, named, path, Did};
+use super::{facts, folder_at, named, path, place, Did};
 use crate::data::{known, with};
 use crate::tags::Tagging;
 use crate::workspace::{about, missing, Access, Outcome};
 use iris_core::actions::Args;
 use iris_core::Cx;
 use iris_store::notes::{self, folder, note, Sort, SortBy};
-use iris_store::refusal::{Refusal, Result};
+use iris_store::refusal::{Error, Refusal, Result};
 use iris_store::short::Ids;
 use iris_store::tags::Owner;
-use iris_store::workspace::{Edit, Slot, Table};
+use iris_store::workspace::{self, DraftFault, Edit, Slot, Table};
 use serde_json::{json, Value};
 
 pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Option<Outcome<Did>> {
     let on_note = |cx: &mut Cx, change: &dyn Fn(&mut Edit, &str) -> Result<Value>| {
-        change_note(store, cx, |e| {
+        change_note(store, cx, args, |e| {
             let id = named(e, args, "id")?;
             let more = change(e, &id)?;
             Ok((id, more))
@@ -26,6 +26,8 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
         "note.create" => create(store, args, cx),
         "note.append" => on_note(cx, &|e, id| note::append(e, id, text("text")).map(|()| json!({}))),
         "note.edit" => on_note(cx, &|e, id| note::replace(e, id, text("old"), text("new")).map(|()| json!({})).map_err(about("old"))),
+        "note.rewrite" => on_note(cx, &|e, id| rewrite(e, id, args)),
+        "note.merge" => change_note(store, cx, args, |e| merge(e, args)),
         "note.rename" => on_note(cx, &|e, id| {
             let was = notes::get(e, id)?.0.title;
             note::rename(e, id, text("title"))?;
@@ -61,8 +63,8 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
 }
 
 /// Makes `change`, which gives the note's id and what else the result says, and names the note as it is then.
-fn change_note(store: &Access, cx: &mut Cx, change: impl Fn(&mut Edit) -> Result<(String, Value)>) -> Outcome<Did> {
-    let (title, data) = store.write(cx, |e| {
+fn change_note(store: &Access, cx: &mut Cx, args: &Args, change: impl Fn(&mut Edit) -> Result<(String, Value)>) -> Outcome<Did> {
+    let (title, data) = store.write_near(cx, |r| place(r, args), |e| {
         let (id, more) = change(e)?;
         let (note, _) = notes::get(e, &id)?;
         let data = with(facts(e, &Ids::of(e, Table::Note)?, &note)?, more);
@@ -73,21 +75,50 @@ fn change_note(store: &Access, cx: &mut Cx, change: impl Fn(&mut Edit) -> Result
 
 fn create(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Did> {
     let (title, text) = (args.text("title").unwrap_or_default(), args.text("text").unwrap_or_default());
-    let inbox = if args.text("folder").is_none() { Some(store.inbox(cx)?) } else { None };
-    let did = change_note(store, cx, |e| {
+    let inbox = if args.text("folder").is_none() { store.inbox(cx)? } else { None };
+    let did = change_note(store, cx, args, |e| {
         let folder = folder_at(e, args, "folder")?.or_else(|| inbox.clone());
         Ok((note::create(e, folder.as_deref(), title, text)?, json!({})))
     })?;
     Ok(Did::wrote("added", title, did.data))
 }
 
+/// Replaces the lines from `first` to `last`, both counted from 1, and without them the whole text. What is there now the
+/// model has just sent, so the result only has how many lines that makes.
+fn rewrite(e: &mut Edit, id: &str, args: &Args) -> Result<Value> {
+    let line = |name: &str| args.int(name).and_then(|n| usize::try_from(n).ok());
+    let was = note::read(e, id, 1, 0)?.total;
+    let (first, last) = (line("first").unwrap_or(1), line("last").unwrap_or(was.max(1)));
+    // a `last` before `first` leaves no line to replace, which the store refuses
+    let count = (last + 1).saturating_sub(first);
+    let field = |error| match error {
+        Error::Refused(refusal) if refusal.field() == "count" => refusal.at("last").into(),
+        error => error,
+    };
+    let lines = note::rewrite(e, id, first, count, args.text("text").unwrap_or_default()).map_err(field)?;
+    Ok(json!({"lines": lines, "lines_before": was}))
+}
+
+/// Puts the notes `ids` into the note `into`, all of their text.
+fn merge(e: &mut Edit, args: &Args) -> Result<(String, Value)> {
+    let into = named(e, args, "into")?;
+    let known = Ids::of(e, Table::Note)?;
+    let ids = args.texts("ids").iter().enumerate().map(|(at, id)| Ok(known.find(id, &format!("ids[{at}]"))?.to_string())).collect::<Result<Vec<_>>>()?;
+    let titles = ids.iter().map(|id| Ok(notes::get(e, id)?.0.title)).collect::<Result<Vec<_>>>()?;
+    notes::merge(e, &ids.iter().map(String::as_str).collect::<Vec<_>>(), &into)?;
+    let lines = note::read(e, &into, 1, 0)?.total;
+    Ok((into, json!({"merged": titles, "lines": lines})))
+}
+
 /// The manual order. In a folder that is sorted another way it is kept but not seen, and the result says so.
 fn reorder(e: &mut Edit, id: &str, args: &Args) -> Result<Value> {
     let after = args.text("after").map(|_| named(e, args, "after")).transpose()?;
     note::reorder(e, id, after.as_deref().map_or(Slot::First, Slot::After))?;
-    let note = notes::get(e, id)?.0;
-    let sort = note.folder_id.map(|folder| notes::sort_of(e, &folder)).transpose()?.unwrap_or_default();
-    Ok(known(json!({"sorted_by": (sort.by != SortBy::Manual).then_some(sort.by.name())})))
+    let folder = notes::get(e, id)?.0.folder_id;
+    let sort = folder.as_deref().map(|folder| notes::sort_of(e, folder)).transpose()?.unwrap_or_default();
+    // a draft of a part does not know who stands first elsewhere, so there the note goes to the end
+    let blind = after.is_none() && matches!(e.require_known(Table::Folder, folder.as_deref()), Err(workspace::Error::Draft(DraftFault::Scope)));
+    Ok(known(json!({"sorted_by": (sort.by != SortBy::Manual).then_some(sort.by.name()), "place": blind.then_some("last")})))
 }
 
 /// Makes the folder at a path and those above it that are missing. One that is there already is refused, so that nobody
@@ -120,7 +151,7 @@ fn create_folder(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Did> {
 
 /// Changes the folder the call names. The result has its path as it is then and as it was, when that is another.
 fn change_folder(store: &Access, cx: &mut Cx, args: &Args, change: impl Fn(&mut Edit, &str) -> Result<Value>) -> Outcome<Did> {
-    let (path, data) = store.write(cx, |e| {
+    let (path, data) = store.write_near(cx, |r| place(r, args), |e| {
         let id = folder_at(e, args, "folder")?.unwrap_or_default();
         let was = folder::path_of(e, &id)?;
         let more = change(e, &id)?;

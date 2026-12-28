@@ -33,7 +33,7 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &Cx) -> Option<
 /// `{"lists": [{"list", "open", "done"?, "overdue"?, "color"?, "sections"?, ...}], "more"?}`
 fn overview(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     let skip = count(args, "skip", 0);
-    store.read(|r| {
+    store.read(cx, |r| {
         let all = lists::overview(r, cx.now.timestamp(), cx.now.time_zone())?;
         let line = |entry: &lists::Overview| {
             let more = json!({"overdue": (entry.overdue > 0).then_some(entry.overdue), "sections": section_names(r, &entry.list.id)?});
@@ -51,7 +51,7 @@ fn show(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     let list = named::existing(store, cx, args.text("list").unwrap_or_default(), "list")?;
     let (done, skip) = (args.flag("done").unwrap_or_default(), count(args, "skip", 0));
     let zone = cx.now.time_zone();
-    store.read(|r| {
+    store.read(cx, |r| {
         let Listing { list, items, sections } = contents(r, &list.id, zone, Some(cx.now.timestamp()))?;
         let ids = Ids::of(r, Table::Task)?;
         let mut at = 0;
@@ -89,7 +89,7 @@ fn row(zone: &TimeZone, ids: &Ids, line: &Line) -> Value {
 /// One item with its whole description and everything below it, done or not.
 fn one(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     let zone = cx.now.time_zone();
-    store.read(|r| {
+    store.read(cx, |r| {
         let ids = Ids::of(r, Table::Task)?;
         let item = item::get(r, ids.find(args.text("id").unwrap_or_default(), "id")?)?;
         let Listing { items, sections, .. } = contents(r, &item.list_id, zone, Some(cx.now.timestamp()))?;
@@ -115,7 +115,7 @@ fn search(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
     }
     let zone = cx.now.time_zone();
     let line = |r: &Reader, ids: &Ids, item: &Item, found: String| Ok(with(placed(r, zone, ids, item)?, json!({"found": (!found.is_empty()).then_some(found)})));
-    store.read(|r| {
+    store.read(cx, |r| {
         let ids = Ids::of(r, Table::Task)?;
         let (shown, total, left_out): (Result<Vec<Value>>, _, _) = match (query, tag) {
             (Some(query), tag) => {

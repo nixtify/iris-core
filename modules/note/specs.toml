@@ -76,3 +76,11 @@ calls = [{ tool = "note_sort_folder", args = { folder = "Schule", by = "name" } 
 [[case]]
 text = "Lösch den Ordner Schule mit allem darin"
 calls = [{ tool = "note_delete_folder", args = { folder = "Schule" } }]
+
+[[case]]
+text = "Mach aus der Radtour eine ordentliche Packliste"
+calls = [{ tool = "note_rewrite", args = { id = "<Radtour>", text = "## Einpacken\n- [ ] Karte\n- [ ] Brote" } }]
+
+[[case]]
+text = "Mach aus Radtour und Fahrradlampe eine Notiz"
+calls = [{ tool = "note_merge", args = { ids = ["<Fahrradlampe>"], into = "<Radtour>" } }]

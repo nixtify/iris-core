@@ -37,7 +37,7 @@ pub mod tokens;
 mod usage;
 mod veil;
 
-pub use agent::{Agent, Begun, Closed, Desk, Done, Executor, Outcome, Prepared, Request};
+pub use agent::{Agent, Asked, Begun, Closed, Desk, Done, DraftRef, Drafts, Executor, Outcome, Prepared, Proposed, Request, DRAFT};
 pub use confirm::{Question, Refused};
 pub use events::Events;
 pub use history::{Earlier, MAX_HISTORY};

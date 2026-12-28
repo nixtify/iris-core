@@ -56,7 +56,7 @@ fn update(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
     }
     // as in `create`: not the name of another list, nor one that means it
     if let Some(name) = name {
-        let others: Vec<List> = store.read(list::all)?.into_iter().filter(|other| other.id != list.id).collect();
+        let others: Vec<List> = store.read(cx, list::all)?.into_iter().filter(|other| other.id != list.id).collect();
         if let Some(other) = named::fitting(cx, &others, name).first() {
             return Err(taken(other, "name"));
         }
@@ -91,7 +91,7 @@ fn add_section(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
 
 fn rename_section(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
     let list = named::existing(store, cx, args.text("list").unwrap_or_default(), "list")?;
-    let old = named::section_in(store, &list, args.text("section").unwrap_or_default(), "section")?;
+    let old = named::section_in(store, cx, &list, args.text("section").unwrap_or_default(), "section")?;
     store.write(cx, |e| {
         section::rename(e, &old.id, args.text("name").unwrap_or_default())?;
         sections(e, &list, Some(&old.name))
@@ -100,8 +100,8 @@ fn rename_section(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
 
 fn move_section(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
     let list = named::existing(store, cx, args.text("list").unwrap_or_default(), "list")?;
-    let moved = named::section_in(store, &list, args.text("section").unwrap_or_default(), "section")?;
-    let after = args.text("after").map(|name| named::section_in(store, &list, name, "after")).transpose()?;
+    let moved = named::section_in(store, cx, &list, args.text("section").unwrap_or_default(), "section")?;
+    let after = args.text("after").map(|name| named::section_in(store, cx, &list, name, "after")).transpose()?;
     if after.as_ref().is_some_and(|after| after.id == moved.id) {
         return Err(No::new("invalid", json!({"at": "after"})));
     }

@@ -19,6 +19,7 @@ args = [{ name = "tag", kind = "line", required = true, max = 40 }, { name = "na
 [[action]]
 id = "tag.delete"
 risk = "delete"
+preview = true
 exec = "skill:tags"
 need = ["workspace"]
 args = [{ name = "tags", kind = "lines", required = true, max = 40, count = 20 }]

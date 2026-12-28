@@ -28,7 +28,7 @@ pub(super) struct Told {
 }
 
 pub(super) fn told(store: &Access, cx: &Cx, entries: &[Entry]) -> Outcome<Vec<Told>> {
-    store.read(|r| entries.iter().map(|entry| one(r, cx, entry)).collect())
+    store.read(cx, |r| entries.iter().map(|entry| one(r, cx, entry)).collect())
 }
 
 fn one(r: &Reader, cx: &Cx, entry: &Entry) -> Result<Told> {

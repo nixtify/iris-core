@@ -53,7 +53,7 @@ pub(super) fn ask(store: &Access, all: &All, cx: &mut Cx) -> Outcome<Option<Repl
 
 /// Asks whether the one entry goes, or which of several. Several that no word could tell apart go together or not at all.
 pub(super) fn ask_about(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<Reply> {
-    let (asked, count) = keys(store, entries.iter().map(|e| &e.id))?;
+    let (asked, count) = keys(store, cx, entries.iter().map(|e| &e.id))?;
     let names = apart::labels(cx, &apart::told(store, cx, entries)?);
     Ok(match entries {
         [one] if count == 1 => {

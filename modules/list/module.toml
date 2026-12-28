@@ -62,6 +62,7 @@ args = [
 [[action]]
 id = "list.delete"
 risk = "delete"
+preview = true
 exec = "skill:lists"
 need = ["workspace"]
 args = [{ name = "list", kind = "line", required = true, max = 80 }]
@@ -92,6 +93,7 @@ args = [{ name = "list", kind = "line", required = true, max = 80 }, { name = "s
 [[action]]
 id = "list.delete_section"
 risk = "delete"
+preview = true
 exec = "skill:lists"
 need = ["workspace"]
 args = [{ name = "list", kind = "line", required = true, max = 80 }, { name = "section", kind = "line", required = true, max = 80 }]
@@ -168,6 +170,7 @@ args = [
 [[action]]
 id = "list.delete_items"
 risk = "delete"
+preview = true
 exec = "skill:lists"
 need = ["workspace"]
 args = [

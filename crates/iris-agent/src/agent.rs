@@ -17,7 +17,7 @@ use crate::usage::{Fixed, Spent};
 use crate::veil::{Privacy, Veil};
 use crate::Error;
 use iris_cloud::Transport;
-use iris_core::actions::{Action, Checked};
+use iris_core::actions::{registry, Action, Checked};
 use iris_core::tool::{self, Risk, Tool};
 use jiff::Zoned;
 use serde::Serialize;
@@ -27,12 +27,15 @@ use std::sync::Arc;
 
 mod calls;
 mod desk;
+mod draft;
 pub(crate) mod room;
 mod spoken;
 
-use calls::{answer_calls, finished, tell, Pause};
-pub use desk::{Begun, Closed, Desk};
+use calls::{answer_calls, decided_call, tell, Pause};
+pub use desk::{Asked, Begun, Closed, Desk};
+pub use draft::{DraftRef, Drafts, Proposed, DRAFT};
 use desk::{Open, Paused};
+use draft::{building, Building};
 use room::Room;
 
 /// Most model calls after what the user said last. A model that keeps calling tools without answering ends the turn.
@@ -83,6 +86,12 @@ pub trait Executor {
     fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {
         Ok(Prepared { action, ask, consent: None })
     }
+
+    /// The drafts for larger changes, when the host shows them to the user. An action with
+    /// [`Action::preview`] then asks for no yes of its own.
+    fn drafts(&self) -> Option<&dyn Drafts> {
+        None
+    }
 }
 
 /// One request of the user.
@@ -116,6 +125,9 @@ pub struct Done {
     pub risk: Risk,
     pub args: Map<String, Value>,
     pub result: Value,
+    /// Carried out before the turn took up a draft again, or by the yes to one: no draft holds it any more.
+    #[serde(skip)]
+    pub(crate) for_good: bool,
 }
 
 /// How a turn ended, or where it waits.
@@ -131,6 +143,8 @@ pub enum Outcome {
         question: Question,
         done: Vec<Done>,
     },
+    /// The user has decided about a draft on the screen, and no turn waited for that. `done` has what came of it.
+    Decided { done: Vec<Done> },
     /// The user stopped the turn ([`Inbox::stop`]). Nothing is taken back. `text`: what the model says about how far it got;
     /// `None` when nothing was changed, when that failed, or when the user stopped once more.
     Stopped {
@@ -347,20 +361,41 @@ impl Agent {
             return Ok(Outcome::Stopped { text: None, done: Vec::new() });
         }
         let open = self.desk.take_ticked(id)?;
-        self.inbox.open(open.paused.session.lang.as_str());
+        if let Some(paused) = &open.paused {
+            self.inbox.open(paused.session.lang.as_str());
+        }
         let result = self.events.step(&open.checked.id, || open.execute(executor));
         let told = open.told(&result);
+        let risk = open.draft_risk();
         let Open { checked, paused, .. } = *open;
-        Ok(self.resume(paused, |s, call| finished(s, call, checked, result, Some(&told)), executor))
+        let Some(paused) = paused else { return Ok(self.decided(checked, risk, result)) };
+        Ok(self.resume(paused, |s, call| decided_call(s, call, checked, risk, result, &told), executor))
     }
 
     /// Tells the model that the user does not want the action, and goes on with the turn that asked. What Iris says to that
     /// comes after a question she may have asked in the meantime.
     pub fn decline(&mut self, closed: Closed, executor: &dyn Executor) -> Outcome {
         self.desk.moves_on();
-        self.inbox.open(closed.0.paused.session.lang.as_str());
-        let told = closed.0.told(&json!({"ok": false, "error": "declined"}));
-        self.resume(closed.0.paused, |s, call| tell(s, call, &told), executor)
+        if let Some(paused) = &closed.0.paused {
+            self.inbox.open(paused.session.lang.as_str());
+        }
+        let result = match (closed.draft(), executor.drafts()) {
+            (Some(draft), Some(drafts)) => drafts.reject(draft),
+            _ => json!({"ok": false, "error": "declined"}),
+        };
+        let told = closed.0.told(&result);
+        let risk = closed.0.draft_risk();
+        let Open { checked, paused, .. } = *closed.0;
+        let Some(paused) = paused else { return self.decided(checked, risk, result) };
+        self.resume(paused, |s, call| tell(s, call, &told), executor)
+    }
+
+    /// What came of a decision that no turn waited for: no model is asked, so nothing was spent.
+    fn decided(&mut self, checked: Checked, risk: Option<Risk>, result: Value) -> Outcome {
+        self.spent = Spent::default();
+        self.left_out.clear();
+        let risk = risk.unwrap_or_else(|| registry().get(&checked.id).map_or(Risk::Act, |a| a.risk));
+        Outcome::Decided { done: vec![Done { id: checked.id, risk, args: checked.args, result, for_good: true }] }
     }
 
     /// Goes on with a turn once `answer` has given its waiting call a result.
@@ -382,7 +417,36 @@ impl Agent {
         self.drive(session, executor)
     }
 
-    fn drive(&mut self, mut s: Session, executor: &dyn Executor) -> Outcome {
+    /// Every turn ends here, whichever way: with an answer, what it has built becomes a question.
+    fn drive(&mut self, s: Session, executor: &dyn Executor) -> Outcome {
+        let (lang, imported) = (s.lang.clone(), s.imported);
+        let building = Building::new(executor);
+        let outcome = self.rounds(s, executor);
+        let drafting = draft::building(executor);
+        match outcome {
+            // the draft is given up with this, and what was only in it never happened
+            Outcome::Failed { error, mut done } if drafting => {
+                draft::forget(&mut done);
+                Outcome::Failed { error, done }
+            }
+            Outcome::Answer { text, mut done, truncated } => match building.proposed(&lang, &done) {
+                Ok(proposed) => {
+                    if let Some(proposed) = proposed {
+                        draft::mark(&mut done);
+                        self.desk.propose(proposed, Asked { lang: &lang, imported, quotes: self.informed, last: true }, executor.now_ms());
+                    }
+                    Outcome::Answer { text, done, truncated }
+                }
+                Err(error) => {
+                    draft::forget(&mut done);
+                    Outcome::Failed { error, done }
+                }
+            },
+            other => other,
+        }
+    }
+
+    fn rounds(&mut self, mut s: Session, executor: &dyn Executor) -> Outcome {
         self.left_out.clone_from(&s.left_out);
         loop {
             match answer_calls(&mut s, &self.desk, executor) {
@@ -411,7 +475,7 @@ impl Agent {
                 None => {}
             }
             if s.inbox.stopped() {
-                return self.conclude(s);
+                return self.conclude(s, building(executor));
             }
             if s.in_all < MAX_ROUNDS_IN_ALL {
                 self.hear(&mut s, executor);
@@ -433,7 +497,7 @@ impl Agent {
             let reply = self.ask(&mut s, &sent, 1);
             if s.inbox.stopped() {
                 s.events.close(None, Said::Dropped, false);
-                return self.conclude(s);
+                return self.conclude(s, building(executor));
             }
             let reply = match reply {
                 Ok(r) => r,
@@ -450,7 +514,7 @@ impl Agent {
             let mut end = if whole { s.inbox.close() } else { End::Spoken };
             if end == End::Stopped {
                 s.events.close(None, Said::Dropped, false);
-                return self.conclude(s);
+                return self.conclude(s, building(executor));
             }
             // no round is left for what was said meanwhile: the answer stands, and the sentence goes back to the app
             if whole && end == End::Spoken && s.in_all >= MAX_ROUNDS_IN_ALL {

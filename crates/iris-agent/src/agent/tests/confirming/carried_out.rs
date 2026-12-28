@@ -93,7 +93,7 @@ fn a_question_that_was_dismissed_meanwhile_is_not_asked_again() {
     let (chat, q) = Chat::asked(delete());
     let desk = &chat.agent.desk;
     let desk::Closed(open) = desk.close(&q.id).unwrap();
-    let Paused { session, call, .. } = open.paused;
+    let Paused { session, call, .. } = open.paused.unwrap();
     let Err((_, _, refused)) = desk.ask_again(&q.id, true, session, call) else { panic!("it was gone") };
     assert_eq!(refused, Refused::NotFound);
 }

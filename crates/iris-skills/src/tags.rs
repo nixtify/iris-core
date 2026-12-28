@@ -45,7 +45,7 @@ impl Skill for Tags {
 
     fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
         let done = match action {
-            "tag.list" => list(&self.0, args).map(|data| (String::new(), data)),
+            "tag.list" => list(&self.0, args, cx).map(|data| (String::new(), data)),
             "tag.rename" => rename(&self.0, args, cx),
             "tag.delete" => delete(&self.0, args, cx),
             _ => return None,
@@ -55,7 +55,7 @@ impl Skill for Tags {
 
     /// The question names every tag with how many carry it.
     fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
-        let named = (action == "tag.delete").then(|| self.0.read(|r| named(r, &args.texts("tags"))))?;
+        let named = (action == "tag.delete").then(|| self.0.read(cx, |r| named(r, &args.texts("tags"))))?;
         let target = |found: Vec<Usage>| {
             let names: Vec<&str> = found.iter().map(|usage| usage.tag.name.as_str()).collect();
             Target::new(found.iter().map(key).collect(), json!({"tags": names}), json!({"used": found.iter().map(facts).collect::<Vec<_>>()}))
@@ -118,8 +118,8 @@ fn key(usage: &Usage) -> String {
     json!([usage.tag.id, usage.tag.name, usage.notes, usage.tasks]).to_string()
 }
 
-fn list(store: &Access, args: &Args) -> Outcome<Value> {
-    let mut tags = store.read(tags::usage)?;
+fn list(store: &Access, args: &Args, cx: &Cx) -> Outcome<Value> {
+    let mut tags = store.read(cx, tags::usage)?;
     if args.flag("unused") == Some(true) {
         tags.retain(|usage| usage.notes + usage.tasks == 0);
     }

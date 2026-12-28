@@ -52,6 +52,23 @@ exec = "skill:notes"
 need = ["workspace"]
 args = [{ name = "id", kind = "id", required = true }, { name = "old", kind = "markdown", required = true, nonempty = true, max_bytes = 1024 }, { name = "new", kind = "markdown", required = true }]
 
+# replaces some lines, or without `first` and `last` the whole text
+[[action]]
+id = "note.rewrite"
+risk = "act"
+preview = true
+exec = "skill:notes"
+need = ["workspace", "preview"]
+args = [{ name = "id", kind = "id", required = true }, { name = "text", kind = "markdown", required = true }, { name = "first", kind = "int", min = 1, max = 1000000 }, { name = "last", kind = "int", min = 1, max = 1000000 }]
+
+[[action]]
+id = "note.merge"
+risk = "act"
+preview = true
+exec = "skill:notes"
+need = ["workspace", "preview"]
+args = [{ name = "ids", kind = "lines", required = true, max = 16, count = 20 }, { name = "into", kind = "id", required = true }]
+
 [[action]]
 id = "note.rename"
 risk = "act"
@@ -90,6 +107,7 @@ args = [{ name = "id", kind = "id", required = true }, { name = "add", kind = "l
 [[action]]
 id = "note.delete"
 risk = "delete"
+preview = true
 exec = "skill:notes"
 need = ["workspace"]
 args = [{ name = "id", kind = "id", required = true }]
@@ -127,6 +145,7 @@ args = [{ name = "folder", kind = "line", required = true, max = 400 }, { name =
 [[action]]
 id = "note.delete_folder"
 risk = "delete"
+preview = true
 exec = "skill:notes"
 need = ["workspace"]
 args = [{ name = "folder", kind = "line", required = true, max = 400 }]
