@@ -5,4 +5,4 @@
 search = "Websuche"
 
 [labels]
-search_web = { title = "Im Web suchen", name = "eine Websuche", refused = '^(?:nein )?(?:such|google|recherchier|schau)\w* (?:(?:das|es) )?(?:(?:bitte|jetzt|heute|lieber|bloß|gar|erstmal|erst|mal|noch|doch|ja|besser|hier|auf (?:gar )?keinen fall) )*(?:(?:im|in) \p{L}+ )?(?:nicht|nichts)\b|^(?:nein )?(?:such|google|recherchier)\w* auf (?:gar )?keinen fall\b|\bnicht im (?:internet|netz|web)$|\bnicht (?:nach .*)?(?:(?:im|in) \p{L}+ )?(?:suchen|googeln|nachschauen|recherchieren)$' }
+search_web = { title = "Im Web suchen", name = "eine Websuche", refused = '^(?:nein )?(?:such|google|recherchier|schau)\w* (?:(?:das|es) )?(?:(?:im|in) \p{L}+ )?(?:nicht|nichts)\b|^(?:nein )?(?:such|google|recherchier)\w* auf (?:gar )?keinen fall\b|\bnicht im (?:internet|netz|web)$|\bnicht (?:nach .*)?(?:(?:im|in) \p{L}+ )?(?:suchen|googeln|nachschauen|recherchieren)$' }

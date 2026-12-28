@@ -198,8 +198,8 @@ impl Inbox {
     pub fn end(&self) -> Vec<String> {
         let mut state = self.state();
         state.phase = Phase::Closed;
-        let left: Vec<String> = state.sent.drain(..).collect();
-        let left: Vec<String> = left.into_iter().chain(state.waiting.drain(..)).collect();
+        let mut left = std::mem::take(&mut state.sent);
+        left.append(&mut state.waiting);
         if state.stops > 0 { Vec::new() } else { left }
     }
 }
