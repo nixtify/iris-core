@@ -53,10 +53,15 @@ pub(super) fn swap(store: &Access, cx: &mut Cx) -> Outcome<Option<Reply>> {
     }
     let title: String = cx.rewrite(&join(cx.utt, &new)).chars().take(DICTATED).collect();
     let folded = fold_name(&title);
-    let there = all.open_on(&entry.collection).iter().any(|e| e.id != entry.id && fold_name(&e.title) == folded);
+    let there: Vec<String> = all.open_on(&entry.collection).into_iter().filter(|e| e.id != entry.id && fold_name(&e.title) == folded).map(|e| e.id).collect();
     cx.remember("list", &entry.collection);
     // what takes its place is there already: then only the old one goes, and is asked about when something lies below it
-    if there {
+    if !there.is_empty() {
+        // with what takes its place among them, a yes would delete that too
+        let below = store.read(|r| item::below(r, &entry.id))?;
+        if there.iter().any(|id| below.contains(id)) {
+            return Ok(Some(Reply::failed(cx.msg("swap_below", &[("item", &title), ("old", &entry.title)]))));
+        }
         let (asked, count) = keys(store, std::iter::once(&entry.id))?;
         if count > 1 {
             return Ok(Some(really(cx, std::slice::from_ref(&entry.title), &asked, count)));

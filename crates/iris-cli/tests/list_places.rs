@@ -188,6 +188,17 @@ fn a_spoken_name_takes_what_is_below_it_only_after_a_yes() {
     assert_eq!(left(&r), ["Käse"]);
 }
 
+/// What is to take the place lies below what is to go: a yes to deleting that would take both.
+#[test]
+fn a_swap_does_not_delete_what_takes_the_place() {
+    let mut r = shopping();
+    let milk = r.item("Milch");
+    r.call("list.add", json!({"parent": milk, "items": [{"title": "Hafermilch"}]}));
+    let reply = r.s.say("Ersetz Milch durch Hafermilch");
+    assert_eq!((reply.kind, reply.text.as_str()), (ReplyKind::Failed, "Hafermilch steht unter Milch. Ich habe nichts geändert."));
+    assert_eq!(left(&r).len(), 5);
+}
+
 /// By hand, the only item of the list is changed.
 fn change(r: &Room, change: impl FnOnce(&mut Content)) {
     r.by_hand(|e| {
