@@ -1,6 +1,7 @@
 //! Ticking off and removing: the entries a sentence names, or all of a list. What is named goes at once and can be undone;
 //! the user is asked before a list is emptied and before something goes that the sentence did not name.
 
+use super::names::named_in;
 use super::{apart, emptying, in_list_phrase, similar, All};
 use crate::denied::{self, exception, refused, Does};
 use crate::lists::delete::{keys, those, Doomed};
@@ -18,18 +19,15 @@ pub(super) fn refers_to_a_list(all: &All, cx: &Cx) -> bool {
     all.named(cx).is_some() || cx.utt.tokens.iter().any(|t| cx.list("entry_words").contains(&t.norm))
 }
 
-/// The open entries (on `list` when given) that `words` name.
-pub(super) fn named_in(all: &All, list: Option<&String>, words: &[&str]) -> Vec<Entry> {
-    let said = format!(" {} ", words.join(" "));
-    all.open().filter(|e| list.is_none_or(|l| *l == e.collection)).filter(|e| said.contains(&format!(" {} ", e.title.to_lowercase()))).cloned().collect()
-}
-
 /// Ticks off (`done`) or removes the entries the sentence names. Not ours when it names none and no list either.
 pub(super) fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Reply>> {
     let all = All::of(store, cx)?;
     let list = all.named(cx);
     let words = cx.utt.norms();
-    let mut hits = named_in(&all, list.as_ref(), &words);
+    // "Lass die Milch drauf, lösch das Brot": the milk is none of what is asked for
+    let stays = denied::stays(cx);
+    let wanted = |from: usize| (from..words.len()).map(|i| if stays[i] { "," } else { words[i] }).collect::<Vec<_>>();
+    let mut hits = named_in(&all, list.as_ref(), &wanted(0));
     if let Some(reply) = exception(cx, &hits).filter(|_| !hits.is_empty()) {
         return Ok(Some(reply));
     }
@@ -46,7 +44,7 @@ pub(super) fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Re
         }
         // "Lösch die Milch nicht, lösch das Brot": only what is named behind the comma
         if let Some(from) = denied::goes_on(cx, &of_name) {
-            hits = named_in(&all, list.as_ref(), &words[from..]);
+            hits = named_in(&all, list.as_ref(), &wanted(from));
             if hits.is_empty() {
                 return Ok(Some(denied::ask(cx)));
             }

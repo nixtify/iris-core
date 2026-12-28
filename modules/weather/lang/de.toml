@@ -10,5 +10,8 @@
 "weather.forecast.days" = "Wie viele Tage ab heute; Standard sieben."
 "weather.hourly.hours" = "Wie viele Stunden; Standard zwölf."
 
+[steps]
+weather = "Wetter"
+
 [labels]
 weather = { title = "Wetter", name = "das Wetter" }

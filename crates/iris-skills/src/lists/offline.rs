@@ -6,6 +6,7 @@ mod add;
 mod apart;
 mod emptying;
 mod mark;
+mod names;
 mod similar;
 
 use super::{card, named, RECENT_MS};
@@ -17,6 +18,7 @@ use iris_store::lists::list::{self, List};
 use iris_store::lists::contents;
 use iris_store::text::fold_name;
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Option<Reply>> {
     match intent {
@@ -115,7 +117,8 @@ impl All {
             return Some(list.name.clone());
         }
         let re = cx.expr("list_name")?;
-        let mut stems = re.captures_iter(&cx.utt.norm).filter_map(|c| c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string()));
+        let own = |c: &regex::Captures| c.name("b").is_none_or(|b| !begins_anew(cx, cx.utt.token_range(b.range()).start));
+        let mut stems = re.captures_iter(&cx.utt.norm).filter(own).filter_map(|c| c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string()));
         stems.find(|stem| !cx.list("list_stop").contains(stem)).map(|stem| self.canonical(cx, &stem))
     }
 
@@ -123,6 +126,13 @@ impl All {
     fn recent(&self, cx: &Cx) -> Option<String> {
         let name = fold_name(&cx.recall("list", RECENT_MS)?);
         self.lists.iter().find(|list| fold_name(&list.name) == name).map(|list| list.name.clone())
+    }
+
+    /// The list for "Ist egal": the usual one, unless there are others only. Then the fullest.
+    fn any(&self, cx: &Cx) -> Option<String> {
+        let usual = cx.table("defaults", "list").map(|name| self.canonical(cx, &name.to_lowercase()));
+        let there = |name: &String| self.lists.is_empty() || self.lists.iter().any(|list| list.name == *name);
+        usual.filter(there).or_else(|| self.names().first().map(|name| name.to_string()))
     }
 
     /// The list meant when none is named: the recent one, or the only one. Otherwise the user is asked.
@@ -143,20 +153,31 @@ pub(super) fn spoken(cx: &Cx, titles: &[String]) -> String {
     }
 }
 
+/// Whether the word at `i` is no name of the list in front of it: "auf die Liste, Eier", "auf die Liste keine Eier".
+fn begins_anew(cx: &Cx, i: usize) -> bool {
+    i > 0 && (cx.utt.tokens[i - 1].sep || cx.lang.negation.word.0.is_match(&cx.utt.tokens[i].norm))
+}
+
+/// Where the sentence names a list.
+fn list_phrases(cx: &Cx) -> Vec<Range<usize>> {
+    let found = cx.expr("list_phrase").into_iter().flat_map(|re| re.find_iter(&cx.utt.norm));
+    let phrases = found.map(|m| cx.utt.token_range(m.range()));
+    let without_the_next = |p: Range<usize>| if p.end - 1 > p.start && begins_anew(cx, p.end - 1) { p.start..p.end - 1 } else { p };
+    phrases.map(without_the_next).collect()
+}
+
 /// Whether what names a list in the sentence ends in all of `name`, and that is more than the word "Liste".
 fn called(cx: &Cx, name: &str) -> bool {
     let name = Utterance::words(name);
     let of_its_own = name.iter().any(|word| !cx.list("list_words").contains(word));
-    let ends_so = |phrase: &str| Utterance::words(phrase).ends_with(&name);
-    of_its_own && cx.expr("list_phrase").is_some_and(|re| re.find_iter(&cx.utt.norm).any(|m| ends_so(m.as_str())))
+    let ends_so = |phrase: Range<usize>| phrase.len() >= name.len() && cx.utt.tokens[phrase.end - name.len()..phrase.end].iter().zip(&name).all(|(token, word)| token.norm == *word);
+    of_its_own && list_phrases(cx).into_iter().any(ends_so)
 }
 
 /// Which words of the sentence name a list.
 fn in_list_phrase(cx: &Cx) -> Vec<bool> {
     let mut hit = vec![false; cx.utt.len()];
-    for m in cx.expr("list_phrase").into_iter().flat_map(|re| re.find_iter(&cx.utt.norm)) {
-        hit[cx.utt.token_range(m.range())].fill(true);
-    }
+    list_phrases(cx).into_iter().for_each(|phrase| hit[phrase].fill(true));
     hit
 }
 

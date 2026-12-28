@@ -4,7 +4,7 @@
 
 use super::{reads, AgentSlot};
 use crate::Phone;
-use iris_agent::{Executor, Prepared};
+use iris_agent::{Events, Executor, Prepared};
 use iris_core::actions::{registry, Action, Checked};
 use iris_core::tool::Risk;
 use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
@@ -32,6 +32,12 @@ pub(super) fn call(phone: &dyn Phone, action: &Checked, consent: Option<&str>) -
 
 fn object(answer: &str) -> Value {
     serde_json::from_str::<Value>(answer).ok().filter(Value::is_object).unwrap_or_else(|| json!({"ok": false, "error": "failed"}))
+}
+
+/// Whether the phone has done what it was called for, or cannot tell: `failed` is no refusal, the action may have broken
+/// off halfway. "Undo" must then not take something older.
+fn may_have_acted(result: &Value) -> bool {
+    result["ok"] != json!(false) || result["error"] == json!("failed")
 }
 
 /// The answer of [`Phone::prepare`] when there is something to do.
@@ -73,7 +79,7 @@ impl Run<'_> {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
         if def.exec == "host" {
             let result = call(self.phone, action, consent);
-            if result["ok"] == json!(true) && def.risk != Risk::Read {
+            if def.risk != Risk::Read && may_have_acted(&result) {
                 let mut engine = self.engine.lock().unwrap();
                 let step = step(&engine);
                 engine.did(step, &action.id, &action.args);
@@ -116,8 +122,8 @@ impl Executor for Run<'_> {
         self.carry_out(action, consent, |engine| asked.map_or(self.step, |turn| engine.go_on(turn.step, self.step)))
     }
 
-    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
-        reads::together(self.phone, actions)
+    fn execute_reads(&self, actions: &[Checked], events: &Events) -> Vec<Value> {
+        reads::together(self.phone, actions, events)
     }
 
     fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {

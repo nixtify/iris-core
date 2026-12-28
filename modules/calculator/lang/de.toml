@@ -1,5 +1,8 @@
 [tools]
 "calculator.compute" = "Einen Rechenausdruck ausrechnen."
 
+[steps]
+calculator = "Rechnung"
+
 [labels]
 calculator = { title = "Ausrechnen", name = "eine Rechnung" }

@@ -12,13 +12,10 @@ fn own_server(name: &str) -> ModelRef {
 fn shown(model: &ModelRef, turns: Vec<Vec<String>>) -> Vec<(Vec<String>, Outcome)> {
     turns.into_iter().map(|replies| {
         let transport = Arc::new(Streamed { replies: Mutex::new(replies.into()), sent: Mutex::new(Vec::new()) });
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let s = seen.clone();
-        let on_text: crate::stream::TextSink = Arc::new(move |t: &str| s.lock().unwrap().push(t.to_string()));
+        let (mut agent, heard) = heard_agent(transport);
         let actions = every();
-        let outcome = Agent::new(transport, Arc::default()).start(Request { on_text: Some(on_text), ..request("Wie wird das Wetter?", model, &actions) }, &Phone::default());
-        let seen = seen.lock().unwrap().clone();
-        (seen, outcome)
+        let outcome = agent.start(request("Wie wird das Wetter?", model, &actions), &Phone::default());
+        (written(&heard), outcome)
     }).collect()
 }
 
@@ -114,4 +111,19 @@ fn a_reply_cut_off_at_the_limit_teaches_nothing_and_is_not_shown_on_the_way() {
     let turns = shown(&m, vec![vec![cut], vec![pieces("Noch ein Gedanke.</think>Sonnig.")]]);
     assert!(turns[0].0.is_empty(), "{:?}", turns[0].0);
     assert!(turns[1].0.iter().all(|t| "Sonnig.".starts_with(t.as_str())), "{:?}", turns[1].0);
+}
+
+/// Text beside a tool call stays in the chat and may be spoken, so what could be a thought must not get there.
+#[test]
+fn what_may_be_a_thought_is_never_a_sentence_before_the_work() {
+    let call = json!({"tool_calls": [{"index": 0, "id": "c0", "function": {"name": "clock_time", "arguments": "{}"}}]});
+    let plain = json!({"choices": [{"finish_reason": "tool_calls", "message": {"content": THOUGHT, "tool_calls": [{"id": "c0", "type": "function", "function": {"name": "clock_time", "arguments": "{}"}}]}}]}).to_string();
+    for (server, first) in [("streams", sse(&[json!({"content": THOUGHT}), call])), ("in-one-piece", plain)] {
+        let transport = Arc::new(Streamed { replies: Mutex::new([first, pieces("Sonnig.")].into()), sent: Mutex::new(Vec::new()) });
+        let (mut agent, heard) = heard_agent(transport);
+        let (m, actions) = (own_server(server), every());
+        agent.start(request("Wie wird das Wetter?", &m, &actions), &Phone::default());
+        let heard = json!(*heard.lock().unwrap());
+        assert!(!heard.to_string().contains(THOUGHT), "{server}: {heard}");
+    }
 }

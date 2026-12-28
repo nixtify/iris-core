@@ -232,3 +232,19 @@ fn a_call_after_a_spoken_yes_belongs_to_the_request_that_asked() {
     let result = undo(&core, &fake);
     assert_eq!((&result["undone"][0]["title"], &result["not_undone"][0]["did"]), (&json!("Milch"), &json!("call.start")), "{result}");
 }
+
+#[test]
+fn what_the_phone_may_have_done_is_the_last_change() {
+    // it took too long or broke off, or the answer cannot be read
+    for answer in [json!({"ok": false, "error": "failed"}), json!("?"), json!({})] {
+        let (core, fake, ws) = room(true);
+        request(&core, &fake, &[item("Milch")]);
+        let said = answer.clone();
+        fake.on_call(move |_, _| said.clone());
+        // a lookup never counts
+        request(&core, &fake, &[("lyrics_show", json!({"song": "Yesterday"})), ("app_open", json!({"app": "Musik"}))]);
+        let result = undo(&core, &fake);
+        assert_eq!(result, json!({"ok": false, "error": "cannot_undo", "not_undone": [{"did": "app.open", "app": "Musik"}]}), "{answer}");
+        assert_eq!(titles(&fake, &ws), ["Milch"]);
+    }
+}

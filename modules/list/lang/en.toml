@@ -37,6 +37,9 @@
 "list.check.done" = "false opens them again."
 "list.delete_items.only_done" = "Only what is done."
 
+[steps]
+list = "Lists"
+
 [confirm]
 "list.delete" = { words = ["delet", "remov"], yes = "Yes, delete the list" }
 "list.delete_section" = { words = ["delet", "remov"], yes = "Yes, delete the section" }

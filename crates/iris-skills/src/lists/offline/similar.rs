@@ -1,7 +1,8 @@
 //! "Lösch die Milch" when no entry is called "Milch": what is only similar ("Hafermilch") is asked about with its real
 //! name, and the yes is for that entry.
 
-use super::mark::{delete, named_in, really, refers_to_a_list, remove};
+use super::mark::{delete, really, refers_to_a_list, remove};
+use super::names::named_in;
 use super::{apart, in_list_phrase, spoken, All};
 use crate::denied;
 use crate::lists::delete::{id_of, keys};
@@ -19,8 +20,8 @@ pub(super) fn said(cx: &Cx) -> Vec<String> {
     cx.utt.norms().into_iter().zip(in_list_phrase(cx)).filter(|(w, phrase)| !phrase && !noise.iter().any(|n| n == w)).map(|(w, _)| w.to_string()).collect()
 }
 
-/// Whether something is said about the entries in `hits` beside their names: "Lösch die Buttermilch, die Hafermilch bleibt",
-/// "Lösch die Buttermilch und behalte die Hafermilch". With one entry it is a reason ("Lösch die Milch, die brauchen wir nicht"),
+/// Whether something is said about the entries in `hits` beside their names: "Lösch die Buttermilch, die Hafermilch
+/// brauchen wir noch". With one entry it is a reason ("Lösch die Milch, die brauchen wir nicht"),
 /// with several it may be about which of them. What stands in a part of its own without any of them is not counted.
 pub(super) fn more_said(cx: &Cx, hits: &[Entry]) -> bool {
     if hits.len() < 2 {
@@ -29,9 +30,10 @@ pub(super) fn more_said(cx: &Cx, hits: &[Entry]) -> bool {
     let (noise, both, separators) = (cx.list("remove_noise"), cx.list("both"), cx.list("separators"));
     let mut name = vec![false; cx.utt.len()];
     hits.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut name));
-    let phrase = in_list_phrase(cx);
+    // "Lass die Milch drauf, lösch …" is understood
+    let (phrase, stays) = (in_list_phrase(cx), denied::stays(cx));
     let part = |tokens: &[usize]| {
-        let more = |i: &usize| !name[*i] && !phrase[*i] && !noise.contains(&cx.utt.tokens[*i].norm) && !both.contains(&cx.utt.tokens[*i].norm);
+        let more = |i: &usize| !name[*i] && !phrase[*i] && !stays[*i] && !noise.contains(&cx.utt.tokens[*i].norm) && !both.contains(&cx.utt.tokens[*i].norm);
         tokens.iter().any(|i| name[*i]) && tokens.iter().any(more)
     };
     let all: Vec<usize> = (0..cx.utt.len()).collect();

@@ -285,9 +285,10 @@ pub fn complete_streaming(transport: &dyn Transport, provider: &Provider, model:
             body,
         },
         Arc::new(move |bytes: &[u8]| feed.lock().unwrap().as_mut().is_some_and(|a| a.feed(bytes))),
-    )?;
-    // taken out, so a host that hands over bytes after the end changes nothing
+    );
+    // taken out, so a host that hands over bytes after the end, or after a failure, changes nothing
     let assembler = assembler.lock().unwrap().take().ok_or(Error::Protocol)?;
+    let response = response?;
     let Streamed { reply, text, finished, held } = assembler.finish_streamed(response.status)?;
     // cut off before its thought ended: no answer, just like one whose thought was marked
     if held && !finished && reply.tool_calls.is_empty() && thinking::began_in_a_thought(provider, model, after_tools) {

@@ -103,7 +103,8 @@ fn from_json(notice: &Value) -> Result<DraftNotice> {
     Ok(DraftNotice { why, step_id: text(&notice["step"]), changes })
 }
 
-/// The rows of `lines` by name, each once. A tag put on a note or taken off counts as a change of the note.
+/// The rows of `lines` by name, each once. A tag put on a note or taken off counts as a change of the note. Of a row that is
+/// gone the first line that has its name says it: one about another column does not.
 pub(in crate::workspace) fn named<'a>(conn: &Connection, lines: impl Iterator<Item = &'a Entry>) -> Result<Vec<Named>> {
     let mut rows: Vec<Named> = Vec::new();
     for line in lines {
@@ -111,7 +112,8 @@ pub(in crate::workspace) fn named<'a>(conn: &Connection, lines: impl Iterator<It
             Some((owner, id, _)) => (owner, id),
             None => (line.table, line.id.clone()),
         };
-        if rows.iter().any(|row| (row.table, &row.id) == (table, &id)) {
+        let known = rows.iter().position(|row| (row.table, &row.id) == (table, &id));
+        if known.is_some_and(|at| !rows[at].name.is_empty()) {
             continue;
         }
         let now = Reader::new(conn).get(table, &id)?;
@@ -122,7 +124,10 @@ pub(in crate::workspace) fn named<'a>(conn: &Connection, lines: impl Iterator<It
                 name = Reader::new(conn).name_of(table, row)?;
             }
         }
-        rows.push(Named { table, id, name });
+        match known {
+            Some(at) => rows[at].name = name,
+            None => rows.push(Named { table, id, name }),
+        }
     }
     Ok(rows)
 }

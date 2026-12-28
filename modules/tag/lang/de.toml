@@ -8,5 +8,8 @@
 "tag.list.skip" = "So viele überspringen."
 "tag.rename.merge" = "Nur nach name_taken: beide werden eins, unter dem neuen Namen."
 
+[steps]
+tag = "Schlagworte"
+
 [confirm]
 "tag.delete" = { words = ["lösch", "entfern"], yes = "Ja, Schlagworte löschen" }

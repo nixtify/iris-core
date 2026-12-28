@@ -32,6 +32,9 @@
 "note.create_folder.folder" = "Pfad wie Schule/Mathe."
 "note.move_folder.into" = "Pfad des neuen Ordners darüber; ohne auf die oberste Ebene."
 
+[steps]
+note = "Notizen"
+
 [confirm]
 "note.delete" = { words = ["lösch", "entfern"], yes = "Ja, Notiz löschen" }
 "note.delete_folder" = { words = ["lösch", "entfern"], yes = "Ja, Ordner löschen" }

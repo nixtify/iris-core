@@ -1,5 +1,8 @@
 [tools]
 "song.recognize" = "Recognise a song that is playing: opens the recognition app."
 
+[steps]
+song = "Song recognition"
+
 [labels]
 song_recognize = { title = "Recognise a song", name = "recognising a song" }

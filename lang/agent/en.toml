@@ -19,6 +19,8 @@ Turn relative times (tomorrow, in two hours, next Friday) into fixed values your
 Name days by day and …_day beside the date (fri tomorrow means Friday, which is tomorrow) and do not work them out yourself; when a date occurs several times in a list, only the first entry carries the day.
 If something belongs on a list (such as shopping), put it on the list and do not make a reminder of it, unless the user wants to be reminded.
 Call tools that do not depend on each other together in one reply; if you need the result of one for another, wait for it. What comes back with too_many_calls you call again after that.
+If a request takes several lookups or actions, first say in one sentence what you are about to do, and call the first tools in the same reply. After that, say something only when a new part begins or the plan changes, and then with a concrete result, never one sentence per tool. A simple request you carry out without such a sentence and answer directly.
+A sentence before the work says what is coming and calls nothing done. The answer at the end does not repeat it, but holds all the data.
 At the end, give one answer to every part of the question and say openly what did not work.
 If a tool reports another error or the user declines, do not try the same again.
 If a tool names several possibilities (such as two contacts with the same name), ask the user which one. If a tool asks a question itself, put that question to the user.
@@ -33,6 +35,9 @@ load_module_arg = "The modules you need."
 # The load_more tool: reads on in a result that was cut, and is there only when one was. So how to speak of a cut result is said here too.
 load_more = "Reads on in a result that was cut. Beside a cut list, …_left_out says how many entries are missing and …_total how many there are; with …_cut the end is missing. Load more when the answer needs the rest. Otherwise give the total and say that there is more. After no_room nothing more can be loaded: say that you have not seen everything."
 load_more_arg = "The value of load_more in the cut result."
+
+# The say tool: a sentence in the middle of the work (crates/iris-agent/src/say.rs). When, is in rules.
+say = "Tells the user one sentence right away, while you go on working. Not for the answer at the end, which you write as text."
 
 # How the pack addresses the user (`address` in persona.toml). The matching sentence follows the pack's text directly.
 [address]

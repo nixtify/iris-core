@@ -3,3 +3,6 @@
 "stopwatch.stop" = "Stop the stopwatch."
 "stopwatch.reset" = "Reset the stopwatch."
 "stopwatch.show" = "Say the stopwatch time."
+
+[steps]
+stopwatch = "Stopwatch"
