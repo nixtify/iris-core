@@ -43,6 +43,20 @@ pub struct Turn {
     /// Groups of words: this turn's answer must contain at least one of each group.
     #[serde(default)]
     pub answer_one_of: Vec<Vec<String>>,
+    /// How many sentences Iris may say before this turn's answer.
+    #[serde(default)]
+    pub interims: Option<Interims>,
+    /// Words none of these sentences may contain.
+    #[serde(default)]
+    pub interims_lack: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interims {
+    #[serde(default)]
+    pub min: usize,
+    pub max: usize,
 }
 
 /// What the user does when Iris asks for a yes.

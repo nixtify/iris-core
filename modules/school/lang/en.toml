@@ -17,6 +17,12 @@
 "school.cancelled.date" = "First day; default today."
 "school.cancelled.days" = "How many days from date on; default five."
 
+[steps]
+school = "Timetable"
+"school.homework" = "Homework"
+"school.exams" = "Exams"
+"school.messages" = "School messages"
+
 [labels]
 school_cancelled = { title = "Cancelled lessons", name = "cancelled lessons" }
 school_exams = { title = "Exams", name = "your exams" }

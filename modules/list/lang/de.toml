@@ -24,6 +24,9 @@
 "list.rename.new_text" = "Der neue Eintrag."
 "list.clear.list" = "Name der Liste."
 
+[steps]
+list = "Listen"
+
 [confirm]
 "list.remove" = { words = ["lösch", "entfern", "streich"], yes = "Ja, löschen" }
 "list.clear" = { words = ["lösch", "entfern", "leer"], yes = "Ja, alles löschen" }

@@ -11,6 +11,7 @@ use crate::confirm::words::{Decide, Decision, DECIDE};
 use crate::confirm::{needs_naming, Kind, Question, Refused};
 use crate::days;
 use crate::provider::ToolCall;
+use crate::say::SAY;
 use crate::select;
 use iris_core::actions::Checked;
 use iris_core::tool::{self, Risk};
@@ -151,8 +152,8 @@ impl Open {
 }
 
 /// The calls that wait in `session`, as the model can make them again.
-fn behind(session: &Session) -> Vec<Value> {
-    let calls = session.queue.iter().take(session.left).map(|c| &c.function).filter(|f| f.name != DECIDE && f.name != select::LOAD);
+pub(super) fn behind(session: &Session) -> Vec<Value> {
+    let calls = session.queue.iter().map(|c| &c.function).filter(|f| f.name != SAY).take(session.left).filter(|f| f.name != DECIDE && f.name != select::LOAD);
     calls.map(|f| json!({"tool": f.name, "arguments": serde_json::from_str(&f.arguments).unwrap_or(Value::Null)})).collect()
 }
 
