@@ -38,6 +38,11 @@ pub enum Table {
 }
 
 impl Error {
+    /// Another connection kept the file for too long; trying again may work.
+    pub fn busy(&self) -> bool {
+        matches!(self, Error::Sqlite(e) if matches!(e.sqlite_error_code(), Some(ffi::ErrorCode::DatabaseBusy | ffi::ErrorCode::DatabaseLocked)))
+    }
+
     pub(super) fn not_found(table: Table, id: &str) -> Self {
         Error::NotFound { table, id: id.to_string() }
     }

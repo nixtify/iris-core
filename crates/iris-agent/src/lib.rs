@@ -26,6 +26,7 @@ pub mod provider;
 pub mod router;
 mod say;
 pub mod select;
+pub mod stored;
 pub mod stream;
 mod thinking;
 pub mod tokens;

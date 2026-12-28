@@ -55,3 +55,8 @@ rule = "Platzhalter wie [Kontakt 1], [Ort 1] und [Nummer 1] (auch für Mailadres
 endings = ["s"]
 # Teile eines Namens, die allein niemanden benennen ("von der Heide", "Frau Beispiel", "Bad Musterstadt").
 small = ["der", "die", "das", "den", "dem", "des", "ein", "eine", "mein", "meine", "und", "oder", "von", "vom", "vor", "für", "mit", "bei", "bin", "aus", "auf", "zum", "zur", "van", "ten", "ter", "del", "della", "the", "and", "herr", "frau", "neu", "neue", "alt", "alte", "new", "bad"]
+
+# Was das Modell anstelle einer Antwort liest, die das Handy ohne Modell gegeben hat (crates/iris-agent/src/stored.rs).
+[history]
+hidden_action = "(Auf dem Handy beantwortet: {action}. Der Inhalt steht hier nicht.)"
+hidden = "(Auf dem Handy beantwortet. Der Inhalt ist privat und steht hier nicht.)"

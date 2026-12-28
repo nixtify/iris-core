@@ -6,6 +6,7 @@ mod forget;
 mod messages;
 mod paging;
 mod pause;
+mod told;
 mod topics;
 mod traces;
 

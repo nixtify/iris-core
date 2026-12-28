@@ -55,3 +55,8 @@ rule = "Placeholders such as [Contact 1], [Place 1] and [Number 1] (also for mai
 endings = ["s"]
 # Parts of a name that name nobody on their own ("von der Heide", "Mrs Sample", "New Sampleton").
 small = ["the", "and", "for", "from", "with", "our", "von", "van", "vom", "der", "die", "den", "bin", "ten", "ter", "del", "della", "mrs", "miss", "new", "old", "bad"]
+
+# What the model reads in place of an answer the phone gave without a model (crates/iris-agent/src/stored.rs).
+[history]
+hidden_action = "(Answered on the phone: {action}. The content is not shown here.)"
+hidden = "(Answered on the phone. The content is private and not shown here.)"

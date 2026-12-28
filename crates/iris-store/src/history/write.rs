@@ -85,14 +85,21 @@ impl<'a> Writer<'a> {
     pub fn add(&mut self, conversation: &str, content: &Content) -> Result<Message> {
         let conversation = self.conversation(conversation)?;
         content.check_action()?;
+        if let Some(place) = content.answers {
+            let asked = "SELECT EXISTS (SELECT 1 FROM message WHERE place = ?1 AND conversation_id = ?2 AND role = 'user')";
+            if !self.conn.prepare_cached(asked)?.query_row(params![place, conversation.id], |r| r.get::<_, bool>(0))? {
+                return Err(Error::Invalid { rule: "message_answers".into() });
+            }
+        }
+        let marks = (!content.marks.is_empty()).then(|| serde_json::json!(content.marks).to_string());
         let tool_calls = match &content.tool_calls {
             Some(calls) => Some(text_of(calls).ok_or_else(|| Error::Invalid { rule: "message_tool_calls".into() })?),
             None => None,
         };
         let (text, result, omitted) = content.kept();
         let id = Uuid::new_v4().to_string();
-        let sql = "INSERT INTO message(id, conversation_id, seq, at, role, source, text, tool_calls, action, result, omitted, shown, informed, state)
-            SELECT :id, :conversation, coalesce(max(seq), 0) + 1, :at, :role, :source, :text, :tool_calls, :action, :result, :omitted, :shown, :informed, :state
+        let sql = "INSERT INTO message(id, conversation_id, seq, at, role, source, text, tool_calls, action, result, omitted, shown, informed, state, answers, local, marks)
+            SELECT :id, :conversation, coalesce(max(seq), 0) + 1, :at, :role, :source, :text, :tool_calls, :action, :result, :omitted, :shown, :informed, :state, :answers, :local, :marks
             FROM message WHERE conversation_id = :conversation";
         self.conn.prepare_cached(sql)?.execute(named_params! {
             ":id": id,
@@ -108,6 +115,9 @@ impl<'a> Writer<'a> {
             ":shown": content.shown,
             ":informed": content.informed,
             ":state": content.state,
+            ":answers": content.answers,
+            ":local": content.local,
+            ":marks": marks,
         })?;
         let sql = "UPDATE conversation SET ended_at = iif(ended_at IS NULL, NULL, ?2), processed = 'open', revision = revision + 1 WHERE id = ?1";
         self.conn.prepare_cached(sql)?.execute(params![conversation.id, self.now])?;

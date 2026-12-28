@@ -201,12 +201,37 @@ call of `agent_turn` or `agent_confirm`, so the app can tell late events of an e
 
 ### Room for the conversation (`iris_agent`, `history.rs`)
 
-Of the history the app sends, the latest exchanges go along, each whole with its question and its answer: at most 12
+Of the earlier texts, the latest exchanges go along, each whole with its question and its answer: at most 12
 messages and 4,000 estimated tokens. The size counts as it is in the request, where a quotation mark or a line break takes
-two bytes: together with the largest results of a turn it has to stay below 128 KiB. The app can always send all it has.
+two bytes: together with the largest results of a turn it has to stay below 128 KiB. Whoever has them can always send all.
 
 The very last exchange goes along even when it alone is too large, because "shorter, please" means nothing without it. Its
 long texts are then cut after a word and end in "…". An answer that no longer goes along does not count for `informed`.
+
+### The kept conversation (`iris-ffi`, `History`)
+
+The conversations (docs/adr/0009, decision 8) live in `history.db`, which only the core opens. The app holds a `History`,
+hands it to the assistant with `IrisCore.set_history`, and says what was said. The JSON of `apply` and `query` is
+documented on these functions in `crates/iris-ffi/src/history.rs`.
+
+1. `asked` before anything is done with a sentence: what the person said, and the provider it may go to. It answers the
+   message's `place`.
+2. `agent_turn` with `said: <place>`: the core reads what was said before in that conversation, and notes the provider.
+   The `history` of the request is not used then.
+3. `answered` with that place, when the answer is shown.
+
+What the model is told of a kept conversation:
+
+- A question counts from when it is answered. One whose answer failed, or never came, is read by no model.
+- `local: true` on an answer keeps the whole line on the phone, the question too. The app decides that: it knows what its
+  answers hold.
+- Of an answer the phone gave (`by: phone`) the model reads which action it was, never the text.
+- A conversation held with one provider is not told to another. `asked` begins a new one for another provider, and after
+  30 minutes without a word.
+- `marks` are the app's names for what an answer holds; a result of `agent_turn` gives back those of the answers that were
+  sent along (`history_marks`).
+
+Not yet: the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
 
 ### What a turn took (`usage`, `iris_agent`, `usage.rs`)
 
