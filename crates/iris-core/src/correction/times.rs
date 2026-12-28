@@ -234,6 +234,12 @@ pub(super) fn number_as_time(said: &[Token], before: &[Token], times: &Times, la
     if as_length {
         // "5 Minuten" has a unit of its own, "eine halbe Stunde" has none for another number
         let words = &before[length?.words.clone()];
+        // "5 Minuten 30, nein, 40": the number said last
+        if let [count, unit, last] = words {
+            if is_number(count, lang) && lang.time.units.seconds(&unit.norm).is_some() && is_number(last, lang) {
+                return Some(vec![count.clone(), unit.clone(), number.clone()]);
+            }
+        }
         let [.., count, unit] = words else { return None };
         let one = words.len() - usize::from(from_now) == 2 && is_number(count, lang) && lang.time.units.seconds(&unit.norm).is_some();
         return one.then(|| vec![number.clone(), unit.clone()]);

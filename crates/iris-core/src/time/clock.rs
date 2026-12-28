@@ -17,7 +17,13 @@ impl Scanner<'_> {
     pub(super) fn spoken_minutes(&mut self, at: usize, hour: i64) -> Option<usize> {
         let lang = self.lang;
         let w = &lang.time;
-        let (minute, n) = self.num(at).filter(|(minute, _)| (10..60).contains(minute))?;
+        // "7 05" and "sieben null fünf" have their nought said
+        let nought = |i: usize| self.t.get(i).is_some_and(|x| x.len() == 2 && x.starts_with('0'));
+        let (minute, n) = match self.num(at)? {
+            (0, 1) => self.num(at + 1).filter(|(minute, _)| (1..10).contains(minute)).map(|(minute, n)| (minute, n + 1))?,
+            (minute, n) if (10..60).contains(&minute) || (nought(at) && (1..10).contains(&minute)) => (minute, n),
+            _ => return None,
+        };
         let mut end = at + n;
         let closes = self.t.get(end).is_none_or(|next| [&w.after_minutes, &w.oclock, &w.am, &w.pm].iter().any(|list| list.iter().any(|x| x == next)));
         // "um 7, 12 und 19 Uhr" are three times

@@ -57,7 +57,7 @@ date_joiners = ["of"]
 next_words = ["next", "this coming"]
 every_words = ["every", "each"]
 and_half = ["and a half", "1/2"]
-after_minutes = ["to", "for", "please", "today", "tomorrow", "tonight", "on", "in", "about", "long", "and", "so", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+after_minutes = ["to", "for", "please", "today", "tomorrow", "tonight", "on", "in", "about", "long", "and", "so", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "every", "each", "daily", "weekdays", "or"]
 
 [time.units]
 second = ["second", "seconds", "sec", "secs"]
