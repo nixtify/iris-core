@@ -1,6 +1,7 @@
 //! Deleting. What the model made out of the deleted text goes with it: the summary of the conversation, and the summary
 //! and the title of its topic. What the person wrote stays, such as a title they gave.
 
+use super::after::READABLE;
 use super::{Conversation, Error, Result, Table, Writer};
 
 impl Writer<'_> {
@@ -79,10 +80,11 @@ impl Writer<'_> {
             self.forgot = true;
             self.conn.execute("UPDATE topic SET summary = NULL, title = iif(named_by_user, title, NULL) WHERE id = ?1", [topic])?;
             self.restart_runs()?;
-            // the run after the latest conversation gives the topic a new title and summary
+            // the run after the latest conversation that can have one gives the topic a new title and summary
             let sql = "UPDATE conversation SET processed = 'open' WHERE id = (SELECT id FROM conversation
-                WHERE topic_id = ?1 AND ended_at IS NOT NULL AND processed <> 'given_up' ORDER BY ended_at DESC, rowid DESC LIMIT 1)";
-            self.conn.execute(sql, [topic])?;
+                WHERE topic_id = ?1 AND ended_at IS NOT NULL AND processed <> 'given_up'
+                ORDER BY receiver IS NOT NULL AND {READABLE} DESC, ended_at DESC, rowid DESC LIMIT 1)";
+            self.conn.execute(&sql.replace("{READABLE}", READABLE), [topic])?;
         }
         // without conversations only a topic the person named means something
         let sql = "DELETE FROM topic WHERE id = ?1 AND named_by_user = 0 AND NOT EXISTS (SELECT 1 FROM conversation WHERE topic_id = ?1)";

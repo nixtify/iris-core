@@ -49,9 +49,9 @@ impl Said<'_> {
 
 /// `said` as the model reads it, in the same order. Takes any part of a conversation, such as its last messages.
 pub fn earlier<'a>(said: impl IntoIterator<Item = Said<'a>>, lang: &str) -> Vec<Earlier> {
-    let answer = |content: String, informed| Earlier { message: Message::Assistant { content: Some(content), tool_calls: Vec::new() }, informed };
+    let answer = |content: String, informed| Earlier { message: Message::Assistant { content: Some(content), tool_calls: Vec::new() }, informed, note: false };
     let read = said.into_iter().filter(|s| !s.is_empty()).map(|said| match said {
-        Said::Person(text) => Earlier { message: Message::User { content: text.into() }, informed: None },
+        Said::Person(text) => Earlier { message: Message::User { content: text.into() }, informed: None, note: false },
         Said::Model { text, informed } => answer(text.into(), informed),
         // these are our own words, and they repeat nobody
         Said::Phone { action: Some(action) } => answer(words(lang).hidden_action.replace("{action}", action), Some(false)),

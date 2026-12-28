@@ -445,6 +445,11 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
     };
     // only a clock time ("auf 9 Uhr"): the same day as before, at the half of the day nearest the old time
     let at = same_day(&expr, &target, &cx.now).unwrap_or(resolved.at);
+    // "von 18 Uhr um eine Stunde" comes out where it was: nothing moved, so it is asked
+    if target.due_at == Some(at.as_millisecond()) {
+        cx.ask("move.time", json!({ "id": target.id }));
+        return Reply::question(cx.msg("ask_move_time", &[("title", &target.title)]));
+    }
     let resolved = Resolved { at, ..resolved };
     relocate(cx, target, resolved.at)
 }
