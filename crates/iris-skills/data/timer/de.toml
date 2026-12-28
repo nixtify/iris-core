@@ -44,7 +44,7 @@ re = '^(?:stell|start|setz|erstell)\w* (?:mir )?(?:einen|nen|neuen) (?:\w+ )?tim
 
 [[pattern]]
 intent = "extend"
-re = '\b(?:verkürz|kürz|reduzier)\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verkürzen|kürzen|reduzieren|kürzer)\b|\bverlänger\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verlängern|länger)\b|\b(?:gib|pack)\w*\b.*\bauf (?:den |meinen )?(?:\w*timer|abfolge)\b'
+re = '\b(?:verkürz\w*|kürz(?:e|en)?\b|kürzer\b|reduzier(?:e|en)?\b)\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verkürzen|kürzen|reduzieren|kürzer)\b|\bverlänger\w*\b.*\b(?:\w*timer|abfolge)\b|\b(?:\w*timer|abfolge)\b.*\b(?:verlängern|länger)\b|\b(?:gib|pack)\w*\b.*\bauf (?:den |meinen )?(?:\w*timer|abfolge)\b'
 
 [[pattern]]
 intent = "restart"
@@ -86,9 +86,9 @@ name_endings = ["n"]
 all = ["alle", "alles", "sämtliche", "beide"]
 
 [expressions]
-less = '\b(?:verkürz|kürz|reduzier)\w*'
+less = '\b(?:verkürz\w*|kürz(?:e|en)?\b|kürzer\b|reduzier(?:e|en)?\b)'
 # words that change how long it runs, those that ask for another length, and those that end it
-alters = '\b(?:verkürz|kürz|reduzier|verlänger|änder|korrigier)\w*|\blänger\b'
+alters = '\b(?:verkürz\w*|kürz(?:e|en)?\b|kürzer\b|reduzier(?:e|en)?\b|verlänger\w*|änder\w*|korrigier\w*|länger\b)'
 rewrites = '\b(?:änder|korrigier)\w*'
 ends = '\b(?:beend\w*|stopp\w*|stop|lösch\w*|brich|abbrechen|entfern\w*|aus|ab|weg|ausmachen|ausschalten|ausstellen)\b'
 # the word for the thing: a "not" in front of it is about the request

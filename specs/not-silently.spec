@@ -262,3 +262,15 @@
 > Erinnere mich um 18 Uhr an Oma
 > Verschieb beide Erinnerungen auf morgen
 = count reminder 1
+
+## Beende den kürzesten Timer is a question which one to end
+> Stell einen Nudeltimer auf 10 Minuten
+> Stell einen Eiertimer auf 5 Minuten
+> Beende den kürzesten Timer
+< beenden
+= count timer 2
+
+## what was done at a time is ticked off
+> Setz Milch auf die Einkaufsliste
+> Die Milch hab ich um 5 gekauft
+= item "Milch" list=Einkauf done
