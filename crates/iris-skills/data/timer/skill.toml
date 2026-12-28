@@ -29,6 +29,10 @@ id = "resume"
 [[intent]]
 id = "extend"
 
+# another length for a timer that runs
+[[intent]]
+id = "change"
+
 [[intent]]
 id = "restart"
 

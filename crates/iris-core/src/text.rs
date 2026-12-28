@@ -11,6 +11,8 @@ pub struct Token {
     pub orig: String,
     /// A comma or semicolon followed the word: where a spoken list breaks.
     pub sep: bool,
+    /// A sentence ends behind it; the "3." of a date does not.
+    pub stop: bool,
 }
 
 /// One utterance, tokenised. `norm` is the normalised tokens joined by single spaces.
@@ -40,7 +42,9 @@ impl Utterance {
             if lang.dialog.fillers.contains(&norm) {
                 continue;
             }
-            tokens.push(Token { norm, orig: orig.to_string(), sep: piece.ends_with([',', ';']) });
+            let number = orig.ends_with(|c: char| c.is_ascii_digit());
+            let stop = piece.ends_with(['!', '?']) || (piece.ends_with('.') && !number);
+            tokens.push(Token { norm, orig: orig.to_string(), sep: piece.ends_with([',', ';']), stop });
         }
         Self::from_tokens(raw, tokens)
     }

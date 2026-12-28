@@ -26,6 +26,7 @@ pub(super) fn handle(store: &Access, intent: &str, cx: &mut Cx) -> Outcome<Optio
     match intent {
         denied::UNSURE => Ok(denied::answered(cx)),
         "add" | "there" | "off" | "put" | "check" | "remove" | "check_all" | "clear" if still::asks(cx) => Ok(still::told(&All::of(store, cx)?, cx)),
+        "off" | "check" | "remove" | "check_all" | "clear" if still::later(&All::of(store, cx)?, cx) => Ok(Some(Reply::failed(cx.lang.messages.get("not_later", &[])))),
         "swap" => swap::swap(store, cx),
         "read" | "peek" => read(&All::of(store, cx)?, cx).map(Some),
         "read_all" => Ok(Some(read_all(&All::of(store, cx)?, cx))),

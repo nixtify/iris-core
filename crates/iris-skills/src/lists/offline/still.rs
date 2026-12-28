@@ -12,6 +12,20 @@ pub(super) fn asks(cx: &Cx) -> bool {
     says("asks") && !says("bids") && !cx.lang.negation.asks_why.0.is_match(&cx.utt.norm)
 }
 
+/// "Lösch die Milch um 5": not now. What was done and when says nothing about that ("…, die hab ich um 5 gekauft").
+pub(super) fn later(all: &All, cx: &Cx) -> bool {
+    let mut names = super::in_list_phrase(cx);
+    let entries = named_in(all, None, &cx.utt.norms());
+    entries.iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut names));
+    // "Lösch den Timer morgen" names nothing of the lists: it is for another skill
+    (!entries.is_empty() || all.named(cx).is_some()) && !reports(cx) && denied::later(cx, &names)
+}
+
+/// "Die Milch hab ich um 5 gekauft" tells what was, "Streich die Milch morgen" asks.
+fn reports(cx: &Cx) -> bool {
+    cx.expr("is_done").is_some_and(|re| re.is_match(&cx.utt.norm)) && !cx.lang.negation.request.0.is_match(&cx.utt.norm)
+}
+
 /// The list such a question is about. `None` when it names neither a list nor an entry: then it is for another skill.
 pub(super) fn told(all: &All, cx: &mut Cx) -> Option<Reply> {
     let list = all.named(cx).or_else(|| named_in(all, None, &cx.utt.norms()).first().map(|e| e.collection.clone()))?;

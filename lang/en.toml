@@ -59,6 +59,11 @@ every_words = ["every", "each"]
 and_half = ["and a half", "1/2"]
 after_minutes = ["to", "for", "please", "today", "tomorrow", "tonight", "on", "in", "about", "long", "and", "so", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "every", "each", "daily", "weekdays", "or"]
 
+same_time = ["same time"]
+today_words = ["today", "tonight", "this morning", "this afternoon", "this evening"]
+
+later_tail = ["off", "please", "again", "but", "only", "not", "until"]
+
 [time.units]
 second = ["second", "seconds", "sec", "secs"]
 minute = ["minute", "minutes", "min", "mins"]
@@ -329,6 +334,8 @@ not_understood = "I did not understand that."
 action_denied = "The permission for that is missing."
 action_unavailable = "That does not work on this device right now."
 action_failed = "That did not work. I changed nothing."
+same_time = "Without the online AI I cannot be sure which time you mean. I have not changed anything. Please tell me the time."
+not_later = "I can only do that right away, not at a later time. I have not changed anything."
 day_unknown = "Without the online AI I cannot be sure which day you mean. I have not changed anything. Please tell me the date."
 rhythm = "Without the online AI I cannot be sure on which days and how often that should be. I have not changed anything."
 exception = "Without the online AI I cannot be sure about an exception like “except”. I have not changed anything."

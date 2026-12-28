@@ -14,7 +14,7 @@ use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ru
 use crate::workspace::Access;
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, scan_whole, DayRef, HalfDay, Repeat, Resolved, Scan, TimeError, TimeExpr, TimeOfDay, Unclear};
+use iris_core::time::{Clock, describe, resolve, scan, scan_whole, DayRef, HalfDay, Repeat, Resolved, Scan, TimeError, TimeExpr, TimeOfDay, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
 use iris_store::lists::list;
 use iris_store::Workspace;
@@ -78,6 +78,7 @@ impl Skill for Reminder {
                 Some(create(cx, draft))
             }
             "create.offered.confirm" => create_offered(cx),
+            "move.all" => Some(Reply::failed(cx.msg("one_at_a_time", &[]))),
             "move" => Some(not_clear(cx, Does::Write).unwrap_or_else(|| shift(cx, None, TimeExpr::default(), false))),
             "move.which" => {
                 let expr: TimeExpr = serde_json::from_value(cx.state["time"].clone()).unwrap_or_default();
@@ -431,6 +432,7 @@ fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -
     if repeat.is_some_and(|code| code != target.repeat) {
         return unclear(cx, Unclear::Rhythm);
     }
+    keep_time(&mut expr, &target, &cx.now);
     let resolved = match resolve(&expr, &cx.now, HalfDay::Nearest) {
         Ok(r) => r,
         Err(error) => {
@@ -557,6 +559,15 @@ fn today(lists: &Access, cx: &mut Cx) -> Reply {
     }
     let reply = Reply::done(said);
     if due.is_empty() { reply } else { reply.with_card(Card::Entries { title: cx.msg("card_title", &[]), items: due }) }
+}
+
+/// "auf morgen": only the day changes, the time of day stays.
+fn keep_time(expr: &mut TimeExpr, target: &Entry, now: &jiff::Zoned) {
+    if expr.day.is_none() || expr.clock.is_some() || expr.period.is_some() || expr.relative_secs.is_some() {
+        return;
+    }
+    let old = target.due_at.and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()).map(|at| at.to_zoned(now.time_zone().clone()));
+    expr.clock = old.map(|at| Clock { hour: at.hour() as u8, minute: at.minute() as u8, exact: true });
 }
 
 /// The reminder's own day at the clock time said, when nothing but a clock time was said and that is still ahead.

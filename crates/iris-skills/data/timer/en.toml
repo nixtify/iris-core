@@ -30,9 +30,19 @@ re = '\b(?:pause|hold|halt)\b.*\b(?:timers?|sequences?)\b'
 intent = "resume"
 re = '\b(?:resume|continue|unpause|restart counting)\b.*\b(?:timers?|sequences?)\b'
 
+# "set a timer for the shorter haircut": a new one, whatever stands in its name
+[[pattern]]
+intent = "set"
+re = '^(?:set|start|create|make) (?:me )?(?:a|another|a new) (?:\w+ )?timer\b'
+
+[[pattern]]
+intent = "change"
+# "shorten … to 3 minutes" names the new length, not how much to take away
+re = '^(?:please )?(?:change|edit|adjust)\b.*\btimers?\b|\bshorten\b.*\btimers?\b.*\bto\b'
+
 [[pattern]]
 intent = "extend"
-re = '\b(?:extend|add)\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\blonger\b'
+re = '\bshorten\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\bshorter\b|\b(?:extend|add)\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\blonger\b'
 
 [[pattern]]
 intent = "restart"
@@ -55,6 +65,9 @@ intent = "set"
 re = '\b(?:timers?|countdown)\b'
 
 [words]
+# words of a change of length: no name of a timer, unless the sentence ends one
+change = ["shorten", "shorter", "change", "edit", "adjust"]
+new_length = ["to"]
 noise = ["until", "at", "timer", "countdown", "set", "start", "make", "create", "me", "a", "an", "the", "new", "for", "to", "of", "with", "named", "called", "and", "i", "need", "can", "you"]
 name_suffix = []
 no_name = ["no", "nothing", "no name", "none", "skip", "whatever", "without a name"]
@@ -67,12 +80,18 @@ but = ["but"]
 # what a sentence about a running timer consists of besides a name: none of these is one
 commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning", "anymore"]
 # the same for several words that count only together, because one of them alone changes what is meant
-asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right", "for the moment"]
+asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right", "for the moment", "for a moment", "for a second", "for a minute", "a moment"]
 # a word is the same one with such an ending and without it: "egg", "eggs"
 name_endings = ["s"]
 all = ["all", "every", "both", "everything"]
 
 [expressions]
+less = '\bshorten\b|\bshorter\b'
+# words that change how long it runs, those that ask for another length, and those that end it
+alters = '\b(?:shorten|shorter|extend|longer|change|edit|adjust)\b'
+rewrites = '\b(?:change|edit|adjust)\b'
+stops = '\b(?:stop|cancel|end|delete|remove|kill)\b'
+ends = '\b(?:stop|cancel|end|delete|remove|kill|clear|off|dismiss)\b'
 # the word for the thing: a "not" in front of it is about the request
 subject = '\b(?:timers?|countdown)\b'
 # where a word of `commands` is the name of a timer: right behind the word for the thing, or between it and an article
@@ -123,8 +142,12 @@ paused = "{name} paused, {left} left."
 already_paused = "{name} is already paused, {left} left."
 resumed = "{name} is running again, {left} left."
 not_paused = "{name} is already running, {left} left."
+shortened = "{name} shortened by {more}, {left} left."
+too_short = "The timer only has {left} left. I have not changed anything."
+no_change = "I cannot give a running timer a new length. I have not changed anything. I can extend or shorten it."
 extended = "{name} extended by {more}, {left} left."
 ask_more = "By how much? Say for example “by five minutes”."
+ask_less = "By how much? Say for example “shorten the timer by two minutes”."
 restarted = "{name} restarted: {duration}."
 which_control = "Which timer: {names}?"
 sequence_name = "Sequence"
