@@ -1,7 +1,8 @@
 //! A day that was named but is not understood: "an Heiligabend", "Mittwoch nächster Woche", "am 24.". Read past, the reminder
 //! or alarm would come on another day, so it is noticed and asked about.
 
-use super::{DayRef, Scanner, TimeExpr};
+use super::{DayRef, Scanner, TimeExpr, Unclear};
+use crate::lang::LangPack;
 use std::ops::Range;
 
 pub(super) const DAY: i64 = 86_400;
@@ -89,6 +90,28 @@ impl Scanner<'_> {
             }
         }
         0..0
+    }
+}
+
+impl Scanner<'_> {
+    /// What only the talk so far or a second look could tell: "zur gleichen Zeit", and a time that belongs to another day
+    /// than the sentence began with ("tonight about the meeting tomorrow at 9").
+    pub(super) fn said_elsewhere(&self) -> Option<Unclear> {
+        let w = &self.lang.time;
+        let found = |list: &[String]| (0..self.t.len()).find_map(|at| LangPack::phrase_at(self.t, at, list).map(|n| at..at + n));
+        // a time beside it counts: "um 7, gleiche Zeit wie gestern"
+        if self.expr.clock.is_none() && self.expr.relative_secs.is_none() && found(&w.same_time).is_some() {
+            return Some(Unclear::SameTime);
+        }
+        let today = found(&w.today_words)?;
+        let clock_at = |at: usize| self.word(at, &w.clock_markers) && self.num(at + 1).is_some();
+        // "heute um 20 Uhr an den Test morgen": the clock stands with today
+        if clock_at(today.end) {
+            return None;
+        }
+        let about = (today.end..self.t.len()).find(|at| self.word(*at, &w.repeat.about))?;
+        let other = |at: usize| w.weekdays.contains_key(self.t[at]) || w.day_offsets.get(self.t[at]).is_some_and(|days| *days > 0);
+        (about + 1..self.t.len()).any(|at| other(at) && clock_at(at + 1)).then_some(Unclear::Day)
     }
 }
 

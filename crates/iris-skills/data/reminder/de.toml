@@ -3,6 +3,10 @@ intent = "today"
 re = '\bwas\b.*\bheute\b.*\b(?:tun|machen|erledigen|an)\b|\bwas steht heute an\b'
 
 [[pattern]]
+intent = "move.all"
+re = '\b(?:verschieb\w*|schieb\w*|verleg\w*)\b.*\b(?:alle|sämtliche)\b.*\berinnerungen\b|\b(?:alle|sämtliche)\b.*\berinnerungen\b.*\b(?:verschieben|verlegen)$'
+
+[[pattern]]
 intent = "move"
 re = '\b(?:verschieb\w*|schieb\w*|ändere?|verleg\w*|leg\w* um)\b.*\berinnerung\b'
 
@@ -75,6 +79,7 @@ today_at = "{title} um {time}"
 nothing_today = "Für heute steht bei mir nichts an."
 ask_move_time = "Auf wann soll ich „{title}“ verschieben?"
 which_move = "Welche Erinnerung soll ich verschieben?"
+one_at_a_time = "Alle auf einmal verschieben kann ich nicht. Ich habe nichts geändert. Nenn mir eine nach der anderen."
 moved = "Okay, „{title}“ ist auf {when} verschoben."
 snoozed = "Okay, ich erinnere dich in {duration} nochmal an „{title}“."
 ask_time = "Um wie viel Uhr, oder wann soll ich dich erinnern?"

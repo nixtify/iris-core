@@ -1,7 +1,7 @@
 //! "Not": sentences that name a thing and a time as a request does, and ask for the opposite. The words are the
 //! language's, as expressions of the skill (`[expressions]` in its TOML).
 
-use iris_core::time::{scan, TimeExpr, Unclear};
+use iris_core::time::{DayRef, scan, TimeExpr, Unclear};
 use iris_core::{Cx, Entry, Reply, Utterance};
 use serde_json::Value;
 use std::ops::Range;
@@ -21,8 +21,18 @@ pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
         Unclear::NothingRepeats => "nothing_repeats",
         Unclear::Rhythm | Unclear::Times => "rhythm",
         Unclear::Day => "day_unknown",
+        Unclear::SameTime => "same_time",
     };
     Reply::failed(cx.lang.messages.get(key, &[]))
+}
+
+/// "Lösch die Milch um 5": what is done at once is not done when the sentence names a later time for it. `named` marks the
+/// words that are names, as a day in them is none ("Lösch Brot für morgen").
+pub(crate) fn later(cx: &Cx, named: &[bool]) -> bool {
+    let words: Vec<&str> = cx.utt.norms().into_iter().enumerate().map(|(i, word)| if named.get(i) == Some(&true) { "" } else { word }).collect();
+    let said = scan(&words, cx.lang).expr;
+    let today = |day: &DayRef| matches!(day, DayRef::Offset(days) if *days <= 0);
+    said.clock.is_some() || said.relative_secs.is_some() || said.day.as_ref().is_some_and(|day| !today(day))
 }
 
 /// The answer to a time with days left out where nothing repeats: "um 7, sonntags nicht mehr".

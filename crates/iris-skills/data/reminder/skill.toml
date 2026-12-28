@@ -41,6 +41,9 @@ id = "delete.one.confirm"
 id = "move"
 
 [[intent]]
+id = "move.all"
+
+[[intent]]
 id = "snooze"
 
 [[intent]]

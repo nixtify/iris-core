@@ -12,6 +12,13 @@ pub(super) fn asks(cx: &Cx) -> bool {
     says("asks") && !says("bids") && !cx.lang.negation.asks_why.0.is_match(&cx.utt.norm)
 }
 
+/// "Lösch die Milch um 5": not now. What was done and when says nothing about that ("…, die hab ich um 5 gekauft").
+pub(super) fn later(cx: &Cx) -> bool {
+    let mut names = super::in_list_phrase(cx);
+    named_in(cx, None, &cx.utt.norms()).iter().for_each(|e| denied::mark_phrase(cx.utt, &e.title, &mut names));
+    !cx.expr("is_done").is_some_and(|re| re.is_match(&cx.utt.norm)) && denied::later(cx, &names)
+}
+
 /// The list such a question is about. `None` when it names neither a list nor an entry: then it is for another skill.
 pub(super) fn told(cx: &mut Cx) -> Option<Reply> {
     let list = named(cx).or_else(|| named_in(cx, None, &cx.utt.norms()).first().map(|e| e.collection.clone()))?;

@@ -113,6 +113,8 @@ const TOLD: &[&str] = &[
     "alarm.next", "alarm.list", "clock.time", "clock.date", "convert.convert", "help.examples", "device.playing", "device.notifications", "lists.read", "lists.read_all", "lists.peek", "notes.read", "reminder.list", "reminder.today", "stopwatch.read", "timer.query", "timer.query.named",
     // "läuft weiter": leaves the timers alone; a sequence is not started here; Iris writes no new messages
     "timer.keep", "timer.sequence", "device.send_message",
+    // only say that Iris cannot do it that way
+    "timer.change", "reminder.move.all",
 ];
 const YES_OR_NO: &[&str] = &["alarm.dismiss.confirm", "alarm.set.confirm", "device.reply.confirm", "lists.add.confirm", "lists.clear.confirm", "lists.remove.confirm", "notes.clear.confirm", "notes.remove.confirm", "reminder.event.confirm", "reminder.create.offered.confirm", "reminder.delete.confirm", "reminder.delete.one.confirm", "timer.one.confirm"];
 const OWN_WORDS: &[&str] = &["lists.guided", "lists.add.items", "lists.add.more", "notes.add.text", "reminder.create.title", "timer.set.name"];

@@ -31,8 +31,12 @@ intent = "resume"
 re = '\b(?:resume|continue|unpause|restart counting)\b.*\b(?:timers?|sequences?)\b'
 
 [[pattern]]
+intent = "change"
+re = '^(?:please )?(?:change|edit|adjust)\b.*\btimers?\b'
+
+[[pattern]]
 intent = "extend"
-re = '\b(?:extend|add)\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\blonger\b'
+re = '\bshorten\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\bshorter\b|\b(?:extend|add)\b.*\b(?:timers?|sequences?)\b|\b(?:timers?|sequences?)\b.*\blonger\b'
 
 [[pattern]]
 intent = "restart"
@@ -65,7 +69,7 @@ rounds = ["rounds", "sets"]
 then = ["then"]
 but = ["but"]
 # what a sentence about a running timer consists of besides a name: none of these is one
-commands = ["cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning", "anymore"]
+commands = ["shorten", "shorter", "change", "edit", "adjust", "cancel", "stop", "end", "delete", "remove", "kill", "clear", "turn", "switch", "shut", "off", "dismiss", "pause", "hold", "halt", "resume", "continue", "unpause", "restart", "reset", "counting", "extend", "add", "longer", "by", "more", "on", "go", "run", "running", "again", "over", "step", "next", "skip", "timers", "my", "this", "that", "it", "please", "now", "could", "would", "just", "current", "another", "extra", "back", "yes", "thanks", "will", "want", "like", "ok", "okay", "alright", "so", "well", "finally", "last", "moment", "from", "beginning", "anymore"]
 # the same for several words that count only together, because one of them alone changes what is meant
 asides = ["i don't need it anymore", "i don't need it any more", "i no longer need it", "all right", "for the moment"]
 # a word is the same one with such an ending and without it: "egg", "eggs"
@@ -73,6 +77,7 @@ name_endings = ["s"]
 all = ["all", "every", "both", "everything"]
 
 [expressions]
+less = '\bshorten\b|\bshorter\b'
 # the word for the thing: a "not" in front of it is about the request
 subject = '\b(?:timers?|countdown)\b'
 # where a word of `commands` is the name of a timer: right behind the word for the thing, or between it and an article
@@ -123,6 +128,9 @@ paused = "{name} paused, {left} left."
 already_paused = "{name} is already paused, {left} left."
 resumed = "{name} is running again, {left} left."
 not_paused = "{name} is already running, {left} left."
+shortened = "{name} shortened by {more}, {left} left."
+too_short = "The timer only has {left} left. I have not changed anything."
+no_change = "I cannot give a running timer a new length. I have not changed anything. I can extend or shorten it."
 extended = "{name} extended by {more}, {left} left."
 ask_more = "By how much? Say for example “by five minutes”."
 restarted = "{name} restarted: {duration}."

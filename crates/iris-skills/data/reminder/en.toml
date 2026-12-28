@@ -3,8 +3,12 @@ intent = "today"
 re = '\bwhat\b.*\b(?:do i have to do|should i do|is on|is planned)\b.*\btoday\b|\bwhat\b.*\btoday\b.*\b(?:to do|on)\b'
 
 [[pattern]]
+intent = "move.all"
+re = '\b(?:move|postpone|reschedule|push|change)\b.*\b(?:all|every)\b.*\breminders\b'
+
+[[pattern]]
 intent = "move"
-re = '\b(?:move|postpone|reschedule|push)\b.*\breminder\b'
+re = '\b(?:move|postpone|reschedule|push|change)\b.*\breminder\b'
 
 [[pattern]]
 intent = "snooze"
@@ -64,6 +68,7 @@ today_at = "{title} at {time}"
 nothing_today = "Nothing is planned for today."
 ask_move_time = "To what time should I move “{title}”?"
 which_move = "Which reminder should I move?"
+one_at_a_time = "I cannot move them all at once. I have not changed anything. Tell me one after the other."
 moved = "Okay, “{title}” is moved to {when}."
 snoozed = "Okay, I will remind you again about “{title}” in {duration}."
 ask_time = "At what time, or when should I remind you?"

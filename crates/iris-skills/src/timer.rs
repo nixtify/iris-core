@@ -109,6 +109,8 @@ impl Skill for Timer {
                 Some(not_clear(cx, Does::End).unwrap_or_else(|| control(cx, &action, true)))
             }
             "one.confirm" => spoken::answered(cx),
+            "cancel" if later(cx) => Some(Reply::failed(cx.lang.messages.get("not_later", &[]))),
+            "change" => Some(Reply::failed(cx.msg("no_change", &[]))),
             "cancel" | "cancel.which" => Some(not_clear(cx, Does::End).unwrap_or_else(|| cancel(cx, intent == "cancel.which"))),
             _ => None,
         }
@@ -148,6 +150,20 @@ fn stands(timer: &Entry) -> bool {
 }
 
 /// `answering` carries the name from the first turn when this is the reply to "how long?".
+/// "Stopp alle Timer in 5 Minuten": not now. A day or a time in a timer's own name is none.
+fn later(cx: &Cx) -> bool {
+    let mut names = vec![false; cx.utt.len()];
+    cx.store.all(Some(EntryKind::Timer)).iter().for_each(|timer| denied::mark_phrase(cx.utt, &timer.title, &mut names));
+    denied::later(cx, &names)
+}
+
+/// Seconds to add, or to take away: "Verkürz den Nudeltimer um 5 Minuten".
+fn change_by(cx: &Cx) -> Option<i64> {
+    let (secs, _) = scan_duration(&cx.utt.norms(), cx.lang)?;
+    let less = cx.expr("less").is_some_and(|re| re.is_match(&cx.utt.norm));
+    Some(if less { -secs } else { secs })
+}
+
 fn set(cx: &mut Cx, answering: Option<String>) -> Option<Reply> {
     let norms = cx.utt.norms();
     if sequence::asked_for(cx, &norms) {
@@ -365,7 +381,7 @@ fn control(cx: &mut Cx, action: &str, answering: bool) -> Reply {
         return reply;
     }
     // said with the request, or with the answer to "which one?"
-    let extra = if action == "extend" { scan_duration(&cx.utt.norms(), cx.lang).map(|(s, _)| s).or(cx.state["seconds"].as_i64()) } else { None };
+    let extra = if action == "extend" { change_by(cx).or(cx.state["seconds"].as_i64()) } else { None };
     let target = match spoken::find(cx, &timers, answering) {
         Spoken::Certain(mut one) if one.len() == 1 => one.remove(0),
         Spoken::Perhaps(one) => return spoken::ask(cx, &one, action, extra),
@@ -395,8 +411,13 @@ fn apply(cx: &mut Cx, target: Entry, action: &str, extra: Option<i64>) -> Reply 
             let Some(secs) = extra else {
                 return Reply::failed(cx.msg("ask_more", &[])).with_error("missing_field", json!({"field": "seconds"}));
             };
+            // nothing left would ring at once
+            if secs < 0 && data::left_seconds(cx, &entry) + secs <= 0 {
+                let left = describe_duration(data::left_seconds(cx, &entry), cx.lang);
+                return Reply::failed(cx.msg("too_short", &[("left", &left)]));
+            }
             entry.extend(secs * 1000, now);
-            "extended"
+            if secs < 0 { "shortened" } else { "extended" }
         }
         _ => {
             entry.restart(now);
@@ -412,7 +433,7 @@ fn apply(cx: &mut Cx, target: Entry, action: &str, extra: Option<i64>) -> Reply 
     } else {
         Ring::OnTime
     };
-    let more = extra.map(|s| describe_duration(s, cx.lang)).unwrap_or_default();
+    let more = extra.map(|s| describe_duration(s.abs(), cx.lang)).unwrap_or_default();
     let left = describe_duration(data::left_seconds(cx, &entry), cx.lang);
     // a timer that already was as asked: the model must not claim to have changed it
     let data = data::with(fact(cx, &entry), json!({"added_seconds": extra, "changed": (!changed).then_some(false)}));

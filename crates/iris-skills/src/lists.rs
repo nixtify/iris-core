@@ -68,6 +68,7 @@ impl Skill for Lists {
         match intent {
             denied::UNSURE => denied::answered(cx),
             "add" | "there" | "off" | "put" | "check" | "remove" | "check_all" | "clear" if still::asks(cx) => still::told(cx),
+            "off" | "check" | "remove" | "check_all" | "clear" if still::later(cx) => Some(Reply::failed(cx.lang.messages.get("not_later", &[]))),
             "swap" => swap::swap(cx),
             "add" | "there" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) || denied::stays(cx).iter().all(|s| *s) => Some(Reply::done(cx.msg("left_alone", &[]))),
             "add" | "there" | "put" => Some(add(cx, None, false)),

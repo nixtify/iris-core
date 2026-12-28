@@ -16,6 +16,8 @@ pub enum Unclear {
     Rhythm,
     /// A day that is not known: "an Heiligabend", "Mittwoch nächster Woche".
     Day,
+    /// A time that was said before: "zur gleichen Zeit".
+    SameTime,
     /// Nothing is open but which of its [`Scan::times`] is meant: all of them.
     Times,
 }
@@ -83,6 +85,7 @@ fn plain(tokens: &[&str], lang: &LangPack, whole: bool, out: &[bool]) -> Scan {
         (_, true) => Some(if s.expr.repeat.is_some() { Unclear::Rhythm } else { Unclear::Day }),
         _ => (!s.heard.times.is_empty()).then_some(Unclear::Times),
     };
+    let unclear = unclear.or(s.said_elsewhere());
     Scan { expr: s.expr, used: s.used, times: s.heard.times, unclear, unknown, moved_from: s.heard.moved_from, moved_by: s.heard.moved_by }
 }
 
