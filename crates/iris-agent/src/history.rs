@@ -20,6 +20,10 @@ pub struct Earlier {
     /// of the phone, of another model or of an older app repeats.
     #[serde(default)]
     pub informed: Option<bool>,
+    /// What [`crate::recall`] says about a topic that was taken up. It always goes along, ahead of the messages and
+    /// besides [`MAX_HISTORY`] and [`HISTORY`]: it has a room of its own.
+    #[serde(default)]
+    pub note: bool,
 }
 
 impl Earlier {
@@ -33,7 +37,18 @@ impl Earlier {
 /// [`HISTORY`] and [`MAX_HISTORY`]. The very last one is always there: "shorter, please" means nothing without it. When it
 /// alone is too large, its texts are cut.
 pub(crate) fn sent(history: &[Earlier]) -> (Vec<Message>, bool) {
-    let texts: Vec<&Earlier> = history.iter().filter(|e| text_of(&e.message).is_some()).collect();
+    let note = history.iter().find(|e| e.note && text_of(&e.message).is_some());
+    let (mut messages, mut quotes) = exchanged(history);
+    if let Some(note) = note {
+        messages.insert(0, note.message.clone());
+        quotes = quotes || note.may_quote();
+    }
+    (messages, quotes)
+}
+
+/// [`sent`] without the note.
+fn exchanged(history: &[Earlier]) -> (Vec<Message>, bool) {
+    let texts: Vec<&Earlier> = history.iter().filter(|e| !e.note && text_of(&e.message).is_some()).collect();
     let (mut from, mut room) = (texts.len(), bytes(HISTORY));
     while from > 0 {
         let begin = texts[..from].iter().rposition(|e| matches!(e.message, Message::User { .. })).unwrap_or(0);
@@ -213,5 +228,17 @@ mod tests {
         let large = exchange(bytes(HISTORY) - 10).to_vec();
         assert!(!quotes(&[vec![user("Post?"), informed.clone()], large].concat()));
         assert!(quotes(&[user("Post?"), informed]));
+    }
+
+    #[test]
+    fn the_note_about_a_topic_goes_along_however_long_the_conversation_is() {
+        let note = Earlier { note: true, ..earlier(json!({"role": "assistant", "content": "Thema: Kreta", "informed": true})) };
+        let exchange = |n: usize| [json!({"role": "user", "content": format!("{n}?")}), json!({"role": "assistant", "content": format!("{n}."), "informed": false})].map(earlier);
+        for exchanges in [0, 3, 6, 20] {
+            let history: Vec<Earlier> = std::iter::once(note.clone()).chain((0..exchanges).flat_map(exchange)).collect();
+            let (messages, quotes) = sent(&history);
+            assert_eq!(messages.len(), 1 + (2 * exchanges).min(MAX_HISTORY), "{exchanges}");
+            assert_eq!((&messages[0], quotes), (&note.message, true), "{exchanges}");
+        }
     }
 }

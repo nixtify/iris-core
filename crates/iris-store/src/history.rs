@@ -4,18 +4,23 @@
 //! Messages are kept as the person saw them, only on the device. They are written once and never changed. There is no
 //! journal and no undo: what is deleted is gone, from the search index and from the bytes of the file too.
 
+mod after;
 mod error;
 mod forget;
+mod lookup;
 mod message;
 mod read;
+mod taken;
 mod told;
 mod topics;
 mod words;
 mod write;
 
+pub use after::{Case, Fault, Made, MadeTopic, Place, MAX_ATTEMPTS};
 pub use error::{Error, Result, Table};
 pub use message::{Completion, Content, Message, Omitted, Role, Source, MAX_RESULT, NO_ACTION};
 pub use read::{Conversation, Page, Processed, Reader, Scope, Topic};
+pub use taken::{By, Recall, TakenUp, MAX_RECALLED};
 pub use topics::{Digest, TopicDigest, MAX_TITLE};
 pub use write::{Writer, PAUSE_MS};
 
@@ -29,7 +34,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const FILE: &str = "history.db";
 
 /// One script per version (see [`database::prepare`]).
-const MIGRATIONS: [&str; 2] = [include_str!("history/schema_v1.sql"), include_str!("history/schema_v2.sql")];
+const MIGRATIONS: [&str; 3] =
+    [include_str!("history/schema_v1.sql"), include_str!("history/schema_v2.sql"), include_str!("history/schema_v3.sql")];
 
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
 
