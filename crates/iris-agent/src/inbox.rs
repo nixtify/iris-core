@@ -54,8 +54,10 @@ struct State {
     lang: String,
     /// Not read by the model yet.
     waiting: Vec<String>,
-    /// Sent to the model, which has not replied since.
+    /// Sent to the model, which has neither answered in words nor changed anything for them since.
     sent: Vec<String>,
+    /// A sentence was taken into this turn.
+    took: bool,
     stops: usize,
 }
 
@@ -113,6 +115,7 @@ impl Inbox {
             return Said::Refused;
         }
         state.waiting.push(text.to_string());
+        state.took = true;
         Said::Taken
     }
 
@@ -126,6 +129,21 @@ impl Inbox {
         state.stops += 1;
         self.0.changed.notify_all();
         true
+    }
+
+    /// Whether a sentence was ever taken into the turn.
+    pub fn took(&self) -> bool {
+        self.state().took
+    }
+
+    /// For a call that ends without the tool loop: from here on it takes no stop any more. False: the user has stopped
+    /// it, and it has to end as stopped.
+    pub fn close_unless_stopped(&self) -> bool {
+        let mut state = self.state();
+        if state.stops == 0 {
+            state.phase = Phase::Closed;
+        }
+        state.stops == 0
     }
 
     /// Whether both lead into the same turn.
@@ -180,6 +198,11 @@ impl Inbox {
         }
     }
 
+    /// Closes the inbox when there is no round left to read what is in it: [`Inbox::end`] gives that back.
+    pub(crate) fn shut(&self) {
+        self.state().phase = Phase::Closed;
+    }
+
     /// The sentences that go to the model now.
     pub(crate) fn take(&self) -> Vec<String> {
         let mut state = self.state();
@@ -188,7 +211,7 @@ impl Inbox {
         taken
     }
 
-    /// The model has replied to everything it was sent.
+    /// The model has answered what it was sent: in words, with a question, or by changing something.
     pub(crate) fn answered(&self) {
         self.state().sent.clear();
     }

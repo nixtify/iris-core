@@ -167,6 +167,8 @@ struct Session {
     said: String,
     /// The model had decided by these words, but the user said more before that counted.
     undecided: bool,
+    /// A call of the model's last reply has brought back something to read.
+    read: bool,
     /// The model has read what `interrupted` means.
     explained: bool,
     /// Open confirmations were shown to the model: its first reply to words of the user may decide about them.
@@ -276,6 +278,7 @@ impl Agent {
             left: 0,
             said: request.text.to_string(),
             undecided: false,
+            read: false,
             explained: false,
             may_decide: !open.is_empty(),
             rounds: 0,
@@ -365,12 +368,14 @@ impl Agent {
         loop {
             match answer_calls(&mut s, &self.desk, executor) {
                 Some(Pause::New { call, asking }) => {
+                    s.inbox.answered();
                     let done = s.done.clone();
                     self.informed = s.results || asking.found;
                     let question = self.desk.open(*asking, s, call, executor.now_ms());
                     return Outcome::Confirm { question, done };
                 }
                 Some(Pause::Again { call, id, needs_named }) => {
+                    s.inbox.answered();
                     let done = s.done.clone();
                     // a question that may hold words of others made this turn begin informed
                     self.informed = s.results;
@@ -418,13 +423,20 @@ impl Agent {
                     return failed(e, s.done);
                 }
             };
-            s.inbox.answered();
             // an answer ends the turn, unless the user has said something more: then it was a sentence on the way
             let whole = reply.tool_calls.is_empty();
-            let end = if whole { s.inbox.close() } else { End::Spoken };
+            if whole {
+                s.inbox.answered();
+            }
+            let mut end = if whole { s.inbox.close() } else { End::Spoken };
             if end == End::Stopped {
                 s.events.close(None, Said::Dropped, false);
                 return self.conclude(s);
+            }
+            // no round is left for what was said meanwhile: the answer stands, and the sentence goes back to the app
+            if whole && end == End::Spoken && s.in_all >= MAX_ROUNDS_IN_ALL {
+                s.inbox.shut();
+                end = End::Now;
             }
             let said = if end == End::Now { Said::Answer } else { Said::Interim };
             if s.events.close(reply.text.as_deref(), said, whole) && said == Said::Interim {
@@ -438,6 +450,7 @@ impl Agent {
                 };
             }
             s.queue = reply.tool_calls.into();
+            s.read = false;
             s.left = MAX_TOOL_CALLS;
         }
     }

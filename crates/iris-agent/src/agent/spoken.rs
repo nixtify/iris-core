@@ -11,7 +11,7 @@ use iris_core::tool::{Risk, Tool};
 
 impl Done {
     /// Whether the action changed something, or may have: a result without `ok` leaves that open.
-    fn changed(&self) -> bool {
+    pub(super) fn changed(&self) -> bool {
         self.risk != Risk::Read && self.result["ok"] != false
     }
 }

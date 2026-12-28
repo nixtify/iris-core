@@ -220,9 +220,12 @@ answered twice.
 - It counts as a new message of the user for open confirmations too: the next reply, and no other, may decide one. Asked
   last is none of them any more, so "ja, lösch die Notiz" works and a mere "ja" is asked about.
 - Router, model, thinking and the step for undo stay those of the turn.
-- When the turn fails, `unheard` has the sentences the model has not answered. The app sends them again.
+- When the turn fails, `unheard` has the sentences the model has neither answered in words nor changed anything for; a
+  lookup alone is no answer. The app sends them again. After a sentence `fallback` is always `error`: the phone does not
+  answer in the model's place, for it would carry out what the sentence may have taken back.
+- A sentence that comes while the answer of the 18th round is written goes to `unheard`; the answer stands.
 
-**`agent_stop(turn) -> bool`.** An action that changes something is finished, and nothing begins after it, neither on the
+**`agent_stop(turn) -> bool`.** It also holds for a call that still waits for another one, and then even one the phone would have answered ends as `stopped`. An action that changes something is finished, and nothing begins after it, neither on the
 phone nor in the core. Nobody waits for lookups any more, and the request to the model ends (`HttpSink::chunk` is false; one
 that has brought nothing yet the app breaks off). The result is `stopped`:
 

@@ -168,13 +168,15 @@ impl AgentSlot {
             let likely = select::likely(&ranking, previous.as_deref().unwrap_or_default());
             (router::route(&r.settings, &signals), engine.turn_clock().1, engine.available_actions(), likely, engine.begin_step())
         };
-        let (model, level) = match &decision.route {
-            Route::Agent { model, level } => (model.clone(), level.clone()),
-            Route::Local { offline } => return json!({"kind": "local", "offline": offline, "reason": decision.reason, "difficulty": decision.difficulty}),
-        };
         let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
+        // a stop that came while the call waited also holds for one that the tool loop never sees
+        let unless_stopped = |result: Value| if inbox.close_unless_stopped() { result } else { finish(&Outcome::Stopped { text: None, done: Vec::new() }, &turn, Vec::new(), false, &[]) };
+        let (model, level) = match &turn.decision.route {
+            Route::Agent { model, level } => (model.clone(), level.clone()),
+            Route::Local { offline } => return unless_stopped(json!({"kind": "local", "offline": offline, "reason": turn.decision.reason, "difficulty": turn.decision.difficulty})),
+        };
         let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[]);
-        let Some(mut agent) = self.agent() else { return failed("network") };
+        let Some(mut agent) = self.agent() else { return unless_stopped(failed("network")) };
         let options = Options { deny_data_collection: r.options.deny_data_collection, thinks: level.thinks(), reasoning: level.reasoning, max_tokens: r.options.max_tokens };
         let (character, fell_back) = Character::chosen(&r.persona);
         agent.speak_as(character);
@@ -308,7 +310,11 @@ struct Call<'a> {
 }
 
 /// `result` of a turn that is over, with the sentences the user said into it and that nothing came of, because it failed.
+/// After a sentence the phone does not answer in the model's place: it would carry out what the sentence may have taken back.
 fn with_unheard(mut result: Value, inbox: &Inbox) -> Value {
+    if inbox.took() && !result["fallback"].is_null() {
+        result["fallback"] = json!(Fallback::Error);
+    }
     let unheard = inbox.end();
     if !unheard.is_empty() {
         result["unheard"] = json!(unheard);

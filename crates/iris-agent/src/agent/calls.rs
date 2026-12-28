@@ -79,6 +79,7 @@ pub(super) fn answer_calls(s: &mut Session, desk: &Desk, executor: &dyn Executor
             Step::LoadMore => {
                 // what other people wrote can be in the rest as much as in the beginning
                 s.results = true;
+                s.read = true;
                 let content = s.room.more(&call.function.arguments, s.now.date());
                 answered(s, &call, content);
             }
@@ -137,7 +138,8 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
     }
     if call.function.name == DECIDE {
         if s.inbox.spoken() {
-            s.undecided = s.may_decide && s.rounds == 1;
+            // not once the model has read something beside it: whatever that says, only the user can agree
+            s.undecided = s.may_decide && s.rounds == 1 && !s.read;
             return Step::Interrupted;
         }
         return decision(s, &call.function.arguments);
@@ -165,6 +167,7 @@ fn step(s: &mut Session, call: &ToolCall, executor: &dyn Executor) -> Step {
         Err(result) => {
             // it can offer choices that quote other people, such as the beginning of a notification
             s.results = true;
+            s.read = true;
             return Step::Refuse(result);
         }
     };
@@ -214,6 +217,7 @@ fn carry_out_decision(s: &mut Session, call: &ToolCall, decide: &Decide, desk: &
             finished(s, call, open.checked, result, Some(&told));
         }
         Verdict::Closed(open) => {
+            s.inbox.answered();
             let told = open.decided(None);
             tell(s, call, &told);
         }
@@ -283,9 +287,16 @@ pub(super) fn finished(s: &mut Session, call: &ToolCall, checked: Checked, resul
     let action = registry().get(&checked.id);
     // what an action keeps for later requests is the user's or was confirmed, and it returns nothing of others
     // (modules/README.md): "remember this too" needs no question
-    s.results |= !action.is_some_and(|a| a.confirm_after_results);
+    let others = !action.is_some_and(|a| a.confirm_after_results);
+    s.results |= others;
+    s.read |= others;
     let risk = action.map_or(Risk::Act, |a| a.risk);
-    s.done.push(Done { id: checked.id, risk, args: checked.args, result });
+    let done = Done { id: checked.id, risk, args: checked.args, result };
+    // what the user said before this request has had its effect: it is not to be sent again
+    if done.changed() {
+        s.inbox.answered();
+    }
+    s.done.push(done);
 }
 
 /// What the model reads about a call that was still to come when the user stopped the turn.

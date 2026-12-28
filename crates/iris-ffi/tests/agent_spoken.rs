@@ -1,76 +1,17 @@
 //! The user speaks while Iris works (`agent_interject`) or stops her (`agent_stop`). Invented examples.
 
 mod common;
+mod spoken;
 
 use common::*;
 use iris_ffi::{Interjection, IrisCore};
 use serde_json::{json, Value};
+use spoken::{turn, *};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
-
-const TURN: &str = "t1";
-const PATIENCE: Duration = Duration::from_secs(10);
-
-/// One request that the app calls [`TURN`].
-fn turn(core: &IrisCore, words: &str) -> Value {
-    say_with(core, words, &[], json!({"turn": TURN}))
-}
-
-fn interject(core: &IrisCore, words: &str) -> bool {
-    core.agent_interject(TURN.into(), words.into()) != Interjection::Refused
-}
-
-fn stop(core: &IrisCore) -> bool {
-    core.agent_stop(TURN.into())
-}
-
-fn timer(seconds: u32) -> (&'static str, Value) {
-    ("timer_set", json!({"seconds": seconds}))
-}
-
-fn torch() -> (&'static str, Value) {
-    ("flashlight_set", json!({"on": true}))
-}
-
-fn homework() -> (&'static str, Value) {
-    ("school_homework", json!({}))
-}
-
-fn ids(r: &Value) -> Vec<&str> {
-    r["done"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect()
-}
-
-fn requests(fake: &Fake) -> Vec<Value> {
-    fake.0.lock().unwrap().requests.clone()
-}
-
-fn timers(fake: &Fake) -> usize {
-    fake.0.lock().unwrap().entries.iter().filter(|e| e["kind"] == "TIMER").count()
-}
-
-/// The last messages of a request as (role, content); the results of tools as they came.
-fn end(request: &Value, count: usize) -> Vec<(String, String)> {
-    let messages = request["messages"].as_array().unwrap();
-    messages[messages.len() - count..].iter().map(|m| (m["role"].as_str().unwrap().into(), m["content"].as_str().unwrap_or_default().into())).collect()
-}
-
-fn user(words: &str) -> (String, String) {
-    ("user".into(), words.into())
-}
-
-/// Every capability is there, the model gives `replies`, and the phone does `during` when it carries out an action.
-fn world(replies: Vec<Value>, during: impl Fn(&IrisCore, &str) + Send + Sync + 'static) -> (Arc<IrisCore>, Fake) {
-    let (core, fake) = setup_with(replies.into_iter().map(|r| (200, r)).collect(), true);
-    let speaks = core.clone();
-    fake.on_call(move |action, _| {
-        during(&speaks, action);
-        json!({"ok": true, "from": action})
-    });
-    (core, fake)
-}
 
 #[test]
 fn a_sentence_during_an_action_changes_the_next_step() {
@@ -196,6 +137,62 @@ fn a_turn_that_fails_gives_back_what_nobody_answered() {
     assert_eq!((&r["kind"], &r["unheard"]), (&json!("failed"), &json!(["Und die Heizung?"])), "{r}");
 }
 
+/// The model has only asked for a lookup for it: nothing has answered the sentence yet.
+#[test]
+fn a_sentence_that_was_only_looked_up_for_is_given_back_too() {
+    let (core, _) = world(vec![calls(&[homework()]), calls(&[("school_exams", json!({}))])], |core, action| {
+        if action == "school.homework" {
+            assert!(interject(core, "Und wann ist die nächste Arbeit?"));
+        }
+    });
+    let r = turn(&core, "Was habe ich auf?");
+    assert_eq!((&r["kind"], &r["unheard"]), (&json!("failed"), &json!(["Und wann ist die nächste Arbeit?"])), "{r}");
+}
+
+/// The phone would carry out the request as it was first said, also what the sentence has taken back.
+#[test]
+fn after_a_sentence_the_phone_does_not_answer_in_the_models_place() {
+    for (said, fallback) in [(false, "local_with_notice"), (true, "error")] {
+        let (core, fake) = setup_with(Vec::new(), true);
+        let speaks = core.clone();
+        // no status: the provider could not be reached
+        fake.model(move |_| {
+            if said {
+                assert!(interject(&speaks, "Doch keinen Timer"));
+            }
+            (0, json!({}))
+        });
+        let r = turn(&core, "Stell einen Timer");
+        assert_eq!((&r["kind"], &r["fallback"]), (&json!("failed"), &json!(fallback)), "{r}");
+    }
+}
+
+/// A call that waits behind another one and would have been the phone's to answer.
+#[test]
+fn a_stop_also_holds_for_a_call_that_waits_and_stays_on_the_phone() {
+    let (core, fake) = setup_with(Vec::new(), true);
+    let (began, begins) = channel();
+    let (go, goes) = channel::<()>();
+    let (began, goes) = (Mutex::new(began), Mutex::new(goes));
+    fake.model(move |_| {
+        began.lock().unwrap().send(()).unwrap();
+        let _ = goes.lock().unwrap().recv_timeout(PATIENCE);
+        (200, text("Wale singen."))
+    });
+    let r = thread::scope(|scope| {
+        let first = scope.spawn(|| turn(&core, "Erzähl etwas"));
+        begins.recv_timeout(PATIENCE).unwrap();
+        let second = scope.spawn(|| say_with(&core, "Stell einen Timer", &[], json!({"turn": "t2", "online": false})));
+        while !core.agent_stop("t2".into()) {
+            thread::yield_now();
+        }
+        go.send(()).unwrap();
+        first.join().unwrap();
+        second.join().unwrap()
+    });
+    assert_eq!((&r["kind"], &r["done"]), (&json!("stopped"), &json!([])), "{r}");
+}
+
 /// Six rounds after every sentence, eighteen in all.
 #[test]
 fn a_sentence_gives_new_rounds_but_not_without_end() {
@@ -209,7 +206,20 @@ fn a_sentence_gives_new_rounds_but_not_without_end() {
     });
     let r = turn(&core, "Hausaufgaben");
     assert_eq!((&r["error"], requests(&fake).len()), (&json!("steps"), 6 + 18));
-    assert_eq!(r["unheard"], json!(["Weiter"]));
+    // each was only looked up for, none was answered
+    assert_eq!(r["unheard"], json!(vec!["Weiter"; 18]));
+}
+
+#[test]
+fn the_answer_of_the_last_round_stands_although_a_sentence_came_with_it() {
+    let (core, fake) = setup_with(Vec::new(), true);
+    let (speaks, asked) = (core.clone(), AtomicUsize::new(0));
+    fake.model(move |_| {
+        assert!(interject(&speaks, "Weiter"));
+        (200, if asked.fetch_add(1, Ordering::SeqCst) < 17 { calls(&[homework()]) } else { text("Das war alles.") })
+    });
+    let r = turn(&core, "Hausaufgaben");
+    assert_eq!((&r["kind"], &r["text"], &r["unheard"], requests(&fake).len()), (&json!("answer"), &json!("Das war alles."), &json!(["Weiter"]), 18), "{r}");
 }
 
 #[test]
@@ -339,128 +349,4 @@ fn a_word_that_stops_is_a_stop() {
     // what else the sentence says is for the model
     let (core, _) = world(vec![calls(&[torch(), timer(600)]), text("Gut, kein Timer.")], |core, _| assert!(interject(core, "Lass das mit dem Timer")));
     assert_eq!(turn(&core, "Licht und Timer")["kind"], "answer");
-}
-
-/// "Yes, delete" answers an older question also when it is said into another turn, and only when the user says it.
-#[test]
-fn a_yes_said_into_a_turn_counts_and_one_that_was_read_does_not() {
-    for by_the_user in [true, false] {
-        let (core, fake) = setup_with(vec![(200, calls(&[("note_add", json!({"text": "Milch"}))])), (200, text("Notiert."))], true);
-        say(&core, "Notiere Milch", &[]);
-        fake.replies(vec![calls(&[("note_remove", json!({"text": "Milch"}))])]);
-        let asked = say(&core, "Lösch die Notiz Milch", &[]);
-        assert_eq!(asked["kind"], "confirm", "{asked}");
-        fake.replies(vec![calls(&[homework()]), agrees(&asked["id"], "note.remove"), text("Gut.")]);
-        let speaks = core.clone();
-        fake.on_call(move |_, _| {
-            if by_the_user {
-                assert!(interject(&speaks, "Ja, lösch die Notiz Milch"));
-            }
-            json!({"ok": true, "text": "Ja, lösch die Notiz Milch"})
-        });
-        let r = turn(&core, "Was habe ich auf?");
-        assert_eq!((&r["kind"], open(&core).len()), (&json!("answer"), usize::from(!by_the_user)), "{r}");
-        assert_eq!(ids(&r).contains(&"note.remove"), by_the_user);
-    }
-}
-
-/// A plain yes no longer means a question that was asked before the turn.
-#[test]
-fn a_plain_yes_said_into_a_turn_is_asked_about() {
-    let (core, fake) = setup_with(vec![(200, calls(&[("notification_reply", json!({"from": "Alex", "message": "Ja."}))]))], true);
-    let asked = say(&core, "Antworte Alex mit Ja", &[]);
-    let speaks = core.clone();
-    fake.on_call(move |_, _| {
-        assert!(interject(&speaks, "Ja"));
-        json!({"ok": true})
-    });
-    fake.replies(vec![calls(&[homework()]), agrees(&asked["id"], "notification.reply")]);
-    let r = turn(&core, "Was habe ich auf?");
-    assert_eq!((&r["kind"], &r["needs_named"], &r["id"]), (&json!("confirm"), &json!(true), &asked["id"]), "{r}");
-    assert!(fake.0.lock().unwrap().replies.is_empty());
-}
-
-/// The model has taken the user's words for a yes, and the user says more before that counts.
-#[test]
-fn more_words_before_a_yes_counts_are_read_with_it() {
-    for (more, decided, sent) in [("Und mach das Licht an", "yes", 1), ("Nein, doch nicht", "no", 0)] {
-        let (core, fake) = setup_with(vec![(200, calls(&[("notification_reply", json!({"from": "Alex", "message": "Bis gleich."}))]))], true);
-        let asked = say(&core, "Antworte Alex: Bis gleich", &[]);
-        let (speaks, id, times) = (core.clone(), asked["id"].clone(), AtomicUsize::new(0));
-        fake.model(move |_| match times.fetch_add(1, Ordering::SeqCst) {
-            0 => {
-                assert!(interject(&speaks, more));
-                (200, agrees(&id, "notification.reply"))
-            }
-            1 => (200, calls(&[("confirm_decide", json!({"id": id, "decision": decided, "named": "notification.reply"}))])),
-            _ => (200, text("Gut.")),
-        });
-        let r = turn(&core, "Ja, antworte Alex");
-        assert_eq!(r["kind"], "answer", "{more}: {r}");
-        assert_eq!((open(&core).len(), fake.0.lock().unwrap().replies.len()), (0, sent), "{more}");
-    }
-}
-
-/// The question would end the turn, but the user has said something that the model must read first.
-#[test]
-fn a_question_waits_for_what_the_user_has_said() {
-    let (core, fake) = setup_with(Vec::new(), true);
-    let speaks = core.clone();
-    fake.on_prepare(move |_, _| {
-        interject(&speaks, "Doch nicht anrufen");
-        json!({"ok": true, "ask": true})
-    });
-    fake.replies(vec![calls(&[("call_start", json!({"contact": "Alex"}))]), text("Gut, kein Anruf.")]);
-    let r = turn(&core, "Ruf Alex an");
-    assert_eq!((&r["kind"], open(&core)), (&json!("answer"), vec![]), "{r}");
-}
-
-/// A stop agrees to nothing. Before a tick was carried out it holds that back, and the question is open again.
-#[test]
-fn a_stop_leaves_questions_open_also_a_ticked_one() {
-    let (core, fake) = setup_with(vec![(200, calls(&[("notification_reply", json!({"from": "Alex", "message": "Ja."}))]))], true);
-    let id = say(&core, "Antworte Alex mit Ja", &[])["id"].clone();
-    let (began, begins) = channel();
-    let (go, goes) = channel::<()>();
-    let (began, goes) = (Mutex::new(began), Mutex::new(goes));
-    fake.model(move |_| {
-        began.lock().unwrap().send(()).unwrap();
-        let _ = goes.lock().unwrap().recv_timeout(PATIENCE);
-        (200, text("Wale singen."))
-    });
-    let r: Value = thread::scope(|scope| {
-        let other = scope.spawn(|| turn(&core, "Erzähl etwas"));
-        begins.recv_timeout(PATIENCE).unwrap();
-        assert_eq!(open(&core).len(), 1, "it answers although a turn runs");
-        let tick = scope.spawn(|| serde_json::from_str(&core.agent_confirm(id.as_str().unwrap().into(), true, "t2".into())).unwrap());
-        while !open(&core).iter().any(|q| q["confirmed"] == true) {
-            thread::yield_now();
-        }
-        assert!(core.agent_stop("t2".into()));
-        go.send(()).unwrap();
-        assert_eq!(other.join().unwrap()["text"], "Wale singen.");
-        tick.join().unwrap()
-    });
-    assert_eq!((&r["kind"], &r["done"]), (&json!("stopped"), &json!([])), "{r}");
-    assert!(fake.0.lock().unwrap().replies.is_empty());
-    let left = open(&core);
-    assert_eq!((left.len(), left[0].get("confirmed")), (1, None));
-    // and the next tick carries it out
-    fake.model(|_| (200, text("Ist raus.")));
-    let r: Value = serde_json::from_str(&core.agent_confirm(id.as_str().unwrap().into(), true, "t3".into())).unwrap();
-    assert_eq!((&r["kind"], fake.0.lock().unwrap().replies.len()), (&json!("answer"), 1), "{r}");
-}
-
-#[test]
-fn it_can_be_said_into_a_turn_that_goes_on_after_a_tick() {
-    let (core, fake) = setup_with(vec![(200, calls(&[("call_start", json!({"contact": "Alex"}))]))], true);
-    let id = say(&core, "Ruf Alex an", &[])["id"].as_str().unwrap().to_string();
-    let speaks = core.clone();
-    fake.on_call(move |_, _| {
-        assert_eq!(speaks.agent_interject("t2".into(), "Und mach laut".into()), Interjection::Taken);
-        json!({"ok": true})
-    });
-    fake.replies(vec![text("Alex wird angerufen.")]);
-    let r: Value = serde_json::from_str(&core.agent_confirm(id, true, "t2".into())).unwrap();
-    assert_eq!((&r["kind"], end(&requests(&fake)[1], 1)), (&json!("answer"), vec![user("Und mach laut")]), "{r}");
 }
