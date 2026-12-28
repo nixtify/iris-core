@@ -79,7 +79,7 @@ pub fn recalled(topic: &Recalled, lang: &str) -> Vec<Earlier> {
         Some(message)
     }).collect();
     // no summary is a text of the user: they never said it like that
-    said.push(Earlier { message: Message::Assistant { content: Some(note), tool_calls: Vec::new() }, informed: Some(topic.informed), note: true });
+    said.push(Earlier { message: Message::Assistant { content: Some(note), tool_calls: Vec::new() }, informed: Some(topic.informed), heard: None, note: true });
     said.reverse();
     said
 }

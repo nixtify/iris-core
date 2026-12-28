@@ -2,6 +2,7 @@
 //! the one the turn runs on, and nobody ever waits here for the turn. A sentence that was taken in is answered in this
 //! turn or, when that fails, given back ([`Inbox::end`]): it never gets lost, and it is never read twice.
 
+use crate::conversation;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -28,7 +29,7 @@ pub(crate) struct Interject {
     /// What the model is asked after a stop.
     pub stopped: String,
     /// A sentence of nothing but these stops the turn.
-    stop: Vec<String>,
+    pub stop: Vec<String>,
 }
 
 pub(crate) fn words(lang: &str) -> &'static Interject {
@@ -229,15 +230,7 @@ impl Inbox {
 
 /// Whether `text` holds nothing but words that stop: "Stopp!", "Stopp, hör auf".
 fn only_stops(text: &str, lang: &str) -> bool {
-    let split = |text: &str| -> Vec<String> { text.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(str::to_string).collect() };
-    let said = split(text);
-    let mut rest = &said[..];
-    while !rest.is_empty() {
-        let phrases = words(lang).stop.iter().map(|phrase| split(phrase));
-        let Some(longest) = phrases.filter(|phrase| rest.starts_with(phrase)).map(|phrase| phrase.len()).max() else { return false };
-        rest = &rest[longest..];
-    }
-    !said.is_empty()
+    conversation::made_of(text, &words(lang).stop)
 }
 
 #[cfg(test)]

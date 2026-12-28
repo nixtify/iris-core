@@ -14,6 +14,7 @@
 mod agent;
 pub mod budget;
 mod confirm;
+pub mod conversation;
 mod cut;
 mod days;
 pub mod digest;

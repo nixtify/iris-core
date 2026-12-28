@@ -77,7 +77,7 @@ fn model() -> ModelRef {
 pub(super) const NOW: i64 = 1_795_006_800_000;
 
 fn request<'a>(text: &'a str, model: &'a ModelRef, actions: &'a [&'a Action]) -> Request<'a> {
-    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], privacy: None }
+    Request { begun: Desk::default().begin(NOW), lang: "de", zone: "Europe/Berlin", model, options: Options::default(), memory: "", history: &[], text, actions, likely: &[], privacy: None, spoken: false }
 }
 
 fn new_agent(transport: Arc<dyn Transport>) -> Agent {
@@ -338,7 +338,7 @@ fn the_history_is_bounded_and_carries_only_texts() {
     let script = Script::new(vec![text("Ja.")]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let earlier = |message| Earlier { message, informed: Some(false), note: false };
+    let earlier = |message| Earlier { message, informed: Some(false), heard: None, note: false };
     let mut history: Vec<Earlier> = (0..20).map(|i| earlier(Message::User { content: format!("u{i}") })).collect();
     history.push(earlier(Message::Tool { tool_call_id: "x".into(), content: "{}".into() }));
     let mut r = request("Und jetzt?", &m, &actions);

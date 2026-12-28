@@ -2,9 +2,11 @@
 //! what Iris looked up.
 
 use crate::budget::{bytes, HISTORY};
+use crate::conversation;
 use crate::cut;
 use crate::provider::Message;
 use serde::Deserialize;
+use std::borrow::Cow;
 
 /// Most earlier messages of the conversation that are sent along.
 pub const MAX_HISTORY: usize = 12;
@@ -20,6 +22,9 @@ pub struct Earlier {
     /// of the phone, of another model or of an older app repeats.
     #[serde(default)]
     pub informed: Option<bool>,
+    /// For an answer the user interrupted: the part of it they heard ([`crate::conversation::cut_off`]).
+    #[serde(default)]
+    pub heard: Option<String>,
     /// What [`crate::recall`] says about a topic that was taken up. It always goes along, ahead of the messages and
     /// besides [`MAX_HISTORY`] and [`HISTORY`]: it has a room of its own.
     #[serde(default)]
@@ -44,6 +49,20 @@ pub(crate) fn sent(history: &[Earlier]) -> (Vec<Message>, bool) {
         quotes = quotes || note.may_quote();
     }
     (messages, quotes)
+}
+
+/// `history` with every interrupted answer cut off where the user stopped listening.
+pub(crate) fn as_heard<'a>(history: &'a [Earlier], lang: &str) -> Cow<'a, [Earlier]> {
+    if history.iter().all(|e| e.heard.is_none()) {
+        return Cow::Borrowed(history);
+    }
+    let cut = |mut e: Earlier| {
+        if let (Some(heard), Message::Assistant { content: Some(content), .. }) = (&e.heard, &mut e.message) {
+            *content = conversation::cut_off(content, heard.trim().chars().count(), lang).into_owned();
+        }
+        e
+    };
+    Cow::Owned(history.iter().cloned().map(cut).collect())
 }
 
 /// [`sent`] without the note.
@@ -130,6 +149,17 @@ mod tests {
         assert!(quotes(&[answer(json!(true)), answer(json!(false))]), "one is enough");
         // the user's own words are the user's
         assert!(!quotes(&[earlier(json!({"role": "user", "content": "Hallo"}))]) && !quotes(&[]));
+    }
+
+    #[test]
+    fn an_interrupted_answer_is_read_as_far_as_it_was_heard() {
+        let history = [user("Was steht an?"), earlier(json!({"role": "assistant", "content": "Montag Sport. Dienstag Zahnarzt.", "heard": "Montag Sport."})), user("Nein, später")];
+        let read = contents(&as_heard(&history, "de"));
+        assert!(read[1].starts_with("Montag Sport. (") && !read[1].contains("Zahnarzt"), "{}", read[1]);
+        assert_eq!((&read[0], &read[2]), (&"Was steht an?".to_string(), &"Nein, später".to_string()));
+        // only Iris can be interrupted
+        let users = [earlier(json!({"role": "user", "content": "Hallo du", "heard": "Hallo"}))];
+        assert_eq!(contents(&as_heard(&users, "de")), ["Hallo du"]);
     }
 
     #[test]

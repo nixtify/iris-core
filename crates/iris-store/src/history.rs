@@ -1,8 +1,9 @@
 //! The conversations: topics, conversations and their messages in one SQLite file that only the core opens
 //! (`docs/adr/0009`, decision 8).
 //!
-//! Messages are kept as the person saw them, only on the device. They are written once and never changed. There is no
-//! journal and no undo: what is deleted is gone, from the search index and from the bytes of the file too.
+//! Messages are kept as the person saw them, only on the device. They are written once and never changed, but for how
+//! far an interrupted answer was heard. There is no journal and no undo: what is deleted is gone, from the search index
+//! and from the bytes of the file too.
 
 mod after;
 mod error;
@@ -34,8 +35,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const FILE: &str = "history.db";
 
 /// One script per version (see [`database::prepare`]).
-const MIGRATIONS: [&str; 3] =
-    [include_str!("history/schema_v1.sql"), include_str!("history/schema_v2.sql"), include_str!("history/schema_v3.sql")];
+const MIGRATIONS: [&str; 4] = [
+    include_str!("history/schema_v1.sql"),
+    include_str!("history/schema_v2.sql"),
+    include_str!("history/schema_v3.sql"),
+    include_str!("history/schema_v4.sql"),
+];
 
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
 

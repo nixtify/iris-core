@@ -64,6 +64,9 @@ impl History {
     ///   and no model reads the line. `provider`: the `provider` of the result the answer comes from. When the
     ///   conversation is held with another one, the answer is kept as `local`, and so is one to a message whose turn was
     ///   not allowed to tell of the conversation. Answers `place`.
+    /// - `{"do":"interrupted","place":<place>,"heard":"..."}`: the person interrupted the answer at `place`; `heard` is
+    ///   the part of it that was read aloud to them until then, "" for nothing. A model that reads the conversation is
+    ///   told that they heard no more. Said again, the last one counts.
     /// - `{"do":"delete","talk":"..."}`: deletes a conversation with everything made from it.
     /// - `{"do":"delete_all"}`: deletes everything.
     pub fn apply(&self, request: String) -> String {

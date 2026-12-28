@@ -1,9 +1,11 @@
 //! What a turn of the agent reads of the conversation, and the note of who was told.
 
 use super::History;
+use iris_agent::conversation::cut_off;
 use iris_agent::stored::{earlier, Said};
 use iris_agent::{Earlier, Provider};
 use iris_store::history::{Error, Message, Role, Source, NO_ACTION};
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::{MutexGuard, PoisonError};
 
@@ -33,7 +35,9 @@ impl History {
         let mut marks: Vec<String> = messages.iter().flat_map(|m| m.content.marks.iter().cloned()).collect();
         marks.sort();
         marks.dedup();
-        Told { history: earlier(messages.iter().map(said), lang), marks, conversation: Some(conversation), place }
+        let texts: Vec<Cow<str>> = messages.iter().map(|m| as_heard(m, lang)).collect();
+        let history = earlier(messages.iter().zip(&texts).map(|(message, text)| said(message, text)), lang);
+        Told { history, marks, conversation: Some(conversation), place }
     }
 
     /// Notes that `provider` is about to be told of the conversation and of the message the turn is for. False: it was
@@ -63,12 +67,20 @@ impl History {
     }
 }
 
-fn said(message: &Message) -> Said<'_> {
+/// The text of `message`, an interrupted answer only as far as it was heard.
+fn as_heard<'a>(message: &'a Message, lang: &str) -> Cow<'a, str> {
+    match message.heard {
+        Some(heard) => cut_off(&message.content.text, heard, lang),
+        None => Cow::Borrowed(&message.content.text),
+    }
+}
+
+fn said<'a>(message: &'a Message, text: &'a str) -> Said<'a> {
     let content = &message.content;
     match (content.role, content.source) {
-        (Role::User, _) => Said::Person(&content.text),
+        (Role::User, _) => Said::Person(text),
         (_, Source::Phone) => Said::Phone { action: content.action.as_deref().filter(|action| *action != NO_ACTION) },
-        _ => Said::Model { text: &content.text, informed: content.informed },
+        _ => Said::Model { text, informed: content.informed },
     }
 }
 
