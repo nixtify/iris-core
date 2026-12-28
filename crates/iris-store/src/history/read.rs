@@ -135,7 +135,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn message(r: &Row) -> rusqlite::Result<Message> {
+pub(super) fn message(r: &Row) -> rusqlite::Result<Message> {
     Ok(Message {
         id: r.get("id")?,
         place: r.get("place")?,
@@ -152,6 +152,12 @@ fn message(r: &Row) -> rusqlite::Result<Message> {
             shown: r.get("shown")?,
             informed: r.get("informed")?,
             state: r.get("state")?,
+            answers: r.get("answers")?,
+            local: r.get("local")?,
+            marks: match json(r, "marks")? {
+                Some(marks) => serde_json::from_value(marks).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, Type::Text, e.into()))?,
+                None => Vec::new(),
+            },
         },
         omitted: r.get("omitted")?,
     })

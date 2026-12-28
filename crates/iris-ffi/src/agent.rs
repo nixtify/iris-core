@@ -1,10 +1,10 @@
 //! The agent across the boundary: the router decides where a request goes, the tool loop runs with the core's skills
 //! and the phone's own actions, and what waits for the user's yes stays open over the turns of the conversation.
 
-use crate::Phone;
+use crate::{History, Phone};
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Begun, Desk, Earlier, Inbox, Message, Options, Outcome, Privacy, Question, Refused, Said, Spent};
+use iris_agent::{select, Agent, Begun, Desk, Earlier, Inbox, Message, Options, Outcome, Privacy, Provider, Question, Refused, Said, Spent};
 use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -47,6 +47,10 @@ pub(crate) struct TurnJson {
     /// `[{"role":"user"|"assistant","content","informed"?}]`.
     #[serde(default)]
     history: Vec<Earlier>,
+    /// The place of this message in the core's history ([`History::apply`], `asked`). The earlier texts are then read
+    /// there, and `history` is not used.
+    #[serde(default)]
+    said: Option<i64>,
     /// The names of the phone the model must not read: `{"contacts":[…],"places":[…]}`. Missing: nothing is hidden.
     #[serde(default)]
     privacy: Option<Privacy>,
@@ -76,6 +80,9 @@ struct TurnResult<'a> {
     reason: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
+    /// Who was asked; the app says it with what it keeps of the answer ([`History::apply`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<&'a Provider>,
     /// How much the model thought: `off`, `on` or a level. Missing: it cannot, or nobody told it.
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning: Option<&'a str>,
@@ -97,6 +104,9 @@ struct TurnResult<'a> {
     guidance_left_out: &'a [String],
     /// What the model was asked since the last result ([`Agent::spent`]).
     usage: &'a Spent,
+    /// What the app noted about the kept answers the model was told of ([`History::apply`], `marks`).
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    history_marks: &'a [String],
 }
 
 /// The agent of the app's conversation, and what waits for the user in it.
@@ -118,11 +128,13 @@ struct Turn {
     decision: Decision,
     /// What it changes, for "undo".
     step: StepId,
+    /// Of the earlier answers the model was told ([`TurnResult::history_marks`]).
+    marks: Vec<String>,
 }
 
 impl AgentSlot {
     /// Routes and, if the model is to answer, runs the turn. JSON as documented on `IrisCore::agent_turn`.
-    pub(crate) fn turn(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, request: &str) -> String {
+    pub(crate) fn turn(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, kept: Option<&History>, request: &str) -> String {
         let request: Option<TurnJson> = serde_json::from_str(request).ok();
         let turn = self.running.begin(request.as_ref().map_or("", |r| &r.turn));
         let _pass = self.gate.enter();
@@ -130,7 +142,7 @@ impl AgentSlot {
         let now = phone.now_ms();
         let begun = self.desk.begin(now);
         let result = match request {
-            Some(r) => self.routed(engine, phone, &r, begun, now, &turn.inbox),
+            Some(r) => self.routed(engine, phone, kept, &r, begun, now, &turn.inbox),
             None => unasked("protocol"),
         };
         self.with_open(with_unheard(result, &turn.inbox), phone.as_ref())
@@ -146,7 +158,11 @@ impl AgentSlot {
         self.running.find(turn).is_some_and(|inbox| inbox.stop())
     }
 
-    fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, r: &TurnJson, begun: Begun, now: i64, inbox: &Inbox) -> Value {
+    #[allow(clippy::too_many_arguments)]
+    fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, kept: Option<&History>, r: &TurnJson, begun: Begun, now: i64, inbox: &Inbox) -> Value {
+        // read before the engine is taken: the file may make us wait
+        let told = kept.zip(r.said).map(|(kept, place)| (kept, kept.told(place, &r.lang)));
+        let mut history = told.as_ref().map_or(&r.history[..], |(_, told)| &told.history);
         let (decision, zone, actions, likely, step) = {
             let mut engine = engine.lock().unwrap();
             if let Some(at) = r.began_at {
@@ -163,14 +179,22 @@ impl AgentSlot {
                 online: r.online,
             };
             // the previous request of the conversation, so that a follow-up keeps its tools
-            let previous = r.history.iter().rev().find_map(|e| match &e.message {
+            let previous = history.iter().rev().find_map(|e| match &e.message {
                 Message::User { content } => Some(engine.ranking(content, &r.lang)),
                 _ => None,
             });
             let likely = select::likely(&ranking, previous.as_deref().unwrap_or_default());
             (router::route(&r.settings, &signals), engine.turn_clock().1, engine.available_actions(), likely, engine.begin_step())
         };
-        let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
+        let mut marks = Vec::new();
+        if let (Route::Agent { model, .. }, Some((kept, told))) = (&decision.route, &told) {
+            if kept.sending(told, &model.provider) {
+                marks.clone_from(&told.marks);
+            } else {
+                history = &[];
+            }
+        }
+        let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step, marks };
         // a stop that came while the call waited also holds for one that the tool loop never sees
         let unless_stopped = |result: Value| if inbox.close_unless_stopped() { result } else { finish(&Outcome::Stopped { text: None, done: Vec::new() }, &turn, Vec::new(), false, &[], &Spent::default()) };
         let (model, level) = match &turn.decision.route {
@@ -191,7 +215,7 @@ impl AgentSlot {
             model: &model,
             options,
             memory: &r.memory,
-            history: &r.history,
+            history,
             text: &r.text,
             actions: &actions,
             likely: &likely,
@@ -342,11 +366,11 @@ fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, g
         Outcome::Answer { text, .. } => Some(events::asks(text)),
         _ => None,
     };
-    let (model, reasoning, unknown_level) = match &turn.decision.route {
-        Route::Agent { model, level } => (Some(model.model.as_str()), level.name.as_deref(), level.unknown.as_deref()),
-        Route::Local { .. } => (None, None, None),
+    let (model, provider, reasoning, unknown_level) = match &turn.decision.route {
+        Route::Agent { model, level } => (Some(model.model.as_str()), Some(&model.provider), level.name.as_deref(), level.unknown.as_deref()),
+        Route::Local { .. } => (None, None, None, None),
     };
-    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out, usage })
+    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, provider, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out, usage, history_marks: &turn.marks })
 }
 
 #[cfg(test)]
@@ -356,7 +380,7 @@ mod tests {
     #[test]
     fn a_turn_names_left_out_guidance_only_when_there_is_some() {
         let decision = Decision { route: Route::Local { offline: false }, difficulty: router::Difficulty::Normal, reason: "ai" };
-        let turn = Turn { lang: "de".into(), mode: Mode::OnlyAi, decision, step: StepId::default() };
+        let turn = Turn { lang: "de".into(), mode: Mode::OnlyAi, decision, step: StepId::default(), marks: Vec::new() };
         let result = |left_out: &[String]| {
             let answer = Outcome::Answer { text: "Ja.".into(), done: Vec::new(), truncated: false };
             finish(&answer, &turn, Vec::new(), false, left_out, &Spent::default())
