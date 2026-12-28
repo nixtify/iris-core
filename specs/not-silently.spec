@@ -269,8 +269,3 @@
 > Beende den kürzesten Timer
 < beenden
 = count timer 2
-
-## what was done at a time is ticked off
-> Setz Milch auf die Einkaufsliste
-> Die Milch hab ich um 5 gekauft
-= item "Milch" list=Einkauf done
