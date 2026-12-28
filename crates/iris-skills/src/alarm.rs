@@ -70,7 +70,9 @@ impl Skill for Alarm {
         match intent {
             // "Mach den Wecker um 7 aus" has all that setting one has, and "nicht aus" all that turning it off has
             "set" | "off" | "dismiss" | "delete" if about(cx, "leave").is_some() => Some(Reply::done(cx.msg("left_alone", &[]))),
-            "set" => Some(turn_off(cx).or_else(|| not_clear(cx, Does::Start)).unwrap_or_else(|| set(cx))),
+            "set" => Some(turn_off(cx).or_else(|| not_clear(cx, Does::Start)).unwrap_or_else(|| if wakes(cx) { set(cx) } else { ask_first(cx) })),
+            "set.confirm" if cx.lang.dialog.is_no(&cx.utt.norm) => Some(Reply::done(cx.msg("left_alone", &[]))),
+            "set.confirm" if cx.lang.dialog.is_yes(&cx.utt.norm) => Some(set(cx)),
             // "Nicht um 7": asked once more
             "set.time" if time_denied(cx, &scan(&cx.utt.norms(), cx.lang).used) => {
                 cx.ask("set.time", json!({}));
@@ -102,6 +104,29 @@ impl Skill for Alarm {
             _ => None,
         }
     }
+}
+
+/// The network hears an alarm in most sentences with a time, "Ich muss um 5 zum Arzt": asked first. Left unanswered it would
+/// not help, as the phone then runs the network itself and sets the alarm.
+fn ask_first(cx: &mut Cx) -> Reply {
+    let found = scan_whole(&cx.utt.norms(), cx.lang);
+    // what the sentence leaves open is asked about by `set`
+    let Some(resolved) = resolve(&found.expr, &cx.now, HalfDay::AsSaid).ok().filter(|_| found.unclear.is_none()) else { return set(cx) };
+    // a question would drop the other request in the sentence
+    if cx.more_follows() {
+        return Reply::done(cx.msg("left_alone", &[]));
+    }
+    cx.ask("set.confirm", json!({"asked": found.expr}));
+    Reply::question(cx.msg("ask_first", &[("when", &describe(resolved.at, &cx.now, cx.lang, false))]))
+}
+
+/// Whether the sentence asks for an alarm, or names no time at all.
+fn wakes(cx: &Cx) -> bool {
+    let says = |name: &str, text: &str| cx.expr(name).is_none_or(|re| re.is_match(text));
+    let norms = cx.utt.norms();
+    let used = scan(&norms, cx.lang).used;
+    let beside: Vec<&str> = norms.iter().zip(used).filter_map(|(word, used)| (!used).then_some(*word)).collect();
+    says("wakes", &cx.utt.norm) || beside.len() == norms.len() || says("beside_time", &beside.join(" "))
 }
 
 /// The next moment the clock shows `hour:minute`: today when it is still ahead, otherwise tomorrow.
@@ -198,6 +223,8 @@ fn set(cx: &mut Cx) -> Reply {
     // "um 7 um eine Stunde": earlier or later, and from when, only the user knows
     let mut expr: TimeExpr = if ruled_out(cx).is_some() || found.moved_by { TimeExpr::default() } else { found.expr };
     expr.merge(before.unwrap_or_default());
+    // the time of the sentence Iris asked about first
+    expr.merge(serde_json::from_value(cx.state["asked"].clone()).unwrap_or_default());
     if day_unknown || (waits_for_day && !expr.has_day()) {
         // a question would drop the other request in the sentence
         if cx.more_follows() {

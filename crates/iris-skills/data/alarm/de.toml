@@ -24,6 +24,10 @@ intent = "off"
 re = '\bwecker\b.*\b(?:aus|ab|weg|raus|\w+en)$|-wecker\b'
 
 [expressions]
+# what a request for an alarm speaks of: "Ich muss um 5 zum Arzt" is none, though the network takes it for one
+wakes = '\bweck\w*|\w*wecker\b|\w*geweckt\b|\balarm\w*|\bklingel\w*|\bschlaf\w*|\bwach\b|\bwachwerd\w*|\baufwach\w*|\baufsteh\w*|\baufzustehen\b|\baufsein\b|\bsteh\w*\b.*\bauf$|\b(?:raus|hoch)$|\baus dem bett\b'
+# or it is only a time ("Morgen früh um 7"): what stands beside it
+beside_time = '^(?:(?:stell\w*|auf|für|bitte|den|ab|so|gegen) ?)*$'
 # the word for the thing: a "not" in front of it is about the request
 subject = '\w*wecker\b|\bweck\w* mich\b'
 # a request to turn an alarm off, once the time is taken out of the sentence
@@ -64,6 +68,7 @@ old_stays = "Steht dein bisheriger Wecker noch in der Uhr-App, klingelt er auch,
 old_stays_at = "Ein Wecker um {time}, der schon in der Uhr-App steht, klingelt auch, wenn du ihn nicht ausschaltest."
 handed_over = "Wecker für {when} an die Uhr-App übergeben. Android hat ihn noch nicht bestätigt."
 ask_time = "Für wann soll der Wecker klingeln?"
+ask_first = "Soll ich dir einen Wecker auf {when} stellen?"
 ask_day = "Welchen Tag du meinst, verstehe ich ohne Online-KI nicht sicher. An welchem Datum soll der Wecker klingeln?"
 time_unclear = "Diese Zeit kann ich nicht eindeutig übergeben. Für wann soll der Wecker klingeln?"
 no_clock = "Es ist keine Uhr-App installiert, die Wecker annimmt. Es wurde kein Wecker angefordert."
