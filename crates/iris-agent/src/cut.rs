@@ -17,6 +17,8 @@ const SHORT: usize = 200;
 const WHOLE: usize = 4_000;
 /// How many bytes of an entry's values are repeated with its rest, so that the model knows what it belongs to.
 const REPEATED: usize = 400;
+/// A name of up to this many letters is hidden only together with the rest of it.
+const SHORT_NAME: usize = 2;
 /// The least bytes of a text worth showing.
 const LEAST_TEXT: usize = 40;
 
@@ -236,8 +238,9 @@ fn list(items: &[Value], room: usize) -> List {
 }
 
 /// The beginning of `text` in at most `room` bytes of JSON, up to the end of a word, and what follows. A phone number is
-/// not taken apart: its halves would not be recognised as private any more ([`crate::veil`]).
-fn split(text: &str, room: usize) -> Option<(&str, &str)> {
+/// not taken apart, nor is a short word with a capital letter from its neighbours: it can be a name such as "Li Wu". Their
+/// halves would not be recognised as private any more ([`crate::veil`]).
+pub(crate) fn split(text: &str, room: usize) -> Option<(&str, &str)> {
     if room < LEAST_TEXT {
         return None;
     }
@@ -250,11 +253,14 @@ fn split(text: &str, room: usize) -> Option<(&str, &str)> {
     let number = |c: char| c.is_ascii_digit() || "+()/-.".contains(c);
     let apart = |at: &usize| {
         let (before, after) = (text[..*at].trim_end_matches([' ', '\t']), text[*at..].trim_start_matches([' ', '\t']));
-        !(before.ends_with(number) && after.starts_with(number))
+        let name = |word: Option<&str>| word.is_some_and(|w| w.starts_with(char::is_uppercase) && w.chars().filter(|c| c.is_alphanumeric()).count() <= SHORT_NAME);
+        let names = || name(before.split_whitespace().next_back()) || name(after.split_whitespace().next());
+        !(before.ends_with(number) && after.starts_with(number)) && !names()
     };
     let word = |at: &usize| text[*at..].starts_with(char::is_whitespace) && !text[..*at].trim().is_empty();
-    let places = || (1..=end).rev().filter(|at| text.is_char_boundary(*at)).filter(apart);
-    let at = places().find(word).or_else(|| places().next()).unwrap_or(end);
+    let places = || (1..=end).rev().filter(|at| text.is_char_boundary(*at));
+    // the cheap question first: `apart` reads the words around a place, which without any space are the whole text
+    let at = places().filter(word).find(apart).or_else(|| places().find(apart)).unwrap_or(end);
     Some((text[..at].trim_end(), text[at..].trim_start()))
 }
 

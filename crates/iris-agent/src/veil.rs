@@ -208,7 +208,7 @@ impl Reader {
             let shown = serde_json::from_str(arguments).map(|v| rewritten(arguments, v, &mut |t| self.show(t)));
             with_arguments(c, shown.unwrap_or_else(|_| arguments.clone()))
         };
-        Reply { text: reply.text.map(|t| self.show(&t)), tool_calls: reply.tool_calls.iter().map(call).collect(), truncated: reply.truncated }
+        Reply { text: reply.text.map(|t| self.show(&t)), tool_calls: reply.tool_calls.iter().map(call).collect(), truncated: reply.truncated, usage: reply.usage }
     }
 
     /// The text so far without a placeholder that is only half there.
