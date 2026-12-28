@@ -379,3 +379,32 @@
 ## from one alarm time to another is no list
 > Stell den Wecker von 7 Uhr auf 8 Uhr
 = alarm 2026-11-11T08:00
+
+## an hour behind a later time may be the afternoon one, de
+> Erinnere mich mittags und um 6 an Tabletten
+< nichts geändert
+> Erinnere mich um 18:30 und halb acht an Tabletten
+< nichts geändert
+> Erinnere mich um 19 Uhr und um 7 an Tabletten
+< nichts geändert
+= count reminder 0
+
+## an hour behind a later time may be the afternoon one, en
+@lang en
+> Remind me at noon and at 6 to take my pills
+< not changed anything
+> Remind me at noon and one to take my pills
+< not changed anything
+= count reminder 0
+
+## an hour in front of noon is in the morning
+> Erinnere mich um 8 und mittags an Tabletten
+= reminder "Tabletten" 2026-11-11T08:00
+= reminder "Tabletten" 2026-11-11T12:00
+= count reminder 2
+
+## midnight says nothing about the half of the day of the other time
+> Erinnere mich um Mitternacht und um 8 an Tabletten
+= reminder "Tabletten" 2026-11-10T20:00
+= reminder "Tabletten" 2026-11-11T00:00
+= count reminder 2

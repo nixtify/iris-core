@@ -103,8 +103,11 @@ impl Scanner<'_> {
         if let Some(clock) = times.last().and_then(|last| last.clock).filter(|c| !c.exact) {
             times.iter_mut().filter(|t| t.clock.is_none()).for_each(|t| t.clock = Some(clock));
         }
-        // "um 7 und um 19 Uhr" is on a 24-hour clock, so 7 is in the morning
-        if times.iter().any(|t| t.clock.is_some_and(|c| c.exact)) {
+        // "mittags und um 6", "um 18:30 und halb acht": behind a later time the earlier hour may be the afternoon one
+        let behind_later = |at: usize| times[..at].iter().filter_map(|t| t.clock).any(|before| before.exact && times[at].clock.is_some_and(|c| before.hour > c.hour));
+        self.heard.unclear |= (1..times.len()).any(|at| open(&times[at]) && behind_later(at));
+        // "um 7 und um 19 Uhr" is on a 24-hour clock, so 7 is in the morning; midnight says nothing about that
+        if times.iter().any(|t| t.clock.is_some_and(|c| c.exact && c.hour != 0)) {
             times.iter_mut().filter_map(|t| t.clock.as_mut()).for_each(|c| c.exact = true);
         }
         (self.expr.clock, self.expr.period) = (times[0].clock, times[0].period);
