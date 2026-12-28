@@ -3,7 +3,7 @@
 //! and any server the user names (Custom).
 
 use crate::stream::{Assembler, Streamed, TextSink};
-use crate::{thinking, Error, Result};
+use crate::{thinking, Error, Result, Usage};
 use iris_cloud::plain::{strip_thinking, validate_plain_model_id, Reasoning};
 use iris_cloud::{HttpRequest, Transport};
 use iris_core::tool::Tool;
@@ -137,6 +137,8 @@ pub struct Reply {
     pub tool_calls: Vec<ToolCall>,
     /// The model stopped at the token limit.
     pub truncated: bool,
+    /// What it took, when the provider says so.
+    pub usage: Option<Usage>,
 }
 
 /// The JSON body of one chat completion with `tools` on offer (`tool_choice: auto`).
@@ -163,7 +165,7 @@ fn body(provider: &Provider, model: &str, messages: &[Message], tools: &[Tool], 
     match provider {
         Provider::Venice => {
             body["max_completion_tokens"] = json!(max_tokens);
-            // documented by Venice: the last event of a stream carries the tokens used (the eval reads them)
+            // documented by Venice: the last event of a stream carries the tokens used
             if stream {
                 body["stream_options"] = json!({"include_usage": true});
             }
@@ -247,7 +249,7 @@ pub fn parse_value(value: &Value) -> Result<Reply> {
         return Err(Error::Protocol);
     }
     let truncated = choice.get("finish_reason").and_then(Value::as_str) == Some("length");
-    Ok(Reply { text, tool_calls, truncated })
+    Ok(Reply { text, tool_calls, truncated, usage: Usage::of(value) })
 }
 
 /// One id per call, each different: a result names its call by the id alone. The first call with an id keeps it; one

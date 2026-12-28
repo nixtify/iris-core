@@ -53,13 +53,19 @@ impl Agent {
     }
 
     /// Sends the conversation with `tools` on offer. The reply breaks off when the user has stopped `stops` times.
-    pub(super) fn ask(&self, s: &mut Session, tools: &[Tool], stops: usize) -> Result<Reply> {
+    pub(super) fn ask(&mut self, s: &mut Session, tools: &[Tool], stops: usize) -> Result<Reply> {
+        self.spent.ask(&s.fixed, &s.messages, tools);
         let transport = UntilStopped { transport: self.transport.as_ref(), inbox: s.inbox.clone(), stops };
         let m = &s.model;
-        veil::around(s.veil.as_mut(), &s.messages, s.events.text(), |messages, on_text| match on_text {
+        let reply = veil::around(s.veil.as_mut(), &s.messages, s.events.text(), |messages, on_text| match on_text {
             Some(sink) => provider::complete_streaming(&transport, &m.provider, &m.model, messages, tools, &s.options, sink),
             None => provider::complete(&transport, &m.provider, &m.model, messages, tools, &s.options),
-        })
+        });
+        // a reply that broke off names nothing, and stays one of the unknown rounds
+        if let Some(usage) = reply.as_ref().ok().and_then(|reply| reply.usage) {
+            self.spent.told(usage);
+        }
+        reply
     }
 }
 

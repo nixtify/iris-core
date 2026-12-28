@@ -86,18 +86,24 @@ pub fn system_as(character: &Character, lang: &str, now: &Zoned, guidance: &str,
         text.push_str("\n\n");
         text.push_str(guidance);
     }
-    let memory = memory.trim();
+    let memory = kept(memory);
     if !memory.is_empty() {
-        let mut end = memory.len().min(MAX_MEMORY_BYTES);
-        while !memory.is_char_boundary(end) {
-            end -= 1;
-        }
         text.push_str("\n\n");
         text.push_str(&words(lang).memory);
         text.push('\n');
-        text.push_str(&memory[..end]);
+        text.push_str(memory);
     }
     text
+}
+
+/// The part of the memory that has room in the instruction.
+pub(crate) fn kept(memory: &str) -> &str {
+    let memory = memory.trim();
+    let mut end = memory.len().min(MAX_MEMORY_BYTES);
+    while !memory.is_char_boundary(end) {
+        end -= 1;
+    }
+    &memory[..end]
 }
 
 /// The sentence that tells the model how to address the user.
@@ -106,7 +112,7 @@ pub fn address(lang: &str, address: Address) -> &'static str {
 }
 
 /// The part a pack decides: its text, its chosen steps and the sentence for its form of address.
-fn opening(character: &Character, lang: &str) -> String {
+pub(crate) fn opening(character: &Character, lang: &str) -> String {
     format!("{}\n{}", character.text(lang), address(lang, character.address()))
 }
 

@@ -30,6 +30,7 @@ pub mod select;
 pub mod stream;
 mod thinking;
 pub mod tokens;
+mod usage;
 mod veil;
 
 pub use agent::{Agent, Begun, Closed, Desk, Done, Executor, Outcome, Prepared, Request};
@@ -40,6 +41,7 @@ pub use inbox::{Inbox, Said};
 pub use iris_cloud::{Chunks, HttpRequest, HttpResponse, Transport};
 pub use model::{Level, ModelRef, Thinking};
 pub use provider::{FunctionCall, Message, Options, Provider, Reply, ToolCall};
+pub use usage::{Parts, Spent, Usage};
 pub use veil::Privacy;
 
 /// What went wrong with a request to a model. The codes are stable; the host words them for the user. Deliberately

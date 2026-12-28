@@ -4,7 +4,7 @@
 use crate::Phone;
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Begun, Desk, Earlier, Inbox, Message, Options, Outcome, Privacy, Question, Refused, Said};
+use iris_agent::{select, Agent, Begun, Desk, Earlier, Inbox, Message, Options, Outcome, Privacy, Question, Refused, Said, Spent};
 use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -95,6 +95,8 @@ struct TurnResult<'a> {
     /// Offered modules whose guidance had no room in the instruction, for the app's log.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     guidance_left_out: &'a [String],
+    /// What the model was asked since the last result ([`Agent::spent`]).
+    usage: &'a Spent,
 }
 
 /// The agent of the app's conversation, and what waits for the user in it.
@@ -129,7 +131,7 @@ impl AgentSlot {
         let begun = self.desk.begin(now);
         let result = match request {
             Some(r) => self.routed(engine, phone, &r, begun, now, &turn.inbox),
-            None => failure("protocol"),
+            None => unasked("protocol"),
         };
         self.with_open(with_unheard(result, &turn.inbox), phone.as_ref())
     }
@@ -170,12 +172,12 @@ impl AgentSlot {
         };
         let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
         // a stop that came while the call waited also holds for one that the tool loop never sees
-        let unless_stopped = |result: Value| if inbox.close_unless_stopped() { result } else { finish(&Outcome::Stopped { text: None, done: Vec::new() }, &turn, Vec::new(), false, &[]) };
+        let unless_stopped = |result: Value| if inbox.close_unless_stopped() { result } else { finish(&Outcome::Stopped { text: None, done: Vec::new() }, &turn, Vec::new(), false, &[], &Spent::default()) };
         let (model, level) = match &turn.decision.route {
             Route::Agent { model, level } => (model.clone(), level.clone()),
-            Route::Local { offline } => return unless_stopped(json!({"kind": "local", "offline": offline, "reason": turn.decision.reason, "difficulty": turn.decision.difficulty})),
+            Route::Local { offline } => return unless_stopped(json!({"kind": "local", "offline": offline, "reason": turn.decision.reason, "difficulty": turn.decision.difficulty, "usage": Spent::default()})),
         };
-        let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[]);
+        let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[], &Spent::default());
         let Some(mut agent) = self.agent() else { return unless_stopped(failed("network")) };
         let options = Options { deny_data_collection: r.options.deny_data_collection, thinks: level.thinks(), reasoning: level.reasoning, max_tokens: r.options.max_tokens };
         let (character, fell_back) = Character::chosen(&r.persona);
@@ -209,7 +211,7 @@ impl AgentSlot {
         let turn = self.running.begin(call);
         let call = Call { name: call, inbox: &turn.inbox };
         let result = if yes { self.ticked(engine, phone, id, &call) } else { self.declined(engine, phone, id, &call) };
-        let result = result.unwrap_or_else(|refused| failure(&refused.to_string()));
+        let result = result.unwrap_or_else(|refused| unasked(&refused.to_string()));
         self.with_open(with_unheard(result, call.inbox), phone.as_ref())
     }
 
@@ -281,7 +283,7 @@ impl AgentSlot {
         if !matches!(outcome, Outcome::Failed { .. }) {
             run.engine.lock().unwrap().answered_elsewhere();
         }
-        let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out());
+        let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out(), agent.spent());
         let mut engine = run.engine.lock().unwrap();
         let mut turns = self.turns();
         turns.retain(|id, _| self.desk.holds(id));
@@ -326,7 +328,12 @@ fn failure(error: &str) -> Value {
     json!({"kind": "failed", "error": error})
 }
 
-fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, guidance_left_out: &[String]) -> Value {
+/// A failure of `agent_turn` or `agent_confirm` before any model was asked.
+fn unasked(error: &str) -> Value {
+    json!({"kind": "failed", "error": error, "usage": Spent::default()})
+}
+
+fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, guidance_left_out: &[String], usage: &Spent) -> Value {
     let fallback = match outcome {
         Outcome::Failed { error, .. } => Some(router::on_failure(turn.mode, iris_agent::Error::from_code(error).unwrap_or(iris_agent::Error::Protocol))),
         _ => None,
@@ -339,7 +346,7 @@ fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, g
         Route::Agent { model, level } => (Some(model.model.as_str()), level.name.as_deref(), level.unknown.as_deref()),
         Route::Local { .. } => (None, None, None),
     };
-    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out })
+    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out, usage })
 }
 
 #[cfg(test)]
@@ -352,7 +359,7 @@ mod tests {
         let turn = Turn { lang: "de".into(), mode: Mode::OnlyAi, decision, step: StepId::default() };
         let result = |left_out: &[String]| {
             let answer = Outcome::Answer { text: "Ja.".into(), done: Vec::new(), truncated: false };
-            finish(&answer, &turn, Vec::new(), false, left_out)
+            finish(&answer, &turn, Vec::new(), false, left_out, &Spent::default())
         };
         assert!(result(&[]).get("guidance_left_out").is_none());
         assert_eq!(result(&["weather".into()])["guidance_left_out"], json!(["weather"]));
