@@ -29,7 +29,7 @@ pub(super) fn act(store: &Access, action: &str, args: &Args, cx: &mut Cx) -> Opt
 fn create(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
     let name = args.text("list").unwrap_or_default();
     if let Some(list) = named::known(store, cx, name, "list")? {
-        return Err(taken(&list));
+        return Err(taken(&list, "list"));
     }
     store.write(cx, |e| {
         let id = list::create(e, name, "", Sort::default())?;
@@ -38,8 +38,8 @@ fn create(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
     .map_err(|no| no.about("list"))
 }
 
-fn taken(list: &List) -> No {
-    No::new("name_taken", json!({"at": "list", "name": list.name}))
+fn taken(list: &List, field: &str) -> No {
+    No::new("name_taken", json!({"at": field, "name": list.name}))
 }
 
 fn now(e: &Edit, id: &str) -> Result<Value> {
@@ -53,6 +53,13 @@ fn update(store: &Access, args: &Args, cx: &mut Cx) -> Outcome<Value> {
     let (by, descending) = (args.text("sort_by").and_then(SortBy::from_name), args.flag("descending"));
     if name.or(colored).is_none() && by.is_none() && descending.is_none() {
         return Err(missing("name"));
+    }
+    // as in `create`: not the name of another list, nor one that means it
+    if let Some(name) = name {
+        let others: Vec<List> = store.read(list::all)?.into_iter().filter(|other| other.id != list.id).collect();
+        if let Some(other) = named::fitting(cx, &others, name).first() {
+            return Err(taken(other, "name"));
+        }
     }
     store.write(cx, |e| {
         if let Some(name) = name {

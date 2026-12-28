@@ -34,15 +34,20 @@ pub(super) fn of_list(store: &Access, name: &str, done: bool, cx: &Cx) -> Outcom
 }
 
 /// How much, of what, and the remark.
-fn said(cx: &Cx, content: &Content) -> String {
-    let mut said = content.title.clone();
-    let quantity = content.quantity.map(|quantity| quantity.to_string().replace('.', &cx.msg("decimal", &[])));
-    let amount: Vec<&str> = quantity.as_deref().into_iter().chain(Some(content.unit.as_str()).filter(|unit| !unit.is_empty())).collect();
+pub(super) fn said(cx: &Cx, content: &Content) -> String {
+    let (mut said, amount) = (content.title.clone(), amount(cx, content));
     if !amount.is_empty() {
-        said = cx.msg("with_amount", &[("amount", &amount.join(" ")), ("item", &said)]);
+        said = cx.msg("with_amount", &[("amount", &amount), ("item", &said)]);
     }
     if !content.remark.is_empty() {
         said = cx.msg("with_remark", &[("remark", &content.remark), ("item", &said)]);
     }
     said
+}
+
+/// "1,5 kg", empty when nothing is said about it.
+pub(super) fn amount(cx: &Cx, content: &Content) -> String {
+    let quantity = content.quantity.map(|quantity| quantity.to_string().replace('.', &cx.msg("decimal", &[])));
+    let amount: Vec<&str> = quantity.as_deref().into_iter().chain(Some(content.unit.as_str()).filter(|unit| !unit.is_empty())).collect();
+    amount.join(" ")
 }

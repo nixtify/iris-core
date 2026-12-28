@@ -1,10 +1,10 @@
 //! "Lösch die Milch" when no entry is called "Milch": what is only similar ("Hafermilch") is asked about with its real
 //! name, and the yes is for that entry.
 
-use super::mark::{delete, named_in, refers_to_a_list, remove};
-use super::{in_list_phrase, spoken, All};
+use super::mark::{delete, named_in, really, refers_to_a_list, remove};
+use super::{apart, in_list_phrase, spoken, All};
 use crate::denied;
-use crate::lists::delete::keys;
+use crate::lists::delete::{id_of, keys};
 use crate::workspace::{Access, Outcome};
 use iris_core::{Cx, Entry, Reply, Utterance};
 use serde_json::json;
@@ -46,29 +46,30 @@ pub(super) fn ask(store: &Access, all: &All, cx: &mut Cx) -> Outcome<Option<Repl
     }
     let similar = |e: &&Entry| list.as_ref().is_none_or(|l| *l == e.collection) && said.iter().all(|w| e.title.to_lowercase().contains(w.as_str()));
     let fitting: Vec<Entry> = all.open().filter(similar).cloned().collect();
-    ask_about(store, cx, &fitting)
+    if fitting.is_empty() { Ok(None) } else { ask_about(store, cx, &fitting).map(Some) }
 }
 
-/// Asks whether the one entry goes, or which of several. `None` for none.
-pub(super) fn ask_about(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<Option<Reply>> {
-    if entries.is_empty() {
-        return Ok(None);
-    }
+/// Asks whether the one entry goes, or which of several. Several that no word could tell apart go together or not at all.
+pub(super) fn ask_about(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<Reply> {
     let (asked, count) = keys(store, entries.iter().map(|e| &e.id))?;
-    let titles = spoken(cx, &entries.iter().map(|e| e.title.clone()).collect::<Vec<_>>());
-    let question = match entries {
-        [_] if count > 1 => cx.msg("confirm_remove", &[("items", &titles), ("n", &count.to_string())]),
-        [one] => cx.msg("confirm_one", &[("item", &one.title), ("list", &one.collection)]),
-        _ => cx.msg("ask_which", &[("items", &titles)]),
-    };
-    cx.ask(if entries.len() == 1 { "remove.confirm" } else { "remove.which" }, json!({ "asked": asked }));
-    Ok(Some(Reply::question(question)))
+    let names = apart::labels(cx, &apart::told(store, cx, entries)?);
+    Ok(match entries {
+        [one] if count == 1 => {
+            cx.ask("remove.confirm", json!({ "asked": asked }));
+            Reply::question(cx.msg("confirm_one", &[("item", &one.title), ("list", &one.collection)]))
+        }
+        _ if names.iter().all(|name| *name == names[0]) => really(cx, &names, &asked, count),
+        _ => {
+            cx.ask("remove.which", json!({ "asked": asked }));
+            Reply::question(cx.msg("ask_which", &[("items", &spoken(cx, &names))]))
+        }
+    })
 }
 
-/// The answer to "which entry do you mean?". Only the name alone, or several with "und", deletes: "Die Hafermilch bleibt"
-/// has it too, and then everything stays. "Beide" is for the entries of the question. Part of a name is asked about, and
-/// anything else is a request of its own (`None`); with a list in it it would be one to add something, so there everything
-/// stays.
+/// The answer to "which entry do you mean?". Only the name or what the question told of one ("die laktosefreie", "die von
+/// Rewe") alone, or several with "und", deletes: "Die Hafermilch bleibt" has it too, and then everything stays. "Beide" is
+/// for the entries of the question. Part of a name is asked about, and anything else is a request of its own (`None`); with
+/// a list in it it would be one to add something, so there everything stays.
 pub(super) fn which(store: &Access, cx: &mut Cx) -> Outcome<Option<Reply>> {
     let all = All::of(store, cx)?;
     let (list, said) = (all.named(cx), said(cx));
@@ -77,13 +78,38 @@ pub(super) fn which(store: &Access, cx: &mut Cx) -> Outcome<Option<Reply>> {
         return confirmed(store, cx).map(Some);
     }
     let there: Vec<&Entry> = all.open().filter(|e| list.as_ref().is_none_or(|l| *l == e.collection)).collect();
-    let called = |words: &[String]| there.iter().find(|e| !words.is_empty() && Utterance::words(&e.title) == words).map(|e| (*e).clone());
-    let one_by_one = || said.split(|w| cx.list("separators").contains(w)).map(called).collect::<Option<Vec<Entry>>>();
-    if let Some(entries) = called(&said).map(|one| vec![one]).or_else(one_by_one) {
-        return remove(store, cx, &entries).map(Some);
+    let asked = apart::told(store, cx, &there.iter().filter(|e| in_question(cx, &e.id)).map(|e| (*e).clone()).collect::<Vec<_>>())?;
+    let called = |words: &[String]| {
+        let so = |e: &Entry| !words.is_empty() && Utterance::words(&e.title) == words;
+        let mut found: Vec<Entry> = asked.iter().map(|told| &told.entry).filter(|e| so(e)).cloned().collect();
+        if found.is_empty() {
+            found = there.iter().filter(|e| so(e)).map(|e| (*e).clone()).collect();
+        }
+        if found.is_empty() {
+            found = apart::meant(&asked, words).into_iter().map(|told| told.entry.clone()).collect();
+        }
+        Some(found).filter(|found| !found.is_empty())
+    };
+    let one_by_one = || said.split(|w| cx.list("separators").contains(w)).map(called).collect::<Option<Vec<_>>>();
+    // "die auf der Einkaufsliste", when only one of them is there
+    let by_list = || asked.first().filter(|_| said.is_empty() && list.is_some() && asked.len() == 1).map(|told| vec![vec![told.entry.clone()]]);
+    if let Some(parts) = called(&said).map(|found| vec![found]).or_else(one_by_one).or_else(by_list) {
+        let mut entries: Vec<Entry> = Vec::new();
+        let mut clear = true;
+        for part in parts {
+            clear &= apart::alike(&apart::told(store, cx, &part)?);
+            entries.extend(part.into_iter().filter(|e| entries.iter().all(|other| other.id != e.id)).collect::<Vec<_>>());
+        }
+        return if clear { remove(store, cx, &entries) } else { ask_about(store, cx, &entries) }.map(Some);
     }
     let stays = list.is_some() || !named_in(&all, None, &cx.utt.norms()).is_empty();
     Ok(ask(store, &all, cx)?.or_else(|| stays.then(|| Reply::done(cx.msg("kept", &[])))))
+}
+
+/// Whether the question was about the entry with this id.
+fn in_question(cx: &Cx, id: &str) -> bool {
+    let asked = cx.state["asked"].as_array().into_iter().flatten().filter_map(|key| key.as_str());
+    asked.filter_map(id_of).any(|asked| asked == id)
 }
 
 /// The answer to "should I delete this one?", or several with what is below them. `None` for another sentence, which is then

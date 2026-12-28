@@ -3,6 +3,7 @@
 //! need no name.
 
 mod add;
+mod apart;
 mod emptying;
 mod mark;
 mod similar;
@@ -11,7 +12,7 @@ use super::{card, named, RECENT_MS};
 use crate::denied;
 use crate::workspace::{Access, Outcome};
 use iris_core::text::capitalise;
-use iris_core::{Card, Cx, Entry, Reply};
+use iris_core::{Card, Cx, Entry, Reply, Utterance};
 use iris_store::lists::list::{self, List};
 use iris_store::lists::contents;
 use iris_store::text::fold_name;
@@ -105,8 +106,12 @@ impl All {
         cx.table("list_alias", stem).map_or_else(|| capitalise(stem), str::to_string)
     }
 
-    /// The list the sentence names, if it names one.
+    /// The list the sentence names, if it names one. One that is called just as it was said goes before one that only means
+    /// the same, for whoever has an "Einkaufszettel" and an "Einkaufsliste".
     fn named(&self, cx: &Cx) -> Option<String> {
+        if let Some(list) = self.lists.iter().find(|list| called(cx, &list.name)) {
+            return Some(list.name.clone());
+        }
         let re = cx.expr("list_name")?;
         let mut stems = re.captures_iter(&cx.utt.norm).filter_map(|c| c.name("a").or_else(|| c.name("b")).map(|m| m.as_str().to_string()));
         stems.find(|stem| !cx.list("list_stop").contains(stem)).map(|stem| self.canonical(cx, &stem))
@@ -134,6 +139,14 @@ pub(super) fn spoken(cx: &Cx, titles: &[String]) -> String {
         [one] => one.clone(),
         [head @ .., last] => format!("{} {} {last}", head.join(", "), cx.lang.format.list_and),
     }
+}
+
+/// Whether what names a list in the sentence ends in all of `name`, and that is more than the word "Liste".
+fn called(cx: &Cx, name: &str) -> bool {
+    let name = Utterance::words(name);
+    let of_its_own = name.iter().any(|word| !cx.list("list_words").contains(word));
+    let ends_so = |phrase: &str| Utterance::words(phrase).ends_with(&name);
+    of_its_own && cx.expr("list_phrase").is_some_and(|re| re.find_iter(&cx.utt.norm).any(|m| ends_so(m.as_str())))
 }
 
 /// Which words of the sentence name a list.

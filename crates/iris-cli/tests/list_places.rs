@@ -40,6 +40,10 @@ fn a_list_is_made_renamed_colored_and_sorted() {
     r.call("list.create", json!({"list": "Garten"}));
     let taken = r.call("list.update", json!({"list": "Garten", "name": "einkauf"}));
     assert_eq!((&taken["error"], &taken["at"]), (&json!("name_taken"), &json!("name")), "{taken}");
+    let same = r.call("list.update", json!({"list": "Garten", "name": "Einkaufsliste"}));
+    assert_eq!(same, json!({"ok": false, "error": "name_taken", "at": "name", "name": "Einkauf"}), "nor one that a sentence could not tell apart");
+    assert_eq!(r.call("list.update", json!({"list": "Garten", "name": "Gartenliste"}))["list"], "Gartenliste", "its own name may be written another way");
+    r.call("list.update", json!({"list": "Gartenliste", "name": "Garten"}));
     let changed = r.call("list.update", json!({"list": "Garten", "name": "Garten & Balkon", "color": "green", "sort_by": "due", "descending": true}));
     assert_eq!(changed, json!({"ok": true, "list": "Garten & Balkon", "was": "Garten", "open": 0, "color": "green", "sorted_by": "due", "descending": true}));
     // another order begins the right way around, and `none` takes the colour away
@@ -101,6 +105,10 @@ fn the_question_before_items_go_names_the_first_ten_and_counts_what_is_below_the
     r.call("list.add", json!({"parent": r.item("Ding 1"), "items": [{"title": "Teil"}]}));
     let asked = Value::Object(r.asks("list.delete_items", json!({"list": "Umzug"})).unwrap().shown());
     assert_eq!((&asked["count"], asked["items"].as_array().map(Vec::len), &asked["more"]), (&json!(13), Some(10), &json!(2)));
+    // two may have the same title, so what is said of each stands with it
+    let ids = json!({"ids": [r.item("Ding 2"), r.item("Ding 3")]});
+    r.call("list.update_item", json!({"id": ids["ids"][0], "quantity": 2, "remark": "blau"}));
+    assert_eq!(r.asks("list.delete_items", ids).unwrap().shown()["items"], json!(["2 Ding 2 (blau)", "Ding 3"]));
     // one below another goes with it and is not named twice
     let ids = json!({"ids": [r.item("Teil"), r.item("Ding 1")]});
     let both = r.asks("list.delete_items", ids).unwrap().shown();
@@ -180,21 +188,77 @@ fn a_spoken_name_takes_what_is_below_it_only_after_a_yes() {
     assert_eq!(left(&r), ["Käse"]);
 }
 
-/// The yes is for the item as it was: one that says something else by now, or was ticked off, stays.
+/// By hand, the only item of the list is changed.
+fn change(r: &Room, change: impl FnOnce(&mut Content)) {
+    r.by_hand(|e| {
+        let id = list::find(e, "Einkauf")?.expect("the list is there").id;
+        let item = lists::contents(e, &id, &jiff::tz::TimeZone::UTC, None)?.items.remove(0).item;
+        item::update(e, &item.id, change)
+    });
+}
+
+/// What the person may have changed on the only item since the question.
+const CHANGES: [fn(&mut Content); 6] = [
+    |content| content.title = "Haferflocken".into(),
+    |content| content.description = "Die Sorte, die **alle** mögen".into(),
+    |content| content.remark = "im Angebot".into(),
+    |content| content.quantity = Some(3.0),
+    |content| content.priority = 2,
+    |content| content.due = Some(lists::Due { date: "2026-11-20".into(), time: None }),
+];
+
+/// The yes is for the item as it was: one that says something else by now, or more, stays.
 #[test]
 fn a_spoken_yes_leaves_what_has_changed_since_the_question() {
     for question in ["Leere die Einkaufsliste", "Lösch die Milch"] {
-        let mut r = room();
-        add(&mut r, "Einkauf", None, &["Hafermilch"]);
-        assert_eq!(r.s.say(question).kind, ReplyKind::Question);
-        r.by_hand(|e| {
-            let id = list::find(e, "Einkauf")?.expect("the list is there").id;
-            let item = lists::contents(e, &id, &jiff::tz::TimeZone::UTC, None)?.items.remove(0).item;
-            item::update(e, &item.id, |content| content.title = "Haferflocken".into())
-        });
-        assert!(r.s.say("Ja").text.contains("auf keiner Liste gefunden"), "{question}");
-        assert_eq!(left(&r), ["Haferflocken"], "{question}");
+        for (at, by_hand) in CHANGES.into_iter().enumerate() {
+            let mut r = room();
+            add(&mut r, "Einkauf", None, &["Hafermilch"]);
+            assert_eq!(r.s.say(question).kind, ReplyKind::Question);
+            change(&r, by_hand);
+            assert!(r.s.say("Ja").text.contains("auf keiner Liste gefunden"), "{question}, {at}");
+            assert_eq!(left(&r).len(), 1, "{question}, {at}");
+        }
     }
+}
+
+#[test]
+fn a_yes_to_a_tool_leaves_what_has_changed_since_the_question_too() {
+    for (at, by_hand) in CHANGES.into_iter().enumerate() {
+        for action in ["list.delete", "list.delete_items"] {
+            let mut r = room();
+            add(&mut r, "Einkauf", None, &["Hafermilch"]);
+            let asked = r.asks(action, json!({"list": "Einkauf"})).unwrap();
+            change(&r, by_hand);
+            assert_eq!(r.does(&asked), json!({"ok": false, "error": "changed"}), "{action}, {at}");
+        }
+    }
+    // a tag, and what is below the item
+    for change in [json!({"add_tags": ["Frühstück"]}), json!({"description": "Die mit dem grünen Deckel"})] {
+        for action in ["list.delete", "list.delete_items"] {
+            let mut r = room();
+            add(&mut r, "Einkauf", None, &["Hafermilch"]);
+            r.call("list.add", json!({"parent": r.item("Hafermilch"), "items": [{"title": "Barista"}]}));
+            let asked = r.asks(action, json!({"list": "Einkauf"})).unwrap();
+            let mut args = change.clone();
+            args["id"] = json!(r.item("Barista"));
+            assert_eq!(r.call("list.update_item", args)["ok"], true);
+            assert_eq!(r.does(&asked), json!({"ok": false, "error": "changed"}), "{action}, {change}");
+        }
+    }
+}
+
+#[test]
+fn nothing_is_deleted_that_nobody_was_asked_about() {
+    let mut r = shopping();
+    for (action, args) in [
+        ("list.delete", json!({"list": "Einkauf"})),
+        ("list.delete_section", json!({"list": "Einkauf", "section": "Rewe"})),
+        ("list.delete_items", json!({"list": "Einkauf"})),
+    ] {
+        assert_eq!(r.call(action, args), json!({"ok": false, "error": "changed"}), "{action}");
+    }
+    assert_eq!((left(&r).len(), &r.call("list.lists", json!({}))["lists"][0]["sections"]), (4, &json!(["Rewe", "dm"])));
 }
 
 #[test]

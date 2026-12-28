@@ -1,7 +1,7 @@
 //! Ticking off and removing: the entries a sentence names, or all of a list. What is named goes at once and can be undone;
 //! the user is asked before a list is emptied and before something goes that the sentence did not name.
 
-use super::{emptying, in_list_phrase, similar, All};
+use super::{apart, emptying, in_list_phrase, similar, All};
 use crate::denied::{self, exception, refused, Does};
 use crate::lists::delete::{keys, those, Doomed};
 use crate::workspace::{Access, Outcome};
@@ -73,8 +73,9 @@ pub(super) fn mark(store: &Access, cx: &mut Cx, done: bool) -> Outcome<Option<Re
         tick(store, cx, &hits)?;
         return Ok(Some(Reply::done(cx.messages.plural("checked", hits.len() as i64, &[("items", &titles)]))));
     }
-    if similar::more_said(cx, &hits) {
-        return similar::ask_about(store, cx, &hits);
+    // two of one name that are not the same: which of them was meant is not said
+    if similar::more_said(cx, &hits) || !apart::alike(&apart::told(store, cx, &hits)?) {
+        return similar::ask_about(store, cx, &hits).map(Some);
     }
     remove(store, cx, &hits).map(Some)
 }
@@ -86,11 +87,16 @@ pub(super) fn remove(store: &Access, cx: &mut Cx, entries: &[Entry]) -> Outcome<
     }
     let (asked, count) = keys(store, entries.iter().map(|e| &e.id))?;
     if count > entries.len() {
-        let titles = super::spoken(cx, &entries.iter().map(|e| e.title.clone()).collect::<Vec<_>>());
-        cx.ask("remove.confirm", json!({ "asked": asked }));
-        return Ok(Reply::question(cx.msg("confirm_remove", &[("items", &titles), ("n", &count.to_string())])));
+        let titles: Vec<String> = entries.iter().map(|e| e.title.clone()).collect();
+        return Ok(really(cx, &titles, &asked, count));
     }
     delete(store, cx, &asked)
+}
+
+/// Asks whether these go, with the number of all that would.
+pub(super) fn really(cx: &mut Cx, titles: &[String], asked: &[String], count: usize) -> Reply {
+    cx.ask("remove.confirm", json!({ "asked": asked }));
+    Reply::question(cx.msg("confirm_remove", &[("items", &super::spoken(cx, titles)), ("n", &count.to_string())]))
 }
 
 /// Deletes what [`keys`] stand for, as far as it is still as it was.
