@@ -7,8 +7,9 @@
 //! 3. the technical rules (`rules`): the turn's clock, tools, confirmation;
 //! 4. the guidance of the offered modules ([`crate::guidance`]), when one has any;
 //! 5. the memory, when there is some;
-//! 6. the sentence about placeholders (`[privacy]`), when names are hidden ([`crate::veil`]);
-//! 7. the open confirmations ([`crate::confirm`]), when there are some.
+//! 6. how to speak when the answer is read aloud (`[conversation]`, [`crate::conversation`]);
+//! 7. the sentence about placeholders (`[privacy]`), when names are hidden ([`crate::veil`]);
+//! 8. the open confirmations ([`crate::confirm`]), when there are some.
 //!
 //! The parts are separated by a blank line. Another pack or another position of a dial changes only the first part, and
 //! in the second whether the sentence `may_decline` is there.
@@ -32,6 +33,7 @@ struct Words {
     fixed: String,
     may_decline: String,
     rules: String,
+    drafts: String,
     memory: String,
     address: AddressWords,
 }
@@ -68,11 +70,12 @@ pub fn clock(now_ms: i64, zone: &str) -> Option<Zoned> {
 /// The instruction for `lang` at `now` in the standard pack ([`persona::standard`]), with the modules' `guidance`
 /// ([`crate::guidance::Offered::text`]) and `memory` (what the user let Iris keep about them) when there is some.
 pub fn system(lang: &str, now: &Zoned, guidance: &str, memory: &str) -> String {
-    system_as(&Character::new(persona::standard()), lang, now, guidance, memory)
+    system_as(&Character::new(persona::standard()), lang, now, false, guidance, memory)
 }
 
-/// The instruction as [`system`] builds it, spoken as `character`.
-pub fn system_as(character: &Character, lang: &str, now: &Zoned, guidance: &str, memory: &str) -> String {
+/// The instruction as [`system`] builds it, spoken as `character`. `drafts`: the host shows drafts, so notes and lists are
+/// tidied there and no yes is asked before.
+pub fn system_as(character: &Character, lang: &str, now: &Zoned, drafts: bool, guidance: &str, memory: &str) -> String {
     let mut text = opening(character, lang);
     text.push_str("\n\n");
     text.push_str(&words(lang).fixed);
@@ -82,6 +85,10 @@ pub fn system_as(character: &Character, lang: &str, now: &Zoned, guidance: &str,
     }
     text.push_str("\n\n");
     text.push_str(&rules(lang, now));
+    if drafts {
+        text.push('\n');
+        text.push_str(&words(lang).drafts);
+    }
     if !guidance.is_empty() {
         text.push_str("\n\n");
         text.push_str(guidance);
@@ -181,7 +188,7 @@ mod tests {
                     Address::Informal => (&w.informal, &w.formal),
                     Address::Formal => (&w.formal, &w.informal),
                 };
-                let s = system_as(&Character::new(p), lang, &now, "", "");
+                let s = system_as(&Character::new(p), lang, &now, false, "", "");
                 assert_eq!((s.matches(said.as_str()).count(), s.matches(other.as_str()).count()), (1, 0), "{} in {lang}", p.id());
             }
         }
@@ -198,7 +205,7 @@ mod tests {
             let w = words(lang);
             let after = format!("\n\n{}\n\nlikes order\n\n{}\nlikes tea", rules(lang, &now), w.memory);
             for c in persona::all().iter().chain([&probe]).flat_map(combinations).flat_map(|c| [Address::Informal, Address::Formal].map(|a| c.clone().addressing(a))) {
-                let s = system_as(&c, lang, &now, "likes order", "likes tea");
+                let s = system_as(&c, lang, &now, false, "likes order", "likes tea");
                 let rest = s.strip_prefix(&opening(&c, lang)).expect("the character comes first");
                 let decline = if c.may_decline() { format!("\n{}", w.may_decline) } else { String::new() };
                 assert_eq!(rest, format!("\n\n{}{decline}{after}", w.fixed), "{c:?} in {lang}");
@@ -222,7 +229,7 @@ mod tests {
         for lang in ["de", "en"] {
             let iris = Character::new(persona::standard());
             assert!(!iris.may_decline());
-            assert_eq!(system(lang, &now, "", ""), system_as(&iris, lang, &now, "", ""));
+            assert_eq!(system(lang, &now, "", ""), system_as(&iris, lang, &now, false, "", ""));
         }
     }
 

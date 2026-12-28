@@ -161,10 +161,15 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         Err(e) => return CaseResult::error(name, e),
     };
     let lang = state.world.lang.clone();
+    let spoken = state.world.spoken;
     let workspace = state.workspace.clone();
+    let drafts = state.world.drafts;
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
     core.set_workspace(workspace);
+    if drafts {
+        core.show_drafts(lang.clone());
+    }
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),
@@ -179,7 +184,8 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
         "mode": "only_ai", "model": {"provider": {"kind": "venice"}, "model": model, "thinks": thinks, "levels": levels},
         "thinking": if level.is_empty() { "off" } else { &level },
     });
-    let turns = match drive(&core, &phone, &case.turns, &Every { lang: &lang, persona: &persona, settings: &asked }, &problem) {
+    let every = Every { lang: &lang, spoken, persona: &persona, settings: &asked };
+    let turns = match drive(&core, &phone, &case.turns, &every, &problem) {
         Ok(t) => t,
         Err(e) => return CaseResult::error(name, e),
     };
@@ -259,6 +265,7 @@ fn model_failure(code: &str) -> bool {
 /// What is the same in every request of a case.
 struct Every<'a> {
     lang: &'a str,
+    spoken: bool,
     persona: &'a Value,
     settings: &'a Value,
 }
@@ -273,8 +280,14 @@ fn drive(core: &Arc<IrisCore>, phone: &EvalPhone, turns: &[case::Turn], every: &
         let n = i + 1;
         let memory = phone.0.lock().unwrap().memory();
         let name = format!("t{n}");
+        if let Some(heard) = &turn.heard {
+            match history.last_mut().filter(|said| said["role"] == "assistant") {
+                Some(said) => said["heard"] = json!(heard),
+                None => out.failures.push(format!("turn {n}: there is no answer that could have been interrupted")),
+            }
+        }
         let request = json!({
-            "text": turn.say, "turn": name, "lang": every.lang, "online": true,
+            "text": turn.say, "turn": name, "lang": every.lang, "online": true, "spoken": every.spoken,
             "settings": every.settings, "memory": memory, "history": history, "persona": every.persona,
         });
         phone.start_turn(Interruptions::new(Arc::downgrade(core), &name, turn));

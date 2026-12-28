@@ -81,7 +81,8 @@ pub struct Content {
     /// nobody knows, which counts as true. A question before an action is a message of its own with its own value.
     pub informed: Option<bool>,
     pub state: Completion,
-    /// For an answer: the place of the message of the person that it answers.
+    /// For an answer: the place of the message of the person that it answers. For a message of the person: the place of
+    /// the question into whose work it was said.
     pub answers: Option<i64>,
     /// The line stays on the phone: no model reads this answer, or what it answers ([`super::Reader::told`]).
     pub local: bool,
@@ -179,4 +180,7 @@ pub struct Message {
     pub content: Content,
     /// Why `content.result` is missing, or the text of an answer of the phone, although there was one.
     pub omitted: Option<Omitted>,
+    /// For an answer the person interrupted: how many letters and digits of its text they heard ([`super::Writer::heard`]).
+    /// `None`: all of it.
+    pub heard: Option<usize>,
 }

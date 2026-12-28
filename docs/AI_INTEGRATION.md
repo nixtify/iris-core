@@ -239,6 +239,38 @@ that has brought nothing yet the app breaks off). The result is `stopped`:
 - A sentence of nothing but a word that stops ("Stopp", "hör auf"; `stop` in `[interject]`) is a stop. The app hears that by
   `Stops` and does what it does for `agent_stop`. What anything else means ("lass das mit dem Wecker") is up to the model.
 
+### A conversation out loud (`iris_agent`, `conversation.rs`)
+
+For a conversation without hands, in which the user talks and Iris reads her answers aloud.
+
+**`spoken` of `agent_turn`.** True while the conversation runs. The instruction then gets `rules` of `[conversation]`
+(`lang/agent/<code>.toml`): answer briefly and the way one speaks, ask one thing at a time and offer as a question, say a short sentence before
+looking something up, and answer only what was meant for Iris, because the microphone picks up others. About 300
+estimated tokens. Whether a real model keeps to it only a recorded run shows.
+
+**`agent_heard(text, lang, said) -> Heard`** judges what the user said while Iris spoke, or right after it. `said`: what
+she has read aloud of the current answer, or all of her last one. No network, no model, and it never waits.
+
+| `Heard` | What it was | What the app does |
+|---|---|---|
+| `Reaction` | only words of a listener (`reactions`: "mhm", "okay"), or no word | sends nothing, reads on |
+| `Stop` | only words that stop (`stop` in `[interject]`) | falls silent; `agent_stop` when a turn runs |
+| `Sentence` | anything else | `agent_interject` while a turn runs, else `agent_turn` |
+
+A word is **never** a `Reaction` while something is asked: an open confirmation that is `asked` (Iris's last question), a
+question of a skill, or a question mark anywhere in `said`. "Ja" then answers it. A confirmation that is not `asked` any
+more does not count: a bare word cannot agree to it, and a draft would otherwise turn every "mhm" into a request for days.
+
+**The core does not know how far a question was read aloud.** A "ja" heard while the question is still being read is a
+`Sentence` too, and the app must not send it as an answer: a yes counts only once the question was read to its end.
+
+**The place an answer was interrupted.** When Iris falls silent before the end of an answer, the app says how far it was
+heard: `History.apply` with `{"do":"interrupted","place":<the answer>,"heard":"<what was read aloud>"}`, or `heard` on the
+answer in `history`. `heard` is the start of the answer's text; only its letters and digits are counted, so marks a voice
+leaves out (`**`, emojis, line breaks) do not move the cut. The model then reads the answer up to there, to the last whole word, and `cut` of `[conversation]`
+in place of the rest, so that "no, later" refers to what the user heard. The chat keeps the whole answer. Call it after
+`answered`, which gives the place.
+
 ### Room for the conversation (`iris_agent`, `history.rs`)
 
 Of the earlier texts, the latest exchanges go along, each whole with its question and its answer: at most 12
@@ -276,10 +308,13 @@ What the model is told of a kept conversation:
 Before the app deletes, it closes the open confirmations: a yes would otherwise send what was said before once more.
 Without "keep what is said", the app opens `History.in_memory()` instead of a file.
 
-The answer of a turn that ended as `stopped` is kept with `failed`: half a sentence is no answer.
+A turn that ended as `stopped` is answered like any other: what the app shows for it says what was done and what was not,
+and the next request should know that.
 
-Not yet: a sentence spoken into a running turn (`agent_interject`) has no answer of its own, so a model is not told it
-later although it changed the answer. Also missing: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
+A sentence spoken into a running turn (`agent_interject`) is kept with `asked` and `into`, the place of the turn's
+question. It is read with that question, between it and the answer.
+
+Not yet: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
 
 ### What a turn took (`usage`, `iris_agent`, `usage.rs`)
 
@@ -497,10 +532,15 @@ that everything is changed at once, and the tools that only make sense in a draf
   no `text`. A draft that
   would leave everything as it is asks nothing.
 
+- **The preview.** The question carries `draft: {id, revision}`. The rows are read with `Workspace.query`:
+  `{"get":"draft","draft":id}` and, when the person opens a row, `{"get":"draft_text",…}`; the shapes are documented at
+  `Workspace.query`. `revision` in the answer says whether it is still the one that was asked about. What a yes could not
+  land comes with the answer of the yes (`rows`), not with the preview.
+
 ```json
 {"id": "mwm4pb40", "action": "entry.draft", "risk": "delete", "asked": true, "opened_at": 1795006800000,
  "args": {"counts": {"note": {"moved": 5, "removed": 1}}, "deleted": ["Alte Liste"], "done": ["timer.set"]},
- "draft": {"id": "…", "revision": 1}, "spoken": "5 Notizen verschoben, 1 Notiz gelöscht: Alte Liste",
+ "draft": {"id": "…", "revision": 1, "step": "…"}, "spoken": "5 Notizen verschoben, 1 Notiz gelöscht: Alte Liste",
  "yes_text": "Ja, 1 Notiz löschen"}
 ```
 
@@ -508,6 +548,9 @@ that everything is changed at once, and the tools that only make sense in a draf
   each), all counted in the draft and nothing taken from the model. `done` names what the same turn has carried out already.
   `risk` is `delete` when text of the user goes, also when a note is only emptied, else `act`. The entry in `done` of a yes
   or no has the same `risk`.
+- **While it is built** the host shows its notes and lists as they were, with a hint: `{"get":"about"}` answers `draft`
+  (`building`, `waiting` or null), and the workspace listener hears `["draft"]` whenever that changes. `step` in the question
+  is what `Workspace.undo` takes back after a yes, however many requests came after it.
 - **The yes** is the tick, or words as for any question: with `delete` they must name the deletion. It never expires, but words
   count only while the question is what Iris `asked` last. Exactly the `revision` shown is carried out. The result is
   `{"ok": true, "draft": "kept"}`, and the whole turn is what `entry.undo` takes back next.

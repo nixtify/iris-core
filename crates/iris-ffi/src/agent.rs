@@ -61,6 +61,9 @@ pub(crate) struct TurnJson {
     /// goes on with what it knows.
     #[serde(default)]
     began_at: Option<i64>,
+    /// The user speaks and the answer is read aloud.
+    #[serde(default)]
+    spoken: bool,
 }
 
 #[derive(Deserialize, Default)]
@@ -229,6 +232,7 @@ impl AgentSlot {
             actions: &actions,
             likely: &likely,
             privacy: r.privacy.as_ref(),
+            spoken: r.spoken,
         };
         let run = Run::new(engine, phone, inbox, &r.lang, step, self);
         let outcome = agent.start(request, &run);

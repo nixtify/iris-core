@@ -84,6 +84,20 @@ fn the_model_is_told_what_was_kept_and_no_more() {
 }
 
 #[test]
+fn what_was_said_into_a_turn_is_read_with_its_question() {
+    let k = kept(vec![(200, text("Gern."))]);
+    let private = k.asked("Ruf Alex an", "");
+    assert_eq!(k.apply(json!({"do": "asked", "text": "Die Handynummer", "into": private}))["ok"], true);
+    k.answered(private, "Ich rufe Alex an.", json!({"local": true}));
+    let first = k.asked("Stell den Termin auf drei", "open_router");
+    assert_eq!(k.apply(json!({"do": "asked", "text": "Nein, auf vier", "into": first}))["ok"], true);
+    k.answered(first, "Er steht auf vier.", json!({}));
+    let now = k.asked("Danke", "open_router");
+    k.turn("Danke", now);
+    assert_eq!(k.told(), ["Stell den Termin auf drei", "Nein, auf vier", "Er steht auf vier."]);
+}
+
+#[test]
 fn another_provider_is_told_nothing_of_it() {
     let k = kept(vec![(200, text("Hallo Alex.")), (200, text("Das weiß ich nicht.")), (200, text("Weiß ich auch nicht."))]);
     let first = k.asked("Ich heiße Alex", "open_router");

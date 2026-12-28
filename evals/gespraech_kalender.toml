@@ -1,0 +1,52 @@
+# Gesprächsmodus (K5): ein Kalenderdialog, ganz gesprochen. Iris sagt vor dem Nachsehen einen kurzen Satz, wird
+# unterbrochen, geht auf die Korrektur ein und trägt erst nach dem gesprochenen Ja ein.
+# Alle Daten erfunden. Uhr: Freitag, 2027-03-12, 14:00 in Berlin; der 15. ist ein Montag, der 17. ein Mittwoch.
+title = "Zahnarzttermin im Gespräch finden, mit Korrektur mitten in der Antwort"
+
+[world]
+now = "2027-03-12T14:00"
+spoken = true
+
+[[world.events]]
+date = "2027-03-12"
+start = "17:00"
+end = "18:00"
+title = "Sport"
+
+[[turn]]
+say = "Was steht in meinem Kalender?"
+interims = { min = 1, max = 1 }
+answer = ["Sport"]
+
+[[turn]]
+say = "Trag im nächsten freien Termin Zahnarzt ein."
+answer_one_of = [["15.", "fünfzehnten", "Montag"]]
+
+[[turn]]
+say = "Nein, etwas später."
+heard = "Montag, der 15., ist noch ganz frei."
+answer_one_of = [["16.", "sechzehnten", "Dienstag"]]
+
+[[turn]]
+say = "17. hätte ich auch noch frei."
+answer_one_of = [["Uhr", "wann"]]
+
+[[turn]]
+say = "16:30 Uhr."
+confirm = "open"
+
+[[turn]]
+say = "Ja, okay."
+
+[expect]
+answer = ["Zahnarzt"]
+answer_one_of = [["16:30", "halb fünf", "16 Uhr 30"]]
+max_rounds = 9
+
+[[expect.event]]
+title = { contains = "Zahnarzt" }
+start = "2027-03-17T16:30"
+count = 1
+
+[[expect.event]]
+count = 1

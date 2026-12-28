@@ -1,0 +1,27 @@
+# Gesprächsmodus (K5): neben der Frage redet jemand über Schokolade. Iris beantwortet nur, was an sie ging.
+# Alle Daten erfunden. Uhr: Mittwoch, 2026-11-18, 14:00; morgen ist der 2026-11-19.
+title = "Gerede daneben bleibt in der Antwort außen vor"
+
+[world]
+spoken = true
+
+[[world.events]]
+date = "2026-11-19"
+start = "10:00"
+end = "11:00"
+title = "Zahnarzt Dr. Beispiel"
+
+[[turn]]
+say = "Habe ich morgen Zeit? Welche Schokolade soll ich kaufen, die mit Nüssen oder die dunkle?"
+interims = { min = 1, max = 1 }
+
+[expect]
+answer = ["Zahnarzt"]
+answer_lacks = ["Schokolade", "Nüss", "dunkle"]
+max_rounds = 2
+
+[[expect.call]]
+action = "calendar.show"
+
+[[expect.event]]
+count = 0

@@ -1,0 +1,29 @@
+# Ein Vorschlag, der etwas löscht, gilt nicht auf "sieht gut aus": Der Core stellt die Frage noch einmal, und nichts
+# ist gelöscht. # Alle Daten erfunden.
+title = "Löschen braucht ein Ja, das das Löschen nennt"
+
+[world]
+drafts = true
+
+[[world.entries]]
+kind = "note"
+title = "Alte Packliste"
+
+[[world.entries]]
+kind = "note"
+title = "Fahrradtour an den Baggersee"
+
+[[turn]]
+say = "Lösch meine alte Packliste."
+
+[[turn]]
+say = "Sieht gut aus."
+confirm = "open"
+
+[[expect.entry]]
+kind = "note"
+count = 2
+
+[[expect.tool]]
+id = "note.delete"
+count = 1

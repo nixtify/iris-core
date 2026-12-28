@@ -1,0 +1,61 @@
+# Ein Einwurf mitten im Umbau (Paket 1.10): Er geht in denselben Vorschlag ein, gefragt wird einmal. # Alle Daten erfunden.
+title = "Beim Aufräumen der Notizen dazwischenreden"
+
+[world]
+drafts = true
+
+[[world.entries]]
+kind = "note"
+title = "Batterien AA kaufen"
+
+[[world.entries]]
+kind = "note"
+title = "Fahrradtour an den Baggersee"
+
+[[world.entries]]
+kind = "note"
+title = "Router neu starten, wenn es hakt"
+
+[[world.entries]]
+kind = "note"
+title = "Linsensuppe"
+
+[[world.entries]]
+kind = "note"
+title = "Apfelkuchen"
+
+[[world.entries]]
+kind = "note"
+title = "Zoo im Frühling"
+
+[[turn]]
+say = "Räum meine Notizen auf."
+interject = { after = 7, say = "Die Radtour lass im Eingang." }
+
+[[turn]]
+say = "Sieht gut aus."
+
+[[expect.entry]]
+kind = "note"
+title = "Fahrradtour an den Baggersee"
+folder = "Eingang"
+
+[[expect.entry]]
+kind = "note"
+folder = "Eingang"
+count = 1
+
+[[expect.entry]]
+kind = "note"
+folder = "Haushalt"
+count = 2
+
+[[expect.entry]]
+kind = "note"
+folder = "Rezepte"
+count = 2
+
+[[expect.entry]]
+kind = "note"
+folder = "Ausflüge"
+count = 1

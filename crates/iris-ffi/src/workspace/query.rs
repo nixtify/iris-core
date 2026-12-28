@@ -1,5 +1,6 @@
 //! What the screens read.
 
+mod draft;
 mod list;
 
 use super::answer::{refused, request, Answer};
@@ -39,6 +40,8 @@ enum Query {
     List { id: String, here: Here },
     SearchItems { text: String, here: Here },
     About {},
+    Draft { draft: String },
+    DraftText { draft: String, object: String, id: String },
 }
 
 /// When and where the person is: what is overdue depends on it.
@@ -104,8 +107,17 @@ impl Order {
 }
 
 pub(super) fn run(store: &Workspace, json: &str) -> Answer {
-    let query = request(json)?;
-    store.try_read(|r| read(r, query)).map_err(refused)
+    match request(json)? {
+        // a draft has a file of its own
+        Query::Draft { draft } => draft::diff(store, &draft),
+        Query::DraftText { draft, object, id } => draft::text(store, &draft, &object, &id),
+        query @ Query::About {} => {
+            let mut about = store.try_read(|r| read(r, query)).map_err(refused)?;
+            about["draft"] = draft::state(store)?;
+            Ok(about)
+        }
+        query => store.try_read(|r| read(r, query)).map_err(refused),
+    }
 }
 
 fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
@@ -142,6 +154,7 @@ fn read(r: &Reader, query: Query) -> refusal::Result<Value> {
         Query::List { id, here } => list::one(r, &id, here.read()?)?,
         Query::SearchItems { text, here } => list::search(r, &text, here.read()?)?,
         Query::About {} => json!({"inbox": notes::known_inbox(r)?, "sqlite": iris_store::sqlite_version()}),
+        Query::Draft { .. } | Query::DraftText { .. } => unreachable!("answered from the draft"),
     })
 }
 

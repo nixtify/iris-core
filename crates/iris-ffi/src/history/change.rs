@@ -3,6 +3,7 @@
 use super::told::receiver;
 use iris_agent::Provider;
 use super::History;
+use iris_agent::conversation;
 use iris_store::history::{Completion, Content, Error, NO_ACTION};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -17,6 +18,8 @@ pub(super) enum Change {
         provider: Option<Provider>,
         #[serde(default)]
         hidden: bool,
+        #[serde(default)]
+        into: Option<i64>,
     },
     Answered {
         to: i64,
@@ -35,6 +38,10 @@ pub(super) enum Change {
         #[serde(default)]
         provider: Option<Provider>,
     },
+    Interrupted {
+        place: i64,
+        heard: String,
+    },
     Delete {
         talk: String,
     },
@@ -51,11 +58,15 @@ pub(super) enum By {
 pub(super) fn apply(history: &History, change: Change) -> Result<Value, Error> {
     let store = &history.store;
     match change {
-        Change::Asked { text, provider, hidden } => store.write(|w| {
+        Change::Asked { text, provider, hidden, into } => store.write(|w| {
             // in one change, or another window could begin a conversation in between
-            let conversation = w.go_on(provider.as_ref().map(receiver).as_deref())?;
-            let said = w.add(&conversation.id, &Content { shown: !hidden, ..Content::person(text) })?;
-            Ok(json!({"talk": conversation.id, "place": said.place}))
+            let conversation = match into {
+                // said into the work on a question: it is where that one is, however long ago
+                Some(question) => w.at(question)?.conversation,
+                None => w.go_on(provider.as_ref().map(receiver).as_deref())?.id,
+            };
+            let said = w.add(&conversation, &Content { shown: !hidden, answers: into, ..Content::person(text) })?;
+            Ok(json!({"talk": conversation, "place": said.place}))
         }),
         Change::Answered { to, text, by, action, informed, local, marks, failed, provider } => {
             // whoever wrote the answer knows it; the one the conversation is held with must then never read it
@@ -82,6 +93,7 @@ pub(super) fn apply(history: &History, change: Change) -> Result<Value, Error> {
                 Ok(json!({"place": answer.place}))
             })
         }
+        Change::Interrupted { place, heard } => store.write(|w| w.heard(place, conversation::length(&heard))).map(|()| json!({})),
         Change::Delete { talk } => store.write(|w| w.forget_conversation(&talk)).map(|()| json!({})),
         Change::DeleteAll {} => store.write(|w| w.forget_everything()).map(|()| json!({})),
     }

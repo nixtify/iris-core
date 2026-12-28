@@ -31,8 +31,19 @@ pub(super) fn noting<T>(run: impl FnOnce() -> T) -> (T, Vec<Table>) {
 
 impl Watcher {
     pub fn tell(&self, tables: &[Table]) {
+        if !tables.is_empty() {
+            self.call(tables);
+        }
+    }
+
+    /// A draft was begun, is shown to the person, is built on again or is over. No table says that.
+    pub fn draft_changed(&self) {
+        self.call(&[]);
+    }
+
+    fn call(&self, tables: &[Table]) {
         let listener = self.0.lock().unwrap_or_else(PoisonError::into_inner).clone();
-        if let Some(listener) = listener.filter(|_| !tables.is_empty()) {
+        if let Some(listener) = listener {
             listener(tables);
         }
     }
@@ -41,7 +52,8 @@ impl Watcher {
 impl Workspace {
     /// Calls `listener` after every change made through this workspace, whoever makes it, with the tables it touched.
     /// The change is kept by then and nothing is locked, so it may read. Changes made through another [`Workspace`] on
-    /// the same file are not heard here.
+    /// the same file are not heard here. No table at all: a draft was begun, froze, is built on again or is over; what a
+    /// yes wrote comes in a call of its own.
     pub fn on_change(&self, listener: impl Fn(&[Table]) + Send + Sync + 'static) {
         *self.watcher.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(listener));
     }

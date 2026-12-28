@@ -139,8 +139,9 @@ impl Workspace {
                 self.transact(|tx| land::withdraw(tx, &id, step, &built, &now))
             })
             .map_err(fault::told);
-        if begun.is_err() {
-            file::remove(home, &id);
+        match begun {
+            Ok(_) => self.watcher.draft_changed(),
+            Err(_) => file::remove(home, &id),
         }
         begun
     }
@@ -168,7 +169,9 @@ impl Workspace {
         let open = self.open_draft(id)?;
         // the file first: after a crash in between the draft counts as half built
         open.set_state(State::Kept)?;
-        self.transact(|tx| record::freeze(tx, id))
+        let draft = self.transact(|tx| record::freeze(tx, id))?;
+        self.watcher.draft_changed();
+        Ok(draft)
     }
 
     /// Goes on building a draft the person wants changed. Its preview is void.
@@ -176,6 +179,7 @@ impl Workspace {
         let open = self.open_draft(id)?;
         let draft = self.transact(|tx| record::resume(tx, id))?;
         open.set_state(State::Open)?;
+        self.watcher.draft_changed();
         Ok(draft)
     }
 
@@ -202,6 +206,7 @@ impl Workspace {
             })
             .map_err(|error| open.name(fault::full(error), &lines))?;
         self.remove_draft_file(id);
+        self.watcher.draft_changed();
         Ok(kept)
     }
 
@@ -215,6 +220,7 @@ impl Workspace {
             land::reject(tx, &draft, now)
         })?;
         self.remove_draft_file(id);
+        self.watcher.draft_changed();
         Ok(gone)
     }
 
@@ -229,6 +235,7 @@ impl Workspace {
             })
             .map_err(fault::full)?;
         self.remove_draft_file(id);
+        self.watcher.draft_changed();
         Ok(back)
     }
 

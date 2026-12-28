@@ -50,11 +50,13 @@ impl History {
     }
 
     /// Keeps or deletes. `request` is one of:
-    /// - `{"do":"asked","text":"...","provider":{"kind","base_url"}|null,"hidden":false}`: what the person said, before
+    /// - `{"do":"asked","text":"...","provider":{"kind","base_url"}|null,"hidden":false,"into"?}`: what the person said, before
     ///   anything is done with it. `provider` is who it may be sent to (as in `settings.model` of `agent_turn`), null when
     ///   it stays on the device. It belongs to the conversation that goes on, or to a new one after 30 minutes without a
     ///   word or for another provider. `hidden`: the chat does not show it, such as what a tick stands for. Answers `talk`
-    ///   (the conversation) and `place` (of this message: `agent_turn` takes it as `said`).
+    ///   (the conversation) and `place` (of this message: `agent_turn` takes it as `said`). `into`: the `place` of the
+    ///   question into whose running turn this was said (`agent_interject`). It goes to that conversation, and a model
+    ///   reads it with that question and its answer; it gets no answer of its own.
     /// - `{"do":"answered","to":<place>,"text":"...","by":"model"|"phone","action"?,"informed"?,"local"?,"marks"?,
     ///   "failed"?,"provider"?}`: what Iris answered to the message at `place`, as it was shown. Until this is said, no model reads
     ///   that message. `action` is the action an answer of the phone comes from, missing when it comes from none. Of such
@@ -64,6 +66,9 @@ impl History {
     ///   and no model reads the line. `provider`: the `provider` of the result the answer comes from. When the
     ///   conversation is held with another one, the answer is kept as `local`, and so is one to a message whose turn was
     ///   not allowed to tell of the conversation. Answers `place`.
+    /// - `{"do":"interrupted","place":<place>,"heard":"..."}`: the person interrupted the answer at `place`; `heard` is
+    ///   the start of it that was read aloud to them until then, "" for nothing; marks a voice leaves out do not count. A model that reads the conversation is
+    ///   told that they heard no more. Said again, the last one counts.
     /// - `{"do":"delete","talk":"..."}`: deletes a conversation with everything made from it.
     /// - `{"do":"delete_all"}`: deletes everything.
     pub fn apply(&self, request: String) -> String {
