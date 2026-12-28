@@ -111,15 +111,25 @@ fn at_least_two(s: &str) -> Option<String> {
     (len_utf16(s) >= 2).then(|| s.to_string())
 }
 
+/// Whether the sentence asks for a call, and for nothing else that has such words: "Ruf Aurelia an", not "Ruf mich an".
+pub fn asks_to_call(input: &str) -> bool {
+    let german = r"(?iu)^(?:(?:(?:hey|hi|hallo)\s+iris,?|bitte)\s+)*(?:(?:ruf|rufe)\s+(?:(?:bitte|mal)\s+)*(?!(?:mich|uns)\b).+\s+an(?:\s+bitte)?|(?:kannst|könntest|würdest)\s+du\s+(?:(?:bitte|mal)\s+)*(?!(?:mich|uns)\b).+\s+anrufen|anruf\s+(?:an|bei)\s+.+|telefonier(?:e)?\s+mit\s+.+)$";
+    let english = r"(?iu)^(?:(?:(?:hey|hi)\s+iris,?|please)\s+)*(?:(?:(?:can|could|would)\s+you\s+(?:please\s+)?)?(?:call|phone|dial)\s+(?!(?:me|us|it|this|that)\b).+|give\s+(?!(?:me|us)\b).+\s+a\s+(?:call|ring))$";
+    // not `clean`: it takes away the "kannst du" that makes "… anrufen" a request
+    let said = trim(trim(input).trim_end_matches(['?', '.', '!']));
+    re(german).whole(said) || re(english).whole(said)
+}
+
 /// The person or number to call, or none when only a verb was said.
 pub fn call_target(input: &str) -> Option<String> {
     let clean = clean(input);
     if re(r"(?iu)^(?:ruf|rufe|anruf|call|phone|ring|dial|telefon)(?:\s+(?:an|mal|bitte|please|now|jetzt))*$").whole(&clean) {
         return None;
     }
-    let mut t = re(r"(?iu)^(?:ruf|rufe|wähl|wähle|telefoniere mit|stell mich zu|verbinde mich mit|hol|call|phone|ring up|ring|dial|get|connect me (?:with|to)|patch me through to|put a call through to|give)\s+(?:(?:mir|me|bitte|please)\s+)*(?:(?:the|my|meine[nrm]?|meinen|mein)\s+)?").sub(&clean, "");
+    let asked = re(r"(?iu)^(?:(?:kannst|könntest|würdest) du (?:(?:bitte|mal) )*|(?:can|could|would) you (?:please )?|anruf (?:an|bei) )").sub(&clean, "");
+    let mut t = re(r"(?iu)^(?:ruf|rufe|wähl|wähle|telefoniere mit|stell mich zu|verbinde mich mit|hol|call|phone|ring up|ring|dial|get|connect me (?:with|to)|patch me through to|put a call through to|give)\s+(?:(?:mir|me|bitte|please)\s+)*(?:(?:the|my|meine[nrm]?|meinen|mein)\s+)?").sub(&asked, "");
     for _ in 0..3 {
-        t = re(r"(?iu)\s+(?:an|ans telefon|durch|on the phone|a ring|a call|now|jetzt|bitte|please)$").sub(&t, "");
+        t = re(r"(?iu)\s+(?:an|anrufen|ans telefon|durch|on the phone|a ring|a call|now|jetzt|bitte|please)$").sub(&t, "");
     }
     at_least_two(&t)
 }
@@ -190,5 +200,32 @@ impl FoundOwned for fancy_regex::Regex {
     /// The first group of the first match.
     fn found_owned(&self, text: &str) -> Option<String> {
         self.found(text).map(|m| group(&m, 1).to_string())
+    }
+}
+
+#[cfg(test)]
+mod call_tests {
+    use super::{asks_to_call, call_target};
+
+    #[test]
+    fn a_call_in_so_many_words_names_its_target() {
+        for (said, who) in [
+            ("Ruf Aurelia Beispiel an", "Aurelia Beispiel"),
+            ("Kannst du Aurelia Beispiel anrufen", "Aurelia Beispiel"),
+            ("Anruf an Aurelia Beispiel", "Aurelia Beispiel"),
+            ("Telefoniere mit Aurelia Beispiel", "Aurelia Beispiel"),
+            ("Call Aurelia Example", "Aurelia Example"),
+            ("Can you call Aurelia Example", "Aurelia Example"),
+        ] {
+            assert!(asks_to_call(said), "{said}");
+            assert_eq!(call_target(said).as_deref(), Some(who), "{said}");
+        }
+    }
+
+    #[test]
+    fn other_sentences_with_such_words_ask_for_no_call() {
+        for said in ["Ruf mich um 7 an", "Spiel das Lied Ruf mich an", "Erinnere mich Mama anzurufen", "Erinnere mich Mama anrufen", "Call me Alex", "Spiel Aurelia Beispiel"] {
+            assert!(!asks_to_call(said), "{said}");
+        }
     }
 }

@@ -283,7 +283,11 @@ impl Classifier for BrainClassifier {
     }
 
     fn classify_with(&self, text: &str, lang: &str, context: &iris_core::ConversationContext) -> Vec<Prediction> {
-        self.0.get().map(|b| b.classify_with(text, lang, context)).unwrap_or_default()
+        let mut found = self.0.get().map(|b| b.classify_with(text, lang, context)).unwrap_or_default();
+        if let Some(top) = found.first_mut() {
+            top.label = understanding::corrected(std::mem::take(&mut top.label), text);
+        }
+        found
     }
 }
 
