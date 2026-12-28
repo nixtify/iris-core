@@ -105,6 +105,17 @@ impl Workspace {
     ///   `total`, and `left_out`: the short words these were found without.
     /// - `{"get":"about"}`: `inbox` (the id of the folder for notes without a place, or null) and `sqlite` (the version of
     ///   the database library).
+    /// - `{"get":"draft","draft":"<id>"}`: what the draft of a question would change. `revision`, `counts` for each `object`
+    ///   (`added`, `removed`, `merged`, `changed`, `moved`, `unchanged`; what is zero is left out), `rows` in the order of the
+    ///   tree and `done`, reminders kept in the workspace that the request has set already, which a no leaves (none before
+    ///   reminders are kept there; what else the request has done, such as a timer, is in `args.done` of the question). A row is `{"kinds","object","id",
+    ///   "title","path"}` with `parent`, `from` (the path before), `into`, `was` and `now` (the columns that differ),
+    ///   `tags_given`, `tags_taken`, `text` (how many lines of its text differ) and `loses` (it stays but words of it are
+    ///   gone) where they apply. `kinds` is `["added"]`, `["removed"]`, `["merged"]` or `moved`, `changed` or both.
+    ///   `draft_gone` once it is decided.
+    /// - `{"get":"draft_text","draft":"<id>","object":"note"|"list_item","id":"..."}`: the text before and after, as `places`
+    ///   (`{"old_first","new_first","lines":[{"side":"both"|"old"|"new","pieces":[{"text","marked"}]}]}`), or `old` and
+    ///   `new` whole when comparing took too long. Not for the main thread.
     pub fn query(&self, request: String) -> String {
         answered(query::run(&self.store, &request))
     }

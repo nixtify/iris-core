@@ -30,7 +30,6 @@ iris-ffi = { path = "../iris-ffi" }
 iris-store = { path = "../iris-store" }
 jiff.workspace = true
 url = "2"
-ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }
-
-[dev-dependencies]
+# a case with drafts gets a workspace on disk
 tempfile = "3"
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls", "platform-verifier"] }

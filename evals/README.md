@@ -31,6 +31,7 @@ lang = "de"                            # default
 persona = { id = "iris", address = "formal", dials = { humor = 0 } }   # default: the standard pack, its form of
                                        # address, every dial on its default step
 memory = ["Brötchen und Eier kaufe ich bei Rewe."]   # sent with the request, answered by memory.recall
+drafts = true                          # the host shows drafts: larger changes of notes and lists are proposed as a whole
 missing = ["tasks"]                    # capabilities the phone lacks; every other one is there. "ring_timer",
                                        # "ring_reminder": it refuses the alerts of timers or of reminders
 exams_unread = "failed"                # the school's exams cannot be read, with this code

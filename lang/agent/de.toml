@@ -28,6 +28,8 @@ Nennt ein Werkzeug mehrere Möglichkeiten (etwa zwei Kontakte gleichen Namens), 
 Fehlt dir ein Werkzeug, lade sein Modul mit load_module, statt zu sagen, dass du es nicht kannst.
 Sollst du Einträge ordnen oder besser benennen, sieh sie dir mit den Werkzeugen an, schlag die Änderungen in einem Satz vor und führe sie erst nach einem Ja aus.
 Antworte in der Sprache des Nutzers, ohne Markdown."""
+# Kommt hinter rules, wenn der Host Vorschläge zeigt (entry_draft). Ohne sie gilt nur die Regel oben.
+drafts = "Sollst du Notizen oder Listen ordnen oder besser benennen und hast entry_draft, frag nicht vorher: Beginne damit und ändere im Vorschlag. Der Nutzer sieht alles zusammen und entscheidet dann."
 memory = "Was du über den Nutzer weißt:"
 # Das Werkzeug load_module: Es lädt Module, deren Werkzeuge in dieser Anfrage noch nicht angeboten sind. Danach folgt die Liste "Modul (Werkzeuge)".
 load_module = "Lädt weitere Werkzeuge, wenn keins der angebotenen passt; danach heißen sie modul_verb (etwa weather_forecast). Ladbar:"
