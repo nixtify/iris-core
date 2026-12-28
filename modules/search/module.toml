@@ -10,4 +10,4 @@ id = "search.web"
 risk = "act"
 exec = "skill:device"
 need = ["device"]
-args = [{ name = "query", kind = "text", required = true, max = 120 }]
+args = [{ name = "query", kind = "line", required = true, max = 120 }]

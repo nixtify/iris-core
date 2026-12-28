@@ -13,14 +13,14 @@ exec = "host"
 risk = "act"
 confirm_after_results = true
 need = ["memory"]
-args = [{ name = "fact", kind = "text", required = true, max = 200 }]
+args = [{ name = "fact", kind = "line", required = true, max = 140 }]
 
 [[action]]
 id = "memory.recall"
 exec = "host"
 risk = "read"
 need = ["memory"]
-args = [{ name = "about", kind = "text", max = 80 }]
+args = [{ name = "about", kind = "line", max = 80 }]
 
 [[action]]
 id = "memory.forget"
