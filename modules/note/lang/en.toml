@@ -32,6 +32,9 @@
 "note.create_folder.folder" = "A path such as School/Maths."
 "note.move_folder.into" = "Path of the new folder above; without it the top level."
 
+[steps]
+note = "Notes"
+
 [confirm]
 "note.delete" = { words = ["delet", "remov"], yes = "Yes, delete the note" }
 "note.delete_folder" = { words = ["delet", "remov"], yes = "Yes, delete the folder" }

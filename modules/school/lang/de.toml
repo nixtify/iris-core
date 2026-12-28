@@ -17,6 +17,12 @@
 "school.cancelled.date" = "Erster Tag; Standard heute."
 "school.cancelled.days" = "Wie viele Tage ab date; Standard fünf."
 
+[steps]
+school = "Stundenplan"
+"school.homework" = "Hausaufgaben"
+"school.exams" = "Prüfungen"
+"school.messages" = "Schulnachrichten"
+
 [labels]
 school_cancelled = { title = "Ausfälle", name = "Ausfälle in der Schule" }
 school_exams = { title = "Klausuren", name = "deine Klausuren" }

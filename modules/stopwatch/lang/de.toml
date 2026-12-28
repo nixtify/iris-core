@@ -3,3 +3,6 @@
 "stopwatch.stop" = "Die Stoppuhr anhalten."
 "stopwatch.reset" = "Die Stoppuhr zurücksetzen."
 "stopwatch.show" = "Die Zeit der Stoppuhr sagen."
+
+[steps]
+stopwatch = "Stoppuhr"

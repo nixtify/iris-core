@@ -1,6 +1,9 @@
 [tools]
 "flashlight.set" = "Die Taschenlampe an- oder ausschalten."
 
+[steps]
+flashlight = "Taschenlampe"
+
 [labels]
 flashlight_off = { title = "Taschenlampe aus", name = "die Taschenlampe ausschalten" }
 flashlight_on = { title = "Taschenlampe an", name = "die Taschenlampe einschalten" }

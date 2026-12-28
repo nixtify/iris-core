@@ -4,7 +4,7 @@
 
 use super::{reads, AgentSlot};
 use crate::Phone;
-use iris_agent::{Executor, Prepared};
+use iris_agent::{Events, Executor, Prepared};
 use iris_core::actions::{registry, Action, Checked};
 use iris_core::tool::Risk;
 use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
@@ -116,8 +116,8 @@ impl Executor for Run<'_> {
         self.carry_out(action, consent, |engine| asked.map_or(self.step, |turn| engine.go_on(turn.step, self.step)))
     }
 
-    fn execute_reads(&self, actions: &[Checked]) -> Vec<Value> {
-        reads::together(self.phone, actions)
+    fn execute_reads(&self, actions: &[Checked], events: &Events) -> Vec<Value> {
+        reads::together(self.phone, actions, events)
     }
 
     fn prepare(&self, action: Checked, ask: bool) -> Result<Prepared, Value> {

@@ -26,7 +26,7 @@ pub struct LangPack {
     #[serde(default, rename = "repair")]
     pub repairs: Vec<RepairSource>,
     #[serde(skip)]
-    pub repair_rx: Vec<(regex::Regex, String)>,
+    pub repair_rx: Vec<(regex::Regex, String, bool)>,
     /// Rewrites of the whole text before it is split into words ("einkaufs liste" is one word).
     #[serde(default, rename = "normalize")]
     pub normalizers: Vec<RepairSource>,
@@ -56,6 +56,9 @@ pub struct NluWords {
 pub struct RepairSource {
     pub re: String,
     pub to: String,
+    /// Only for the word a sentence begins with, and never where whole texts are rewritten.
+    #[serde(default)]
+    pub opening: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -189,6 +192,8 @@ pub struct DialogWords {
     pub time_offer: Pattern,
     /// Words that add nothing to a time: when only these stand next to it, the sentence is the answer ("Trag morgen um 9 ein").
     pub time_words: Vec<String>,
+    /// Behind "an" or "to" these say when, or on what condition, and not what a reminder is about ("an diesem Abend", "daran, wenn …").
+    pub not_about: Vec<String>,
 }
 
 /// How a language says "all of them, but not this one".
@@ -374,7 +379,7 @@ impl LangPack {
         }
         for r in &pack.repairs {
             let re = regex::Regex::new(&r.re).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("repair {:?}: {e}", r.re)))?;
-            pack.repair_rx.push((re, r.to.clone()));
+            pack.repair_rx.push((re, r.to.clone(), r.opening));
         }
         if let Some(other) = &pack.time.repeat.other {
             let re = regex::Regex::new(other).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("time.repeat.other: {e}")))?;
@@ -391,9 +396,9 @@ impl LangPack {
         self.normalize_rx.iter().fold(text.to_string(), |t, (re, to)| re.replace_all(&t, to.as_str()).into_owned())
     }
 
-    /// One normalised word with the language's repairs applied.
-    pub fn repair(&self, word: &str) -> String {
-        self.repair_rx.iter().fold(word.to_string(), |w, (re, to)| re.replace(&w, to.as_str()).into_owned())
+    /// One normalised word with the language's repairs applied; `opening`: the sentence begins with it.
+    pub fn repair(&self, word: &str, opening: bool) -> String {
+        self.repair_rx.iter().filter(|(_, _, first)| opening || !first).fold(word.to_string(), |w, (re, to, _)| re.replace(&w, to.as_str()).into_owned())
     }
 
     /// The packs compiled into the engine. More can be added at run time with [`LangPack::from_toml`].

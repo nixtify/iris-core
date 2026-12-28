@@ -4,5 +4,8 @@
 [args]
 "day.overview.tomorrow" = "True for tomorrow."
 
+[steps]
+day = "Day overview"
+
 [labels]
 day_overview = { title = "Day overview", name = "your day overview" }

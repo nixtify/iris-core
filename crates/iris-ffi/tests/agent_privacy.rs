@@ -33,10 +33,11 @@ fn a_note_is_stored_with_the_name_and_the_stream_shows_it() {
     let r = say(&core, "Notiz: Geschenk für Anna", Some(json!({"contacts": ["Anna Müller"]})));
     assert_eq!(r["text"], "Notiert: Geschenk für Anna , bald.");
     assert!(!sent(&fake).contains("Anna"));
-    let w = fake.0.lock().unwrap();
     assert_eq!(ws.store().try_read(iris_store::notes::all).unwrap()[0].0.title, "Geschenk für Anna");
-    assert_eq!(w.shown.last().unwrap(), "Notiert: Geschenk für Anna , bald.");
-    assert!(w.shown.iter().all(|t| !t.contains('[')), "{:?}", w.shown);
+    let shown = fake.said("open");
+    assert_eq!(fake.said("answer"), ["Notiert: Geschenk für Anna , bald."]);
+    assert_eq!(shown.last().unwrap(), "Notiert: Geschenk für Anna , bald.");
+    assert!(shown.iter().all(|t| !t.contains('[')), "{shown:?}");
 }
 
 #[test]

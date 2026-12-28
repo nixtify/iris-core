@@ -1,5 +1,8 @@
 [tools]
 "battery.show" = "Den Akkustand sagen."
 
+[steps]
+battery = "Akku"
+
 [labels]
 battery = { title = "Akkustand", name = "den Akkustand" }

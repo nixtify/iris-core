@@ -8,5 +8,8 @@
 "tag.list.skip" = "Pass over this many."
 "tag.rename.merge" = "Only after name_taken: the two become one, under the new name."
 
+[steps]
+tag = "Tags"
+
 [confirm]
 "tag.delete" = { words = ["delet", "remov"], yes = "Yes, delete the tags" }

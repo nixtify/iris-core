@@ -17,6 +17,9 @@
 "reminder.rename.title" = "Der Titel der vorhandenen Erinnerung."
 "reminder.rename.new_title" = "Der neue Titel, als kurze Hauptwort-Gruppe."
 
+[steps]
+reminder = "Erinnerungen"
+
 [confirm]
 "reminder.delete" = { words = ["lösch", "entfern"], yes = "Ja, löschen" }
 "reminder.clear" = { words = ["lösch", "entfern"], yes = "Ja, alle löschen" }

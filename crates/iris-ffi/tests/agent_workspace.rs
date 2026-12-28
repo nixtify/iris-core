@@ -107,7 +107,7 @@ fn a_no_ends_the_step() {
     fake.replies(vec![idea_and_delete_all()]);
     let id = say(&core, "Idee: Milch, und lösch dann alle Ideen", &[])["id"].as_str().unwrap().to_string();
     fake.replies(vec![text("Gut, dann nicht.")]);
-    core.agent_confirm(id, false);
+    core.agent_confirm(id, false, String::new());
     assert_eq!((titles(&ws).len(), open_steps(&ws)), (1, 0));
 }
 

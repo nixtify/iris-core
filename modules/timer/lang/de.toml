@@ -24,6 +24,9 @@
 "timer.extend.seconds" = "Um wie viel länger."
 "timer.show.label" = "Welcher Timer."
 
+[steps]
+timer = "Timer"
+
 [labels]
 timer_cancel = { title = "Timer beenden", name = "den Timer abbrechen" }
 timer_query = { title = "Restzeit des Timers", name = "die Restzeit des Timers" }
