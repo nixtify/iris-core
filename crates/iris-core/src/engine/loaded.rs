@@ -35,8 +35,8 @@ pub(super) fn load(source: &'static str, manifest: &Manifest, code: &str) -> Res
         Some(loaded) => loaded,
         None => {
             let loaded = Arc::new(read(source, &manifest.id, code)?);
-            LOADED.lock().unwrap_or_else(PoisonError::into_inner).insert(source, loaded.clone());
-            loaded
+            // another thread may have read it meanwhile: all share the one that was kept first
+            LOADED.lock().unwrap_or_else(PoisonError::into_inner).entry(source).or_insert(loaded).clone()
         }
     };
     match loaded.patterns.iter().find(|p| !manifest.intents.iter().any(|i| i.id == p.intent)) {
