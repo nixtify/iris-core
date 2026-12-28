@@ -5,8 +5,9 @@
 //! tools). The format is described in modules/README.md.
 
 use crate::actions::{is_described_argument, largest_object, unless_problem, Action, ArgSpec};
-use crate::tool::MAX_ARGUMENTS_BYTES;
+use crate::host::Capability;
 use crate::lang::Pattern;
+use crate::tool::{Risk, MAX_ARGUMENTS_BYTES};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::Path;
@@ -154,6 +155,9 @@ pub fn parse(dir: &str, module: &str, lang: &[(&str, &str)], skill: Option<&str>
         let largest = largest_object(&a.args);
         if largest > MAX_ARGUMENTS_BYTES {
             return Err(format!("modules/{dir}/module.toml: action {}: a call within its limits can take {largest} bytes, more than the {MAX_ARGUMENTS_BYTES} a call may have; lower count or max", a.id));
+        }
+        if a.preview && (a.skill().is_none() || !a.need.contains(&Capability::Workspace) || a.risk == Risk::Read) {
+            return Err(format!("modules/{dir}/module.toml: action {}: preview is for changes of the workspace", a.id));
         }
         a.profiles = file.module.profiles.clone();
     }

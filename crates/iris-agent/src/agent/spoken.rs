@@ -41,8 +41,15 @@ impl Agent {
 
     /// Ends a turn that the user has stopped. When something was changed, the model says once more, without tools, how far
     /// it got.
-    pub(super) fn conclude(&mut self, mut s: Session) -> Outcome {
+    ///
+    /// `drafting`: a draft was being built, which the end of the turn gives up. What was only in it was never carried out,
+    /// and the model is not asked how far it got: it would tell of changes that are gone.
+    pub(super) fn conclude(&mut self, mut s: Session, drafting: bool) -> Outcome {
         self.informed = s.results;
+        if drafting {
+            s.done.retain(|done| done.result["preview"] != true);
+            return Outcome::Stopped { text: None, done: s.done };
+        }
         if !s.done.iter().any(Done::changed) || s.inbox.stops(2) {
             return Outcome::Stopped { text: None, done: s.done };
         }

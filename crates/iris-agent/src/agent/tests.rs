@@ -132,7 +132,8 @@ pub(super) fn asking_session() -> (Session, ToolCall) {
     assert!(matches!(agent.start(request("Lösch die Notiz mit Milch", &m, &actions), &Phone::default()), Outcome::Confirm { .. }));
     let id = open_questions(&agent).pop().unwrap().id;
     let Closed(open) = agent.desk.close(&id).unwrap();
-    (open.paused.session, open.paused.call)
+    let Paused { session, call, .. } = open.paused.unwrap();
+    (session, call)
 }
 
 fn names(request: &Value) -> Vec<String> {

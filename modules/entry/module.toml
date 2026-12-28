@@ -8,3 +8,11 @@ id = "entry.undo"
 risk = "act"
 exec = "core"
 args = []
+
+# everything after it in the same request goes into a draft, which the user sees before it counts
+[[action]]
+id = "entry.draft"
+risk = "read"
+exec = "skill:draft"
+need = ["workspace", "preview"]
+args = [{ name = "folder", kind = "line", max = 400 }]

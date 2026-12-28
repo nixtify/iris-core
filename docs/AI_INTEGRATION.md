@@ -462,7 +462,7 @@ also when that clock went back. Asking again gives no more time. The model reads
 with a target looked up afresh.
 
 **One at a time.** A new question closes the one before, unless that was ticked, and the model reads that it was closed
-(`closed`). After a restart of the app nothing is open.
+(`closed`). After a restart of the app nothing is open, except for a draft ("Drafts" below).
 
 **While a turn runs.** The tick counts at once, with its time, and is carried out right after the running turn, before the
 next sentence, and once: whoever carries an action out takes it off the list first. A dismissal closes it at once. A
@@ -476,10 +476,53 @@ makes a turn count as one after a result as long as it is open, whatever the his
 One open question costs about 400 input tokens in German (o200k_base: 203 for the instruction, 141 for the tool, about 50 for
 the entry; English 169 and 132). With nothing open it costs none.
 
+#### Drafts (`iris_agent::Drafts`, `crates/iris-ffi/src/agent/drafts.rs`)
+
+A larger change of the notes is built in a draft, and the user is asked about all of it at once. How a draft works and what
+begins one is in `crates/iris-store/DRAFTS.md`. The app says with `IrisCore.show_drafts(lang)` that it shows them; without
+that everything is changed at once, and the tools that only make sense in a draft are not on offer.
+
+- **In the draft.** Once a turn has begun one, every look and every change of its tools in the notes goes there, and the result
+  of a change says `"preview": true`. What the turn had changed at once before goes into the draft too, so at the end `done`
+  marks that as well and `replies` has no cards for it. A call that asks for a yes of its own is refused with
+  `draft_confirming`; a deletion with `preview = true` in its module needs none, the question about the draft names it.
+  Everything else outside the notes, such as a timer, runs at once.
+- **The end of the turn.** With an answer the draft is finished and becomes a question in `open`. The result is `answer`, not
+  `confirm`: the model's text is what Iris says about it. Without an answer (an error, the limits, a stop, an exception of the app)
+  the draft is given up and what the turn had changed before it comes back: the result has
+  `"abandoned": {"back": [{"kind","title"}], "missing": [...]}`; `missing` is what the user has changed since. After a stop `done` leaves out what was only in the draft, and there is
+  no `text`. A draft that
+  would leave everything as it is asks nothing.
+
+```json
+{"id": "mwm4pb40", "action": "entry.draft", "risk": "delete", "asked": true, "opened_at": 1795006800000,
+ "args": {"counts": {"note": {"moved": 5, "removed": 1}}, "deleted": ["Alte Liste"], "done": ["timer.set"]},
+ "draft": {"id": "…", "revision": 1}, "spoken": "5 Notizen verschoben, 1 Notiz gelöscht: Alte Liste",
+ "yes_text": "Ja, 1 Notiz löschen"}
+```
+
+- **What it says.** `spoken` is the question in short, `args` the same as data (also `loses_text` and `merged`; at most ten titles
+  each), all counted in the draft and nothing taken from the model. `done` names what the same turn has carried out already.
+  `risk` is `delete` when text of the user goes, else `act`.
+- **The yes** is the tick, or words as for any question: with `delete` they must name the deletion. It never expires, but words
+  count only while the question is what Iris `asked` last. Exactly the `revision` shown is carried out. The result is
+  `{"ok": true, "draft": "kept"}`, and the whole turn is what `entry.undo` takes back next.
+- **Something is in the way** (`draft_conflicts` with `rows`): nothing is changed and the draft goes on waiting, with a new
+  question that has not been `asked`.
+- **The no** discards all of it. `{"ok": true, "draft": "discarded", "undone": [{"kind","title"}]}`: `undone` is what the turn
+  had changed at once before the draft, which goes too. `agent_cancel` does the same and has it in `result`.
+- **Something else is wanted** (`change`): the turn goes on in the same draft, and its end asks anew with a new `id` and
+  `revision`. When it fails before it has changed anything, the draft waits as it was; later it is given up.
+- **On the screen.** No turn waits for the tick, so no model is asked: the result of `agent_confirm` is
+  `{"kind": "decided", "done": [{"id": "entry.draft", …}]}`.
+- **After a restart** the draft is still there. `show_drafts` puts the question back, with a new `id` and not `asked`.
+- **Beside it** other requests go on as always, with questions of their own. Only a second draft is refused (`draft_exists`)
+  until the user has decided.
+
 **Dismissing a question of the local brain.** `Engine::cancel_question` drops the open question and nothing else: running timers and
 existing entries stay, and nothing is created from the half-finished request.
 
-#### The actions (88)
+#### The actions (108)
 
 Each action belongs to a feature module (`modules/<id>/`, format in `modules/README.md`); the table is the sum of
 all modules. `exec` is the skill that carries it out; `engine`: the engine itself (undo); `host`: the app carries it out with its checked values (`Phone::call`). Needs:
@@ -524,6 +567,8 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `note.reorder` | id, after? | notes | workspace | act |
 | `note.pin` | id, pinned | notes | workspace | act |
 | `note.tag` | id, add?, remove? (one of them) | notes | workspace | act |
+| `note.rewrite` | id, text, first?, last? | notes | workspace, preview | act |
+| `note.merge` | ids, into | notes | workspace, preview | act |
 | `note.delete` | id | notes | workspace | delete |
 | `note.create_folder` | folder | notes | workspace | act |
 | `note.rename_folder` | folder, name | notes | workspace | act |
@@ -596,6 +641,7 @@ real engine in `crates/iris-cli/tests/actions.rs`. Arguments marked `?` are opti
 | `list.clear` | list | lists | – | delete |
 | `reminder.clear` | – | reminder | schedule | delete |
 | `entry.undo` | – | engine | – | act |
+| `entry.draft` | folder? | draft | workspace, preview | read |
 
 #### Before the question (`Phone::prepare`)
 
@@ -742,6 +788,8 @@ part of the request's step, so `entry.undo` takes it back with the rest.
 | `note.search` | `notes`: `[{id, title, folder?, pinned?, tags?, found?}]`, at most 20, `found` a piece of the text around the words, `more?`, `left_out?`: words of one or two letters that no note has beside the longer ones, so these were found without them |
 | `note.read` | the note as above, `modified`, `lines` in all, `first?`, `text` exactly as stored, `more?`: lines that follow; at most 400 lines at a time |
 | `note.create`, `note.append`, `note.edit`, `note.rename`, `note.move`, `note.reorder`, `note.pin`, `note.tag`, `note.delete` | the note as it is then, without its text. `was`: the old title or folder. `new_tags`: tags nobody had before. `sorted_by`: the folder shows its notes in another order than the one just made |
+| `note.rewrite`, `note.merge` | the note that is there afterwards, as above, without its text |
+| `entry.draft` | `only?`: the draft holds this folder and what is below it, not the rest |
 | `note.create_folder` | `folder`, `also_created?`: folders above it that were missing |
 | `note.rename_folder`, `note.move_folder`, `note.sort_folder` | `folder`, `was?`, `by` and `descending` of a sorting |
 | `note.delete_folder` | `folder`, `notes`, `folders?`; `stays: true` for the inbox, which is emptied and never deleted |

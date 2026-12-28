@@ -1,7 +1,7 @@
 //! The workspace as the engine sees it: steps to begin, to end and to take back ([`StepStore`]). What comes out is for a
 //! language model, so it names things by kind and title and not by table and id.
 
-use crate::workspace::{Error, LostTag, Named, Origin, Problem, Result, Reverted, State, Step, Table, TakenBack, Workspace};
+use crate::workspace::{DraftFault, Error, LostTag, Named, Origin, Problem, Result, Reverted, State, Step, Table, TakenBack, Workspace};
 use iris_core::steps::{self, Refused, StepStore};
 use serde_json::{json, Value};
 
@@ -57,12 +57,29 @@ pub fn refused(error: Error) -> Refused {
         _ => "failed",
     };
     let Error::Refused(problems) = error else { return Refused::new(code) };
+    Refused { code, data: rows(&problems, problems.len()) }
+}
+
+/// The same for what a draft refuses, with the code of the fault.
+pub fn refused_draft(fault: &DraftFault) -> Refused {
+    let data = match fault {
+        DraftFault::Failed(problems) => rows(problems, problems.len()),
+        DraftFault::Conflicts { rows: problems, total } => rows(problems, *total),
+        _ => Value::Null,
+    };
+    Refused { code: fault.code(), data }
+}
+
+/// `total`: how many there are, also when not all of them are among `problems`.
+fn rows(problems: &[Problem], total: usize) -> Value {
     let row = |p: &Problem| json!({"kind": kind(p.table), "title": cut(&p.name), "reason": p.reason.code()});
-    let mut data = json!({"rows": problems.iter().take(NAMED_MAX).map(row).collect::<Vec<_>>()});
-    if problems.len() > NAMED_MAX {
-        data["more"] = json!(problems.len() - NAMED_MAX);
+    let named: Vec<Value> = problems.iter().take(NAMED_MAX).map(row).collect();
+    let more = total.saturating_sub(named.len());
+    let mut data = json!({"rows": named});
+    if more > 0 {
+        data["more"] = json!(more);
     }
-    Refused { code, data }
+    data
 }
 
 fn cut(name: &str) -> String {

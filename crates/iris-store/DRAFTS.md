@@ -243,7 +243,12 @@ limit is 30 times that; at the limit a copy takes long, but nobody waits for it 
 than what such a workspace takes itself (276 MiB). A phone will be slower; package 2.2d measures there and may lower the
 limit.
 
-## What the agent does with it (package 2.2b, not built yet)
+## What the agent does with it
+
+The tools reach the workspace through one place, `Access` in `crates/iris-skills/src/workspace.rs`. While the step builds a
+draft, every look and every change of its tools goes there, and each result of a change says `"preview": true`. Other
+requests go on with the workspace. Nothing of this happens while the host does not show drafts (`Engine::set_previews`),
+nor for a sentence that is answered without the model.
 
 A draft begins
 
@@ -252,8 +257,18 @@ A draft begins
 - when any other call answers `draft_needed`: all of them run with `edit_directly`, those that set reminders with
   `edit_at_once`, which is the same as long as there is no draft.
 
-The order is fixed: `begin_draft`; report `changed`, so the app plans the alarms of what was taken back anew; run the call
-in the draft, for the second time if it has answered `draft_needed`. When `begin_draft` fails, the call does not run, and the model says what was done and what was not.
+The order is fixed: make the inbox if there is none, because a draft cannot; `begin_draft`; run the call in the draft, for
+the second time if it has answered `draft_needed`. Watchers of the workspace hear of what was taken back, so the app plans
+its alarms anew. When `begin_draft` fails, the call does not run, and the model says what was done and what was not. When
+the workspace is too large, the draft holds the folder that the call is about.
+
+`proposal` in `crates/iris-skills` says what a draft comes to: the sentence for the question, the words a yes needs when
+something is deleted, and the facts for the model, which has at most ten titles of each sort and never gets the whole diff.
+
+When the turn ends with an answer, `freeze_draft` and the question follow; a draft with an empty `diff` is rejected at once.
+Every other end calls `abort_draft`, in one place for all of them (`Building` in `crates/iris-agent/src/agent/draft.rs`, a
+guard that also works when the app throws). When even that fails, because the file is busy, the next turn does it first. The
+step stays open until the decision. What the app gets is in `docs/AI_INTEGRATION.md`, "Drafts".
 
 While the step builds a draft, a tool outside the workspace that needs a confirmation of its own is refused with
 `draft_confirming`: one question at a time, the model asks after the decision. Every other tool runs at once and is listed

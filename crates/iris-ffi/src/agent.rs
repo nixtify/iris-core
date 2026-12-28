@@ -8,10 +8,10 @@ use iris_agent::{select, Agent, Begun, Desk, Earlier, Inbox, Message, Options, O
 use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+mod drafts;
 mod events;
 mod gate;
 mod http;
@@ -115,6 +115,7 @@ pub(crate) struct AgentSlot {
     pub(crate) http: Mutex<Option<Arc<dyn iris_agent::Transport>>>,
     desk: Arc<Desk>,
     gate: Gate,
+    previews: Mutex<drafts::Previews>,
     running: Running,
     /// The turn behind each open confirmation, by its id.
     turns: Mutex<HashMap<String, Turn>>,
@@ -130,6 +131,14 @@ struct Turn {
     step: StepId,
     /// Of the earlier answers the model was told ([`TurnResult::history_marks`]).
     marks: Vec<String>,
+}
+
+impl Turn {
+    /// The turn behind a draft that has outlived it: the app was restarted.
+    fn of_a_draft(lang: &str) -> Self {
+        let decision = Decision { route: Route::Local { offline: false }, difficulty: router::Difficulty::Normal, reason: "draft" };
+        Self { lang: lang.to_string(), mode: Mode::OnlyAi, decision, step: StepId::default() }
+    }
 }
 
 impl AgentSlot {
@@ -221,7 +230,7 @@ impl AgentSlot {
             likely: &likely,
             privacy: r.privacy.as_ref(),
         };
-        let run = Run { engine, phone, inbox, lang: &r.lang, step, slot: self, replies: RefCell::default() };
+        let run = Run::new(engine, phone, inbox, &r.lang, step, self);
         let outcome = agent.start(request, &run);
         let mut result = self.ended(outcome, turn, &agent, run);
         if !fell_back.is_empty() {
@@ -268,7 +277,7 @@ impl AgentSlot {
         let lang = turn.lang.clone();
         agent.report_to(events::to(phone, call.name, &lang));
         agent.listen_to(call.inbox.clone());
-        let run = Run { engine, phone, inbox: call.inbox, lang: &lang, step: turn.step, slot: self, replies: RefCell::default() };
+        let run = Run::new(engine, phone, call.inbox, &lang, turn.step, self);
         let outcome = answer(&mut agent, &run)?;
         Ok(self.ended(outcome, turn, &agent, run))
     }
@@ -276,7 +285,10 @@ impl AgentSlot {
     /// Closes an open confirmation; nobody answers.
     pub(crate) fn cancel(&self, phone: &dyn Phone, id: &str) -> String {
         let result = match self.desk.close(id) {
-            Ok(_) => json!({"kind": "cancelled"}),
+            Ok(closed) => match closed.draft().and_then(|draft| self.discard(draft)) {
+                Some(result) => json!({"kind": "cancelled", "result": result}),
+                None => json!({"kind": "cancelled"}),
+            },
             Err(refused) => failure(&refused.to_string()),
         };
         self.with_open(result, phone)
@@ -307,10 +319,17 @@ impl AgentSlot {
         if !matches!(outcome, Outcome::Failed { .. }) {
             run.engine.lock().unwrap().answered_elsewhere();
         }
-        let result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out(), agent.spent());
+        turn.step = run.step.get();
+        let mut result = finish(&outcome, &turn, run.replies.into_inner(), agent.informed(), agent.guidance_left_out(), agent.spent());
+        if let Some(back) = run.drafting.abandoned.into_inner() {
+            result["abandoned"] = back;
+        }
+        let now = run.phone.now_ms();
+        self.sync_draft(run.engine, now, &turn.lang);
         let mut engine = run.engine.lock().unwrap();
+        self.turns().retain(|id, _| self.desk.holds(id));
+        self.keep_step(&mut engine, now, || turn.clone());
         let mut turns = self.turns();
-        turns.retain(|id, _| self.desk.holds(id));
         if let Outcome::Confirm { question, .. } = outcome {
             // asked once more: what is done after the yes still belongs to the request that asked first
             turn.step = turns.get(&question.id).map_or(turn.step, |first| engine.go_on(first.step, turn.step));

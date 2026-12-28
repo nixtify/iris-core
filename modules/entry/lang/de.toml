@@ -1,5 +1,13 @@
 [tools]
 "entry.undo" = "Alles rückgängig machen, was Iris bei der Bitte vor dieser geändert hat: Erinnerungen, Listen, Notizen, Timer, Einstellungen."
+"entry.draft" = "Vor einem größeren Umbau von Notizen: Ab hier entsteht ein Vorschlag, den die Person als Ganzes sieht, bevor er gilt."
+
+[args]
+"entry.draft.folder" = "Nur nötig, wenn ein Aufruf too_large meldet: der Ordner, um den es geht."
+
+[confirm]
+"entry.draft" = { words = ["übernehm", "änder", "umräum", "vorschlag"], yes = "Ja, Vorschlag übernehmen" }
 
 [steps]
 entry = "Rückgängig"
+"entry.draft" = "Vorschlag"

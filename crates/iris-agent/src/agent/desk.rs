@@ -5,10 +5,10 @@
 //! The desk has a small lock of its own that is never held while the model, the phone or a skill works. A tick is
 //! therefore noted at once, also during a turn.
 
-use super::{Executor, Session};
+use super::{DraftRef, Executor, Proposed, Session, DRAFT};
 use crate::confirm::named::{heard, yes_text, Heard};
 use crate::confirm::words::{Decide, Decision, DECIDE};
-use crate::confirm::{needs_naming, Kind, Question, Refused};
+use crate::confirm::{needs_naming, AboutDraft, Kind, Question, Refused};
 use crate::days;
 use crate::provider::ToolCall;
 use crate::say::SAY;
@@ -18,6 +18,9 @@ use iris_core::tool::{self, Risk};
 use jiff::civil::Date;
 use serde_json::{json, Value};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+
+/// The action whose words a yes to a draft that deletes something has to have.
+const DELETES: &str = "note.delete";
 
 /// The open confirmations, shared by the turns of one conversation.
 #[derive(Default)]
@@ -52,11 +55,14 @@ pub(super) struct Open {
     told: bool,
     /// What the model gets to read of it may hold words of others.
     quotes: bool,
+    /// Somebody else wrote the character that asked last.
+    imported: bool,
     /// The actions whose confirmations it took the place of.
     closed: Vec<String>,
     /// Calls that stood behind it and were never carried out, because the user said something else.
     not_run: Vec<Value>,
-    pub paused: Paused,
+    /// `None` while no turn waits for the answer: a draft is asked about after its turn has ended.
+    pub paused: Option<Paused>,
 }
 
 /// The turn that asked last, as it waits for the answer.
@@ -77,6 +83,17 @@ pub(super) enum Verdict {
     /// No valid yes: the turn ends with the same question.
     Ask { needs_named: bool },
     Refused(Refused),
+}
+
+/// How a draft is asked about.
+pub struct Asked<'a> {
+    pub lang: &'a str,
+    /// The character that speaks is somebody else's: a yes in words has to name what it is to.
+    pub imported: bool,
+    /// What the question says may hold words of others.
+    pub quotes: bool,
+    /// Iris's last words are this question.
+    pub last: bool,
 }
 
 /// An action that is to wait for the user's yes.
@@ -109,12 +126,19 @@ impl Open {
 
     /// Carries out exactly what was checked and shown.
     pub fn execute(&self, executor: &dyn Executor) -> Value {
+        if let Some(draft) = self.draft() {
+            return executor.drafts().map_or_else(|| json!({"ok": false, "error": "unavailable"}), |drafts| drafts.commit(draft));
+        }
         executor.execute_confirmed(&self.question.id, &self.checked, self.question.consent.as_deref())
+    }
+
+    pub fn draft(&self) -> Option<&DraftRef> {
+        self.question.about_draft.as_ref().map(|about| &about.draft)
     }
 
     /// The result the model reads once it is decided. `result` is what the executor said, or why nothing was done.
     pub fn told(&self, result: &Value) -> Value {
-        let mut out = if self.paused.call.function.name == DECIDE { self.decided(Some(result)) } else { result.clone() };
+        let mut out = if self.paused.as_ref().is_some_and(|p| p.call.function.name == DECIDE) { self.decided(Some(result)) } else { result.clone() };
         if let (Some(fields), false) = (out.as_object_mut(), self.closed.is_empty()) {
             fields.insert("closed".into(), json!(self.closed));
         }
@@ -136,7 +160,7 @@ impl Open {
 
     /// The calls nobody will carry out by themselves any more.
     fn left_behind(&self) -> Vec<Value> {
-        let behind = if self.paused.stale { behind(&self.paused.session) } else { Vec::new() };
+        let behind = self.paused.as_ref().filter(|p| p.stale).map_or_else(Vec::new, |p| behind(&p.session));
         self.not_run.iter().cloned().chain(behind).collect()
     }
 
@@ -146,7 +170,9 @@ impl Open {
 
     /// What the user's sentence says about this action, in the language of the request or the one it was asked in.
     fn heard(&self, said: &str, lang: &str) -> Heard {
-        let [a, b] = [lang, self.lang.as_str()].map(|l| heard(&self.question.action, &self.question.args, said, l));
+        // a yes to a draft that deletes has to say so, in the words for deleting a note
+        let of = if self.kind == Kind::Draft && self.question.risk == Risk::Delete { DELETES } else { &self.question.action };
+        let [a, b] = [lang, self.lang.as_str()].map(|l| heard(of, &self.question.args, said, l));
         Heard { names: a.names || b.names, this_one: a.this_one || b.this_one, doubtful: a.doubtful || b.doubtful, against: a.against || b.against }
     }
 }
@@ -202,7 +228,9 @@ impl Desk {
             o.was_asked = std::mem::take(&mut o.question.asked);
             o.question.needs_named = false;
             o.lapsed = o.lapsed_at(now);
-            o.paused.stale = true;
+            if let Some(paused) = &mut o.paused {
+                paused.stale = true;
+            }
         }
         Begun { at: now }
     }
@@ -297,6 +325,7 @@ impl Desk {
             confirmed: false,
             needs_named: false,
             consent,
+            about_draft: None,
         };
         p.open.push(Open {
             question: question.clone(),
@@ -306,12 +335,60 @@ impl Desk {
             lapsed: false,
             told: false,
             quotes: session.results || found,
+            imported: session.imported,
             closed: closed.into_iter().filter(|o| !o.lapsed).map(|o| o.question.action).collect(),
             not_run: Vec::new(),
             checked,
-            paused: Paused { session, call, stale: false },
+            paused: Some(Paused { session, call, stale: false }),
         });
         question
+    }
+
+    /// Asks about a finished draft, in the place of a question about an earlier state of it.
+    pub fn propose(&self, proposed: Proposed, how: Asked, now: i64) -> Question {
+        let Proposed { draft, facts, spoken, yes } = proposed;
+        let mut p = self.papers();
+        p.open.retain(|o| o.kind != Kind::Draft);
+        if how.last {
+            p.moves_on();
+        }
+        let risk = if yes.is_some() { Risk::Delete } else { Risk::Act };
+        let question = Question {
+            id: p.new_id(now),
+            yes_text: yes.or_else(|| how.imported.then(|| yes_text(DRAFT, &facts, how.lang)).flatten()),
+            action: DRAFT.into(),
+            args: facts.clone(),
+            risk,
+            asked: how.last,
+            opened_at: now,
+            confirmed: false,
+            needs_named: false,
+            consent: None,
+            about_draft: Some(Box::new(AboutDraft { draft, spoken })),
+        };
+        p.open.push(Open {
+            question: question.clone(),
+            kind: Kind::Draft,
+            lang: how.lang.to_string(),
+            was_asked: false,
+            lapsed: false,
+            told: false,
+            quotes: how.quotes,
+            imported: how.imported,
+            closed: Vec::new(),
+            not_run: Vec::new(),
+            checked: Checked { id: DRAFT.into(), args: facts, target: None },
+            paused: None,
+        });
+        question
+    }
+
+    /// Drops a question about any other draft than the one that `waiting` names, the only one there is. Whether there is a
+    /// question about that one.
+    pub fn asks_about(&self, waiting: Option<&DraftRef>) -> bool {
+        let mut p = self.papers();
+        p.open.retain(|o| o.kind != Kind::Draft || o.draft() == waiting);
+        p.open.iter().any(|o| o.kind == Kind::Draft)
     }
 
     /// What the model's decision comes to. `said` is the user's own sentence, in `lang`. `imported`: a character somebody
@@ -340,7 +417,7 @@ impl Desk {
         let only_this = || p.open.iter().filter(|o| !o.lapsed && o.heard(said, lang).this_one).count() == 1;
         let meant = open.was_asked || (claimed && heard.this_one && open.question.consent.is_none() && only_this());
         // also when the user has gone on to another character since
-        let must_name = imported || open.paused.session.imported || needs_naming(open.question.risk);
+        let must_name = imported || open.imported || needs_naming(open.question.risk);
         // the model may take a no for a yes: where that cannot be taken back, the sentence must not hold one
         let final_step = must_name || open.question.consent.is_some();
         if meant && (named || !must_name) && !heard.doubtful && !(final_step && heard.against) {
@@ -361,19 +438,29 @@ impl Desk {
         let open = &mut p.open[at];
         open.not_run = open.left_behind();
         open.quotes |= session.results;
+        open.imported = session.imported;
         open.lang.clone_from(&session.lang);
         open.question.asked = true;
         open.question.needs_named = needs_named;
-        if needs_named || open.question.yes_text.is_some() {
+        // what a draft deletes is already in the words for it
+        let words_of_its_own = open.kind == Kind::Draft && open.question.risk == Risk::Delete;
+        if !words_of_its_own && (needs_named || open.question.yes_text.is_some()) {
             open.question.yes_text = yes_text(&open.question.action, &open.question.args, &open.lang);
         }
-        open.paused = Paused { session, call, stale: false };
+        open.paused = Some(Paused { session, call, stale: false });
         Ok(open.question.clone())
     }
 }
 
 /// A confirmation the user dismissed. Dropping it is all there is to do; [`crate::Agent::decline`] lets the model answer.
 pub struct Closed(pub(super) Box<Open>);
+
+impl Closed {
+    /// The draft it was about. That is still there: whoever drops the question without [`crate::Agent::decline`] rejects it.
+    pub fn draft(&self) -> Option<&DraftRef> {
+        self.0.draft()
+    }
+}
 
 #[cfg(test)]
 mod tests;

@@ -63,6 +63,9 @@ pub enum Capability {
     /// The core's own notes and lists (`iris-store`). Not the phone's to answer: it is there as soon as the host has opened
     /// it ([`crate::Engine::set_workspace`]).
     Workspace,
+    /// Asking the user about a draft of the workspace before it counts. As with the workspace it is the host that turns it on
+    /// ([`crate::Engine::set_previews`]).
+    Preview,
     /// The user's own shortcuts (favorites): apps and links under a name of their choice.
     Favorites,
 }

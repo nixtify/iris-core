@@ -10,10 +10,10 @@ mod write;
 use crate::workspace::{about, Access, Outcome};
 use iris_core::actions::Args;
 use iris_core::{Cx, Reply, Skill, Target};
-use iris_store::notes::{folder, Note};
+use iris_store::notes::{self, folder, Note};
 use iris_store::refusal;
 use iris_store::short::Ids;
-use iris_store::workspace::{Reader, Table};
+use iris_store::workspace::{Reader, Scope, Table};
 use iris_store::Workspace;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -60,12 +60,12 @@ impl Skill for Notes {
     }
 
     fn act(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Reply> {
-        let done = look::act(&self.0, action, args, cx).or_else(|| write::act(&self.0, action, args, cx)).or_else(|| delete::act(&self.0, action, cx))?;
+        let done = look::act(&self.0, action, args, cx).or_else(|| write::act(&self.0, action, args, cx)).or_else(|| delete::act(&self.0, action, args, cx))?;
         Some(answer(done, cx))
     }
 
     fn resolve(&self, action: &str, args: &Args, cx: &mut Cx) -> Option<Result<Target, Box<Reply>>> {
-        Some(delete::resolve(&self.0, action, args)?.map_err(|no| Box::new(no.reply(cx))))
+        Some(delete::resolve(&self.0, action, args, cx)?.map_err(|no| Box::new(no.reply(cx))))
     }
 
     fn handle(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
@@ -99,6 +99,17 @@ fn line(ids: &Ids, note: &Note) -> Value {
 /// The whole id of the note that the argument `field` names.
 fn named(r: &Reader, args: &Args, field: &str) -> refusal::Result<String> {
     Ok(Ids::of(r, Table::Note)?.find(args.text(field).unwrap_or_default(), field)?.to_string())
+}
+
+/// Where a call is about to change something: the folder it names, or the one of the note it names.
+fn place(r: &Reader, args: &Args) -> refusal::Result<Option<Scope>> {
+    // `into` is a note only where notes are merged
+    let note = if args.text("id").is_some() { Some("id") } else { (!args.texts("ids").is_empty()).then_some("into") };
+    let folder = match note {
+        Some(field) => notes::get(r, &named(r, args, field)?)?.0.folder_id,
+        None => folder_at(r, args, "folder")?,
+    };
+    Ok(folder.map(Scope::Folder))
 }
 
 /// The id of the folder at the path in the argument `field`, `None` when the call has none.

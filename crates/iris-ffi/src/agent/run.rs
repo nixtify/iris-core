@@ -2,15 +2,16 @@
 //! A skill that asks a question cannot be answered inside the turn: the question goes back to the model, which can ask
 //! the user in its answer.
 
+use super::drafts::Drafting;
 use super::{reads, AgentSlot};
 use crate::Phone;
-use iris_agent::{Events, Executor, Inbox, Prepared};
+use iris_agent::{Drafts, Events, Executor, Inbox, Prepared};
 use iris_core::actions::{registry, Action, Checked};
 use iris_core::tool::Risk;
 use iris_core::{Engine, Reply, ReplyKind, StepId, Target};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::{Arc, Mutex};
 
 pub(super) struct Run<'a> {
@@ -19,12 +20,13 @@ pub(super) struct Run<'a> {
     /// What the user says meanwhile: a stop ends lookups.
     pub inbox: &'a Inbox,
     pub lang: &'a str,
-    /// What "undo" takes back together: everything this turn changes.
-    pub step: StepId,
+    /// What "undo" takes back together: everything this turn changes. It is another one when the turn goes on with a draft.
+    pub step: Cell<StepId>,
     /// Knows which turn asked for a confirmation.
     pub slot: &'a AgentSlot,
     /// What the core's skills said to what worked, with their cards.
     pub replies: RefCell<Vec<Reply>>,
+    pub drafting: Drafting,
 }
 
 /// Hands one of the phone's own actions to it. An answer that is no JSON object: `failed`.
@@ -75,7 +77,14 @@ fn prepare(phone: &dyn Phone, def: &Action, mut action: Checked, ask: bool) -> R
     Ok(Prepared { action, ask, consent })
 }
 
-impl Run<'_> {
+impl<'a> Run<'a> {
+    pub fn new(engine: &'a Mutex<Engine>, phone: &'a Arc<dyn Phone>, inbox: &'a Inbox, lang: &'a str, step: StepId, slot: &'a AgentSlot) -> Self {
+        let run = Self { engine, phone, inbox, lang, step: Cell::new(step), slot, replies: RefCell::default(), drafting: slot.drafting() };
+        // half a draft of an earlier turn, which could not be given up then
+        run.abandon();
+        run
+    }
+
     /// Carries out `action`; what it changes belongs to the step that `step` picks.
     fn carry_out(&self, action: &Checked, consent: Option<&str>, step: impl FnOnce(&Engine) -> StepId) -> Value {
         let Some(def) = registry().get(&action.id) else { return json!({"ok": false, "error": "unknown_tool"}) };
@@ -101,8 +110,11 @@ impl Run<'_> {
             reply
         };
         let result = reply.tool_result();
-        // "There is no timer." is a finished sentence, but nothing was done
-        if result["ok"] == json!(true) {
+        if reply.preview {
+            self.drafting.changed();
+        }
+        // "There is no timer." is a finished sentence, but nothing was done. What is in a draft is not done either
+        if result["ok"] == json!(true) && !reply.preview {
             self.replies.borrow_mut().push(reply);
         }
         result
@@ -115,13 +127,17 @@ impl Executor for Run<'_> {
     }
 
     fn execute(&self, action: &Checked, consent: Option<&str>) -> Value {
-        self.carry_out(action, consent, |_| self.step)
+        self.carry_out(action, consent, |_| self.step.get())
     }
 
     /// It belongs to what the request that asked has changed, also when the yes came in the words of a later turn.
     fn execute_confirmed(&self, id: &str, action: &Checked, consent: Option<&str>) -> Value {
         let asked = self.slot.turn_of(id);
-        self.carry_out(action, consent, |engine| asked.map_or(self.step, |turn| engine.go_on(turn.step, self.step)))
+        self.carry_out(action, consent, |engine| asked.map_or(self.step.get(), |turn| engine.go_on(turn.step, self.step.get())))
+    }
+
+    fn drafts(&self) -> Option<&dyn Drafts> {
+        self.drafting.shown().then_some(self)
     }
 
     fn execute_reads(&self, actions: &[Checked], events: &Events) -> Vec<Value> {

@@ -22,6 +22,13 @@ impl Engine {
         self.began_ms = began_ms;
     }
 
+    /// The host shows what a request has built in a draft and asks about it. From now on a request that carries out several
+    /// actions ([`Engine::within`]) does larger changes of the workspace in one. Whoever runs such a request then has to end
+    /// the draft: with a question to the user, or by giving it up.
+    pub fn set_previews(&mut self, on: bool) {
+        self.previews = on;
+    }
+
     /// The running conversation began at `at_ms`: "undo" does not reach back further.
     pub fn conversation_began(&mut self, at_ms: i64) {
         self.began_ms = at_ms;
@@ -31,6 +38,7 @@ impl Engine {
     pub(super) fn has(&self, capability: Capability) -> bool {
         match capability {
             Capability::Workspace => self.workspace.is_some(),
+            Capability::Preview => self.previews && self.workspace.is_some(),
             of_the_phone => self.host.has(of_the_phone),
         }
     }
@@ -52,6 +60,29 @@ impl Engine {
     /// before that.
     pub fn go_on(&self, step: StepId, or: StepId) -> StepId {
         if self.steps.is_over(step) || self.is_closed(step) { or } else { step }
+    }
+
+    /// The request whose step in the workspace is `id`: the one that has it open, or a new one when the engine has forgotten
+    /// it, as after a restart. For a draft, which belongs to a step and may wait for days.
+    pub fn step_of(&mut self, id: &str) -> StepId {
+        self.steps.of(id).unwrap_or_else(|| {
+            let step = self.steps.begin();
+            self.steps.opened(step, id.to_string());
+            step
+        })
+    }
+
+    /// The user has agreed to the draft of the workspace's step `id`, which has ended with that. When it `changed` something,
+    /// it is what "undo" means now.
+    pub fn landed(&mut self, id: &str, changed: bool) -> StepId {
+        let step = self.step_of(id);
+        self.steps.closed(step);
+        if changed {
+            self.steps.wrote(step, self.host.now_ms(), id.to_string());
+            // it knew before what else the request did, and an ended step takes nothing more
+            self.steps.recorded(step, None);
+        }
+        step
     }
 
     /// Whether the workspace takes nothing more for `step`, although the engine has not ended it.
@@ -150,8 +181,10 @@ impl Engine {
         loop {
             let Some(step) = self.steps.latest(self.began_ms, self.step) else { return self.take_back_older(lang) };
             let id = step.id();
+            // after a restart only the workspace knows what the request did elsewhere
+            let forgotten = step.told.is_empty();
             let changes = undo::changes(&step.journal, self.store.as_ref());
-            let (changes, earlier, restore, stays) = if step.is_fresh(now_ms, self.undo_ttl_ms) {
+            let (changes, earlier, restore, mut stays) = if step.is_fresh(now_ms, self.undo_ttl_ms) {
                 if let Some(entry) = self.steps.changed_since(step) {
                     return changed(entry);
                 }
@@ -178,6 +211,9 @@ impl Engine {
                 },
                 _ => None,
             };
+            if let Some(taken) = elsewhere.as_ref().filter(|_| forgotten) {
+                stays.extend(taken.outside.as_array().cloned().unwrap_or_default());
+            }
             let by = self.step.unwrap_or_else(|| self.steps.begin());
             self.steps.take(id, by);
             return self.put_back(lang, changes, earlier, restore, elsewhere, stays);
@@ -363,6 +399,8 @@ mod tests {
         let mut engine = Engine::new(Arc::new(Phone), Arc::new(MemoryStore::new()));
         assert!(engine.has(Capability::Alarm) && !engine.has(Capability::Workspace));
         engine.set_workspace(Arc::new(Nothing), 0);
-        assert!(engine.has(Capability::Workspace));
+        assert!(engine.has(Capability::Workspace) && !engine.has(Capability::Preview));
+        engine.set_previews(true);
+        assert!(engine.has(Capability::Preview));
     }
 }

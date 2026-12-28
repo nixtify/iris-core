@@ -12,10 +12,12 @@ mod convert;
 mod data;
 mod denied;
 mod device;
+mod draft;
 mod help;
 mod lists;
 mod meant;
 mod notes;
+mod proposal;
 mod reminder;
 mod stopwatch;
 mod tags;
@@ -30,17 +32,19 @@ pub use alarm::Alarm;
 pub use clock::Clock;
 pub use convert::{convert, Convert};
 pub use device::Device;
+pub use draft::Drafts;
 pub use help::Help;
 pub use lists::Lists;
 pub use notes::Notes;
+pub use proposal::{proposal, Proposal};
 pub use reminder::Reminder;
 pub use stopwatch::Stopwatch;
 pub use tags::Tags;
 pub use timer::Timer;
 
-/// Every built-in skill. Those of the core's own notes and tags have no workspace yet ([`open_workspace`]).
+/// Every built-in skill. Those of the core's own notes, tags and drafts have no workspace yet ([`open_workspace`]).
 pub fn all() -> Vec<Box<dyn Skill>> {
-    vec![Box::new(Reminder), Box::new(Lists), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
+    vec![Box::new(Reminder), Box::new(Lists), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Drafts::default()), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
 }
 
 /// An engine with all built-in skills registered.
@@ -56,6 +60,7 @@ pub fn engine(host: Arc<dyn Host>, store: Arc<dyn Store>) -> Result<Engine, Skil
 pub fn open_workspace(engine: &mut Engine, workspace: Arc<Workspace>, began_ms: i64) -> Result<(), SkillError> {
     engine.register(Box::new(Notes::over(workspace.clone())))?;
     engine.register(Box::new(Tags::over(workspace.clone())))?;
+    engine.register(Box::new(Drafts::over(workspace.clone())))?;
     engine.set_workspace(workspace, began_ms);
     Ok(())
 }

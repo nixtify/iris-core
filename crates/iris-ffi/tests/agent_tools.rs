@@ -18,6 +18,7 @@ use iris_store::workspace::{Origin, Slot, Table};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::Arc;
+use tempfile::TempDir;
 
 #[derive(Deserialize)]
 struct Spec {
@@ -43,9 +44,10 @@ fn de() -> String {
     "de".into()
 }
 
-/// The notes, folders and tags that the examples speak of.
-fn workspace() -> Arc<Workspace> {
-    let ws = Workspace::over(iris_store::Workspace::in_memory().unwrap().with_clock(|| NOW));
+/// The notes, folders and tags that the examples speak of, in a directory of their own, which a draft needs.
+fn workspace() -> (Arc<Workspace>, TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let ws = Workspace::over(iris_store::Workspace::open(dir.path()).unwrap().with_clock(|| NOW));
     let store = ws.store();
     let user = store.begin_step(Origin::User, None, "").unwrap();
     let made = store.try_edit(&user, |e| {
@@ -63,7 +65,7 @@ fn workspace() -> Arc<Workspace> {
     });
     made.unwrap();
     store.end_step(&user).unwrap();
-    ws
+    (ws, dir)
 }
 
 /// Everything in it that a person sees, in a form to compare.
@@ -86,8 +88,9 @@ fn with_ids(ws: &Workspace, args: Value) -> Value {
         json!(short.unwrap())
     };
     let title = |v: &Value| v.as_str().and_then(|s| s.strip_prefix('<')?.strip_suffix('>').map(str::to_string));
+    let known = |v: Value| title(&v).map_or(v, |t| id(&t));
     let Value::Object(args) = args else { panic!("arguments are an object") };
-    args.into_iter().map(|(name, v)| (name, title(&v).map_or(v, |t| id(&t)))).collect()
+    args.into_iter().map(|(name, v)| (name, if let Value::Array(all) = v { all.into_iter().map(known).collect() } else { known(v) })).collect()
 }
 
 /// Every module's `specs.toml`, found on disk like the modules themselves, and the sentences without a tool.
@@ -119,7 +122,7 @@ fn request(text: &str, lang: &str) -> String {
 #[test]
 fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
     for case in spec() {
-        let ws = workspace();
+        let (ws, _dir) = workspace();
         let wanted: Vec<(String, Value)> = case.calls.iter().map(|c| (c.tool.clone(), with_ids(&ws, serde_json::to_value(&c.args).unwrap()))).collect();
         let pairs: Vec<(&str, Value)> = wanted.iter().map(|(t, a)| (t.as_str(), a.clone())).collect();
         let mut answers = Vec::new();
@@ -129,6 +132,7 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
         answers.push((200, text("Erledigt.")));
         let (core, fake) = setup_with(answers, true);
         core.set_workspace(ws);
+        core.show_drafts("de".into());
         // what the examples delete is there: nobody is asked about a reminder, an entry or an alarm that does not exist
         let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
         dentist.due_at = Some(NOW + 86_400_000);
@@ -142,7 +146,8 @@ fn every_example_call_reaches_its_executor_and_waits_for_a_yes_where_it_must() {
             let action = registry().by_name(name).unwrap_or_else(|| panic!("{}: no tool {name}", case.text));
             let offered = tool(action, &case.lang).unwrap_or_else(|| panic!("{}: {name} has no description", case.text));
             // the favorite the fake phone marks "ask first" waits like any action that needs a yes
-            let waits = offered.confirm || action.id == "favorite.run";
+            // what is shown as a draft is asked about as a whole, after the turn (tests/agent_drafts.rs)
+            let waits = offered.confirm && !action.preview || action.id == "favorite.run";
             if waits {
                 assert_eq!((r["kind"].as_str(), r["action"].as_str()), (Some("confirm"), Some(action.id.as_str())), "{}: {r}", case.text);
                 // the phone has only the calls before this one: this one waits for the yes
@@ -202,8 +207,9 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
                 continue;
             }
             let (core, fake) = setup_with(Vec::new(), true);
-            let ws = workspace();
+            let (ws, _dir) = workspace();
             core.set_workspace(ws.clone());
+            core.show_drafts("de".into());
             let mut dentist = Entry::new("r1".into(), EntryKind::Reminder, "Zahnarzt", NOW, "Europe/Berlin");
             dentist.due_at = Some(NOW + 86_400_000);
             let mut bread = Entry::new("l1".into(), EntryKind::ListItem, "Brot", NOW, "Europe/Berlin");
@@ -213,7 +219,7 @@ fn undo_after_any_action_never_takes_back_what_came_before_it() {
             let ask = |tool: &str, args: Value| {
                 fake.replies(vec![calls(&[(tool, args)]), text("Gut."), text("Gut.")]);
                 let r = say(&core, "Bitte", &[]);
-                if r["kind"] == "confirm" { yes(&core) } else { r }
+                if r["kind"] == "confirm" || !r["open"].as_array().unwrap().is_empty() { yes(&core) } else { r }
             };
             // what the examples change is there, each from a request of its own
             ask("timer_set", json!({"seconds": 600, "label": "pasta"}));
