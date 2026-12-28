@@ -4,6 +4,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 mod correction;
+mod opening;
 mod repeat;
 pub use correction::CorrectionWords;
 pub use repeat::RepeatWords;
@@ -26,7 +27,7 @@ pub struct LangPack {
     #[serde(default, rename = "repair")]
     pub repairs: Vec<RepairSource>,
     #[serde(skip)]
-    pub repair_rx: Vec<(regex::Regex, String)>,
+    pub repair_rx: Vec<(regex::Regex, String, bool)>,
     /// Rewrites of the whole text before it is split into words ("einkaufs liste" is one word).
     #[serde(default, rename = "normalize")]
     pub normalizers: Vec<RepairSource>,
@@ -56,6 +57,9 @@ pub struct NluWords {
 pub struct RepairSource {
     pub re: String,
     pub to: String,
+    /// Only for the word a sentence begins with, and never where whole texts are rewritten.
+    #[serde(default)]
+    pub opening: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -184,6 +188,9 @@ pub struct DialogWords {
     pub joiners: Vec<String>,
     #[serde(default)]
     pub exception: ExceptionWords,
+    /// What a sentence may begin with before it comes to the request, as the group `opening`: "Kein Problem, mach das Licht an".
+    #[serde(default)]
+    pub opening: Option<Pattern>,
     /// How the answer to "when?" or "how long?" may begin, besides with a time ("am besten …", "wie immer …"). What begins
     /// otherwise can be a new request.
     pub time_answer: Pattern,
@@ -191,6 +198,8 @@ pub struct DialogWords {
     pub time_offer: Pattern,
     /// Words that add nothing to a time: when only these stand next to it, the sentence is the answer ("Trag morgen um 9 ein").
     pub time_words: Vec<String>,
+    /// Behind "an" or "to" these say when, or on what condition, and not what a reminder is about ("an diesem Abend", "daran, wenn …").
+    pub not_about: Vec<String>,
 }
 
 /// How a language says "all of them, but not this one".
@@ -289,7 +298,9 @@ pub struct Negation {
     pub harmless: Pattern,
     /// The same for a request that starts or makes something ("kannst du nicht einen Timer stellen").
     pub harmless_making: Pattern,
-    /// The same for a request that ends or deletes something ("ich brauche ihn nicht mehr").
+    /// A question why it has not been done, about what the app does: it is to be done ("Warum machst du das Licht nicht an").
+    pub asks_why: Pattern,
+    /// The same as `harmless` for a request that ends or deletes something ("ich brauche ihn nicht mehr").
     pub harmless_ending: Pattern,
     /// How a clause begins that is a request itself. A "not" in the clause before it is not about that request.
     pub request: Pattern,
@@ -305,6 +316,10 @@ pub struct Negation {
     pub not_this_one: Pattern,
     /// A clause that says why something is to be done ("…, ich höre nichts").
     pub reason: Pattern,
+    /// Small words, and when it is to be ("gerade", "am Montag"), that say nothing about whether it is to be done.
+    pub filler: Pattern,
+    /// A clause that says what is to stay as it is ("Lass die Milch drauf, …").
+    pub stays: Pattern,
     /// The end of a sentence that says the thing is not wanted ("eine Erinnerung ist nicht nötig").
     pub not_wanted: Pattern,
 }
@@ -386,7 +401,7 @@ impl LangPack {
         }
         for r in &pack.repairs {
             let re = regex::Regex::new(&r.re).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("repair {:?}: {e}", r.re)))?;
-            pack.repair_rx.push((re, r.to.clone()));
+            pack.repair_rx.push((re, r.to.clone(), r.opening));
         }
         if let Some(other) = &pack.time.repeat.other {
             let re = regex::Regex::new(other).map_err(|e| <toml::de::Error as serde::de::Error>::custom(format!("time.repeat.other: {e}")))?;
@@ -403,9 +418,9 @@ impl LangPack {
         self.normalize_rx.iter().fold(text.to_string(), |t, (re, to)| re.replace_all(&t, to.as_str()).into_owned())
     }
 
-    /// One normalised word with the language's repairs applied.
-    pub fn repair(&self, word: &str) -> String {
-        self.repair_rx.iter().fold(word.to_string(), |w, (re, to)| re.replace(&w, to.as_str()).into_owned())
+    /// One normalised word with the language's repairs applied; `opening`: the sentence begins with it.
+    pub fn repair(&self, word: &str, opening: bool) -> String {
+        self.repair_rx.iter().filter(|(_, _, first)| opening || !first).fold(word.to_string(), |w, (re, to, _)| re.replace(&w, to.as_str()).into_owned())
     }
 
     /// The packs compiled into the engine. More can be added at run time with [`LangPack::from_toml`].

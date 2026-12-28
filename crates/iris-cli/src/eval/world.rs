@@ -29,6 +29,8 @@ pub struct State {
     /// When the running turn started, and when its first text was shown.
     turn_start: Option<Instant>,
     first_text: Option<Duration>,
+    /// What Iris said in this turn before the answer.
+    interims: Vec<String>,
 }
 
 /// The local `YYYY-MM-DDTHH:MM` in `zone` as milliseconds.
@@ -77,7 +79,7 @@ impl State {
             entries.push(entry);
         }
         let facts = world.memory.clone();
-        Ok(Self { world, now_ms, entries, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None })
+        Ok(Self { world, now_ms, entries, facts, calls: Vec::new(), events: Vec::new(), tasks: Vec::new(), problems: Vec::new(), turn_start: None, first_text: None, interims: Vec::new() })
     }
 
     /// The memory text a request carries, one fact per line.
@@ -109,6 +111,12 @@ impl EvalPhone {
         let mut s = self.0.lock().unwrap();
         s.turn_start = Some(Instant::now());
         s.first_text = None;
+        s.interims.clear();
+    }
+
+    /// What Iris said in the running turn before the answer.
+    pub fn interims(&self) -> Vec<String> {
+        self.0.lock().unwrap().interims.clone()
     }
 
     /// How long the running turn took to show its first text, if it showed one.
@@ -148,10 +156,17 @@ impl Phone for EvalPhone {
     fn prepare(&self, _action: String, _args: String) -> String {
         json!({"ask": false}).to_string()
     }
-    fn agent_text(&self, _text: String) {
+    fn agent_event(&self, event: String) {
         let mut s = self.0.lock().unwrap();
+        let event: Value = serde_json::from_str(&event).unwrap_or(Value::Null);
+        if event["kind"] != "say" {
+            return;
+        }
         if s.first_text.is_none() {
             s.first_text = s.turn_start.map(|t| t.elapsed());
+        }
+        if event["state"] == "interim" {
+            s.interims.push(event["text"].as_str().unwrap_or_default().to_string());
         }
     }
     fn task_lists(&self) -> Option<String> {

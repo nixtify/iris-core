@@ -28,7 +28,7 @@ capabilities fit.
    `confirm_after_results = true`. `need` names the host capabilities (`crates/iris-core/src/host.rs`, `Capability`); a
    new capability is a new variant there plus its name in the app.
    `profiles`: `mobile` only for phone hardware.
-3. **Write `lang/de.toml` and `lang/en.toml`.** One sentence per tool saying what it does and when to use it; argument
+3. **Write `lang/de.toml` and `lang/en.toml`.** A word for the module in `[steps]`, shown while it works. One sentence per tool saying what it does and when to use it; argument
    descriptions only where name and kind do not say enough. These sentences are what the model reads: precise,
    short, no examples with real people. If the local network has a label for the feature, put it under `[labels]`
    with `title` and `name`. An action that can wait for the user's yes gets a line under `[confirm]`: the words that

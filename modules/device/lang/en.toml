@@ -8,3 +8,6 @@
 "device.volume.percent" = "Only with change set."
 "device.volume.ring" = "True for the ringer, otherwise media."
 "device.brightness.percent" = "Only with change set."
+
+[steps]
+device = "Device setting"

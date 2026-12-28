@@ -17,6 +17,9 @@
 "anime.progress.episode" = "The episode watched last."
 "anime.status.title" = "Title of the show; if a result has it, word for word from there."
 
+[steps]
+anime = "Anime"
+
 [labels]
 anime_airing = { title = "Anime episodes", name = "anime today" }
 anime_behind = { title = "Anime I am behind on", name = "anime you are behind on" }

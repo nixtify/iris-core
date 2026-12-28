@@ -3,3 +3,6 @@
 
 [args]
 "research.ask.question" = "The question, complete and on its own."
+
+[steps]
+research = "Research"

@@ -1,6 +1,9 @@
 [tools]
 "flashlight.set" = "Turn the flashlight on or off."
 
+[steps]
+flashlight = "Flashlight"
+
 [labels]
 flashlight_off = { title = "Flashlight off", name = "turning the flashlight off" }
 flashlight_on = { title = "Flashlight on", name = "turning the flashlight on" }

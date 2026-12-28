@@ -137,6 +137,25 @@ fn a_created_row_is_named_as_it_was_when_it_went() {
     assert_eq!(f.undo(&step).unwrap().changes, [Reverted { row, was: Was::Created }]);
 }
 
+/// A long note comes in parts, and what is changed after it was made is changed column by column.
+#[test]
+fn a_created_row_that_was_changed_after_it_has_its_last_name() {
+    for changes in [
+        vec![json!({"body": "Zelt"})],
+        vec![json!({"pinned": 1}), json!({"body": "Zelt"}), json!({"body": "Zelt\nKarte"})],
+        vec![json!({"title": "Packliste"}), json!({"body": "Zelt"})],
+    ] {
+        let f = fixture();
+        let name = if changes[0].get("title").is_some() { "Packliste" } else { "Reise" };
+        let (step, _) = f.agent(|e| {
+            note(e, "Reise", None)?;
+            changes.iter().try_for_each(|change| set(e, Table::Note, "Reise", change.clone()).map(drop))
+        });
+        let row = Named { table: Table::Note, id: "Reise".into(), name: name.into() };
+        assert_eq!(f.undo(&step).unwrap().changes, [Reverted { row, was: Was::Created }]);
+    }
+}
+
 /// Whoever keeps the file locked, until the first attempt has waited long enough.
 static OTHER: Mutex<Option<Connection>> = Mutex::new(None);
 

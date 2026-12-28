@@ -35,7 +35,8 @@ impl Utterance {
             if orig.is_empty() {
                 continue;
             }
-            let norm = lang.repair(&orig.to_lowercase().replace('’', "'"));
+            let opening = tokens.iter().all(|t: &Token| lang.dialog.soft.contains(&t.norm));
+            let norm = lang.repair(&orig.to_lowercase().replace('’', "'"), opening);
             if lang.dialog.fillers.contains(&norm) {
                 continue;
             }

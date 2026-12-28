@@ -34,8 +34,11 @@ fn a_note_is_stored_with_the_name_and_the_stream_shows_it() {
     let w = fake.0.lock().unwrap();
     let stored = json!(w.entries).to_string();
     assert!(stored.contains("Geschenk für Anna") && !stored.contains("Kontakt"), "{stored}");
-    assert_eq!(w.shown.last().unwrap(), "Notiert: Geschenk für Anna , bald.");
-    assert!(w.shown.iter().all(|t| !t.contains('[')), "{:?}", w.shown);
+    drop(w);
+    let shown = fake.said("open");
+    assert_eq!(fake.said("answer"), ["Notiert: Geschenk für Anna , bald."]);
+    assert_eq!(shown.last().unwrap(), "Notiert: Geschenk für Anna , bald.");
+    assert!(shown.iter().all(|t| !t.contains('[')), "{shown:?}");
 }
 
 #[test]

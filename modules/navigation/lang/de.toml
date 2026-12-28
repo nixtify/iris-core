@@ -4,5 +4,8 @@
 [args]
 "navigation.start.place" = "Der Ort oder die Adresse."
 
+[steps]
+navigation = "Route"
+
 [labels]
 navigation = { title = "Navigation starten", name = "eine Navigation" }

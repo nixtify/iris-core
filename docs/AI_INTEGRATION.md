@@ -174,13 +174,37 @@ result, so other requests do not pay for it. A call counts as one of the 8 of it
 beginning did, and a phone number is not cut in two, since its halves would no longer be recognised. What
 `load_module` brings is not cut and does not count.
 
+### What the app hears during a turn (`iris_agent`, `events.rs`, `say.rs`)
+
+`Phone::agent_event` gets one JSON object at a time, in order: `seq` counts from 1, `turn` is the app's own name for the
+call of `agent_turn` or `agent_confirm`, so the app can tell late events of an earlier call apart.
+
+| `kind` | Fields | When |
+|---|---|---|
+| `say` | `id`, `text` (all of it so far), `state`: `open`, then `interim`, `answer` or `dropped` | The model writes for the user |
+| `step` | `id`, `action`, `word`, `state`: `started`, then `finished` with `ok` and perhaps `error` | An action is carried out |
+
+- **A sentence before the answer** (`interim`) is text beside tool calls, or what the model says with the tool `say`
+  (`text`, at most 300 characters), which is always on offer. It stays: nothing replaces it, and it is neither in the
+  answer nor in the history of the next request. The model sees it while the turn lasts.
+- **At most four of them in a turn,** both ways counted together. After that `say` returns `too_many` and shows nothing. Text beside
+  calls was already shown while it was written, so it counts but is never taken back. `say` takes none of the 8 calls of an
+  answer, is not in `done` and is no `step`. When to use it is in the rules of `lang/agent/<code>.toml`.
+- `dropped`: the text broke off (no connection, stopped). It is no answer.
+- Text that may still be a thought of the model is reported only when it turns out to be the answer.
+- `word` says in a word or two, in the language of the request, what Iris works on ("Homework"): `[steps]` in
+  `modules/<id>/lang/<code>.toml`. A step names neither its arguments nor its result. Refused calls, `load_module`,
+  `load_more` and what waits for a yes are no steps.
+- How a turn ends (`answer`, `confirm`, `failed`) is what the call returns, not an event. `expects_reply` of an answer is
+  true when it ends with a question mark: the app may open the microphone again, nothing more.
+
 ### The loop (`Agent`)
 
 1. The model answers with tool calls or text, at most 6 rounds per request. The first 8 calls of an answer are carried
    out; each further one comes back as `too_many_calls`, and the model can make it again in the next round. An answer
    with more than 32 calls ends the turn (`limit`). Every answer is
-   streamed (`stream: true`, `Http::stream`): `Phone::agent_text` gets the text written so far, whole each time and
-   without the model's thinking, so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
+   streamed (`stream: true`, `Http::stream`): `Phone::agent_event` gets the text written so far, whole each time and
+   without the model's thinking ("What the app hears during a turn"), so the app shows the answer as it comes (`iris_agent::stream`). On a server of the user's
    own a model may begin inside a thought without saying so; its text is held back until that is clear, so after
    a start of the app the first answer to the user's words and the first one after tools come in one piece
    (`iris_agent::thinking`). Tool calls are put
@@ -477,7 +501,9 @@ answers `denied` before anything is sent. A spoken yes to a service counts only 
 The app answers each of its own actions with one JSON object. `{"ok": true, ...}` carries what the model needs to answer
 (the app shows its own card at the same time); `{"ok": false, "error": "<code>"}` says why not. Common codes: `denied`
 (a permission is missing), `unavailable` (not set up), `not_found`, `ambiguous` (with `choices`: the model asks which),
-`failed`. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
+`failed`. For an action that does something, `failed` means that the app cannot tell whether it was done, because it took
+too long or broke off: "undo" then says that it cannot take it back. When surely nothing was done, the app says why with
+another code. A failure may add `message`, a short sentence for the user (for example why the school server refused). Times
 are local, `HH:MM`; dates `YYYY-MM-DD`. Nothing more than listed here leaves the phone.
 
 The app sends dates only, never a weekday or "tomorrow": the core adds the day beside every date before the model reads
@@ -755,8 +781,8 @@ back. Entries and settings can be taken back for ten minutes after the last chan
   request made itself then does not go back (`changed_since`). The workspace refuses in the same
   way: `changed_since` with `rows` (`{"kind","title","reason"}`), `draft_open`, `busy` or `failed`.
 - **Always the last request.** What has no way back is a part of the step too: an alarm in the clock app, a message, an
-  event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true`, unless
-  its risk is `read`. Entries and settings have none after their ten minutes. A step of nothing else changes nothing: the
+  event, a task, the stopwatch, and everything the app carries out by itself (`exec = "host"`) with `ok: true` or with
+  `failed`, unless its risk is `read`. Entries and settings have none after their ten minutes. A step of nothing else changes nothing: the
   error is `cannot_undo`, and `not_undone` names what stays. When the request did other things as well, those go back and
   `not_undone` stands beside `undone`. It names ten entries and ten actions at most, one of each sort first; a last
   `{"more": n}` counts the others.
