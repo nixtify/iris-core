@@ -136,8 +136,8 @@ separators = ["and", "plus"]
 placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry", "a new item", "a thing", "something else", "something different", "something new", "nothing", "the other", "the other one", "another", "another one"]
 entry_words = ["entry", "entries", "item", "items", "list"]
 but = ["but"]
-# "with oat milk or soy milk" names no one entry
-choice = ["or"]
+# "with oat milk or soy milk", "with another milk" name no one entry
+choice = ["or", "another", "other"]
 # answers to "Which list?" that name none, and are no name for a new one
 not_a_list = ["both", "both of them", "on both", "all", "all of them", "on all of them", "the first", "the first one", "the second", "the second one", "the last one", "the other one", "what", "huh", "how", "thanks", "thank you", "hello"]
 # answers that leave it to Iris

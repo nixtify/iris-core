@@ -14,7 +14,7 @@ use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ru
 use crate::workspace::Access;
 use crate::{data, join, strip};
 use iris_core::actions::Args;
-use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, Scan, TimeError, TimeExpr, TimeOfDay, Unclear};
+use iris_core::time::{describe, resolve, scan, scan_whole, DayRef, HalfDay, Repeat, Resolved, Scan, TimeError, TimeExpr, TimeOfDay, Unclear};
 use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
 use iris_store::lists::list;
 use iris_store::Workspace;
@@ -392,7 +392,12 @@ fn delete_all(cx: &mut Cx) -> Reply {
 /// Moves a reminder to another time: "verschiebe die Erinnerung Oma auf 18 Uhr". `answering` is true
 /// when this utterance answers one of the skill's own questions.
 fn shift(cx: &mut Cx, id: Option<String>, mut expr: TimeExpr, answering: bool) -> Reply {
-    let found = scan(&cx.utt.norms(), cx.lang);
+    let mut found = scan(&cx.utt.norms(), cx.lang);
+    // "von 18 Uhr auf 19 Uhr": the first one is where it comes from
+    let whole = scan_whole(&cx.utt.norms(), cx.lang);
+    if whole.moved_from.is_some() {
+        found.expr.clock = whole.expr.clock;
+    }
     let items = open(cx);
     // the day may be a part of its title: "Verschiebe die Reise nächste Woche auf 9 Uhr"
     let unknown = cx.utt.norms()[found.unknown.clone()].join(" ");

@@ -437,3 +437,14 @@
 > Put milk on the shopping list
 > Replace milk with oat milk or soy milk
 = item "Milk" list=Shopping open
+
+## Ersetz Milch durch eine andere Milch changes nothing
+> Setz Milch auf die Einkaufsliste
+> Ersetz Milch durch eine andere Milch
+= item "Milch" list=Einkauf open
+
+## replace milk with another milk changes nothing
+@lang en
+> Put milk on the shopping list
+> Replace milk with another milk
+= item "Milk" list=Shopping open

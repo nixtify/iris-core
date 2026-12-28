@@ -62,6 +62,10 @@ date_fillers = ["am", "den", "dem", "vom", "diesen"]
 date_joiners = []
 next_words = ["nächsten", "nächste", "nächster", "kommenden", "kommende"]
 every_words = ["jeden", "jede", "jedes", "jedem", "jeder"]
+and_half = ["1/2", "einhalb", "und ein halb", "und eine halbe"]
+half_suffix = ["einhalb"]
+after_minutes = ["an", "ans", "daran", "dass", "zu", "zum", "zur", "bitte", "für", "lang", "heute", "morgen", "übermorgen", "früh", "abends", "morgens", "nachmittags", "vormittags", "mittags", "nachts", "starten", "stellen", "ein", "auf", "los", "aus", "und", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag", "am"]
+
 [time.units]
 second = ["sekunde", "sekunden", "sek"]
 minute = ["minute", "minuten", "min"]
@@ -69,6 +73,11 @@ hour = ["stunde", "stunden", "std"]
 day = ["tag", "tage", "tagen"]
 week = ["woche", "wochen"]
 [time.fractions]
+"drei viertel stunde" = 2700
+"drei viertel stunden" = 2700
+"dreiviertel stunden" = 2700
+"halbe minute" = 30
+"halben minute" = 30
 "halbe stunde" = 1800
 "halben stunde" = 1800
 "viertelstunde" = 900

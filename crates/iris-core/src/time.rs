@@ -8,6 +8,8 @@
 mod recurrence;
 
 pub use recurrence::next_occurrence;
+pub(crate) use duration::duration_at;
+pub use duration::scan_duration;
 
 use crate::lang::LangPack;
 use jiff::civil::{Date, DateTime, Time};
@@ -18,6 +20,7 @@ use serde::{Deserialize, Serialize};
 mod clock;
 mod moved;
 mod repeat;
+mod duration;
 mod rhythm;
 mod several;
 mod unknown;
@@ -103,44 +106,6 @@ pub fn scan(tokens: &[&str], lang: &LangPack) -> Scan {
 /// The same for a sentence that is about nothing but a time ("Weck mich …"): a day in it that is not understood makes it unclear.
 pub fn scan_whole(tokens: &[&str], lang: &LangPack) -> Scan {
     rhythm::read(tokens, lang, true)
-}
-
-/// A length of time ("5 minutes", "eine halbe Stunde", "1 hour 30 minutes") and the tokens it used.
-pub fn scan_duration(tokens: &[&str], lang: &LangPack) -> Option<(i64, Vec<bool>)> {
-    let mut used = vec![false; tokens.len()];
-    let mut total = 0i64;
-    let mut i = 0;
-    while i < tokens.len() {
-        if let Some((secs, n)) = duration_at(tokens, i, lang) {
-            total += secs;
-            used[i..i + n].iter_mut().for_each(|u| *u = true);
-            i += n;
-            if let Some(k) = LangPack::phrase_at(tokens, i, &lang.time.and_words) {
-                if duration_at(tokens, i + k, lang).is_some() {
-                    used[i..i + k].iter_mut().for_each(|u| *u = true);
-                    i += k;
-                }
-            }
-        } else {
-            i += 1;
-        }
-    }
-    (total > 0).then_some((total, used))
-}
-
-/// One "number unit" or fraction phrase at `i`: seconds and tokens covered.
-pub(crate) fn duration_at(t: &[&str], i: usize, lang: &LangPack) -> Option<(i64, usize)> {
-    if let Some((secs, n)) = LangPack::lookup_at(t, i, &lang.time.fractions) {
-        return Some((*secs, n));
-    }
-    let (value, n) = lang.number_at(t, i)?;
-    if value == 1 {
-        if let Some((secs, k)) = LangPack::lookup_at(t, i + n, &lang.time.fractions) {
-            return Some((*secs, n + k));
-        }
-    }
-    let unit = lang.time.units.seconds(t.get(i + n)?)?;
-    Some((value * unit, n + 1))
 }
 
 struct Scanner<'a> {
@@ -346,6 +311,11 @@ impl Scanner<'_> {
             && (1..=12).contains(&first) && self.set_clock(first, 0, false) {
                 return j + n1 - i + self.meridiem(j + n1);
             }
+        if marker == 1 {
+            if let Some(end) = self.spoken_minutes(j + n1, first) {
+                return end - i;
+            }
+        }
         // "um 8", "at five": only with the marker, and not when a unit follows ("um 5 Minuten")
         if marker == 1 && self.lang.time.units.seconds(self.t.get(j + n1).copied().unwrap_or("")).is_none() && self.set_clock(first, 0, false) {
             return j + n1 - i;

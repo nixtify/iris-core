@@ -80,7 +80,7 @@ asks = '''(?x)
     ^(?:und\ |aber\ )?(?:
         hab(?:e|en)?\ (?:ich|wir)\ (?:.*\ )?(?:die|den|das|ein\w*|\p{L}{3,})\ (?:.*\ )?(?:ge\p{L}+|\p{L}+t|drauf|erledigt|vergessen)$
         |(?:hast\ du|habt\ ihr)\b.*(?:\b(?:ge\p{L}+|\p{L}+t|drauf)|\bauf\ (?:der|meiner)\ \p{L}*(?:liste|zettel))$
-        |hab(?:e|en)?\ (?:ich|wir)\ (?:(?:noch|denn|eigentlich|überhaupt|genug|die|das|den|der|ein\w*|kein\w*)\ )*\p{L}+(?:\ (?:und|oder)\ (?:(?:die|das|den|ein\w*)\ )?\p{L}+)?(?:\ (?:da|daheim|zuhause|noch|schon))?$
+        |hab(?:e|en)?\ (?:ich|wir)\ (?:(?:noch|schon|denn|eigentlich|überhaupt|genug|die|das|den|der|ein\w*|kein\w*)\ )*\p{L}+(?:\ (?:und|oder)\ (?:(?:die|das|den|ein\w*)\ )?\p{L}+)?(?:\ (?:da|daheim|zuhause|noch|schon))?$
         |(?:ist|sind|war|waren)\ .*\bim\ (?:einkaufs)?(?:wagen|korb)$
         |hat\ \p{L}+\ .*\b(?:ge\p{L}+|\p{L}+t)$
         |(?:ist|sind|war|waren)\ .*\b(?:erledigt|abgehakt|fertig|gekauft|besorgt|da|drauf|gelöscht|weg)$
@@ -148,8 +148,8 @@ separators = ["und", "sowie", "plus"]
 placeholder = ["nicht vergessen", "danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt", "etwas anderes", "was anderes", "irgendwas anderes", "etwas neues", "nichts", "das andere", "die andere", "den anderen", "die anderen", "etwas anderem", "ein anderes", "eine andere", "einen anderen"]
 entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
 but = ["aber"]
-# "durch Hafermilch oder Sojamilch" names no one entry
-choice = ["oder"]
+# "durch Hafermilch oder Sojamilch", "durch eine andere Milch" name no one entry
+choice = ["oder", "andere", "anderen", "anderes", "anderem"]
 # answers to "Auf welche Liste?" that name none, and are no name for a new one
 not_a_list = ["beide", "beides", "auf beide", "auf beiden", "alle", "auf alle", "auf allen", "die erste", "auf die erste", "die zweite", "auf die zweite", "die letzte", "die andere", "hä", "was", "wie", "danke", "gerne", "hallo"]
 # answers that leave it to Iris
