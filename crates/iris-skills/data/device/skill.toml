@@ -5,15 +5,19 @@ capabilities = ["device", "notifications"]
 
 [[intent]]
 id = "volume"
+closed = true
 
 [[intent]]
 id = "brightness"
+closed = true
 
 [[intent]]
 id = "sound_mode"
+closed = true
 
 [[intent]]
 id = "dnd"
+closed = true
 
 [[intent]]
 id = "web_search"

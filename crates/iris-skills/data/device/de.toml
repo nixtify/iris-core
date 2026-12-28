@@ -37,6 +37,11 @@ intent = "notifications"
 re = '^(?:(?:lies|les\w*|zeig\w*) )?(?:mir )?(?:meine |die |neue |alle )?(?:benachrichtigungen|nachrichten|mitteilungen)(?: (?:von|aus|bei) (?P<app>.+?))?(?: (?:vor|an|vorlesen|zeigen|anzeigen))?$'
 
 [[pattern]]
+# "Schreib Aurelia dass …": a new message, not a note and nothing to remember
+intent = "send_message"
+re = '^(?:schreib|schreibe|schick|schicke|sende|sag|sage) (?P<someone>\p{L}+(?: \p{L}+)??) (?:bescheid )?dass\b'
+
+[[pattern]]
 intent = "reply"
 re = '^(?:antworte|antwort|schreib\w*) (?:auf |bei |an |zurück an )?(?P<app>.+?) (?:mit|zurück) (?P<message>.+)$'
 
@@ -54,6 +59,10 @@ message = '(?i)^.*?\b(?:mit|zurück)\s+(?P<m>.+)$'
 query = '(?i)^.*?\bnach\s+(?P<m>.+)$'
 
 [words]
+# in the place of a name these are none: "Schreib mir auf dass …", "Sag Bescheid dass …"
+not_to = ["mir", "mich", "dir", "uns", "auf", "in", "im", "ins", "das", "den", "die", "der", "ein", "eine", "einen", "einfach", "bitte", "mal", "dass", "bescheid", "es", "doch", "mit", "zu", "zur", "zum", "an", "für", "als", "nicht", "jetzt", "dann", "gleich", "nochmal", "kurz", "eben", "noch", "was", "etwas", "auch", "so", "nur", "ruhig", "schon", "lieber", "ich", "nieder", "runter", "hin", "rein", "dazu", "fest", "notiz", "memo", "termin", "aufgabe", "eintrag", "erinnerung", "todo", "to-do", "folgendes", "idee", "hausaufgaben", "timer", "wecker"]
+# "Einkaufszettel", "Sprachnotiz", "Tagebuch": where something is written, not who it is for
+not_to_endings = ["liste", "zettel", "notiz", "notizen", "memo", "erinnerung", "buch"]
 up = ["lauter", "heller", "hoch", "höher", "rauf", "nach oben", "mehr"]
 down = ["leiser", "dunkler", "runter", "niedriger", "nach unten", "weniger"]
 max = ["maximal", "maximum", "max", "ganz laut", "ganz hell", "voll", "ganz hoch", "auf voll"]

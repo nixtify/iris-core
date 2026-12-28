@@ -70,6 +70,8 @@ re = '\b(?:\w*timer|zeitgeber|countdown)\b'
 # words of a change of length: no name of a timer, unless the sentence ends one ("Stopp den Timer Ändern")
 change = ["verkürz", "verkürze", "verkürzen", "kürzer", "kürz", "kürze", "kürzen", "reduzier", "reduziere", "reduzieren", "änder", "ändere", "ändern"]
 new_length = ["auf"]
+# may stand between such a word and the length
+before_length = ["noch", "die", "nur", "circa", "ca", "genau", "ungefähr", "etwa", "insgesamt", "so", "mal", "nochmal", "jetzt"]
 # taken out of what is left after the duration; the rest is the timer's name
 noise = ["bis", "um", "alt", "schalt", "schalte", "schalten", "ein", "an", "aus", "timer", "zeitgeber", "countdown", "stell", "stelle", "stellen", "setz", "setze", "mach", "mache", "starte", "start", "erstelle", "mir", "einen", "ein", "eine", "nen", "neuen", "auf", "für", "von", "mit", "den", "der", "die", "das", "namens", "und", "an", "ich", "brauche", "kannst", "du"]
 name_suffix = ["timer"]
@@ -135,6 +137,8 @@ cancelled_named = "{name}-Timer beendet."
 "cancelled_all.one" = "{n} Timer beendet."
 "cancelled_all.other" = "{n} Timer beendet."
 confirm_one = "Meinst du den Timer „{name}“?"
+then_shorten = "Bei Ja verkürze ich ihn um {more}."
+then_extend = "Bei Ja verlängere ich ihn um {more}."
 confirm_unnamed = "Es gibt nur einen Timer ohne Namen, noch {left}. Meinst du den?"
 left_alone = "Okay, ich lasse ihn, wie er ist."
 which = "Welchen Timer soll ich beenden: {names}?"

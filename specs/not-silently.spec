@@ -347,3 +347,21 @@
 > Stell einen Nudeltimer auf 10 Minuten
 > Pausiere den Timer für einen Moment
 <! nicht zu einem späteren
+
+## auf noch 3 Minuten is a new length too
+> Stell einen Nudeltimer auf 10 Minuten
+> Kürz den Timer auf noch 3 Minuten
+< nichts geändert
+> Kürz den Timer auf die 3 Minuten
+< nichts geändert
+> Verkürz den Nudeltimer auf nur 3 Minuten
+< nichts geändert
+> Kürz den Timer auf genau 3 Minuten
+< nichts geändert
+= timer "Nudel" 600s
+
+## the question says what a yes does
+> Stell einen Nudeltimer auf 10 Minuten
+> Timer 5 Minuten Haare kürzen
+< Bei Ja verkürze ich ihn um 5 Minuten
+= timer "Nudel" 600s

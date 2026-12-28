@@ -105,7 +105,7 @@ impl Skill for Device {
                 let query = raw_tail(cx, "query").unwrap_or_else(|| cx.utt.orig_where(cx.span("query"), |_| true));
                 Some(search(cx, query))
             }
-            "send_message" => Some(Reply::failed(cx.msg("cannot_send", &[]))),
+            "send_message" if names_someone(cx) => Some(Reply::failed(cx.msg("cannot_send", &[]))),
             "playing" => Some(playing(cx)),
             "notifications" => Some(read_notifications(cx)),
             UNSURE => answered(cx),
@@ -192,6 +192,14 @@ fn id(action: &DeviceAction) -> &'static str {
         DeviceAction::WebSearch { .. } => "search.web",
         DeviceAction::DismissAlarm { .. } => "alarm.dismiss",
     }
+}
+
+/// Whether the words in the place of a name can be one.
+fn names_someone(cx: &Cx) -> bool {
+    cx.slots.get("someone").is_none_or(|words| {
+        let (not, endings) = (cx.list("not_to"), cx.list("not_to_endings"));
+        words.into_iter().map(|i| &cx.utt.tokens[i].norm).all(|word| !not.contains(word) && !endings.iter().any(|e| word.ends_with(e.as_str())))
+    })
 }
 
 fn change_device(cx: &mut Cx, action: DeviceAction, what: &str) -> Reply {

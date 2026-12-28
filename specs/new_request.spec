@@ -199,3 +199,55 @@
 > Remind me to call Mia
 > I want to be reminded at 7 pm
 = reminder "Call Mia" 2026-11-10T19:00
+
+## a second request behind a comma
+> Setz Eier auf die Einkaufsliste, stell einen Timer auf 5 Minuten
+= item "Eier" list=Einkauf open
+= count item 1
+= count timer 1
+
+## the timer first
+> Stell einen Timer auf 5 Minuten, setz Eier auf die Einkaufsliste
+= item "Eier" list=Einkauf open
+= count item 1
+= count timer 1
+
+## a reminder behind a comma
+> Setz Eier auf die Liste, erinnere mich morgen um 9 an Oma
+= reminder "Oma" 2026-11-11T09:00
+< Auf welche Liste
+> Einkauf
+= item "Eier" list=Einkauf open
+
+## two things and a request behind a comma
+> Setz Eier und Milch auf die Einkaufsliste, stell einen Timer auf 5 Minuten
+= count item 2
+= count timer 1
+
+## what goes on with a reminder stays in it
+> Erinnere mich morgen daran, stell die Heizung an
+= count reminder 1
+= count timer 0
+
+## a comma in a list is none of that
+> Setz Eier, Milch und Brot auf die Einkaufsliste
+= count item 3
+
+## what stands behind a comma is what a reminder is about, and is not carried out
+> Stell einen Timer auf 10 Minuten
+> Erinnere mich morgen, lösch alle Timer
+= count timer 1
+> Erinnere mich um 8 an Oma, stopp den Timer
+= count timer 1
+
+## the same for something for a list in a reminder
+> Erinnere mich in 10 Minuten, setz Milch auf die Einkaufsliste
+= count item 0
+= count reminder 1
+
+## what refers back is no request of its own
+@lang en
+> Set a timer for 10 minutes
+> Stop the timer, set it to 5 minutes
+<! set for 5
+

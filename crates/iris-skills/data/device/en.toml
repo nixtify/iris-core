@@ -43,6 +43,11 @@ intent = "reply"
 re = '^(?:reply|answer|respond) to (?P<app>.+?) (?:with|saying) (?P<message>.+)$'
 
 [[pattern]]
+# "Text Aurelia that …": a new message
+intent = "send_message"
+re = '^(?:text|message|tell|write|send) (?P<someone>\w+(?: \w+)?) (?:that|saying)\b'
+
+[[pattern]]
 intent = "send_message"
 re = '^(?:send|text|write|message) (?P<to>.+?) (?:a |an )?(?:message|text|sms|email|mail)\b|^(?:send|write) (?:a |an )?(?:message|text|sms|email) to (?P<to2>.+)$'
 
@@ -55,6 +60,9 @@ message = '(?i)^.*?\b(?:with|saying)\s+(?P<m>.+)$'
 query = '(?i)^(?:search|look up|google)(?: the (?:web|internet))?(?: for)?\s+(?P<m>.+?)(?:\s+(?:on|in) the (?:web|internet))?[.!?]*$'
 
 [words]
+# in the place of a name these are none: "Write down that …", "Tell me that …"
+not_to = ["me", "us", "down", "on", "in", "to", "the", "a", "an", "this", "that", "it", "my", "up", "out", "again", "please", "note", "i", "you", "also", "just", "now", "memo", "reminder", "todo", "to-do", "entry", "idea", "following", "homework", "timer"]
+not_to_endings = ["list", "note", "notes", "memo", "reminder", "diary", "journal"]
 up = ["louder", "brighter", "up", "higher", "more"]
 down = ["quieter", "softer", "dimmer", "darker", "down", "lower", "less"]
 max = ["maximum", "max", "full"]

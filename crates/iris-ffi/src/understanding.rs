@@ -20,12 +20,22 @@ struct UnderstandingJson<'a> {
 /// `{"acts": [{"label","p"}], "heads": {"name": {"label","p"}}, "rules_out"}`
 pub fn json(mut u: Understanding, text: &str, rules_out: bool) -> Option<String> {
     correct_battery(&mut u, text);
+    if let Some(top) = u.acts.first_mut() {
+        top.label = corrected(std::mem::take(&mut top.label), text);
+    }
     let json = UnderstandingJson {
         acts: u.acts.iter().map(|s| ScoredJson { label: &s.label, p: s.p }).collect(),
         heads: u.heads.iter().map(|(n, s)| (n.as_str(), ScoredJson { label: &s.label, p: s.p })).collect(),
         rules_out,
     };
     serde_json::to_string(&json).ok()
+}
+
+/// The network takes some names for titles: "Ruf Aurelia Beispiel an" for music, which the phone would then play. A sentence
+/// that asks for a call in so many words is one. To be removed once the network is trained on such names.
+pub fn corrected(label: String, text: &str) -> String {
+    let title = label.starts_with("music_") || label.starts_with("anime_") || ["song_recognize", "calculator", "none"].contains(&label.as_str());
+    if title && slots::asks_to_call(text) { "call".to_string() } else { label }
 }
 
 /// The network answers every battery question with `attr` = `length`, also "Akkustand", so the sentence decides instead.

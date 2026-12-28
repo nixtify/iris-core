@@ -79,6 +79,10 @@ pub struct Intent {
     /// such end: "Lösch Milch von der Einkaufsliste und …".
     #[serde(default)]
     pub completes: bool,
+    /// The request is over with its own words, so a comma behind it can start another one. Without this, what comes behind
+    /// the comma is what the request is about: "Erinnere mich morgen, lösch die Fotos".
+    #[serde(default)]
+    pub closed: bool,
 }
 
 fn yes() -> bool {

@@ -6,6 +6,7 @@ corrections = true
 
 [[intent]]
 id = "set"
+closed = true
 acts = ["timer_set"]
 
 [[intent]]
@@ -14,6 +15,7 @@ acts = ["timer_query"]
 
 [[intent]]
 id = "cancel"
+closed = true
 acts = ["timer_cancel"]
 
 # "nicht ausmachen": the timers run on
@@ -22,12 +24,15 @@ id = "keep"
 
 [[intent]]
 id = "pause"
+closed = true
 
 [[intent]]
 id = "resume"
+closed = true
 
 [[intent]]
 id = "extend"
+closed = true
 
 # another length for a timer that runs
 [[intent]]

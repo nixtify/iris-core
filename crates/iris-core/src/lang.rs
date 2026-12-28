@@ -324,6 +324,8 @@ pub struct Negation {
     pub request: Pattern,
     /// Words that begin what a request is about or for ("dass", "damit"). A "not" behind them belongs there.
     pub content: Pattern,
+    /// A word that means what was named before ("stell ihn neu"). A request with it does not stand on its own.
+    pub refers_back: Pattern,
     /// Words that may stand between "not" and the time it denies ("nicht schon um 7").
     pub before_time: Pattern,
     /// The end of a sentence that says not to start or make something ("den Timer nicht stellen").

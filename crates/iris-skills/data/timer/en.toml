@@ -68,6 +68,8 @@ re = '\b(?:timers?|countdown)\b'
 # words of a change of length: no name of a timer, unless the sentence ends one
 change = ["shorten", "shorter", "change", "edit", "adjust"]
 new_length = ["to"]
+# may stand between such a word and the length
+before_length = ["only", "just", "about", "around", "exactly", "another", "a", "total", "of", "now"]
 noise = ["until", "at", "timer", "countdown", "set", "start", "make", "create", "me", "a", "an", "the", "new", "for", "to", "of", "with", "named", "called", "and", "i", "need", "can", "you"]
 name_suffix = []
 no_name = ["no", "nothing", "no name", "none", "skip", "whatever", "without a name"]
@@ -133,6 +135,8 @@ cancelled_named = "{name} timer cancelled."
 "cancelled_all.one" = "{n} timer cancelled."
 "cancelled_all.other" = "{n} timers cancelled."
 confirm_one = "Do you mean the timer “{name}”?"
+then_shorten = "If so, I shorten it by {more}."
+then_extend = "If so, I extend it by {more}."
 confirm_unnamed = "There is only one timer without a name, {left} left. Do you mean that one?"
 left_alone = "Okay, I will leave it as it is."
 which = "Which timer should I cancel: {names}?"
