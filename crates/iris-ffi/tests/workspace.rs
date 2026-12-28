@@ -341,7 +341,7 @@ fn one_entry_that_cannot_be_read_keeps_all_of_them_out() {
 
 #[test]
 fn about_names_the_library_and_no_inbox_before_there_is_one() {
-    assert_eq!(query(&room(), json!({"get": "about"})), json!({"ok": true, "inbox": null, "sqlite": "3.46.0"}));
+    assert_eq!(query(&room(), json!({"get": "about"})), json!({"ok": true, "inbox": null, "sqlite": "3.46.0", "draft": null}));
 }
 
 /// Another process or a receiver keeps the file for longer than one attempt waits (five seconds), but not for two.

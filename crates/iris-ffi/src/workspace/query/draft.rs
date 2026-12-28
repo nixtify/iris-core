@@ -4,7 +4,7 @@
 use super::super::answer::{failed, Answer};
 use iris_store::compare::{Comparison, Line, Place, Side};
 use iris_store::steps::{kind, refused_draft};
-use iris_store::workspace::{self, Change, Counts, Kind, OpenDraft, Table};
+use iris_store::workspace::{self, Change, Counts, DraftState, Kind, OpenDraft, Table};
 use iris_store::Workspace;
 use serde_json::{json, Map, Value};
 
@@ -13,6 +13,15 @@ pub(super) fn diff(store: &Workspace, id: &str) -> Answer {
     let diff = draft.diff().map_err(problem)?;
     let counts: Map<String, Value> = diff.counts.iter().map(|(table, counts)| (kind(*table).to_string(), counted(counts))).collect();
     Ok(json!({"revision": revision, "counts": counts, "rows": diff.rows.iter().map(row).collect::<Vec<_>>(), "done": diff.done.iter().map(row).collect::<Vec<_>>()}))
+}
+
+/// Whether a rebuild is being worked out, waits for the person, or there is none.
+pub(super) fn state(store: &Workspace) -> Answer {
+    Ok(match store.draft().map_err(problem)?.map(|draft| draft.state) {
+        Some(DraftState::Building) => json!("building"),
+        Some(DraftState::Previewing) => json!("waiting"),
+        None => Value::Null,
+    })
 }
 
 /// The text of a note or the description of an item, before and after. It can take some hundred milliseconds.

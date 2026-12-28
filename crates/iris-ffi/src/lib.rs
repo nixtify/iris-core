@@ -457,7 +457,8 @@ impl IrisCore {
     ///   was asked first). Only when there is something to say: `consent` (the online service the yes also agrees to; the question
     ///   names it), `yes_text` (a sentence that agrees, shown as it is; there whenever the yes must name the action),
     ///   `needs_named` (the user agreed without naming it), `confirmed` (ticked, carried out after the running turn), and for
-    ///   the question about a draft `draft` (`{"id","revision"}`) and `spoken` (what a yes does, to say aloud).
+    ///   the question about a draft `draft` (`{"id","revision","step"}`, `step` being what `Workspace.undo` takes back after
+    ///   a yes) and `spoken` (what a yes does, to say aloud).
     /// - `decided`: only from `agent_confirm`, about a draft. `done` has what came of it; no model was asked.
     /// - `stopped`: the user stopped the turn (`agent_stop`). `text`: how far it got, in the model's words. Missing when
     ///   nothing was changed, when the model could not be reached for it or the user stopped that too; the app then says

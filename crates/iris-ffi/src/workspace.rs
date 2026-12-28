@@ -17,7 +17,8 @@ use std::sync::Arc;
 pub trait WorkspaceListener: Send + Sync {
     /// Rows of these tables (`folder`, `note`, `note_tag`, `tag`, `list`, `section`, `task`, `task_tag`, `place`) have
     /// changed, by the person, the model, an undo or an import. Called once per change, on the thread that made it, after
-    /// it is kept.
+    /// it is kept. `draft` alone names no table: a rebuild was begun, waits for the person now, is worked on again or is
+    /// over (`{"get":"about"}` says which).
     ///
     /// Reading the workspace here is fine. Calling `IrisCore` is not: a change of the model comes while `IrisCore` is at
     /// work, and the call would wait for itself. Hand the news on and return.
@@ -73,7 +74,10 @@ impl Workspace {
     #[uniffi::constructor]
     pub fn open(dir: String, listener: Box<dyn WorkspaceListener>) -> Result<Arc<Self>, WorkspaceError> {
         let store = iris_store::Workspace::open(Path::new(&dir))?;
-        store.on_change(move |tables: &[Table]| listener.changed(tables.iter().map(|table| table.name().to_string()).collect()));
+        store.on_change(move |tables: &[Table]| {
+            let names = tables.iter().map(|table| table.name().to_string()).collect::<Vec<_>>();
+            listener.changed(if names.is_empty() { vec!["draft".to_string()] } else { names })
+        });
         Ok(Self::over(store))
     }
 
@@ -103,8 +107,9 @@ impl Workspace {
     ///   "overdue","depth","created_at","modified_at"}`) stands before its subtasks, whose `depth` is one more.
     /// - `{"get":"search_items","text":"...","here":{...}}`: `hits` as for the notes, with `item` and `list` (`{"id","name"}`),
     ///   `total`, and `left_out`: the short words these were found without.
-    /// - `{"get":"about"}`: `inbox` (the id of the folder for notes without a place, or null) and `sqlite` (the version of
-    ///   the database library).
+    /// - `{"get":"about"}`: `inbox` (the id of the folder for notes without a place, or null), `sqlite` (the version of
+    ///   the database library) and `draft`: `"building"` while a rebuild is being worked out, `"waiting"` while it waits
+    ///   for the person's decision, else null.
     /// - `{"get":"draft","draft":"<id>"}`: what the draft of a question would change. `revision`, `counts` for each `object`
     ///   (`added`, `removed`, `merged`, `changed`, `moved`, `unchanged`; what is zero is left out), `rows` in the order of the
     ///   tree and `done`, reminders kept in the workspace that the request has set already, which a no leaves (none before

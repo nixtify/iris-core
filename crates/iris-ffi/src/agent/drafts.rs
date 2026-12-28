@@ -198,7 +198,7 @@ impl Drafts for Run<'_> {
 }
 
 fn reference(draft: &Draft) -> DraftRef {
-    DraftRef { id: draft.id.clone(), revision: draft.revision }
+    DraftRef { id: draft.id.clone(), revision: draft.revision, step: draft.step_id.clone() }
 }
 
 /// What the user is asked about the finished `draft`. `None`: it leaves everything as it is.
