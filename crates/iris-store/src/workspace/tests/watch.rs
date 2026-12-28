@@ -71,10 +71,11 @@ fn a_draft_is_told_when_it_lands() {
     let step = f.begin_step(Origin::Agent, None, "").unwrap();
     let draft = f.begin_draft(&step, None).unwrap();
     f.open_draft(&draft.id).unwrap().edit(|e| folder(e, "Schule", None)).unwrap();
-    assert_eq!(taken(&heard), Vec::<Vec<Table>>::new());
+    // only that there is a draft now: what is changed in it is nobody's news
+    assert_eq!(taken(&heard), [Vec::<Table>::new()]);
     let frozen = f.freeze_draft(&draft.id).unwrap();
     f.commit_draft(&draft.id, frozen.revision).unwrap();
-    assert_eq!(taken(&heard), [[Table::Folder]]);
+    assert_eq!(taken(&heard), [vec![], vec![Table::Folder], vec![]]);
 }
 
 #[test]
