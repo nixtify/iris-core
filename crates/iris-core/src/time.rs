@@ -311,8 +311,10 @@ impl Scanner<'_> {
             && (1..=12).contains(&first) && self.set_clock(first, 0, false) {
                 return j + n1 - i + self.meridiem(j + n1);
             }
-        if let Some(end) = self.spoken_minutes(j + n1, first).filter(|_| marker == 1) {
-            return end - i;
+        if marker == 1 {
+            if let Some(end) = self.spoken_minutes(j + n1, first) {
+                return end - i;
+            }
         }
         // "um 8", "at five": only with the marker, and not when a unit follows ("um 5 Minuten")
         if marker == 1 && self.lang.time.units.seconds(self.t.get(j + n1).copied().unwrap_or("")).is_none() && self.set_clock(first, 0, false) {
