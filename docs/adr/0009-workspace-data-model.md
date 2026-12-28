@@ -460,6 +460,15 @@ picker (0008 decision 4: export is a host feature; the naming logic needs no And
   in the free part of a page when it spreads rows over other pages. So a deletion rewrites the file (`VACUUM`) and empties
   the write-ahead log. If that is cut short, a row in `traces` makes the next start finish it.
 
+**Addendum (2026-12-28, package J6a2).** The connection to the app:
+
+- More fields of `message`, in version 2 of the file: `answers` (the place of the question an answer belongs to),
+  `local` (the line stays on the phone) and `marks` (the host's own names for what an answer holds).
+- The host writes both sides, because only it knows what was shown: its own sentences for a question, a failure or a tick
+  never reach the core otherwise. The question is written first, so a crash loses the answer at most.
+- A model reads a question only once it has a complete answer, and none of a line with a `local` answer. This holds for
+  everything that sends kept messages, also the run after a conversation.
+
 ### 9. Tools for notes (D1) and task lists (D2)
 
 Names and risk only; schemas come with the packages. Every action id is `<module>.<verb>` (`modules.rs`, `parse`), so

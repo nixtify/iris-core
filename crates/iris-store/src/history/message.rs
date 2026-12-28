@@ -81,6 +81,12 @@ pub struct Content {
     /// nobody knows, which counts as true. A question before an action is a message of its own with its own value.
     pub informed: Option<bool>,
     pub state: Completion,
+    /// For an answer: the place of the message of the person that it answers.
+    pub answers: Option<i64>,
+    /// The line stays on the phone: no model reads this answer, or what it answers ([`super::Reader::told`]).
+    pub local: bool,
+    /// The host's own names for what an answer holds, given back with it. The store does not look into them.
+    pub marks: Vec<String>,
 }
 
 impl Content {
@@ -105,7 +111,8 @@ impl Content {
     }
 
     fn new(role: Role, source: Source, text: String) -> Self {
-        Self { role, source, text, tool_calls: None, action: None, result: None, shown: true, informed: None, state: Completion::Complete }
+        let (tool_calls, action, result, informed, answers, marks) = (None, None, None, None, None, Vec::new());
+        Self { role, source, text, tool_calls, action, result, shown: true, informed, state: Completion::Complete, answers, local: false, marks }
     }
 
     /// What is kept goes by the action alone ([`OTHERS`], [`READS_OUT`]). So an answer of the phone without one, or with a
