@@ -107,7 +107,8 @@ impl Workspace {
     ///   the database library).
     /// - `{"get":"draft","draft":"<id>"}`: what the draft of a question would change. `revision`, `counts` for each `object`
     ///   (`added`, `removed`, `merged`, `changed`, `moved`, `unchanged`; what is zero is left out), `rows` in the order of the
-    ///   tree and `done`, the reminders the request has set already, which a no leaves. A row is `{"kinds","object","id",
+    ///   tree and `done`, reminders kept in the workspace that the request has set already, which a no leaves (none before
+    ///   reminders are kept there; what else the request has done, such as a timer, is in `args.done` of the question). A row is `{"kinds","object","id",
     ///   "title","path"}` with `parent`, `from` (the path before), `into`, `was` and `now` (the columns that differ),
     ///   `tags_given`, `tags_taken`, `text` (how many lines of its text differ) and `loses` (it stays but words of it are
     ///   gone) where they apply. `kinds` is `["added"]`, `["removed"]`, `["merged"]` or `moved`, `changed` or both.

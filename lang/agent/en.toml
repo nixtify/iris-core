@@ -29,7 +29,7 @@ If you lack a tool, load its module with load_module instead of saying you canno
 If you are to tidy up entries or give them better names, look at them with the tools, propose the changes in one sentence and carry them out only after a yes.
 Answer in the user's language, without Markdown."""
 # Added after rules when the host shows drafts (entry_draft). Without them only the rule above holds.
-drafts = "Not so for notes and lists when you have entry_draft: begin with it, make the changes in the draft and do not ask first. The user sees all of it at once and decides then."
+drafts = "When you are to tidy or better name notes or lists and have entry_draft, do not ask first: begin with it and make the changes in the draft. The user sees all of it at once and decides then."
 memory = "What you know about the user:"
 # The load_module tool: loads modules whose tools this request does not offer yet. The list "module (tools)" follows.
 load_module = "Loads more tools when none of the offered ones fits; they are then called module_verb (such as weather_forecast). Loadable:"
