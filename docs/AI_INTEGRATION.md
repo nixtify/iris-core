@@ -227,11 +227,16 @@ What the model is told of a kept conversation:
   answers hold.
 - Of an answer the phone gave (`by: phone`) the model reads which action it was, never the text.
 - A conversation held with one provider is not told to another. `asked` begins a new one for another provider, and after
-  30 minutes without a word.
+  30 minutes without a word. If a line reaches another provider all the same, because the settings changed in between, its
+  answer is kept as `local`: `agent_turn` remembers the message, and `answered` takes the `provider` of the result, which
+  also covers a yes that was ticked after the change.
 - `marks` are the app's names for what an answer holds; a result of `agent_turn` gives back those of the answers that were
-  sent along (`history_marks`).
+  read for the request (`history_marks`), which may be more than the budget sends.
 
-Not yet: the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
+Before the app deletes, it closes the open confirmations: a yes would otherwise send what was said before once more.
+Without "keep what is said", the app opens `History.in_memory()` instead of a file.
+
+Not yet: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
 
 ### What a turn took (`usage`, `iris_agent`, `usage.rs`)
 

@@ -4,7 +4,7 @@
 use crate::{History, Phone};
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Privacy, Question, Refused, Spent};
+use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Privacy, Provider, Question, Refused, Spent};
 use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -77,6 +77,9 @@ struct TurnResult<'a> {
     reason: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<&'a str>,
+    /// Who was asked; the app says it with what it keeps of the answer ([`History::apply`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider: Option<&'a Provider>,
     /// How much the model thought: `off`, `on` or a level. Missing: it cannot, or nobody told it.
     #[serde(skip_serializing_if = "Option::is_none")]
     reasoning: Option<&'a str>,
@@ -319,11 +322,11 @@ fn finish(outcome: &Outcome, turn: &Turn, replies: Vec<Reply>, informed: bool, g
         Outcome::Answer { text, .. } => Some(events::asks(text)),
         _ => None,
     };
-    let (model, reasoning, unknown_level) = match &turn.decision.route {
-        Route::Agent { model, level } => (Some(model.model.as_str()), level.name.as_deref(), level.unknown.as_deref()),
-        Route::Local { .. } => (None, None, None),
+    let (model, provider, reasoning, unknown_level) = match &turn.decision.route {
+        Route::Agent { model, level } => (Some(model.model.as_str()), Some(&model.provider), level.name.as_deref(), level.unknown.as_deref()),
+        Route::Local { .. } => (None, None, None, None),
     };
-    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out, usage, history_marks: &turn.marks })
+    json!(TurnResult { outcome, difficulty: turn.decision.difficulty, reason: turn.decision.reason, model, provider, reasoning, unknown_level, fallback, replies, expects_reply, informed, guidance_left_out, usage, history_marks: &turn.marks })
 }
 
 #[cfg(test)]

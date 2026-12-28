@@ -432,7 +432,8 @@ impl IrisCore {
     ///
     /// With a history ([`Self::set_history`]) the app sends `said`, the `place` that [`History::apply`] answered for this
     /// message, in place of `history`: the core reads there what was said before in its conversation, and notes with whom
-    /// it was held. `history_marks` in a result names what the app noted about the answers that were sent along.
+    /// it was held. `history_marks` in a result names what the app noted about the answers that were read for this request
+    /// (the budget may send fewer). `provider` in a result is who was asked: it goes into `answered`.
     ///
     /// Answers JSON with `kind`:
     /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached

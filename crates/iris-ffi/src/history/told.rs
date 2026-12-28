@@ -4,6 +4,8 @@ use super::History;
 use iris_agent::stored::{earlier, Said};
 use iris_agent::{Earlier, Provider};
 use iris_store::history::{Error, Message, Role, Source, NO_ACTION};
+use std::collections::HashSet;
+use std::sync::{MutexGuard, PoisonError};
 
 /// How many kept messages are looked at; the budget of the conversation takes the last of them.
 const READ: usize = 48;
@@ -15,6 +17,8 @@ pub(crate) struct Told {
     /// What the app said the answers among them hold.
     pub marks: Vec<String>,
     conversation: Option<String>,
+    /// The place of the message the turn is for.
+    place: i64,
 }
 
 impl History {
@@ -25,19 +29,37 @@ impl History {
             let conversation = r.at(place)?.conversation;
             Ok((r.told(&conversation, place, READ)?, conversation))
         });
-        let Ok((messages, conversation)) = read else { return Told::default() };
+        let Ok((messages, conversation)) = read else { return Told { place, ..Told::default() } };
         let mut marks: Vec<String> = messages.iter().flat_map(|m| m.content.marks.iter().cloned()).collect();
         marks.sort();
         marks.dedup();
-        Told { history: earlier(messages.iter().map(said), lang), marks, conversation: Some(conversation) }
+        Told { history: earlier(messages.iter().map(said), lang), marks, conversation: Some(conversation), place }
     }
 
-    /// Notes that `provider` is about to be told of the conversation. False: it was held with another one, or nobody can
-    /// note it, so it is not told.
+    /// Notes that `provider` is about to be told of the conversation and of the message the turn is for. False: it was
+    /// held with another one, or nobody can note it. Then it is told nothing of what was said before, and the line of
+    /// this message stays out of the conversation ([`History::withheld`]), so that the other one never reads it.
     pub(crate) fn sending(&self, told: &Told, provider: &Provider) -> bool {
-        let Some(conversation) = &told.conversation else { return false };
+        let noted = told.conversation.as_deref().is_some_and(|conversation| self.note(conversation, provider).is_ok());
+        if !noted {
+            self.withheld().insert(told.place);
+        }
+        noted
+    }
+
+    /// Notes the provider of a conversation. An address a turn would refuse is not written down: it may hold a key.
+    pub(super) fn note(&self, conversation: &str, provider: &Provider) -> Result<(), Error> {
+        if provider.endpoint().is_err() {
+            return Err(Error::Invalid { rule: "conversation_receiver".into() });
+        }
         let receiver = receiver(provider);
-        self.store.write(|w| w.send_to(conversation, &receiver)).map_err(|_: Error| ()).is_ok()
+        self.store.write(|w| w.send_to(conversation, &receiver))
+    }
+
+    /// The places of messages that went to another provider than their conversation is held with. Only until the app
+    /// stops: an answer to one of them comes while its turn is still there, and unanswered ones are read by nobody.
+    pub(super) fn withheld(&self) -> MutexGuard<'_, HashSet<i64>> {
+        self.withheld.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

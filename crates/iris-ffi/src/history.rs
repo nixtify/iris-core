@@ -9,8 +9,9 @@ mod told;
 use iris_store::history::Error;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum HistoryError {
@@ -28,6 +29,7 @@ pub enum HistoryError {
 #[derive(uniffi::Object)]
 pub struct History {
     store: iris_store::history::History,
+    withheld: Mutex<HashSet<i64>>,
 }
 
 #[uniffi::export]
@@ -39,6 +41,14 @@ impl History {
         Ok(Self::over(store))
     }
 
+    /// A history that leaves no file behind, for when the person does not want one kept: the conversation that goes on
+    /// works as with a file, and is gone when the app stops.
+    #[uniffi::constructor]
+    pub fn in_memory() -> Result<Arc<Self>, HistoryError> {
+        let store = iris_store::history::History::in_memory().map_err(|error| HistoryError::Failed { code: code(&error).into() })?;
+        Ok(Self::over(store))
+    }
+
     /// Keeps or deletes. `request` is one of:
     /// - `{"do":"asked","text":"...","provider":{"kind","base_url"}|null,"hidden":false}`: what the person said, before
     ///   anything is done with it. `provider` is who it may be sent to (as in `settings.model` of `agent_turn`), null when
@@ -46,16 +56,18 @@ impl History {
     ///   word or for another provider. `hidden`: the chat does not show it, such as what a tick stands for. Answers `talk`
     ///   (the conversation) and `place` (of this message: `agent_turn` takes it as `said`).
     /// - `{"do":"answered","to":<place>,"text":"...","by":"model"|"phone","action"?,"informed"?,"local"?,"marks"?,
-    ///   "failed"?}`: what Iris answered to the message at `place`, as it was shown. Until this is said, no model reads
+    ///   "failed"?,"provider"?}`: what Iris answered to the message at `place`, as it was shown. Until this is said, no model reads
     ///   that message. `action` is the action an answer of the phone comes from, missing when it comes from none. Of such
     ///   an answer a model reads the action, never the text. `informed` is that of the result of `agent_turn`. `local`: the
     ///   line stays on the phone, no model reads the question or this answer. `marks`: the app's own names for what the
-    ///   answer holds; `agent_turn` gives them back when it sends the answer along. `failed`: nothing came of it, and no
-    ///   model reads the line. Answers `place`.
+    ///   answer holds; `agent_turn` gives them back when it reads the answer for a request. `failed`: nothing came of it,
+    ///   and no model reads the line. `provider`: the `provider` of the result the answer comes from. When the
+    ///   conversation is held with another one, the answer is kept as `local`, and so is one to a message whose turn was
+    ///   not allowed to tell of the conversation. Answers `place`.
     /// - `{"do":"delete","talk":"..."}`: deletes a conversation with everything made from it.
     /// - `{"do":"delete_all"}`: deletes everything.
     pub fn apply(&self, request: String) -> String {
-        answered(parsed(&request).and_then(|change| change::apply(&self.store, change).map_err(refused)))
+        answered(parsed(&request).and_then(|change| change::apply(self, change).map_err(refused)))
     }
 
     /// Reads what the chat shows. `request` is one of:
@@ -73,7 +85,7 @@ impl History {
 impl History {
     /// For callers in Rust and tests.
     pub fn over(store: iris_store::history::History) -> Arc<Self> {
-        Arc::new(Self { store })
+        Arc::new(Self { store, withheld: Mutex::default() })
     }
 }
 
