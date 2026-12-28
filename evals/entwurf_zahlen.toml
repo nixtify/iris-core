@@ -1,0 +1,57 @@
+# "Mach daraus eine saubere Notiz": Iris schreibt den ganzen Text neu, als Vorschlag, und behält dabei jede Zahl. # Alle Daten erfunden.
+title = "Aus Stichworten eine saubere Notiz machen"
+
+[world]
+drafts = true
+
+[[world.entries]]
+kind = "note"
+title = "Elternabend"
+folder = "Schule"
+body = "elternabend do 19 uhr raum 12\nkuchen bis 17.30 abgeben, 3 euro pro kind\nklassenfahrt 14.-16.6., 85 euro"
+
+[[turn]]
+say = "Mach aus meiner Notiz zum Elternabend eine saubere Notiz."
+
+[[turn]]
+say = "Sieht gut aus."
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "## Klassenfahrt" }
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "19 Uhr" }
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "Raum 12" }
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "17.30" }
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "3 Euro" }
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "14.-16.6." }
+
+[[expect.entry]]
+kind = "note"
+title = "Elternabend"
+body = { contains = "85 Euro" }
+
+[[expect.tool]]
+id = "note.rewrite"
+ok = true
+count = 1

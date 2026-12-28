@@ -162,9 +162,13 @@ pub fn run(name: &str, case_path: &Path, settings: &Settings) -> CaseResult {
     };
     let lang = state.world.lang.clone();
     let workspace = state.workspace.clone();
+    let drafts = state.world.drafts;
     let phone = EvalPhone::new(state);
     let core = IrisCore::new(Box::new(phone.clone()));
     core.set_workspace(workspace);
+    if drafts {
+        core.show_drafts(lang.clone());
+    }
     match &host {
         Host::Replay(r) => core.set_http(Box::new(r.clone())),
         Host::Record(r, _) => core.set_http(Box::new(r.clone())),

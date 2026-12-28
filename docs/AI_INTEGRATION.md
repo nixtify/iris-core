@@ -497,6 +497,11 @@ that everything is changed at once, and the tools that only make sense in a draf
   no `text`. A draft that
   would leave everything as it is asks nothing.
 
+- **The preview.** The question carries `draft: {id, revision}`. The rows are read with `Workspace.query`:
+  `{"get":"draft","draft":id}` and, when the person opens a row, `{"get":"draft_text",…}`; the shapes are documented at
+  `Workspace.query`. `revision` in the answer says whether it is still the one that was asked about. What a yes could not
+  land comes with the answer of the yes (`rows`), not with the preview.
+
 ```json
 {"id": "mwm4pb40", "action": "entry.draft", "risk": "delete", "asked": true, "opened_at": 1795006800000,
  "args": {"counts": {"note": {"moved": 5, "removed": 1}}, "deleted": ["Alte Liste"], "done": ["timer.set"]},
