@@ -63,8 +63,8 @@ impl Skill for Lists {
         let state_list = cx.state["list"].as_str().map(str::to_string);
         match intent {
             denied::UNSURE => denied::answered(cx),
-            "add" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) => Some(Reply::done(cx.msg("left_alone", &[]))),
-            "add" | "put" => Some(add(cx, None, false)),
+            "add" | "there" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) => Some(Reply::done(cx.msg("left_alone", &[]))),
+            "add" | "there" | "put" => Some(add(cx, None, false)),
             "add.confirm" => add_confirmed(cx),
             // "Ich muss Milch kaufen": the shopping list, without asking
             "buy" => {
@@ -119,6 +119,7 @@ impl Skill for Lists {
             "read_all" => Some(read_all(cx)),
             "check" => mark(cx, true),
             "remove" => mark(cx, false),
+            "off" => similar::ask(cx),
             "remove.which" => similar::which(cx),
             "remove.confirm" => similar::answered(cx),
             "check_all" => everything(cx, true),

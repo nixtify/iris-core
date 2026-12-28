@@ -525,7 +525,7 @@ When a lookup throws an exception, the model gets `failed` for it and the other 
 | | `app.open`, `call.start`, `favorite.run`, `memory.forget`, `anime.progress`, `anime.status` may answer `ambiguous` with `choices`; the model asks and calls again with the exact choice |
 | `settings.state` | `on` |
 | `favorite.list` | `favorites`: `[{name, kind}]` (`app` or `link`) |
-| `memory.remember` | nothing more; its own errors: `too_long` (with `max`, how many characters a fact may have) and `full` |
+| `memory.remember` | nothing more, once the fact is stored word for word beside the others; errors: `too_long` (over 140 characters, with `max`), `full` (40 entries: none is pushed out, the user says what goes) |
 | `memory.forget` | `fact`: the entry that is gone |
 | `memory.recall` | `facts`: `[text]`, only those about `about` when it is given |
 | `research.ask` | `answer`: the cleaned research answer; `denied` when the user has not agreed to the research service |

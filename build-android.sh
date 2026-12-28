@@ -12,7 +12,15 @@ mkdir -p "$app"; app="$(cd "$app" && pwd)"
 abis="${IRIS_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
 targets=()
 for abi in $abis; do targets+=(-t "$abi"); done
-cargo ndk "${targets[@]}" -o "$app/jniLibs" build -p iris-ffi --release
+# iris-ffi is also a Rust library, for the tests, and cargo leaves LTO out without a word when it builds both kinds at once
+out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
+cargo ndk "${targets[@]}" -o "$out" rustc -p iris-ffi --lib --release --crate-type cdylib
+for abi in $abis; do
+  # cargo-ndk also copies the libraries of dependencies (dcap-qvl builds one), which nothing loads: ours has their code inside
+  rm -f "$app/jniLibs/$abi"/libdcap_qvl-*.so
+  mkdir -p "$app/jniLibs/$abi"
+  cp "$out/$abi/libiris_ffi.so" "$app/jniLibs/$abi/"
+done
 cargo build -p iris-ffi
 cargo run -q -p iris-ffi --features cli --bin uniffi-bindgen -- generate \
   --library target/debug/libiris_ffi.so --language kotlin --no-format --out-dir "$app/java"

@@ -39,6 +39,14 @@ intent = "put"
 re = '^(?:add|put|write)\b.*\b(?:to|on) (?:the |my |our )?\p{L}* list\b'
 
 [[pattern]]
+intent = "off"
+re = '^.+ (?:from|off) (?:(?:the|my|our) )?(?:\p{L}+ )?list$'
+
+[[pattern]]
+intent = "there"
+re = '^(?:the \p{L}+(?: \p{L}+)?|\p{L}+) on (?:the|my|our) (?:\p{L}+ )?list$'
+
+[[pattern]]
 intent = "add"
 re = '\blist\b|^i need to buy (?P<rest>.+)$'
 
@@ -47,6 +55,8 @@ intent = "more"
 re = '^(?:yes )?(?:and also|and|also|plus) (?P<rest>.+)$'
 
 [expressions]
+# the request names its list: what follows behind "and" belongs to another one
+whole = '\blist\b'
 # "Don't add eggs to the list": nothing is added
 not_added = '''(?x)
     ^(?:no\ )?(?:please\ )?(?:you\ should\ not|you\ shouldn't|don't|dont|do\ not|never)\ (?:add|put|write|buy|need\ to\ buy)\b
@@ -91,7 +101,7 @@ both = ["both", "all", "them", "everything"]
 all_noise = ["ingredients", "drinks", "them", "it", "this", "that", "things", "thing", "stuff", "on", "now", "right", "today", "today's", "entries", "items", "points", "groceries", "products"]
 
 # in a sentence that deletes an entry: no part of its name
-remove_noise = ["can", "could", "would", "you", "also", "too", "now", "right", "just", "immediately", "then", "me", "empty", "clear", "delete", "remove", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
+remove_noise = ["can", "could", "would", "you", "also", "too", "now", "right", "just", "immediately", "then", "me", "empty", "clear", "delete", "remove", "take", "cross", "off", "from", "of", "the", "my", "a", "an", "please", "entry", "item", "list"]
 
 [messages]
 moved = "{item} is now on the list {list} instead of {from}."
