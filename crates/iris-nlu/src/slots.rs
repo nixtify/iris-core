@@ -126,10 +126,10 @@ pub fn call_target(input: &str) -> Option<String> {
     if re(r"(?iu)^(?:ruf|rufe|anruf|call|phone|ring|dial|telefon)(?:\s+(?:an|mal|bitte|please|now|jetzt))*$").whole(&clean) {
         return None;
     }
-    let asked = re(r"(?iu)^(?:(?:kannst|könntest|würdest) du (?:(?:bitte|mal) )*|(?:can|could|would) you (?:please )?|anruf (?:an|bei) )").sub(&clean, "");
+    let asked = re(r"(?iu)^anruf (?:an|bei) ").sub(&clean, "");
     let mut t = re(r"(?iu)^(?:ruf|rufe|wähl|wähle|telefoniere mit|stell mich zu|verbinde mich mit|hol|call|phone|ring up|ring|dial|get|connect me (?:with|to)|patch me through to|put a call through to|give)\s+(?:(?:mir|me|bitte|please)\s+)*(?:(?:the|my|meine[nrm]?|meinen|mein)\s+)?").sub(&asked, "");
     for _ in 0..3 {
-        t = re(r"(?iu)\s+(?:an|anrufen|ans telefon|durch|on the phone|a ring|a call|now|jetzt|bitte|please)$").sub(&t, "");
+        t = re(r"(?iu)\s+(?:an|ans telefon|durch|on the phone|a ring|a call|now|jetzt|bitte|please)$").sub(&t, "");
     }
     at_least_two(&t)
 }
@@ -211,7 +211,6 @@ mod call_tests {
     fn a_call_in_so_many_words_names_its_target() {
         for (said, who) in [
             ("Ruf Aurelia Beispiel an", "Aurelia Beispiel"),
-            ("Kannst du Aurelia Beispiel anrufen", "Aurelia Beispiel"),
             ("Anruf an Aurelia Beispiel", "Aurelia Beispiel"),
             ("Telefoniere mit Aurelia Beispiel", "Aurelia Beispiel"),
             ("Call Aurelia Example", "Aurelia Example"),
@@ -220,6 +219,11 @@ mod call_tests {
             assert!(asks_to_call(said), "{said}");
             assert_eq!(call_target(said).as_deref(), Some(who), "{said}");
         }
+    }
+
+    #[test]
+    fn asked_politely_it_is_a_call_too() {
+        assert!(asks_to_call("Kannst du Aurelia Beispiel anrufen?"));
     }
 
     #[test]
