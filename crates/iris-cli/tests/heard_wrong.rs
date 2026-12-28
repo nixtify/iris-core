@@ -64,6 +64,7 @@ fn a_question_whether_it_is_done_reads_the_list() {
         ("de", "Wer hat Milch gekauft"),
         ("de", "Haben wir Milch"),
         ("de", "Hab ich Milch"),
+        ("de", "Hab ich die Milch schon"),
         ("de", "Ist die Milch im Wagen"),
         ("en", "Did I buy milk"),
         ("en", "Have I bought milk"),

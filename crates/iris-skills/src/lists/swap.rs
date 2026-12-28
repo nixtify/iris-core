@@ -31,7 +31,8 @@ pub(super) fn swap(cx: &mut Cx) -> Option<Reply> {
     }
     // "… durch Hafermilch und Käse", "… und Brot durch Brötchen": where the new entry ends is not told
     let separators = cx.list("separators");
-    if new.iter().any(|i| separators.contains(&cx.utt.tokens[*i].norm)) || new[..new.len() - 1].iter().any(|i| cx.utt.tokens[*i].sep) {
+    let joins = |i: &usize| separators.contains(&cx.utt.tokens[*i].norm) || cx.list("choice").contains(&cx.utt.tokens[*i].norm);
+    if new.iter().any(joins) || new[..new.len() - 1].iter().any(|i| cx.utt.tokens[*i].sep) {
         return Some(Reply::failed(cx.msg("swap_one", &[])));
     }
     // "… durch etwas anderes" names none

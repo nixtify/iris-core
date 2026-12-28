@@ -409,3 +409,31 @@
 > Ersetz Milch durch Hafermilch
 = item "Hafermilch" list=Einkauf open
 = count item 1
+
+## Hab ich die Eier schon reads the list
+> Setz Eier auf die Einkaufsliste
+> Hab ich die Eier schon
+= item "Eier" list=Einkauf open
+
+## Ersetz Milch durch das andere changes nothing
+> Setz Milch auf die Einkaufsliste
+> Ersetz Milch durch das andere
+= item "Milch" list=Einkauf open
+
+## Ersetz Milch durch Hafermilch oder Sojamilch changes nothing
+> Setz Milch auf die Einkaufsliste
+> Ersetz Milch durch Hafermilch oder Sojamilch
+< einen Eintrag
+= item "Milch" list=Einkauf open
+
+## replace milk with the other one changes nothing
+@lang en
+> Put milk on the shopping list
+> Replace milk with the other one
+= item "Milk" list=Shopping open
+
+## replace milk with oat milk or soy milk changes nothing
+@lang en
+> Put milk on the shopping list
+> Replace milk with oat milk or soy milk
+= item "Milk" list=Shopping open
