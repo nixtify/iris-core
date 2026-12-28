@@ -131,8 +131,8 @@ fn an_agreement_to_delete_by_its_sense_is_no_no() {
 #[test]
 fn an_unknown_id_does_nothing_and_hides_nothing() {
     let (core, fake, q) = asked();
-    for r in [core.agent_confirm("x".into(), true, String::new()), core.agent_confirm("x".into(), false, String::new()), core.agent_cancel(String::new())] {
-        let r: Value = serde_json::from_str(&r).unwrap();
+    let cancelled: Value = serde_json::from_str(&core.agent_cancel(String::new())).unwrap();
+    for r in [unasked(decide(&core, "x", true)), unasked(decide(&core, "x", false)), cancelled] {
         assert_eq!(r, json!({"kind": "failed", "error": "not_found", "open": q["open"]}));
     }
     assert_eq!(sent(&fake), 0);
@@ -151,6 +151,6 @@ fn after_ten_minutes_neither_words_nor_the_tick_send_anything() {
 
     let (core, fake, q) = asked();
     fake.0.lock().unwrap().later = TEN;
-    assert_eq!(decide(&core, q["id"].as_str().unwrap(), true), json!({"kind": "failed", "error": "expired", "open": []}));
+    assert_eq!(unasked(decide(&core, q["id"].as_str().unwrap(), true)), json!({"kind": "failed", "error": "expired", "open": []}));
     assert_eq!(sent(&fake), 0);
 }

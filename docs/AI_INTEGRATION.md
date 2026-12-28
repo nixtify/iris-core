@@ -76,7 +76,8 @@ The system prompt (the persona pack first, `personas/README.md`: who Iris is, ho
 and how she addresses the user; then the fixed rules that hold for every pack and the technical rules, both of
 `lang/agent/<code>.toml`: weekday, date, time, zone, how to use the tools; then the
 guidance of the modules on offer, below), the memory the app sends (at most 8 KiB, only what the user let Iris keep and
-only with the memory setting on), the last 12 user and assistant texts the app sends, the sentence, the tools on
+only with the memory setting on), the latest user and assistant texts the app sends (at most 12
+and 4,000 tokens, "Room for the conversation" below), the sentence, the tools on
 offer and **the results of the tools it called**: what a skill did, as data ("What the core's skills return" below), and
 what a reading action of the phone returned (a timetable, notifications). That is the change to contract v2, where the
 planner never saw what a step returned: a request like "Stundenplan und Hausaufgaben" cannot be answered otherwise. The
@@ -198,6 +199,38 @@ call of `agent_turn` or `agent_confirm`, so the app can tell late events of an e
   `load_more` and what waits for a yes are no steps.
 - How a turn ends (`answer`, `confirm`, `failed`) is what the call returns, not an event. `expects_reply` of an answer is
   true when it ends with a question mark: the app may open the microphone again, nothing more.
+
+### Room for the conversation (`iris_agent`, `history.rs`)
+
+Of the history the app sends, the latest exchanges go along, each whole with its question and its answer: at most 12
+messages and 4,000 estimated tokens. The size counts as it is in the request, where a quotation mark or a line break takes
+two bytes: together with the largest results of a turn it has to stay below 128 KiB. The app can always send all it has.
+
+The very last exchange goes along even when it alone is too large, because "shorter, please" means nothing without it. Its
+long texts are then cut after a word and end in "…". An answer that no longer goes along does not count for `informed`.
+
+### What a turn took (`usage`, `iris_agent`, `usage.rs`)
+
+Every result of `agent_turn` and `agent_confirm` has `usage`, also a failed one:
+
+| Field | Meaning |
+|---|---|
+| `rounds` | how often the model was asked; 0 when it was not, as for `local` |
+| `input`, `output` | tokens the provider counted, added up over the rounds |
+| `cached` | how many tokens of `input` came from the provider's cache |
+| `cost_usd` | the price in dollars, when the provider names it. The core works out none |
+| `unknown_rounds` | rounds without numbers, such as one that was broken off. They are in none of the sums |
+| `parts` | estimated tokens (three bytes each, more than the provider counts) of `character`, `guidance`, `memory`, `history`, `tools`, `results` and `other`, added up over all rounds |
+
+**A number nobody named is missing and never 0.** `cached` and `cost_usd` are also missing when one of the counted rounds
+lacks them, because the sum would be too low. The rounds before a question stand in the result with the question and not
+again in that of the answer, so the app adds up all results of a turn.
+
+Venice sends the numbers at the end of a stream because the core asks for them (`stream_options.include_usage`), and
+documents the price as `cost: {usd, diem}` beside `usage`; whether a stream has it too is not checked yet. With a part paid
+in DIEM there is no `cost_usd`. OpenRouter always sends `usage`, with the price in credits of one dollar each. A server of
+the user's own is not asked for numbers in a stream, since it may not know the option; what it sends is read. The requests
+of the research tool are not in here.
 
 ### The loop (`Agent`)
 

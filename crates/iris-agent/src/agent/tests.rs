@@ -16,6 +16,7 @@ mod privacy;
 mod room;
 mod rounds;
 mod thinking;
+mod usage;
 
 /// Answers each request with the next of a list of replies and keeps the requests.
 struct Script {

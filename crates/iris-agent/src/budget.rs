@@ -1,9 +1,12 @@
 //! How much of a request each part may take up, in estimated tokens ([`crate::tokens::estimate`]) unless it says
-//! otherwise. What the user said is never cut. The character has its budget in its own pack (`max_tokens`,
+//! otherwise. What the user says is never cut. The character has its budget in its own pack (`max_tokens`,
 //! personas/README.md), and how many earlier messages go along is [`crate::MAX_HISTORY`].
 
 /// All guidance in the system instruction together, with the modules' ids. The least likely modules are left out.
 pub const GUIDANCE: usize = 800;
+/// The earlier messages of the conversation, as they stand in the request: with a backslash before every quotation mark.
+/// More than [`crate::MAX_HISTORY`] of them never go along, however short they are.
+pub const HISTORY: usize = 4_000;
 /// What is known about the user, in bytes.
 pub const MEMORY_BYTES: usize = 8 * 1024;
 /// The result of one tool call. A larger one is cut, and the model can load the rest ([`crate::cut`]).

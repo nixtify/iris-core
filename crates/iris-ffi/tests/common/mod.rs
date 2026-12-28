@@ -73,6 +73,9 @@ fn events(body: &Value) -> String {
     for (i, call) in message["tool_calls"].as_array().into_iter().flatten().enumerate() {
         push(json!({"tool_calls": [{"index": i, "id": call["id"], "function": call["function"]}]}));
     }
+    if body.get("usage").is_some() {
+        out.push_str(&format!("data: {}\n\n", json!({"choices": [], "usage": body["usage"], "cost": body["cost"]})));
+    }
     out + "data: [DONE]\n\n"
 }
 
@@ -356,6 +359,12 @@ pub fn setup_with(answers: Vec<(u16, Value)>, every_capability: bool) -> (Arc<Ir
     let core = IrisCore::new(Box::new(fake.clone()));
     core.set_http(Box::new(fake.clone()));
     (core, fake)
+}
+
+/// `result` without its `usage`, which must say that no model was asked.
+pub fn unasked(mut result: Value) -> Value {
+    assert_eq!(result.as_object_mut().unwrap().remove("usage").unwrap_or_else(|| panic!("{result}"))["rounds"], 0);
+    result
 }
 
 /// One request of the user in the mode "only AI"; `history` as the app gives it back.

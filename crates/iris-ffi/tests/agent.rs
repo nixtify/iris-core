@@ -104,7 +104,7 @@ fn a_yes_sends_once_without_a_second_question() {
     assert_eq!(fake.0.lock().unwrap().replies, vec![("k1".to_string(), "Bin in zehn Minuten da".to_string())]);
     assert!(!core.awaits_answer(), "the skill did not ask again");
     // a second tick does nothing, and the app has nothing to answer itself
-    assert_eq!(decide(&core, &id, true), json!({"kind": "failed", "error": "not_found", "open": []}));
+    assert_eq!(unasked(decide(&core, &id, true)), json!({"kind": "failed", "error": "not_found", "open": []}));
     assert_eq!(fake.0.lock().unwrap().replies.len(), 1);
 }
 
