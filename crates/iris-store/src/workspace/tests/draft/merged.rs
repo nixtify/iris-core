@@ -35,6 +35,18 @@ fn body(open: &OpenDraft, id: &str) -> String {
     open.try_read(|r| note::read(r, id, 1, usize::MAX)).unwrap().text
 }
 
+/// The yes would write its words into the other note again.
+#[test]
+fn a_merged_note_the_person_has_deleted_refuses_the_draft() {
+    let f = notes();
+    let (draft, _) = drafted(&f, |e| merge(e, &["a"], "Idee"));
+    f.freeze_draft(&draft.id).unwrap();
+    f.user(|e| e.delete(Table::Note, "a"));
+    let DraftFault::Conflicts { rows, .. } = fault(f.commit_draft(&draft.id, 1)) else { panic!("another fault") };
+    assert_eq!(rows.iter().map(|row| (row.table, row.id.as_str())).collect::<Vec<_>>(), [(Table::Note, "a")]);
+    assert_eq!(f.column(Table::Note, "Idee", "body"), "Text von Idee");
+}
+
 #[test]
 fn merging_keeps_every_word_and_deletes_nothing() {
     let f = notes();
