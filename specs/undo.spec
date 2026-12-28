@@ -27,13 +27,3 @@
 > Stopp die Stoppuhr
 > Rückgängig
 < das Anhalten der Stoppuhr
-
-## a reminder for the calendar that did not confirm it: Iris takes back her own and names the other
-@setting reminder.destination calendar
-@calendar unconfirmed
-> Erinnere mich morgen um 8 Uhr an den Zahnarzt
-< Ob es im Kalender steht, weiß ich nicht. Ich erinnere dich selbst
-= reminder "Zahnarzt" 2026-11-11T08:00
-> Rückgängig
-< Termin
-= planned 0

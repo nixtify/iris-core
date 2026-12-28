@@ -92,12 +92,10 @@ pub trait Phone: Send + Sync {
 
     /// The lists of the user's task app as JSON `[{"id","name"}]`; `None` when there is no such app.
     fn task_lists(&self) -> Option<String>;
-    /// Creates a task (JSON of an external task). JSON `{"ok":true,"name":"..."}` with the list it went to, or
-    /// `{"ok":false,"error":"..."}`: `unavailable` or `denied` when surely nothing was created, `failed` when the app cannot
-    /// tell. After `failed`, "undo" means the task and not what came before.
-    fn create_task(&self, task: String) -> String;
-    /// Creates a calendar event (JSON of an external event). Answers like `create_task`, with the calendar's name.
-    fn create_event(&self, event: String) -> String;
+    /// Creates a task (JSON of an external task). Returns the name of the list it went to.
+    fn create_task(&self, task: String) -> Option<String>;
+    /// Creates a calendar event (JSON of an external event). Returns the calendar's name.
+    fn create_event(&self, event: String) -> Option<String>;
 
     /// Asks the clock app for an alarm (JSON `{"at_ms","hour","minute"}`). `None`: no clock app took it;
     /// `Some(true)`: the device confirmed it; `Some(false)`: handed over, no receipt.
@@ -218,30 +216,11 @@ impl Host for Bridge {
     }
     fn create_task(&self, task: &ExternalTask) -> Result<String, HostError> {
         let json = serde_json::to_string(task).map_err(|e| HostError::Failed(e.to_string()))?;
-        placed(&self.0.create_task(json))
+        self.0.create_task(json).ok_or(HostError::Unavailable)
     }
     fn create_event(&self, event: &ExternalEvent) -> Result<String, HostError> {
         let json = serde_json::to_string(event).map_err(|e| HostError::Failed(e.to_string()))?;
-        placed(&self.0.create_event(json))
-    }
-}
-
-/// Where another app has put something. An answer that cannot be read says as little as `failed`.
-fn placed(answer: &str) -> Result<String, HostError> {
-    #[derive(serde::Deserialize)]
-    struct Answer {
-        ok: bool,
-        #[serde(default)]
-        name: String,
-        #[serde(default)]
-        error: String,
-    }
-    let answer: Answer = serde_json::from_str(answer).map_err(|e| HostError::Failed(e.to_string()))?;
-    match answer.error.as_str() {
-        _ if answer.ok => Ok(answer.name),
-        "unavailable" => Err(HostError::Unavailable),
-        "denied" => Err(HostError::Denied),
-        other => Err(HostError::Failed(other.to_string())),
+        self.0.create_event(json).ok_or(HostError::Unavailable)
     }
 }
 

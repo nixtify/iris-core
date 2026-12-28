@@ -670,7 +670,7 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `alarm.next` | `next?`: a time; without it the phone reports no alarm, or with `hidden_by_timer: true` cannot show it | |
 | `alarm.show` | `opened: "clock_app"`, `next?` (Android tells no other alarm) | |
 | `alarm.dismiss` | `time?`, `confirmed: false` | `not_found` with `dismissed: false`, `next?` and the fields below |
-| `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it, `unconfirmed` in its place when nobody knows; `will_ring: false` or `may_ring_late` | |
+| `reminder.create` | `title, at, repeat?, days?`; `list` or `calendar` when it went there; `unreachable` with `saved_in: "iris"` when that app did not take it; `will_ring: false` or `may_ring_late` | |
 | `reminder.show` | `reminders`: `[{title, at, repeat?, days?}]` | |
 | `reminder.move`, `reminder.rename` | the reminder as it is now, `was`: the old time or title; `will_ring: false` or `may_ring_late` | `not_found` with the open `reminders`, at most 10, `more`; `ambiguous` with `choices` (reminders) |
 | `reminder.delete` | the deleted reminder | the same |
@@ -680,8 +680,8 @@ Iris knows. The first four also come at once, without a question, the others onl
 | `note.clear` | `deleted`: how many; `left`: how many stay, because they came or were changed after the question | `not_found` with `notes` when none is as it was at the question |
 | `list.remove` | (a sentence until 2.4b) | `not_found` with `items`: `[{item, list}]`, those of `list` when given, or with `lists`: `[{list}]` when there is no such list; `ambiguous` with `choices` (entries, or lists). At most 10, `more` |
 | `list.clear` | `list`, `deleted`, `left?` as for notes | `not_found` with `lists`: a list without entries does not exist, or nothing on it is as it was at the question; `ambiguous` with `choices` (lists) |
-| `task.create` | `title, date?, list` | `unconfirmed: "tasks"` with the error `failed`: nobody knows whether it is there |
-| `calendar.event` | `title, at, minutes, calendar` | the same with `"calendar"` |
+| `task.create` | `title, date?, list` | |
+| `calendar.event` | `title, at, minutes, calendar` | |
 | `stopwatch.*` | `seconds, running` | |
 | `clock.time`, `clock.date` | `time`; `date, weekday` | |
 | `convert.units` | `value, from, result, to` | `unknown_unit` with `units`, `incompatible_units` |

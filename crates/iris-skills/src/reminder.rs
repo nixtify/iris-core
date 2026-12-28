@@ -13,7 +13,7 @@ use crate::denied::{self, about, answered, doubt, exception, nothing_repeats, ru
 use crate::{data, join, strip};
 use iris_core::actions::Args;
 use iris_core::time::{describe, resolve, scan, DayRef, HalfDay, Repeat, Resolved, TimeError, TimeExpr, Unclear};
-use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, HostError, Reply, Ring, Skill, Target, Utterance};
+use iris_core::{ring, Card, Cx, Entry, EntryKind, ExternalEvent, ExternalTask, Reply, Ring, Skill, Target, Utterance};
 use serde_json::{json, Value};
 use spoken::Spoken;
 
@@ -232,25 +232,21 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
         ("calendar", _) | ("both", Some(Ok(_))) => Some(to_calendar(cx)),
         _ => None,
     };
-    for (action, place) in [("task.create", &list), ("calendar.event", &calendar)] {
-        if place.as_ref().is_some_and(may_be_there) {
-            cx.lasting(action, json!({"title": title}));
-        }
-    }
-    // the app that did not take it, or did not say so
-    let missing = match (&list, &calendar) {
-        (Some(place @ Err(_)), _) => Some((if may_be_there(place) { "unconfirmed" } else { "unreachable" }, "tasks")),
-        (_, Some(place @ Err(_))) => Some((if may_be_there(place) { "unconfirmed" } else { "unreachable" }, "calendar")),
+    let unreachable = match (&list, &calendar) {
+        (Some(Err(_)), _) => Some("tasks"),
+        (_, Some(Err(_))) => Some("calendar"),
         _ => None,
     };
     let (list, calendar) = (list.and_then(Result::ok), calendar.and_then(Result::ok));
-    let mut places = json!({"list": list, "calendar": calendar});
-    if let Some((how, app)) = missing {
-        places = data::with(places, json!({how: app, "saved_in": "iris"}));
+    for (action, place) in [("task.create", &list), ("calendar.event", &calendar)] {
+        if place.is_some() {
+            cx.lasting(action, json!({"title": title}));
+        }
     }
+    let places = json!({"list": list, "calendar": calendar, "unreachable": unreachable, "saved_in": unreachable.map(|_| "iris")});
     let data = data::with(data::scheduled(cx, title, Some(due), &repeat), places);
     let outside = match (&list, &calendar) {
-        _ if missing.is_some() => None,
+        _ if unreachable.is_some() => None,
         (Some(_), Some(_)) => Some("created_both"),
         (Some(_), None) => Some("created_tasks"),
         (None, Some(_)) => Some("created_calendar"),
@@ -269,7 +265,7 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
     let ring = ring::plan(cx.host, &entry);
     let data = data::with(data, ring.facts());
     // one that will not ring is saved, but Iris does not promise to remind of it
-    let key = match (&ring, missing.is_some(), repeat.is_empty()) {
+    let key = match (&ring, unreachable.is_some(), repeat.is_empty()) {
         (Ring::Silent(_), _, true) => "saved",
         (Ring::Silent(_), _, false) => "saved_repeat",
         (_, true, _) => "created_instead",
@@ -278,15 +274,10 @@ fn save(cx: &mut Cx, draft: &Draft, at: &Resolved) -> Reply {
     };
     let every = at.repeat.as_ref().map(|r| r.spoken(cx.lang)).unwrap_or_default();
     let mut text = told(cx, &ring, key, &[("title", title), ("when", &when), ("repeat", &every)]);
-    if let Some((how, app)) = missing {
-        text = format!("{} {text}", cx.msg(&format!("{how}.{app}"), &[]));
+    if let Some(app) = unreachable {
+        text = format!("{} {text}", cx.msg(&format!("unreachable.{app}"), &[]));
     }
     Reply::done(text).with_data(data).with_card(Card::Entries { title: cx.msg("card_title", &[]), items: vec![entry] })
-}
-
-/// Whether another app has what it was given, or cannot tell: "undo" then means this, and not what came before.
-fn may_be_there(place: &Result<String, HostError>) -> bool {
-    matches!(place, Ok(_) | Err(HostError::Failed(_)))
 }
 
 /// The message `key`, and after it that the reminder will not ring, or not on time.
@@ -386,16 +377,12 @@ fn write_event(cx: &mut Cx) -> Reply {
     let start_at = cx.state["at_ms"].as_i64().unwrap_or(0);
     let minutes = cx.state["minutes"].as_u64().unwrap_or(30) as u32;
     let when = jiff::Timestamp::from_millisecond(start_at).map(|t| describe(t, &cx.now, cx.lang, false)).unwrap_or_default();
-    let place = cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() });
-    if may_be_there(&place) {
-        cx.lasting("calendar.event", json!({"title": title}));
-    }
-    match place {
+    match cx.host.create_event(&ExternalEvent { title: title.clone(), start_at, minutes, repeat: String::new() }) {
         Ok(calendar) => {
+            cx.lasting("calendar.event", json!({"title": title}));
             let data = data::with(data::scheduled(cx, &title, Some(start_at), ""), json!({"minutes": minutes, "calendar": calendar}));
             Reply::done(cx.msg("created_calendar", &[("title", &title), ("when", &when), ("calendar", &calendar)])).with_data(data)
         }
-        Err(error @ HostError::Failed(_)) => Reply::failed(cx.msg("calendar_unconfirmed", &[("title", &title)])).with_error(data::host_error(&error), json!({"unconfirmed": "calendar"})),
         Err(error) => Reply::failed(cx.msg("calendar_unreachable", &[])).with_error(data::host_error(&error), json!({})),
     }
 }

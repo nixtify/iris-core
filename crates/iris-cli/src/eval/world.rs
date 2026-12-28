@@ -177,30 +177,24 @@ impl Phone for EvalPhone {
         let lists: Vec<Value> = s.world.task_lists.iter().enumerate().map(|(i, name)| json!({"id": format!("list-{}", i + 1), "name": name})).collect();
         Some(Value::Array(lists).to_string())
     }
-    fn create_task(&self, task: String) -> String {
+    fn create_task(&self, task: String) -> Option<String> {
         let mut s = self.0.lock().unwrap();
         let task: ExternalTask = match serde_json::from_str(&task) {
             Ok(t) => t,
-            Err(e) => {
-                s.unreadable::<()>("task", &e);
-                return json!({"ok": false, "error": "unavailable"}).to_string();
-            }
+            Err(e) => return s.unreadable("task", &e),
         };
         let by_id = task.list_id.as_ref().and_then(|id| id.strip_prefix("list-")?.parse::<usize>().ok()).and_then(|n| s.world.task_lists.get(n.checked_sub(1)?));
         let list = by_id.or(s.world.task_lists.first()).cloned().unwrap_or_else(|| "Tasks".into());
         s.tasks.push((task, list.clone()));
-        json!({"ok": true, "name": list}).to_string()
+        Some(list)
     }
-    fn create_event(&self, event: String) -> String {
+    fn create_event(&self, event: String) -> Option<String> {
         let mut s = self.0.lock().unwrap();
         match serde_json::from_str(&event) {
             Ok(event) => s.events.push(event),
-            Err(e) => {
-                s.unreadable::<()>("event", &e);
-                return json!({"ok": false, "error": "unavailable"}).to_string();
-            }
+            Err(e) => return s.unreadable("event", &e),
         }
-        json!({"ok": true, "name": "Calendar"}).to_string()
+        Some("Calendar".into())
     }
     /// The clock app takes it and, as on most phones, does not say so.
     fn set_alarm(&self, alarm: String) -> Option<bool> {

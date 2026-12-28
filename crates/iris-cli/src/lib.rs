@@ -9,8 +9,7 @@
 //! @setting reminder.destination tasks
 //! @item "Milch" Einkauf          an entry that is already on a list
 //! @tasklist Arbeit               the task app has this list
-//! @tasks down                    the task app cannot be reached (@calendar down: the calendar);
-//!                                unconfirmed: it takes everything and does not say so
+//! @tasks down                    the task app cannot be reached (@calendar down: the calendar)
 //! @clock missing                 no clock app / @alarms unconfirmed: the clock app gives no receipt
 //! @next_alarm 2026-11-11T07:00   the phone names this alarm; Iris did not set it (or: none)
 //! @next_app other                whose the next alarm is (or: unknown; clock, which it is without this line)
@@ -57,14 +56,11 @@ use std::sync::{Arc, Mutex};
 pub struct FakeState {
     /// The calendar cannot be written.
     pub calendar_down: bool,
-    /// It is written, but the phone cannot tell.
-    pub calendar_unconfirmed: bool,
     pub now_ms: i64,
     pub zone: String,
     pub settings: HashMap<String, String>,
     pub lists: Vec<ExternalList>,
     pub tasks_down: bool,
-    pub tasks_unconfirmed: bool,
     pub tasks: Vec<(ExternalTask, String)>,
     pub events: Vec<ExternalEvent>,
     pub scheduled: Vec<String>,
@@ -210,15 +206,14 @@ impl Host for FakeHost {
         }
         let list = task.list_id.as_ref().and_then(|id| s.lists.iter().find(|l| l.id == *id)).or(s.lists.first()).map(|l| l.name.clone()).unwrap_or_else(|| "Tasks".into());
         s.tasks.push((task.clone(), list.clone()));
-        if s.tasks_unconfirmed { Err(HostError::Failed("no answer".into())) } else { Ok(list) }
+        Ok(list)
     }
     fn create_event(&self, event: &ExternalEvent) -> Result<String, HostError> {
-        let mut s = self.0.lock().unwrap();
-        if s.calendar_down {
+        if self.0.lock().unwrap().calendar_down {
             return Err(HostError::Unavailable);
         }
-        s.events.push(event.clone());
-        if s.calendar_unconfirmed { Err(HostError::Failed("no answer".into())) } else { Ok("Calendar".into()) }
+        self.0.lock().unwrap().events.push(event.clone());
+        Ok("Calendar".into())
     }
 }
 
@@ -299,8 +294,8 @@ pub fn run_spec(source: &str) -> (usize, Vec<Failure>) {
                     let id = format!("list-{}", host.lists.len() + 1);
                     host.lists.push(ExternalList { id, name: value.to_string() });
                 }
-                "tasks" => (host.tasks_down, host.tasks_unconfirmed) = (value == "down", value == "unconfirmed"),
-                "calendar" => (host.calendar_down, host.calendar_unconfirmed) = (value == "down", value == "unconfirmed"),
+                "tasks" => host.tasks_down = value == "down",
+                "calendar" => host.calendar_down = value == "down",
                 "ring" => match value {
                     "denied" | "failed" | "late" => host.ring_mode = value.to_string(),
                     "ok" => host.ring_mode.clear(),

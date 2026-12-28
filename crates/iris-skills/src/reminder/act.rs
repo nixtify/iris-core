@@ -108,17 +108,13 @@ fn nothing_to_clear(cx: &Cx) -> Reply {
 fn create_task(cx: &mut Cx, title: &str, date: Option<jiff::civil::Date>) -> Reply {
     let due = date.and_then(|d| d.at(9, 0, 0, 0).to_zoned(cx.now.time_zone().clone()).ok()).map(|z| z.timestamp());
     let task = ExternalTask { title: title.into(), due_at: due.map(|t| t.as_millisecond()), date_only: date.is_some(), list_id: None, repeat: String::new() };
-    let place = cx.host.create_task(&task);
-    if may_be_there(&place) {
-        cx.lasting("task.create", json!({"title": title}));
-    }
-    match place {
+    match cx.host.create_task(&task) {
         Ok(list) => {
+            cx.lasting("task.create", json!({"title": title}));
             let when = due.map(|t| describe(t, &cx.now, cx.lang, true)).unwrap_or_default();
             let text = cx.msg(if due.is_some() { "created_tasks" } else { "created_tasks_undated" }, &[("title", title), ("when", &when), ("list", &list)]);
             Reply::done(text).with_data(data::known(json!({"title": title, "date": date.map(|d| d.to_string()), "list": list})))
         }
-        Err(error @ HostError::Failed(_)) => Reply::failed(cx.msg("tasks_unconfirmed", &[("title", title)])).with_error(data::host_error(&error), json!({"unconfirmed": "tasks"})),
         Err(error) => Reply::failed(cx.msg("tasks_unreachable", &[])).with_error(data::host_error(&error), json!({})),
     }
 }
