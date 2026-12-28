@@ -448,6 +448,12 @@ impl IrisCore {
     /// `id` the pack or the dial) and `guidance_left_out` (ids of modules whose guidance had no
     /// room, for the log) only when there are any.
     ///
+    /// `usage` is what this call asked the model, and `rounds` is 0 when it asked nothing: `rounds`, `input` and `output`
+    /// (tokens), `cached` (how much of `input` came from the provider's cache), `cost_usd`, `unknown_rounds` (rounds the
+    /// provider named no tokens for; the sums are without them) and `parts` (estimated tokens of `character`, `guidance`,
+    /// `memory`, `history`, `tools`, `results`, `other`). A number nobody named is missing, never 0. The rounds before a
+    /// question stand in the result with the question and not again in that of the answer, so the app adds up all results.
+    ///
     /// **Every result has `open`**: all confirmations that wait for the user, in the form of `confirm`, oldest first. A
     /// new request leaves them open. The model says whether the user's words answer one, and the core checks that before
     /// anything happens (docs/AI_INTEGRATION.md, "Open confirmations"); so the app sends every sentence here and judges

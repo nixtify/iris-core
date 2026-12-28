@@ -4,7 +4,7 @@
 
 use crate::provider::{parse_reply, parse_value, status_error, MAX_REPLY_BYTES, MAX_REPLY_CALLS};
 use crate::thinking::{certain, is_unmarked};
-use crate::{Error, Reply, Result};
+use crate::{Error, Reply, Result, Usage};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -61,6 +61,7 @@ pub struct Assembler {
     /// The server sent its last event, `[DONE]`.
     ended: bool,
     error: Option<u64>,
+    usage: Option<Usage>,
     over: bool,
 }
 
@@ -71,7 +72,7 @@ impl Assembler {
 
     /// `held`: the reply may begin inside a thought although it does not say so.
     pub(crate) fn holding(on_text: TextSink, held: bool) -> Self {
-        Self { on_text, pending: Vec::new(), raw: Vec::new(), total: 0, data: String::new(), events: 0, text: String::new(), shown: String::new(), held, calls: Vec::new(), finish: None, ended: false, error: None, over: false }
+        Self { on_text, pending: Vec::new(), raw: Vec::new(), total: 0, data: String::new(), events: 0, text: String::new(), shown: String::new(), held, calls: Vec::new(), finish: None, ended: false, error: None, usage: None, over: false }
     }
 
     /// Takes the next bytes. `false`: stop reading, the reply is too large or broken.
@@ -140,6 +141,8 @@ impl Assembler {
             self.error = Some(e.get("code").and_then(Value::as_u64).unwrap_or(0));
             return;
         }
+        // in the last event, which can come without choices; a server that counts along names the sum so far each time
+        self.usage = Usage::of(&v).or(self.usage);
         let Some(choice) = v.pointer("/choices/0") else { return };
         if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
             self.finish = Some(reason.to_string());
@@ -261,7 +264,8 @@ impl Assembler {
         }
         let calls: Vec<Value> = self.calls.iter().map(|c| json!({"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}})).collect();
         let text = if self.text.is_empty() { Value::Null } else { Value::String(self.text.clone()) };
-        let reply = parse_value(&json!({"choices": [{"message": {"content": text, "tool_calls": calls}, "finish_reason": self.finish}]}))?;
+        let mut reply = parse_value(&json!({"choices": [{"message": {"content": text, "tool_calls": calls}, "finish_reason": self.finish}]}))?;
+        reply.usage = self.usage;
         let finished = reply.tool_calls.is_empty() && self.finish.as_deref().map_or(self.ended, |f| !matches!(f, "length" | "content_filter" | "tool_calls"));
         let held = self.held && is_unmarked(&self.text);
         // what was held back is clear now, unless the reply ended where a thought may be all there is
