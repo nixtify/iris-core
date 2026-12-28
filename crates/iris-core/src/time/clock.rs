@@ -12,6 +12,23 @@ pub(super) fn split_clock(token: &str, sep: char) -> Option<(i64, i64)> {
 }
 
 impl Scanner<'_> {
+    /// "um 7 30", "seven thirty": the minutes behind the hour that ends at `at`, without "Uhr". Sets the clock and returns
+    /// the token behind them, unless what follows could be what the number counts ("um 9 50 Euro").
+    pub(super) fn spoken_minutes(&mut self, at: usize, hour: i64) -> Option<usize> {
+        let lang = self.lang;
+        let w = &lang.time;
+        let (minute, n) = self.num(at).filter(|(minute, _)| (10..60).contains(minute))?;
+        let mut end = at + n;
+        let closes = self.t.get(end).is_none_or(|next| [&w.after_minutes, &w.oclock, &w.am, &w.pm].iter().any(|list| list.iter().any(|x| x == next)));
+        // "um 7, 12 und 19 Uhr" are three times
+        let another = self.word(end, &w.and_words) && self.num(end + 1).is_some();
+        if !closes || another || !(0..24).contains(&hour) || !self.set_clock(hour, minute, false) {
+            return None;
+        }
+        end += usize::from(self.word(end, &w.oclock));
+        Some(end + self.meridiem(end))
+    }
+
     /// am/pm after a time at `i`: converts the clock and returns the tokens it took.
     pub(super) fn meridiem(&mut self, i: usize) -> usize {
         let lang = self.lang;

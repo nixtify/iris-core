@@ -97,6 +97,15 @@ pub struct TimeWords {
     pub next_words: Vec<String>,
     pub every_words: Vec<String>,
     pub units: Units,
+    /// Behind a number: and a half of the unit ("2 1/2 Minuten", "two and a half minutes").
+    #[serde(default)]
+    pub and_half: Vec<String>,
+    /// At the end of a number word: and a half ("zwei" + "einhalb").
+    #[serde(default)]
+    pub half_suffix: Vec<String>,
+    /// What can follow minutes said without their word ("um 7 30 an Oma"): anything else may be what the number counts.
+    #[serde(default)]
+    pub after_minutes: Vec<String>,
     pub fractions: HashMap<String, i64>,
     pub day_offsets: HashMap<String, i32>,
     #[serde(default)]
