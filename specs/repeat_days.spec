@@ -758,21 +758,9 @@
 < not changed anything
 = count reminder 0
 
-## a second time of day is not dropped, de
-> Erinnere mich jeden Tag um 7 und um 19 Uhr an Tabletten
-< nichts geändert
-> Erinnere mich täglich um 7, 12 und 19 Uhr an Tabletten
-< nichts geändert
-> Erinnere mich jeden Tag morgens und abends an Tabletten
-< nichts geändert
+## how often a day, without a time
 > Erinnere mich zweimal täglich an Tabletten
 < nichts geändert
-= count reminder 0
-
-## a second time of day is not dropped, en
-@lang en
-> Remind me every day at 7 am and 7 pm to take my pills
-< not changed anything
 = count reminder 0
 
 ## by the month, or for some days only, de

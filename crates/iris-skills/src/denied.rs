@@ -19,7 +19,7 @@ pub(crate) fn unclear(cx: &Cx, why: Unclear) -> Reply {
     let key = match why {
         Unclear::Exception => "exception",
         Unclear::NothingRepeats => "nothing_repeats",
-        Unclear::Rhythm => "rhythm",
+        Unclear::Rhythm | Unclear::Times => "rhythm",
         Unclear::Day => "day_unknown",
     };
     Reply::failed(cx.lang.messages.get(key, &[]))
@@ -37,7 +37,9 @@ pub(crate) fn about(cx: &Cx, what: &str) -> Option<TimeExpr> {
     let said = cx.rewrite(&cx.utt.norm);
     let words: Vec<&str> = said.split(' ').collect();
     let scan = scan(&words, cx.lang);
-    is_about(cx, what, &words, &scan.used).then_some(scan.expr)
+    // an offer is for one time: "Ja, um 7 und um 19 Uhr" does not take it
+    let one_time = what != "accept" || scan.times.is_empty();
+    (one_time && is_about(cx, what, &words, &scan.used)).then_some(scan.expr)
 }
 
 /// The same for the `words` without those that are `used`, such as the ones of a duration.

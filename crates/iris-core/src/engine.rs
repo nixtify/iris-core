@@ -413,8 +413,10 @@ impl Engine {
     /// patterns and the first half means something else ("Hake Milch ab und lösche Brot"). "Eier und Butter" stays one.
     fn split(&mut self, utt: &Utterance, lang: &LangPack, text: &str, code: &str) -> Option<Reply> {
         let joiners = &lang.dialog.joiners;
+        // "um 7 und um 19 Uhr" is one request with two times
+        let times = crate::time::scan(&utt.norms(), lang);
         for at in 1..utt.len().saturating_sub(1) {
-            if !joiners.contains(&utt.tokens[at].norm) {
+            if !joiners.contains(&utt.tokens[at].norm) || (!times.times.is_empty() && times.used[at]) {
                 continue;
             }
             let left: Vec<&str> = utt.tokens[..at].iter().map(|t| t.orig.as_str()).collect();
