@@ -337,7 +337,7 @@ fn the_history_is_bounded_and_carries_only_texts() {
     let script = Script::new(vec![text("Ja.")]);
     let phone = Phone::default();
     let (m, actions) = (model(), every());
-    let earlier = |message| Earlier { message, informed: Some(false) };
+    let earlier = |message| Earlier { message, informed: Some(false), note: false };
     let mut history: Vec<Earlier> = (0..20).map(|i| earlier(Message::User { content: format!("u{i}") })).collect();
     history.push(earlier(Message::Tool { tool_call_id: "x".into(), content: "{}".into() }));
     let mut r = request("Und jetzt?", &m, &actions);

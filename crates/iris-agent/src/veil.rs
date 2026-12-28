@@ -248,6 +248,16 @@ pub(crate) fn around<E>(
     Ok(reader.reply(reply))
 }
 
+/// Like [`around`], for a request whose one message from the user is `data` as JSON. Its text values are hidden first and
+/// only then is it written: hidden as written text, the `\n` of a line break would stand against the name after it.
+pub(crate) fn around_data<E>(veil: Option<&mut Veil>, system: String, mut data: Value, ask: impl FnOnce(&[Message]) -> Result<Reply, E>) -> Result<Reply, E> {
+    let system = Message::System { content: system };
+    let Some(veil) = veil else { return ask(&[system, Message::User { content: data.to_string() }]) };
+    veil.hide_values(&mut data);
+    let reply = ask(&[system, Message::User { content: data.to_string() }])?;
+    Ok(veil.reader().reply(reply))
+}
+
 /// Whether the result of this call goes to the model as it is: its module says so, or it holds no data (`load_module`,
 /// which answers with names of tools and guidance). The rest of a cut result is treated as its beginning was.
 fn plain_result(call: &FunctionCall) -> bool {

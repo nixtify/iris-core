@@ -1,11 +1,14 @@
 //! What the tests share: a history on a file with a clock they set, short ways to say something, and the bytes on the disk.
 
+mod after;
 mod crash;
 mod file;
 mod forget;
+mod lookup;
 mod messages;
 mod paging;
 mod pause;
+mod taken;
 mod told;
 mod topics;
 mod traces;
@@ -76,6 +79,20 @@ impl Fixture {
         })
         .unwrap();
         id
+    }
+
+    /// A conversation with this provider that has ended: the person says `text`, and the model answers.
+    fn talked(&self, receiver: &str, text: &str) -> String {
+        let id = self.write(|w| {
+            let id = w.begin()?.id;
+            let asked = w.add(&id, &Content::person(text))?.place;
+            w.send_to(&id, receiver)?;
+            w.add(&id, &Content { answers: Some(asked), ..Content::model(format!("Zu {text}"), false) })?;
+            w.end()?;
+            Ok(id)
+        });
+        self.pass(1);
+        id.unwrap()
     }
 
     fn conversation(&self, id: &str) -> Conversation {

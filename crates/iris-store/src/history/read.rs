@@ -68,8 +68,8 @@ pub struct Reader<'a> {
     pub(super) conn: &'a Connection,
 }
 
-const TOPIC: &str = "SELECT id, title, named_by_user, summary, pinned, archived, last_active_at FROM topic";
-const CONVERSATION: &str = "SELECT id, topic_id, started_at, ended_at, \
+pub(super) const TOPIC: &str = "SELECT id, title, named_by_user, summary, pinned, archived, last_active_at FROM topic";
+pub(super) const CONVERSATION: &str = "SELECT id, topic_id, started_at, ended_at, \
     (SELECT at FROM message WHERE conversation_id = conversation.id ORDER BY seq DESC LIMIT 1) AS last_at, \
     summary, receiver, processed, revision FROM conversation";
 
@@ -168,7 +168,7 @@ fn json(r: &Row, column: &str) -> rusqlite::Result<Option<Value>> {
     serde_json::from_str(&text).map(Some).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, Type::Text, e.into()))
 }
 
-fn conversation(r: &Row) -> rusqlite::Result<Conversation> {
+pub(super) fn conversation(r: &Row) -> rusqlite::Result<Conversation> {
     Ok(Conversation {
         id: r.get("id")?,
         topic: r.get("topic_id")?,
@@ -182,7 +182,7 @@ fn conversation(r: &Row) -> rusqlite::Result<Conversation> {
     })
 }
 
-fn topic(r: &Row) -> rusqlite::Result<Topic> {
+pub(super) fn topic(r: &Row) -> rusqlite::Result<Topic> {
     Ok(Topic {
         id: r.get("id")?,
         title: r.get("title")?,
