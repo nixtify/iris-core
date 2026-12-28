@@ -2,17 +2,19 @@
 //! call, whose schema says what it has to say, and gets no other tool: it can neither do nor remember anything.
 
 use crate::model::{level, ModelRef, Thinking};
-use crate::provider::{complete, Message, Options};
+use crate::provider::{complete, Options};
 use crate::router::Difficulty;
 use crate::shorten::shorten;
 use crate::stored::Said;
 use crate::tokens::estimate;
 use crate::veil::{self, Privacy, Veil};
 use crate::{Error, Result, Transport};
+use iris_cloud::{HttpRequest, HttpResponse};
 use iris_core::tool::{Risk, Tool};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::OnceLock;
 
 /// All messages of the conversation together, in estimated tokens. What does not fit is left out in the middle: what it is
@@ -98,9 +100,47 @@ pub struct Ask<'a> {
     pub privacy: Option<&'a Privacy>,
 }
 
-/// Asks the model once about a conversation. [`Error::Protocol`] and [`Error::Limit`] mean that it answered and nothing can
-/// be made of it ([`is_unusable`]); every other error, that it did not answer.
-pub fn digest(transport: &dyn Transport, ask: &Ask, said: &[Said], belongs: &Belongs) -> Result<Digest> {
+/// Why nothing was made of a conversation.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Unmade {
+    /// The model answered and nothing can be made of it.
+    Unusable,
+    /// The provider turned this very request down, such as for what stands in it. Another conversation may get through.
+    Refused,
+    /// There was no answer of the model: no network, no credit, no key, or the server failed.
+    Unanswered(Error),
+}
+
+/// What the status of a response and the error made of it say.
+fn unmade(status: u16, error: Error) -> Unmade {
+    match status {
+        400 | 413 | 422 => Unmade::Refused,
+        200..=299 if matches!(error, Error::Protocol | Error::Limit) => Unmade::Unusable,
+        _ => Unmade::Unanswered(error),
+    }
+}
+
+/// Keeps the status of the last response; 0 while there was none.
+struct Watch<'a> {
+    inner: &'a dyn Transport,
+    status: AtomicU16,
+}
+
+impl Transport for Watch<'_> {
+    fn execute(&self, request: HttpRequest) -> iris_cloud::Result<HttpResponse> {
+        let response = self.inner.execute(request)?;
+        self.status.store(response.status, Ordering::Relaxed);
+        Ok(response)
+    }
+}
+
+/// Asks the model once about a conversation.
+pub fn digest(transport: &dyn Transport, ask: &Ask, said: &[Said], belongs: &Belongs) -> std::result::Result<Digest, Unmade> {
+    let watch = Watch { inner: transport, status: AtomicU16::new(0) };
+    asked(&watch, ask, said, belongs).map_err(|error| unmade(watch.status.load(Ordering::Relaxed), error))
+}
+
+fn asked(transport: &Watch, ask: &Ask, said: &[Said], belongs: &Belongs) -> Result<Digest> {
     let words = words(ask.lang);
     let mut veil = ask.privacy.map(|p| Veil::new(p, ask.lang));
     let mut system = words.task.clone();
@@ -112,25 +152,19 @@ pub fn digest(transport: &dyn Transport, ask: &Ask, said: &[Said], belongs: &Bel
     if let Some(veil) = &veil {
         system = format!("{system}\n{}", veil.rule());
     }
-    let messages = [Message::System { content: system }, Message::User { content: read(said, belongs).to_string() }];
     let tools = [tool(words, belongs)];
     let options = Options {
         deny_data_collection: ask.deny_data_collection,
         reasoning: level(ask.model, &Thinking::Auto, Difficulty::Easy).reasoning,
         ..Options::default()
     };
-    let reply = veil::around(veil.as_mut(), &messages, None, |messages, _| complete(transport, &ask.model.provider, &ask.model.model, messages, &tools, &options))?;
+    let reply = veil::around_data(veil.as_mut(), system, read(said, belongs), |messages| complete(transport, &ask.model.provider, &ask.model.model, messages, &tools, &options))?;
     let call = reply.tool_calls.iter().find(|call| call.function.name == NAME).ok_or(Error::Protocol)?;
     // a name nobody can put back must not stay in a title for good
     if veil.as_ref().is_some_and(|v| v.unresolved(&call.function.arguments)) {
         return Err(Error::Protocol);
     }
     answered(&call.function.arguments, belongs).ok_or(Error::Protocol)
-}
-
-/// Whether the model answered and nothing can be made of it.
-pub fn is_unusable(error: Error) -> bool {
-    matches!(error, Error::Protocol | Error::Limit)
 }
 
 /// What the model reads: data as JSON, so nothing that was said looks like a part of the task.

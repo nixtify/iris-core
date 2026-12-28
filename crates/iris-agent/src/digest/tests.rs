@@ -30,7 +30,7 @@ fn arguments(topic: usize) -> Value {
 const SAID: [Said; 3] = [Said::Person("Erklär mir Brüche"), Said::Model { text: "Ein Teil vom Ganzen.", informed: Some(false) }, Said::Phone { action: Some("timer.set") }];
 const TOPICS: [About; 2] = [About { title: Some("Garten"), summary: Some("Tomaten") }, About { title: None, summary: None }];
 
-fn run(reply: (u16, Value), said: &[Said], belongs: &Belongs, privacy: Option<&Privacy>) -> (Result<Digest>, Value) {
+fn run(reply: (u16, Value), said: &[Said], belongs: &Belongs, privacy: Option<&Privacy>) -> (std::result::Result<Digest, Unmade>, Value) {
     let script = Script { reply, sent: Mutex::default() };
     let model = ModelRef { provider: Provider::Venice, model: "some-model".into(), thinks: true, levels: vec!["low".into()] };
     let made = digest(&script, &Ask { model: &model, lang: "de", deny_data_collection: false, privacy }, said, belongs);
@@ -94,9 +94,18 @@ fn an_answer_that_says_too_little_cannot_be_used() {
         let made = run((200, reply.clone()), &SAID, &Belongs::Choose(&TOPICS), None).0;
         assert!(made.is_err_and(is_unusable), "{reply}");
     }
-    for (status, unusable) in [(401, false), (402, false), (429, false), (503, false), (408, false), (413, true)] {
-        assert_eq!(run((status, json!({})), &SAID, &Belongs::Untold, None).0.is_err_and(is_unusable), unusable, "{status}");
+    // only an answer of the model counts against a conversation; a server that fails says nothing about it
+    for status in [401, 402, 404, 408, 429, 500, 503, 520] {
+        let made = run((status, json!({})), &SAID, &Belongs::Untold, None).0;
+        assert!(matches!(made, Err(Unmade::Unanswered(_))), "{status}: {made:?}");
     }
+    for status in [400, 413, 422] {
+        assert_eq!(run((status, json!({})), &SAID, &Belongs::Untold, None).0, Err(Unmade::Refused), "{status}");
+    }
+}
+
+fn is_unusable(unmade: Unmade) -> bool {
+    unmade == Unmade::Unusable
 }
 
 #[test]
@@ -133,6 +142,19 @@ fn names_are_hidden_from_the_model_and_put_back() {
     assert_eq!((made.summary.as_str(), made.topic.unwrap().summary.as_str()), ("Alex Beispiel kommt.", "In Musterstadt."));
     let made_up = json!({"summary": "[Kontakt 7] kommt.", "topic": 1, "title": "Besuch", "topic_summary": "Bald."});
     assert!(run((200, filed(&made_up)), &said, &Belongs::Choose(&topics), Some(&privacy)).0.is_err_and(is_unusable));
+}
+
+/// Written as text, a line break is `\n`, and its `n` would stand against the name after it.
+#[test]
+fn a_name_at_the_start_of_a_line_is_hidden_too() {
+    let privacy = Privacy { contacts: vec!["Alex Beispiel".into()], places: vec!["Musterdorf".into()] };
+    let said = [Said::Person("Wer kommt?\nAlex Beispiel\nMusterdorf"), Said::Model { text: "Liste:\n- ok\nAlex", informed: Some(false) }];
+    let topics = [About { title: Some("Gäste"), summary: Some("Kommt:\nMusterdorf") }];
+    let answer = json!({"summary": "ok", "topic": 1, "title": "Gäste", "topic_summary": "ok"});
+    let (made, sent) = run((200, filed(&answer)), &said, &Belongs::Choose(&topics), Some(&privacy));
+    made.unwrap();
+    let sent = sent.to_string();
+    assert!(!sent.contains("Alex") && !sent.contains("Musterdorf"), "{sent}");
 }
 
 /// What the request costs beyond the conversation. Raise the numbers only on purpose, and say so in the PR.

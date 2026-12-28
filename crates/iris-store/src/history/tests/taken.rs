@@ -14,6 +14,12 @@ fn topic(f: &Fixture, receiver: &str, texts: &[&str]) -> String {
     topic
 }
 
+/// The model takes `topic` up, asked about it in the conversation that goes on.
+fn asked(w: &mut Writer, topic: &str) -> Result<TakenUp> {
+    let conversation = w.running()?.map(|c| c.id).unwrap_or_default();
+    w.take_up_asked(&conversation, topic, "venice")
+}
+
 fn taken(f: &Fixture) -> Option<(String, By)> {
     f.read(|r| r.taken_up()).unwrap().map(|t| (t.topic.id, t.by))
 }
@@ -40,7 +46,7 @@ fn the_person_goes_on_in_a_new_conversation_and_can_go_back() {
     let f = fixture();
     let exam = topic(&f, "venice", &["Mathe"]);
     let weather = next(&f, VENICE, "Wetter");
-    let up = f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    let up = f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     assert_eq!((up.topic.id.as_str(), up.by), (exam.as_str(), By::Person));
     assert_eq!((running(&f).id, running(&f).topic), (up.conversation.clone(), Some(exam.clone())));
     let before = f.conversation(&weather);
@@ -51,7 +57,7 @@ fn the_person_goes_on_in_a_new_conversation_and_can_go_back() {
     missing(f.read(|r| r.conversation(&up.conversation)), Table::Conversation);
     assert_eq!(next(&f, VENICE, "Und morgen?"), weather);
     // and after something was said: it stays, without the topic
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     let said = next(&f, VENICE, "Bruchrechnen");
     assert_eq!(f.conversation(&said).topic, Some(exam.clone()));
     f.write(|w| w.take_back()).unwrap();
@@ -66,9 +72,9 @@ fn the_model_takes_the_conversation_along() {
     let f = fixture();
     let (exam, garden) = (topic(&f, "venice", &["Mathe"]), topic(&f, "venice", &["Tomaten"]));
     let id = next(&f, VENICE, "Was war mit der Klausur?");
-    let first = f.write(|w| w.take_up(&exam, By::Model, VENICE)).unwrap();
+    let first = f.write(|w| asked(w, &exam)).unwrap();
     assert_eq!((first.conversation.as_str(), taken(&f)), (id.as_str(), Some((exam.clone(), By::Model))));
-    let second = f.write(|w| w.take_up(&garden, By::Model, VENICE)).unwrap();
+    let second = f.write(|w| asked(w, &garden)).unwrap();
     assert_ne!(first.id, second.id);
     assert_eq!(running(&f).topic, Some(garden.clone()));
     f.write(|w| w.take_back()).unwrap();
@@ -86,8 +92,7 @@ fn the_model_cannot_take_up_what_its_provider_does_not_know() {
     f.concluded("Milch", &device);
     let id = next(&f, VENICE, "Hallo");
     for topic in [other.as_str(), &mixed, &device, "weg"] {
-        missing(f.write(|w| w.take_up(topic, By::Model, VENICE)), Table::Topic);
-        missing(f.write(|w| w.take_up(topic, By::Model, None)), Table::Topic);
+        missing(f.write(|w| asked(w, topic)), Table::Topic);
     }
     assert_eq!((running(&f).id, running(&f).topic, taken(&f)), (id, None, None));
 }
@@ -100,7 +105,7 @@ fn the_model_gets_to_know_the_summaries_and_the_last_messages() {
     let device = f.begin();
     f.say(&device, "Nur für mich");
     f.write(|w| w.file(&device, Some(&exam))).unwrap();
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     let known = recall(&f, "venice").unwrap();
     let about = format!("Thema: {exam}");
     assert_eq!(known.topic.summary.as_deref(), Some(about.as_str()));
@@ -115,7 +120,7 @@ fn the_model_gets_to_know_the_summaries_and_the_last_messages() {
     // only the last messages, and only what the chat shows
     let long = f.write(|w| {
         w.begin()?;
-        let id = w.take_up(&exam, By::Person, VENICE)?.conversation;
+        let id = w.take_up(&exam, VENICE)?.conversation;
         w.send_to(&id, "venice")?;
         for n in 0..10 {
             let asked = w.add(&id, &Content::person(n.to_string()))?.place;
@@ -123,7 +128,7 @@ fn the_model_gets_to_know_the_summaries_and_the_last_messages() {
             w.add(&id, &Content { answers: Some(asked), ..Content::model(format!("Zu {n}"), false) })?;
         }
         w.end()?;
-        w.take_up(&exam, By::Person, VENICE)?;
+        w.take_up(&exam, VENICE)?;
         Ok(id)
     });
     let known = recall(&f, "venice").unwrap();
@@ -161,7 +166,7 @@ fn a_summary_repeats_others_as_soon_as_one_answer_under_it_did() {
 fn what_another_provider_knows_goes_only_to_the_one_the_person_agreed_to() {
     let f = fixture();
     let exam = topic(&f, "openrouter", &["Mathe"]);
-    let up = f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    let up = f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     assert_eq!(recall(&f, "venice").unwrap().messages.len(), 2);
     assert_eq!(recall(&f, "custom"), None);
     // they change the provider before they say something: another conversation, without the topic
@@ -169,10 +174,10 @@ fn what_another_provider_knows_goes_only_to_the_one_the_person_agreed_to() {
     assert_ne!(id, up.conversation);
     assert_eq!((taken(&f), f.conversation(&id).topic), (None, None));
     // nobody was asked
-    f.write(|w| w.take_up(&exam, By::Person, None)).unwrap();
+    f.write(|w| w.take_up(&exam, None)).unwrap();
     assert_eq!(recall(&f, "venice"), None);
     // what the phone does alone tells nobody anything
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     let id = next(&f, None, "Timer");
     assert_eq!((next(&f, VENICE, "Weiter"), taken(&f).is_some()), (id, true));
 }
@@ -181,7 +186,7 @@ fn what_another_provider_knows_goes_only_to_the_one_the_person_agreed_to() {
 fn a_topic_is_taken_up_until_the_conversation_ends() {
     let f = fixture();
     let exam = topic(&f, "venice", &["Mathe"]);
-    let up = || f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap().conversation;
+    let up = || f.write(|w| w.take_up(&exam, VENICE)).unwrap().conversation;
     // a pause, as it is noticed when the app is opened
     up();
     next(&f, VENICE, "eins");
@@ -210,7 +215,7 @@ fn a_topic_is_taken_up_until_the_conversation_ends() {
 fn moving_the_conversation_by_hand_lets_go_of_the_topic() {
     let f = fixture();
     let (exam, garden) = (topic(&f, "venice", &["Mathe"]), topic(&f, "venice", &["Tomaten"]));
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     let id = next(&f, VENICE, "Dünger");
     f.write(|w| w.file(&id, Some(&garden))).unwrap();
     assert_eq!((taken(&f), running(&f).topic, recall(&f, "venice")), (None, Some(garden), None));
@@ -221,13 +226,13 @@ fn a_second_topic_before_anything_was_said_goes_back_to_the_same_conversation() 
     let f = fixture();
     let (exam, garden) = (topic(&f, "venice", &["Mathe"]), topic(&f, "venice", &["Tomaten"]));
     let weather = next(&f, VENICE, "Wetter");
-    let first = f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
-    let second = f.write(|w| w.take_up(&garden, By::Person, VENICE)).unwrap();
+    let first = f.write(|w| w.take_up(&exam, VENICE)).unwrap();
+    let second = f.write(|w| w.take_up(&garden, VENICE)).unwrap();
     assert_eq!(first.conversation, second.conversation);
     f.write(|w| w.take_back()).unwrap();
     assert_eq!((running(&f).id, running(&f).topic), (weather.clone(), None));
     // where it came from is deleted meanwhile
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     f.write(|w| w.forget_conversation(&weather)).unwrap();
     f.write(|w| w.take_back()).unwrap();
     assert_eq!(running(&f).topic, None);
@@ -239,7 +244,7 @@ fn going_back_outdates_the_run_that_had_begun() {
     let f = fixture();
     let exam = topic(&f, "venice", &["Mathe"]);
     let weather = next(&f, VENICE, "Wetter");
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     let seen = f.conversation(&weather);
     f.write(|w| w.take_back()).unwrap();
     let late = f.write(|w| w.conclude(&seen, &Digest { summary: "Kurz", topic: None }));
@@ -250,14 +255,13 @@ fn going_back_outdates_the_run_that_had_begun() {
 fn a_topic_that_is_taken_up_is_not_taken_up_again() {
     let f = fixture();
     let exam = topic(&f, "venice", &["Mathe"]);
-    let first = f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    let first = f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     next(&f, VENICE, "Brüche");
-    for by in [By::Person, By::Model] {
-        assert_eq!(f.write(|w| w.take_up(&exam, by, VENICE)).unwrap().id, first.id);
-    }
+    assert_eq!(f.write(|w| w.take_up(&exam, VENICE)).unwrap().id, first.id);
+    assert_eq!(f.write(|w| asked(w, &exam)).unwrap().id, first.id);
     // after the pause it is another time
     f.pass(PAUSE_MS + 1);
-    assert_ne!(f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap().conversation, first.conversation);
+    assert_ne!(f.write(|w| w.take_up(&exam, VENICE)).unwrap().conversation, first.conversation);
 }
 
 /// The person agreed to pass on what was said until then. What is moved there afterwards nobody was asked about.
@@ -266,7 +270,7 @@ fn what_another_provider_knows_is_not_passed_on_because_it_was_moved_there_later
     let f = fixture();
     let exam = topic(&f, "venice", &["Mathe"]);
     let other = f.talked("openrouter", "Kreta");
-    f.write(|w| w.take_up(&exam, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
     assert!(recall(&f, "venice").is_some());
     f.write(|w| w.file(&other, Some(&exam))).unwrap();
     assert_eq!(recall(&f, "venice"), None);
@@ -275,7 +279,58 @@ fn what_another_provider_knows_is_not_passed_on_because_it_was_moved_there_later
     // a topic nobody was told about yet: only its title goes along, also before the first word is sent
     let device = f.concluded("Milch", &f.new_topic());
     let shopping = f.conversation(&device).topic.unwrap();
-    f.write(|w| w.take_up(&shopping, By::Person, VENICE)).unwrap();
+    f.write(|w| w.take_up(&shopping, VENICE)).unwrap();
     let known = recall(&f, "venice").unwrap();
     assert_eq!((known.topic.id, known.last, known.messages), (shopping, None, vec![]));
+}
+
+/// The answer of the model can come when the person has gone on elsewhere. Its take-up must not move that conversation.
+#[test]
+fn the_model_takes_a_topic_up_only_in_the_conversation_of_its_request() {
+    let f = fixture();
+    let exam = topic(&f, "venice", &["Mathe"]);
+    let asked_in = next(&f, VENICE, "Und Mathe?");
+    f.write(|w| w.begin()).unwrap();
+    let other = next(&f, VENICE, "Wetter");
+    let late = f.write(|w| w.take_up_asked(&asked_in, &exam, "venice"));
+    assert!(matches!(late, Err(Error::Changed(_))), "{late:?}");
+    let other_provider = f.write(|w| {
+        w.send_to(&other, "openrouter")?;
+        w.take_up_asked(&other, &exam, "venice")
+    });
+    assert!(matches!(other_provider, Err(Error::OtherReceiver(_))), "{other_provider:?}");
+    assert_eq!((f.conversation(&other).topic, taken(&f)), (None, None));
+}
+
+#[test]
+fn a_request_that_failed_is_not_the_last_conversation() {
+    let f = fixture();
+    let exam = topic(&f, "venice", &["Brüche"]);
+    let failed = f.write(|w| {
+        let id = w.go_on(VENICE)?.id;
+        w.send_to(&id, "venice")?;
+        w.add(&id, &Content::person("Und Prozente?"))?;
+        w.file(&id, Some(&exam))?;
+        w.end()?;
+        Ok(id)
+    });
+    f.pass(1);
+    f.write(|w| w.take_up(&exam, VENICE)).unwrap();
+    let known = recall(&f, "venice").unwrap();
+    assert_ne!(known.last.map(|c| c.id), failed.ok());
+    assert_eq!(known.messages.len(), 2);
+}
+
+/// Something of another provider came into the topic. Asked again and agreed, the person gets what they agreed to.
+#[test]
+fn agreeing_again_brings_the_topic_back() {
+    let f = fixture();
+    let exam = topic(&f, "venice", &["Mathe"]);
+    let other = f.talked("openrouter", "Kreta");
+    let up = f.write(|w| w.take_up(&exam, VENICE)).unwrap();
+    f.write(|w| w.file(&other, Some(&exam))).unwrap();
+    assert_eq!(recall(&f, "venice"), None, "nobody was asked about this");
+    let again = f.write(|w| w.take_up(&exam, VENICE)).unwrap();
+    assert_eq!((again.id, again.conversation), (up.id, up.conversation));
+    assert!(recall(&f, "venice").is_some());
 }

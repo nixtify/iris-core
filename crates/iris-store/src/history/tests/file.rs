@@ -173,7 +173,7 @@ fn a_file_of_version_2_keeps_its_conversations() {
     let texts = history.read(|r| r.page(Scope::Everything, true, None, 9)).unwrap().messages.into_iter().map(|m| m.content.text);
     assert!(texts.eq(["Brüche üben", "Hallo"]));
     assert_eq!(history.read(|r| r.taken_up()).unwrap(), None);
-    let taken = history.write(|w| w.take_up("t", By::Model, Some("venice"))).unwrap();
+    let taken = history.write(|w| w.take_up_asked("d", "t", "venice")).unwrap();
     assert_eq!((taken.conversation.as_str(), taken.topic.title.as_deref()), ("d", Some("Matheklausur")));
     history.write(|w| w.take_back()).unwrap();
     assert_eq!(history.read(|r| r.conversation("d")).unwrap().topic, None);

@@ -255,7 +255,124 @@ fn a_line_that_stays_on_the_phone_is_in_no_run() {
         Ok(made(None, "Matheklausur"))
     }), 1);
     let topic = f.conversation(&id).topic.unwrap();
-    f.write(|w| w.take_up(&topic, By::Person, Some("venice"))).unwrap();
+    f.write(|w| w.take_up(&topic, Some("venice"))).unwrap();
     let known = f.read(|r| r.recall("venice")).unwrap().unwrap();
     assert_eq!(known.messages.len(), 2);
 }
+
+/// A late answer makes a conversation due again. Its second run has the topic already, and what it read the first time
+/// is still in the summaries.
+#[test]
+fn a_second_run_keeps_the_mark_for_words_of_others() {
+    let f = fixture();
+    let first = f.talked("venice", "Kreta");
+    run(&f, |_| Ok(made(None, "Reise")));
+    let topic = f.conversation(&first).topic.unwrap();
+    f.write(|w| w.add(&first, &Content { informed: Some(true), ..Content::model("Alex schreibt: komm", true) })).unwrap();
+    run(&f, |_| Ok(made(None, "Reise")));
+    let second = f.talked("venice", "Fähre");
+    run(&f, |_| Ok(made(Some(&topic), "Reise")));
+    let read_others = |id: &str| f.raw().query_row("SELECT read_others FROM conversation WHERE id = ?1", [id], |r| r.get::<_, bool>(0)).unwrap();
+    assert!(read_others(&second));
+    f.write(|w| w.add(&second, &Content::model("spät", false))).unwrap();
+    run(&f, |_| Ok(made(Some(&topic), "Reise")));
+    assert!(read_others(&second), "the second run does not take the mark away");
+}
+
+/// Two runs that both read the topic before either wrote.
+#[test]
+fn a_run_does_not_overwrite_what_another_added_meanwhile() {
+    let f = fixture();
+    let first = f.talked("venice", "Mathe");
+    run(&f, |_| Ok(made(None, "Klausur")));
+    let topic = f.conversation(&first).topic.unwrap();
+    let (one, two) = (f.talked("venice", "Brüche"), f.talked("venice", "Prozente"));
+    for id in [&one, &two] {
+        f.write(|w| w.file(id, Some(&topic))).unwrap();
+    }
+    f.write(|w| w.conclude(&w.conversation(&first)?, &Digest { summary: "Kurz", topic: None })).unwrap();
+    let mut read = Vec::new();
+    assert_eq!(f.conclude_due("venice", 1, |case| {
+        let Place::Fixed { topic: seen, .. } = &case.place else { panic!("{case:?}") };
+        read.push(seen.summary.clone());
+        if read.len() == 1 {
+            // another run is faster
+            f.write(|w| w.conclude(&w.conversation(&two)?, &Digest { summary: "Kurz", topic: Some(TopicDigest { id: &topic, title: "Klausur", summary: "Auch Prozente" }) })).unwrap();
+        }
+        Ok(made(None, "Klausur"))
+    }).unwrap(), 1);
+    assert_eq!(read.last().unwrap().as_deref(), Some("Auch Prozente"), "read again: {read:?}");
+    assert_eq!((read.len(), processed(&f, &one)), (2, Processed::Done));
+}
+
+#[test]
+fn a_refused_request_counts_only_when_another_one_gets_through() {
+    let f = fixture();
+    let (bad, good) = (f.talked("venice", "Mathe"), f.talked("venice", "Kreta"));
+    let attempts = |id: &str| f.raw().query_row("SELECT attempts FROM conversation WHERE id = ?1", [id], |r| r.get::<_, i64>(0)).unwrap();
+    // the provider turns everything down
+    assert_eq!(run(&f, |_| Err(Fault::Refused)), 0);
+    assert_eq!((attempts(&bad), attempts(&good)), (0, 0));
+    // one refused conversation neither stops the others nor takes their place
+    assert_eq!(f.conclude_due("venice", 1, |case| if case.conversation.id == bad { Err(Fault::Refused) } else { Ok(made(None, "Reise")) }).unwrap(), 1);
+    assert_eq!((attempts(&bad), processed(&f, &good)), (1, Processed::Done));
+}
+
+#[test]
+fn a_run_reads_a_long_conversation_from_its_beginning() {
+    let f = fixture();
+    let id = f.write(|w| {
+        let id = w.begin()?.id;
+        w.send_to(&id, "venice")?;
+        for n in 0..150 {
+            let asked = w.add(&id, &Content::person(format!("{n}?")))?.place;
+            w.add(&id, &Content { answers: Some(asked), ..Content::model(format!("{n}."), false) })?;
+        }
+        w.end()?;
+        Ok(id)
+    })
+    .unwrap();
+    run(&f, |case| {
+        assert_eq!((case.messages.len(), case.messages[0].content.text.as_str()), (300, "0?"));
+        Ok(made(None, "Lang"))
+    });
+    assert_eq!(processed(&f, &id), Processed::Done);
+}
+
+#[test]
+fn a_conversation_the_person_took_out_of_a_topic_stays_out() {
+    let f = fixture();
+    let first = f.talked("venice", "Mathe");
+    run(&f, |_| Ok(made(None, "Klausur")));
+    let topic = f.conversation(&first).topic.unwrap();
+    f.write(|w| w.rename_topic(&topic, "Klausur")).unwrap();
+    let second = f.talked("venice", "Brüche");
+    f.write(|w| w.file(&second, Some(&topic))).unwrap();
+    f.write(|w| w.file(&second, None)).unwrap();
+    assert_eq!(f.conclude_due("venice", 3, |case| {
+        if case.conversation.id == second {
+            assert_eq!(case.place, Place::Untold);
+        }
+        Ok(made(Some(&topic), "Klausur"))
+    }).unwrap(), 1);
+    assert_eq!(f.conversation(&second).topic, None);
+    // until the person files it again
+    f.write(|w| w.file(&second, Some(&topic))).unwrap();
+    assert_eq!(f.conversation(&second).topic, Some(topic));
+}
+
+/// The summary of a topic is made anew by the run after one of its conversations, which has to be one that can have a run.
+#[test]
+fn after_deleting_a_conversation_that_can_have_a_run_is_due_again() {
+    let f = fixture();
+    let (first, second) = (f.talked("venice", "Mathe"), f.talked("venice", "Brüche"));
+    run(&f, |case| Ok(made(None, &case.messages[0].content.text)));
+    let topic = f.conversation(&first).topic.unwrap();
+    f.write(|w| w.file(&second, Some(&topic))).unwrap();
+    let device = f.concluded("Nur hier", &topic);
+    f.write(|w| w.conclude(&w.conversation(&second)?, &Digest { summary: "Kurz", topic: None })).unwrap();
+    f.write(|w| w.forget_conversation(&second)).unwrap();
+    assert_eq!(f.topic(&topic).summary, None);
+    assert_eq!((processed(&f, &first), processed(&f, &device)), (Processed::Open, Processed::Done));
+}
+

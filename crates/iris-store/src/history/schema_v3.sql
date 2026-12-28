@@ -8,6 +8,10 @@ ALTER TABLE conversation ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0
 ALTER TABLE conversation ADD COLUMN read_others INTEGER NOT NULL DEFAULT 0
     CONSTRAINT conversation_read_others CHECK (read_others IN (0, 1));
 
+-- The person took the conversation out of a topic. A run then files it nowhere: it would undo that.
+ALTER TABLE conversation ADD COLUMN unfiled INTEGER NOT NULL DEFAULT 0
+    CONSTRAINT conversation_unfiled CHECK (unfiled IN (0, 1));
+
 -- That the conversation that goes on has taken up a topic, so the model gets to know what was said about it. The row goes
 -- when the conversation ends, so there is at most one. `id` is new each time. `topic_before` and `conversation_before` are
 -- where to go back to: the topic it belonged to, and the conversation that ended for it. `receiver` is the provider the

@@ -80,12 +80,18 @@ impl Reader<'_> {
         if !may {
             return Ok(None);
         }
-        let earlier = self.conversations(Some(&taken.topic.id))?.into_iter().filter(|c| c.id != taken.conversation && c.receiver.is_some());
-        let last = earlier.max_by_key(|c| c.last_at);
-        let messages = match &last {
-            Some(last) => self.told(&last.id, i64::MAX, MAX_RECALLED)?,
-            None => Vec::new(),
-        };
+        let mut earlier = self.conversations(Some(&taken.topic.id))?;
+        earlier.retain(|c| c.id != taken.conversation && c.receiver.is_some());
+        earlier.sort_by_key(|c| std::cmp::Reverse(c.last_at));
+        // one of which nothing may be read, such as a request that failed, is not the last one
+        let (mut last, mut messages) = (None, Vec::new());
+        for conversation in earlier {
+            messages = self.told(&conversation.id, i64::MAX, MAX_RECALLED)?;
+            if !messages.is_empty() {
+                last = Some(conversation);
+                break;
+            }
+        }
         let informed = self.informed(&taken.topic.id)?;
         Ok(Some(Recall { topic: taken.topic, last, messages, informed }))
     }
@@ -101,34 +107,65 @@ impl Reader<'_> {
 }
 
 impl Writer<'_> {
-    /// Takes a topic up for `receiver`. What is said next belongs to it.
+    /// The person takes a topic up for `receiver`, after they agreed to what [`Reader::receivers`] says. What was said
+    /// until now stays where it is, and a new conversation begins. What is said next belongs to the topic.
     ///
-    /// When the person does it, what was said until now stays where it is, and a new conversation begins. When the model
-    /// does it, the person has just asked about the topic, so the conversation moves there with that question. To the model a
-    /// topic that another provider knows does not exist ([`Reader::may_know`]).
-    ///
-    /// Nothing changes when the topic is taken up already, as when two windows do it at once.
-    pub fn take_up(&mut self, topic: &str, by: By, receiver: Option<&str>) -> Result<TakenUp> {
+    /// Nothing is begun anew when the topic is taken up already, as when two windows do it at once; only what they have
+    /// agreed to is noted again.
+    pub fn take_up(&mut self, topic: &str, receiver: Option<&str>) -> Result<TakenUp> {
         let told = self.receivers(topic)?;
-        if by == By::Model && !receiver.is_some_and(|r| told == [r]) {
-            return Err(Error::not_found(Table::Topic, topic));
-        }
         let running = self.running()?.filter(|c| self.goes_on(c));
-        let taken = self.taken_up()?;
-        if let Some(same) = taken.clone().filter(|t| running.is_some() && t.topic.id == topic && t.receiver.as_deref() == receiver) {
-            return Ok(same);
+        if let Some(same) = self.same(running.as_ref(), topic, receiver)? {
+            let sql = "UPDATE taken_up SET told = ?1, taken_by = 'person'";
+            self.conn.execute(sql, [serde_json::json!(told).to_string()])?;
+            return Ok(TakenUp { by: By::Person, told, ..same });
         }
+        let taken = self.taken_up()?;
         let (conversation, topic_before, conversation_before) = match running {
             // nothing was said in it, so whatever was before it is still what was before
             Some(empty) if empty.last_at.is_none() => {
                 let (topic_before, before) = taken.map_or((empty.topic, None), |t| (t.topic_before, t.conversation_before));
                 (empty.id, topic_before, before)
             }
-            Some(running) if by == By::Person => (self.begin()?.id, None, Some(running.id)),
-            Some(running) => (running.id, running.topic, None),
+            Some(running) => (self.begin()?.id, None, Some(running.id)),
             None => (self.begin()?.id, None, None),
         };
-        self.file(&conversation, Some(topic))?;
+        self.note_taken(topic, By::Person, receiver, &told, conversation, topic_before, conversation_before)
+    }
+
+    /// The model takes a topic up, because the person has just asked about it in the conversation `asked_in`, which moves
+    /// there with that question. To the model a topic that another provider knows does not exist ([`Reader::may_know`]).
+    /// [`Error::Changed`] when that conversation does not go on any more, and [`Error::OtherReceiver`] when it is another
+    /// provider's.
+    pub fn take_up_asked(&mut self, asked_in: &str, topic: &str, receiver: &str) -> Result<TakenUp> {
+        let told = self.receivers(topic)?;
+        if told != [receiver] {
+            return Err(Error::not_found(Table::Topic, topic));
+        }
+        let Some(running) = self.running()?.filter(|c| c.id == asked_in) else { return Err(Error::Changed(asked_in.into())) };
+        if running.receiver.as_deref().is_some_and(|r| r != receiver) {
+            return Err(Error::OtherReceiver(running.id));
+        }
+        if let Some(same) = self.same(Some(&running), topic, Some(receiver))? {
+            return Ok(same);
+        }
+        let taken = self.taken_up()?;
+        let (topic_before, conversation_before) = match taken {
+            Some(taken) if running.last_at.is_none() => (taken.topic_before, taken.conversation_before),
+            _ => (running.topic, None),
+        };
+        self.note_taken(topic, By::Model, Some(receiver), &told, running.id, topic_before, conversation_before)
+    }
+
+    /// What is taken up already, when it is this topic for this provider in the conversation that goes on.
+    fn same(&self, running: Option<&Conversation>, topic: &str, receiver: Option<&str>) -> Result<Option<TakenUp>> {
+        Ok(self.taken_up()?.filter(|t| running.is_some_and(|c| c.id == t.conversation) && t.topic.id == topic && t.receiver.as_deref() == receiver))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn note_taken(&mut self, topic: &str, by: By, receiver: Option<&str>, told: &[String], conversation: String, topic_before: Option<String>, conversation_before: Option<String>) -> Result<TakenUp> {
+        self.move_to(&conversation, Some(topic))?;
+        self.conn.execute("UPDATE conversation SET unfiled = 0 WHERE id = ?1", [&conversation])?;
         self.let_go()?;
         // filing it may have removed the topic it was in, when nobody had named that
         let topic_before = topic_before.filter(|before| self.topic(before).is_ok());
@@ -160,7 +197,7 @@ impl Writer<'_> {
                 self.drop_empty(&conversation)?;
                 self.go_back_to(before)
             }
-            _ => self.file(&conversation.id, taken.topic_before.as_deref()),
+            _ => self.move_to(&conversation.id, taken.topic_before.as_deref()),
         }
     }
 

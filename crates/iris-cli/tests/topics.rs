@@ -1,11 +1,11 @@
 //! From a conversation to its topic and back into the next one: the history (`iris-store`) and the requests to the model
 //! (`iris-agent`) together, against a scripted provider. The app does the same behind `iris-ffi`.
 
-use iris_agent::digest::{self, About, Ask, Belongs};
+use iris_agent::digest::{self, About, Ask, Belongs, Unmade};
 use iris_agent::recall::{recalled, Recalled};
 use iris_agent::stored::Said;
 use iris_agent::{HttpRequest, HttpResponse, Message, ModelRef, Provider, Transport};
-use iris_store::history::{By, Case, Content, Fault, Made, MadeTopic, Message as Kept, Place, Processed, Reader, Role, Source, NO_ACTION};
+use iris_store::history::{Case, Content, Fault, Made, MadeTopic, Message as Kept, Place, Processed, Reader, Role, Source, NO_ACTION};
 use iris_store::History;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -61,7 +61,11 @@ fn ask(script: &Script, case: &Case) -> Result<Made, Fault> {
         Place::Fixed { .. } => Belongs::To { topic: known[0], others: &others },
         Place::Untold => Belongs::Untold,
     };
-    let made = digest::digest(script, &ask, &said, &belongs).map_err(|e| if digest::is_unusable(e) { Fault::Unusable } else { Fault::Unanswered })?;
+    let made = digest::digest(script, &ask, &said, &belongs).map_err(|unmade| match unmade {
+        Unmade::Unusable => Fault::Unusable,
+        Unmade::Refused => Fault::Refused,
+        Unmade::Unanswered(_) => Fault::Unanswered,
+    })?;
     let id = |index: usize| match &case.place {
         Place::Open(topics) => topics[index].id.clone(),
         _ => unreachable!("only a choice has an index"),
@@ -118,7 +122,10 @@ fn a_conversation_is_filed_and_taken_up_again() {
     let id = history.write(|w| Ok(w.go_on(Some("venice"))?.id)).unwrap();
     assert_eq!(history.read(context).unwrap(), []);
     let found = history.read(|r| r.find_topics("klausur", "venice", 5)).unwrap();
-    let taken = history.write(|w| w.take_up(&found[0].id, By::Model, Some("venice"))).unwrap();
+    let taken = history.write(|w| {
+        let asked = w.running()?.expect("a conversation goes on").id;
+        w.take_up_asked(&asked, &found[0].id, "venice")
+    }).unwrap();
     assert_eq!(taken.conversation, id);
     let known = history.read(context).unwrap();
     assert!(known[0].0.contains("Übt Brüche. Laut Alex in Raum 12.") && known[0].0.contains("Kurz: Übt"), "{known:?}");
