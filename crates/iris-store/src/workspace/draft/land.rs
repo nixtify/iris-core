@@ -41,7 +41,8 @@ pub(super) fn withdraw(tx: &Connection, id: &str, step: &str, built: &Built, now
     record::add(tx, id, step, built.scope.as_ref(), now.ms)
 }
 
-/// Writes the draft's changes. Returns whether the step has anything to undo now.
+/// Writes the draft's changes. Returns whether "undo" is about this step from now on: it is whenever the draft had
+/// changes, also when the person had made all of them themselves and there is nothing left to take back.
 pub(super) fn commit(tx: &Connection, draft: &Draft, lines: &[Entry], merged: &BTreeSet<String>, now: &Now) -> Result<bool> {
     let conflicts = conflicts(tx, draft, lines, merged, now)?;
     if !conflicts.is_empty() {
@@ -49,10 +50,12 @@ pub(super) fn commit(tx: &Connection, draft: &Draft, lines: &[Entry], merged: &B
         return Err(DraftFault::Conflicts { rows: conflicts.into_iter().take(NAMED).collect(), total }.into());
     }
     record::remove(tx, &draft.id)?;
-    if !lines.is_empty() {
-        step::renew(tx, &draft.step_id, now.ms)?;
+    if lines.is_empty() {
+        return step::end(tx, &draft.step_id, now.ms);
     }
-    step::end(tx, &draft.step_id, now.ms)
+    step::renew(tx, &draft.step_id, now.ms)?;
+    step::keep(tx, &draft.step_id, now.ms)?;
+    Ok(true)
 }
 
 /// Writes `lines` for the step of `draft` and returns what stands in the way, one problem per row. If there is any, the

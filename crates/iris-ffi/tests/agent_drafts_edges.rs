@@ -198,3 +198,21 @@ fn an_item_the_person_wiped_away_themselves_does_not_block_the_yes() {
     let r = yes(&s.core);
     assert_eq!((&r["done"][0]["result"]["ok"], open(&s.core).len(), items(&s.ws)), (&json!(true), 0, Vec::new()), "{r}");
 }
+
+#[test]
+fn undo_after_a_yes_with_nothing_left_leaves_what_came_before() {
+    let s = studio();
+    s.by_hand(|e| {
+        let id = list::create(e, "Einkauf", "", ListSort::default())?;
+        item::create(e, Target::AboveSections(&id), &Content { title: "Milch".into(), ..Content::default() }).map(drop)
+    });
+    s.fake.replies(vec![calls(&[made("Geschenkidee")]), text("Notiert.")]);
+    say(&s.core, "Notier eine Geschenkidee", &[]);
+    s.fake.replies(vec![calls(&[("list_delete_items", json!({"list": "Einkauf"}))]), text("Soll ich?")]);
+    say(&s.core, "Leer die Einkaufsliste", &[]);
+    let (milk, _) = item_id(&s.ws, "Milch");
+    s.by_hand(|e| item::delete(e, &[milk.as_str()], true).map(drop));
+    yes(&s.core);
+    let undone = s.undo();
+    assert_eq!((&undone["changed"], &undone["undone"], s.notes_in("Neu")), (&json!(false), &json!([]), vec!["Geschenkidee".to_string()]), "{undone}");
+}

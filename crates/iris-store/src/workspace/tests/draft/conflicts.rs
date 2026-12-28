@@ -166,12 +166,18 @@ fn what_both_delete_is_no_conflict() {
     let there = |table, id| f.read(|r| r.get(table, id)).unwrap().is_some();
     assert_eq!([there(Table::Task, "Milch"), there(Table::Task, "Dose"), there(Table::Note, "Brüche")], [true, false, false]);
 
-    // with all of it gone the yes has nothing left to do
+    // with all of it gone the yes has nothing left to do, but "undo" is still about it and not about the request before
     let f = filled();
+    let before = f.begin_step(Origin::Agent, None, "").unwrap();
+    f.try_edit(&before, |e| Ok(note(e, "vorher", None).map(drop)?)).unwrap();
+    f.end_step(&before).unwrap();
     let draft = previewed(&f, |e| e.delete(Table::Note, "Idee"));
     f.user(|e| e.delete(Table::Note, "Idee"));
-    assert!(!f.commit_draft(&draft.id, 1).unwrap());
-    assert_no_trace(&f);
+    assert!(f.commit_draft(&draft.id, 1).unwrap());
+    let latest = f.latest_step(Origin::Agent, 0, None).unwrap().unwrap();
+    assert_eq!(latest.id, draft.step_id);
+    assert!(f.undo(&latest.id).unwrap().changes.is_empty());
+    assert!(f.read(|r| r.get(Table::Note, "vorher")).unwrap().is_some());
 }
 
 /// The person has not seen their new text in the preview that deletes the note.

@@ -181,7 +181,8 @@ impl Workspace {
 
     /// Brings what the draft changed into the workspace, all of it or nothing: when something stands in the way, the
     /// error names every row ([`DraftFault::Conflicts`]) and the draft stays. `revision` is the one the person said yes
-    /// to. The step ends with it and is the latest one from then on. Returns whether there is something to undo.
+    /// to. The step ends with it and is the latest one from then on. Returns whether "undo" is about it now; false only for a
+    /// draft that changed nothing and whose step did nothing else.
     pub fn commit_draft(&self, id: &str, revision: i64) -> Result<bool> {
         self.sweep()?;
         // frozen, so what is read here still holds in the transaction

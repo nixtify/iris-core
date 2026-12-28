@@ -65,6 +65,9 @@ A folder the draft made and deleted again, or a title it changed there and back,
    list of their item.
 4. The row in `draft` and its hidden step go in the same transaction, the file after it.
 
+The step of a yes is the latest one from then on, also when the person had made all the changes themselves and nothing was
+left to write: "undo" then finds nothing to take back there and does not reach the request before.
+
 Undo uses the same code for 1 to 3. Two things differ. A commit does not leave a deleted tag out but refuses, because the
 person has said yes to a note that has it. And a row's `modified_at` is the time it was changed in the draft, or that of
 the person's change if that is later.
