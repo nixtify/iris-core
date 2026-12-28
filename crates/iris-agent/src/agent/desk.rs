@@ -238,6 +238,14 @@ impl Desk {
         Ok(())
     }
 
+    /// The user stopped before the tick was carried out: the question is open again.
+    pub(super) fn untick(&self, id: &str) -> Result<(), Refused> {
+        let mut p = self.papers();
+        let at = p.find(id)?;
+        p.open[at].question.confirmed = false;
+        Ok(())
+    }
+
     /// The user dismissed `id`: it is closed at once, unless it was ticked before.
     pub fn close(&self, id: &str) -> Result<Closed, Refused> {
         let mut p = self.papers();

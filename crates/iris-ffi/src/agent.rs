@@ -4,7 +4,7 @@
 use crate::Phone;
 use iris_agent::persona::Character;
 use iris_agent::router::{self, Decision, Fallback, Mode, Route, Settings, Signals};
-use iris_agent::{select, Agent, Begun, Desk, Earlier, Message, Options, Outcome, Privacy, Question, Refused, Spent};
+use iris_agent::{select, Agent, Begun, Desk, Earlier, Inbox, Message, Options, Outcome, Privacy, Question, Refused, Said, Spent};
 use iris_core::{Engine, Reply, StepId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -17,11 +17,14 @@ mod gate;
 mod http;
 mod reads;
 mod run;
+mod running;
 
 use gate::Gate;
 pub(crate) use http::HttpBridge;
 pub use http::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink};
 use run::Run;
+pub use running::Interjection;
+use running::Running;
 
 /// What the app sends with a request (`agent_turn`). Its settings and options refuse a field they do not know: one that
 /// an earlier version had would otherwise seem to count.
@@ -102,6 +105,7 @@ pub(crate) struct AgentSlot {
     pub(crate) http: Mutex<Option<Arc<dyn iris_agent::Transport>>>,
     desk: Arc<Desk>,
     gate: Gate,
+    running: Running,
     /// The turn behind each open confirmation, by its id.
     turns: Mutex<HashMap<String, Turn>>,
 }
@@ -119,18 +123,30 @@ struct Turn {
 impl AgentSlot {
     /// Routes and, if the model is to answer, runs the turn. JSON as documented on `IrisCore::agent_turn`.
     pub(crate) fn turn(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, request: &str) -> String {
+        let request: Option<TurnJson> = serde_json::from_str(request).ok();
+        let turn = self.running.begin(request.as_ref().map_or("", |r| &r.turn));
         let _pass = self.gate.enter();
         // whatever becomes of this request: Iris's last question is not the last thing said any more
         let now = phone.now_ms();
         let begun = self.desk.begin(now);
-        let result = match serde_json::from_str(request) {
-            Ok(r) => self.routed(engine, phone, &r, begun, now),
-            Err(_) => unasked("protocol"),
+        let result = match request {
+            Some(r) => self.routed(engine, phone, &r, begun, now, &turn.inbox),
+            None => unasked("protocol"),
         };
-        self.with_open(result, phone.as_ref())
+        self.with_open(with_unheard(result, &turn.inbox), phone.as_ref())
     }
 
-    fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, r: &TurnJson, begun: Begun, now: i64) -> Value {
+    /// The user says `text` while the call `turn` runs.
+    pub(crate) fn interject(&self, turn: &str, text: &str) -> Said {
+        self.running.find(turn).map_or(Said::Refused, |inbox| inbox.say(text))
+    }
+
+    /// The user stops the call `turn`. Whether it still ran.
+    pub(crate) fn stop(&self, turn: &str) -> bool {
+        self.running.find(turn).is_some_and(|inbox| inbox.stop())
+    }
+
+    fn routed(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, r: &TurnJson, begun: Begun, now: i64, inbox: &Inbox) -> Value {
         let (decision, zone, actions, likely, step) = {
             let mut engine = engine.lock().unwrap();
             if let Some(at) = r.began_at {
@@ -154,17 +170,20 @@ impl AgentSlot {
             let likely = select::likely(&ranking, previous.as_deref().unwrap_or_default());
             (router::route(&r.settings, &signals), engine.turn_clock().1, engine.available_actions(), likely, engine.begin_step())
         };
-        let (model, level) = match &decision.route {
-            Route::Agent { model, level } => (model.clone(), level.clone()),
-            Route::Local { offline } => return json!({"kind": "local", "offline": offline, "reason": decision.reason, "difficulty": decision.difficulty, "usage": Spent::default()}),
-        };
         let turn = Turn { lang: r.lang.clone(), mode: r.settings.mode, decision, step };
+        // a stop that came while the call waited also holds for one that the tool loop never sees
+        let unless_stopped = |result: Value| if inbox.close_unless_stopped() { result } else { finish(&Outcome::Stopped { text: None, done: Vec::new() }, &turn, Vec::new(), false, &[], &Spent::default()) };
+        let (model, level) = match &turn.decision.route {
+            Route::Agent { model, level } => (model.clone(), level.clone()),
+            Route::Local { offline } => return unless_stopped(json!({"kind": "local", "offline": offline, "reason": turn.decision.reason, "difficulty": turn.decision.difficulty, "usage": Spent::default()})),
+        };
         let failed = |error: &str| finish(&Outcome::Failed { error: error.into(), done: Vec::new() }, &turn, Vec::new(), true, &[], &Spent::default());
-        let Some(mut agent) = self.agent() else { return failed("network") };
+        let Some(mut agent) = self.agent() else { return unless_stopped(failed("network")) };
         let options = Options { deny_data_collection: r.options.deny_data_collection, thinks: level.thinks(), reasoning: level.reasoning, max_tokens: r.options.max_tokens };
         let (character, fell_back) = Character::chosen(&r.persona);
         agent.speak_as(character);
         agent.report_to(events::to(phone, &r.turn, &r.lang));
+        agent.listen_to(inbox.clone());
         let request = iris_agent::Request {
             begun,
             lang: &r.lang,
@@ -178,7 +197,7 @@ impl AgentSlot {
             likely: &likely,
             privacy: r.privacy.as_ref(),
         };
-        let run = Run { engine, phone: phone.as_ref(), lang: &r.lang, step, slot: self, replies: RefCell::default() };
+        let run = Run { engine, phone, inbox, lang: &r.lang, step, slot: self, replies: RefCell::default() };
         let outcome = agent.start(request, &run);
         let mut result = self.ended(outcome, turn, &agent, run);
         if !fell_back.is_empty() {
@@ -189,13 +208,16 @@ impl AgentSlot {
 
     /// The user's direct answer to an open confirmation, by its id.
     pub(crate) fn confirm(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, yes: bool, call: &str) -> String {
-        let result = if yes { self.ticked(engine, phone, id, call) } else { self.declined(engine, phone, id, call) };
-        self.with_open(result.unwrap_or_else(|refused| unasked(&refused.to_string())), phone.as_ref())
+        let turn = self.running.begin(call);
+        let call = Call { name: call, inbox: &turn.inbox };
+        let result = if yes { self.ticked(engine, phone, id, &call) } else { self.declined(engine, phone, id, &call) };
+        let result = result.unwrap_or_else(|refused| unasked(&refused.to_string()));
+        self.with_open(with_unheard(result, call.inbox), phone.as_ref())
     }
 
     /// The tick counts from now on, also while a turn runs: that turn cannot decide about the action any more, and the
     /// action is carried out right after it.
-    fn ticked(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &str) -> Result<Value, Refused> {
+    fn ticked(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &Call) -> Result<Value, Refused> {
         let tick = self.gate.announce();
         self.desk.tick(id, phone.now_ms())?;
         let _pass = tick.enter();
@@ -203,15 +225,15 @@ impl AgentSlot {
     }
 
     /// The question is closed from now on; the model gets to answer after the running turn.
-    fn declined(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &str) -> Result<Value, Refused> {
+    fn declined(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, id: &str, call: &Call) -> Result<Value, Refused> {
         let closed = self.desk.close(id)?;
         let turn = self.turn_of(id);
         let _pass = self.gate.enter();
         self.goes_on(engine, phone, call, turn.or_else(|| self.turn_of(id)), |agent, run| Ok(agent.decline(closed, run)))
     }
 
-    /// Goes on with a turn that waited for the user. `call`: the app's name for it from here on.
-    fn goes_on(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, call: &str, turn: Option<Turn>, answer: impl FnOnce(&mut Agent, &Run) -> Result<Outcome, Refused>) -> Result<Value, Refused> {
+    /// Goes on with a turn that waited for the user, as `call` from here on.
+    fn goes_on(&self, engine: &Mutex<Engine>, phone: &Arc<dyn Phone>, call: &Call, turn: Option<Turn>, answer: impl FnOnce(&mut Agent, &Run) -> Result<Outcome, Refused>) -> Result<Value, Refused> {
         // a question is only ever asked by a turn that is on record, with somebody to carry its requests
         let (Some(mut turn), Some(mut agent)) = (turn, self.agent()) else { return Err(Refused::NotFound) };
         turn.step = {
@@ -220,8 +242,9 @@ impl AgentSlot {
             engine.go_on(turn.step, new)
         };
         let lang = turn.lang.clone();
-        agent.report_to(events::to(phone, call, &lang));
-        let run = Run { engine, phone: phone.as_ref(), lang: &lang, step: turn.step, slot: self, replies: RefCell::default() };
+        agent.report_to(events::to(phone, call.name, &lang));
+        agent.listen_to(call.inbox.clone());
+        let run = Run { engine, phone, inbox: call.inbox, lang: &lang, step: turn.step, slot: self, replies: RefCell::default() };
         let outcome = answer(&mut agent, &run)?;
         Ok(self.ended(outcome, turn, &agent, run))
     }
@@ -279,6 +302,26 @@ impl AgentSlot {
         result["open"] = json!(self.open(phone));
         result.to_string()
     }
+}
+
+/// A call of the app that goes on with an earlier turn.
+struct Call<'a> {
+    /// The app's name for it.
+    name: &'a str,
+    inbox: &'a Inbox,
+}
+
+/// `result` of a turn that is over, with the sentences the user said into it and that nothing came of, because it failed.
+/// After a sentence the phone does not answer in the model's place: it would carry out what the sentence may have taken back.
+fn with_unheard(mut result: Value, inbox: &Inbox) -> Value {
+    if inbox.took() && !result["fallback"].is_null() {
+        result["fallback"] = json!(Fallback::Error);
+    }
+    let unheard = inbox.end();
+    if !unheard.is_empty() {
+        result["unheard"] = json!(unheard);
+    }
+    result
 }
 
 fn failure(error: &str) -> Value {

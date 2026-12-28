@@ -5,15 +5,16 @@ use crate::confirm::{Question, Refused};
 use crate::events::{Events, Said};
 use crate::guidance;
 use crate::history::{self, Earlier};
+use crate::inbox::{End, Inbox};
 use crate::model::ModelRef;
 use crate::persona::{self, Character};
 use crate::prompt;
 use crate::say;
 use crate::select;
-use crate::provider::{self, Message, Options, ToolCall, MAX_TOOL_CALLS};
+use crate::provider::{Message, Options, ToolCall, MAX_TOOL_CALLS};
 use crate::tokens;
 use crate::usage::{Fixed, Spent};
-use crate::veil::{self, Privacy, Veil};
+use crate::veil::{Privacy, Veil};
 use crate::Error;
 use iris_cloud::Transport;
 use iris_core::actions::{Action, Checked};
@@ -27,14 +28,17 @@ use std::sync::Arc;
 mod calls;
 mod desk;
 pub(crate) mod room;
+mod spoken;
 
 use calls::{answer_calls, finished, tell, Pause};
 pub use desk::{Begun, Closed, Desk};
 use desk::{Open, Paused};
 use room::Room;
 
-/// Most model calls in one turn. A model that keeps calling tools without answering ends the turn.
+/// Most model calls after what the user said last. A model that keeps calling tools without answering ends the turn.
 pub const MAX_ROUNDS: usize = 6;
+/// Most model calls in one turn, however often the user says something in it.
+pub const MAX_ROUNDS_IN_ALL: usize = 18;
 
 /// An action as it is before the model's call becomes real.
 #[derive(Clone, Debug, PartialEq)]
@@ -127,6 +131,13 @@ pub enum Outcome {
         question: Question,
         done: Vec<Done>,
     },
+    /// The user stopped the turn ([`Inbox::stop`]). Nothing is taken back. `text`: what the model says about how far it got;
+    /// `None` when nothing was changed, when that failed, or when the user stopped once more.
+    Stopped {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
+        done: Vec<Done>,
+    },
     /// The turn ended without an answer. `error` is a stable code ([`Error`]).
     Failed { error: String, done: Vec<Done> },
 }
@@ -144,6 +155,8 @@ struct Session {
     allowed: Vec<String>,
     guidance: guidance::Source,
     events: Events,
+    /// What the user says meanwhile.
+    inbox: Inbox,
     /// The sentences before the answer so far ([`say::MAX_INTERIMS`]).
     interims: Vec<String>,
     now: Zoned,
@@ -152,11 +165,19 @@ struct Session {
     queue: VecDeque<ToolCall>,
     /// How many calls of that reply may still be carried out ([`MAX_TOOL_CALLS`] at first).
     left: usize,
-    /// What the user said.
+    /// What the user said last: a decision about an open confirmation is judged by it.
     said: String,
-    /// Open confirmations were shown to the model: its first reply may decide about them.
+    /// The model had decided by these words, but the user said more before that counted.
+    undecided: bool,
+    /// A call of the model's last reply has brought back something to read.
+    read: bool,
+    /// The model has read what `interrupted` means.
+    explained: bool,
+    /// Open confirmations were shown to the model: its first reply to words of the user may decide about them.
     may_decide: bool,
+    /// Model calls since the user said something last, and in the whole turn.
     rounds: usize,
+    in_all: usize,
     /// How large the parts of every request are.
     fixed: Fixed,
     done: Vec<Done>,
@@ -184,11 +205,12 @@ pub struct Agent {
     spent: Spent,
     character: Character,
     events: Events,
+    inbox: Inbox,
 }
 
 impl Agent {
     pub fn new(transport: Arc<dyn Transport>, desk: Arc<Desk>) -> Self {
-        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, spent: Spent::default(), character: Character::new(persona::standard()), events: Events::default() }
+        Self { transport, desk, guidance: guidance::of, left_out: Vec::new(), informed: true, spent: Spent::default(), character: Character::new(persona::standard()), events: Events::default(), inbox: Inbox::default() }
     }
 
     /// Who speaks from the next turn on; the standard pack with its dials on their defaults without this. A turn that
@@ -201,6 +223,11 @@ impl Agent {
     /// model's replies are streamed; without one they come whole.
     pub fn report_to(&mut self, events: Events) {
         self.events = events;
+    }
+
+    /// Where the turns from now on look for what the user says while they run.
+    pub fn listen_to(&mut self, inbox: Inbox) {
+        self.inbox = inbox;
     }
 
     /// Starts a turn. Open confirmations stay open: the model is told about them and says in its first reply whether
@@ -255,14 +282,19 @@ impl Agent {
             allowed,
             guidance: self.guidance,
             events: self.events.clone(),
+            inbox: self.inbox.clone(),
             interims: Vec::new(),
             now,
             messages,
             queue: VecDeque::new(),
             left: 0,
             said: request.text.to_string(),
+            undecided: false,
+            read: false,
+            explained: false,
             may_decide: !open.is_empty(),
             rounds: 0,
+            in_all: 0,
             fixed,
             done: Vec::new(),
             room: Room::default(),
@@ -272,6 +304,7 @@ impl Agent {
             left_out: guidance.left_out,
             veil,
         };
+        self.inbox.open(request.lang);
         self.drive(session, executor)
     }
 
@@ -306,9 +339,15 @@ impl Agent {
     }
 
     /// Carries out the action the user ticked, exactly as it was shown, and goes on with the turn that asked. When it is
-    /// off the desk by now, nothing happens.
+    /// off the desk by now, nothing happens. Stopped before it began, the action is not carried out, and the question is
+    /// open as before.
     pub fn carry_out(&mut self, id: &str, executor: &dyn Executor) -> Result<Outcome, Refused> {
+        if self.inbox.stopped() {
+            self.desk.untick(id)?;
+            return Ok(Outcome::Stopped { text: None, done: Vec::new() });
+        }
         let open = self.desk.take_ticked(id)?;
+        self.inbox.open(open.paused.session.lang.as_str());
         let result = self.events.step(&open.checked.id, || open.execute(executor));
         let told = open.told(&result);
         let Open { checked, paused, .. } = *open;
@@ -319,6 +358,7 @@ impl Agent {
     /// comes after a question she may have asked in the meantime.
     pub fn decline(&mut self, closed: Closed, executor: &dyn Executor) -> Outcome {
         self.desk.moves_on();
+        self.inbox.open(closed.0.paused.session.lang.as_str());
         let told = closed.0.told(&json!({"ok": false, "error": "declined"}));
         self.resume(closed.0.paused, |s, call| tell(s, call, &told), executor)
     }
@@ -329,6 +369,7 @@ impl Agent {
         self.left_out.clone_from(&session.left_out);
         self.informed = session.informed;
         session.events = self.events.clone();
+        session.inbox = self.inbox.clone();
         self.spent = Spent::default();
         answer(&mut session, &call);
         // the user's words have been answered: what the model makes of them now comes too late
@@ -346,12 +387,14 @@ impl Agent {
         loop {
             match answer_calls(&mut s, &self.desk, executor) {
                 Some(Pause::New { call, asking }) => {
+                    s.inbox.answered();
                     let done = s.done.clone();
                     self.informed = s.results || asking.found;
                     let question = self.desk.open(*asking, s, call, executor.now_ms());
                     return Outcome::Confirm { question, done };
                 }
                 Some(Pause::Again { call, id, needs_named }) => {
+                    s.inbox.answered();
                     let done = s.done.clone();
                     // a question that may hold words of others made this turn begin informed
                     self.informed = s.results;
@@ -359,6 +402,7 @@ impl Agent {
                         Ok(question) => return Outcome::Confirm { question, done },
                         Err((session, call, refused)) => {
                             s = *session;
+                            s.inbox.open(&s.lang);
                             tell(&mut s, &call, &json!({"ok": false, "error": refused.to_string()}));
                             continue;
                         }
@@ -366,10 +410,17 @@ impl Agent {
                 }
                 None => {}
             }
-            if s.rounds >= MAX_ROUNDS {
+            if s.inbox.stopped() {
+                return self.conclude(s);
+            }
+            if s.in_all < MAX_ROUNDS_IN_ALL {
+                self.hear(&mut s, executor);
+            }
+            if s.rounds >= MAX_ROUNDS || s.in_all >= MAX_ROUNDS_IN_ALL {
                 return failed(Error::Steps, s.done);
             }
             s.rounds += 1;
+            s.in_all += 1;
             s.informed = s.results;
             self.informed = s.informed;
             let mut sent = s.tools.clone();
@@ -379,34 +430,46 @@ impl Agent {
             if s.may_decide && s.rounds == 1 {
                 sent.push(confirming::tool(&s.lang));
             }
-            self.spent.ask(&s.fixed, &s.messages, &sent);
-            let (transport, m) = (self.transport.as_ref(), &s.model);
-            let reply = veil::around(s.veil.as_mut(), &s.messages, s.events.text(), |messages, on_text| match on_text {
-                Some(sink) => provider::complete_streaming(transport, &m.provider, &m.model, messages, &sent, &s.options, sink),
-                None => provider::complete(transport, &m.provider, &m.model, messages, &sent, &s.options),
-            });
+            let reply = self.ask(&mut s, &sent, 1);
+            if s.inbox.stopped() {
+                s.events.close(None, Said::Dropped, false);
+                return self.conclude(s);
+            }
             let reply = match reply {
                 Ok(r) => r,
                 Err(e) => {
-                    s.events.close(None, Said::Dropped);
+                    s.events.close(None, Said::Dropped, false);
                     return failed(e, s.done);
                 }
             };
-            if let Some(usage) = reply.usage {
-                self.spent.told(usage);
+            // an answer ends the turn, unless the user has said something more: then it was a sentence on the way
+            let whole = reply.tool_calls.is_empty();
+            if whole {
+                s.inbox.answered();
             }
-            let said = if reply.tool_calls.is_empty() { Said::Answer } else { Said::Interim };
-            if s.events.close(reply.text.as_deref(), said) && said == Said::Interim {
+            let mut end = if whole { s.inbox.close() } else { End::Spoken };
+            if end == End::Stopped {
+                s.events.close(None, Said::Dropped, false);
+                return self.conclude(s);
+            }
+            // no round is left for what was said meanwhile: the answer stands, and the sentence goes back to the app
+            if whole && end == End::Spoken && s.in_all >= MAX_ROUNDS_IN_ALL {
+                s.inbox.shut();
+                end = End::Now;
+            }
+            let said = if end == End::Now { Said::Answer } else { Said::Interim };
+            if s.events.close(reply.text.as_deref(), said, whole) && said == Said::Interim {
                 s.interims.extend(reply.text.clone());
             }
             s.messages.push(Message::Assistant { content: reply.text.clone(), tool_calls: reply.tool_calls.clone() });
-            if reply.tool_calls.is_empty() {
+            if end == End::Now {
                 return match reply.text {
                     Some(text) => Outcome::Answer { text, done: s.done, truncated: reply.truncated },
                     None => failed(Error::Protocol, s.done),
                 };
             }
             s.queue = reply.tool_calls.into();
+            s.read = false;
             s.left = MAX_TOOL_CALLS;
         }
     }

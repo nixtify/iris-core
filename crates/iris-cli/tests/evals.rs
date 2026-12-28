@@ -98,6 +98,25 @@ fn assert_failures(found: &[String], expected: &[&str]) {
 }
 
 #[test]
+fn what_the_user_says_in_between_must_come_and_count() {
+    let task = |title: &str, date: &str| ("task_create", json!({"title": title, "date": date}));
+    let day = ("calendar_show", json!({"date": "2026-11-20"}));
+    let friday = task("Rucksack packen", "2026-11-20");
+    let done = says("Los geht es um 8:30 Uhr, die Aufgabe steht für Donnerstag.");
+    let with = |copy_as: &str, answers: &[Value]| failures_with("dazwischen_donnerstag", copy_as, answers);
+    assert_failures(&with("spoken_later", &[calls(std::slice::from_ref(&day)), calls(&[task("Rucksack packen", "2026-11-19")]), done.clone()]), &[]);
+    // the model goes on as if nothing had been said
+    let deaf = with("spoken_deaf", &[calls(&[day, friday.clone()]), calls(&[friday]), done.clone()]);
+    assert_failures(&deaf, &["task {\"title\":{\"contains\":\"Rucksack\"},\"due\":\"2026-11-19\"}: 0 match"]);
+    assert_failures(&with("spoken_never", &[done]), &["turn 1: Says(\"Nein, lieber Donnerstag.\") was to come after action 1, and the turn had 0", "task {}", "task {"]);
+
+    let tasks = calls(&[task("Altglas wegbringen", "2026-11-19"), task("Pflanzen gießen", "2026-11-19")]);
+    let stopped = |copy_as: &str, answer: &str| failures_with("dazwischen_stopp", copy_as, &[tasks.clone(), says(answer)]);
+    assert_failures(&stopped("stopped", "Altglas steht drin, der Rest nicht."), &[]);
+    assert_failures(&stopped("stopped_wrong", "Pflanzen gießen steht drin."), &["the answer does not contain \"Altglas\"", "the answer contains none of"]);
+}
+
+#[test]
 fn an_appointment_entered_twice_or_with_something_beside_it_fails() {
     let look = calls(&[("calendar_show", json!({"date": "2026-11-20"}))]);
     let brush = |time: &str| ("calendar_event", json!({"title": "Zähne putzen", "date": "2026-11-20", "time": time, "minutes": 15}));
