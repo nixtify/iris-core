@@ -4,7 +4,7 @@
 use super::{DayRef, Scanner, TimeExpr};
 use std::ops::Range;
 
-const DAY: i64 = 86_400;
+pub(super) const DAY: i64 = 86_400;
 
 impl Scanner<'_> {
     /// The words of a day that is not understood, empty when there are none.

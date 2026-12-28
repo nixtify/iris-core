@@ -252,6 +252,8 @@ commits it. A new request, a timeout or a tool result never does.
   done. One that needs its own confirmation (a message, a calendar entry) waits until the preview is decided, because only
   one confirmation of a step can be open at a time. Later requests run normally while the preview is open, and "stell den
   Wecker auf 7" works with a preview from the afternoon still waiting.
+  The same goes for reminders, although they are in `workspace.db`: setting, moving, renaming or putting one off counts at
+  once, beside the draft as well, and a no leaves it. Only deleting one waits for the yes.
 - **One confirmation for the whole rebuild.** A `delete` tool that works in a draft does not stop for a confirmation of
   its own; four deletions in one rebuild need one yes, not four.
 - **Preview.** When the step's model round ends, the draft is frozen and its changes become the preview (J7): added green

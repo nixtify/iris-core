@@ -48,10 +48,11 @@ and_words = ["und", "sowie"]
 clock_markers = ["um", "gegen", "ab", "auf"]
 oclock = ["uhr"]
 moved_to = ["auf"]          # von 7 auf 8
+moved_by = ["um"]           # um eine Stunde
 half = ["halb"]
 half_means = "before"     # halb fünf = 4:30
 quarter_past = ["viertel nach"]
-quarter_to = ["viertel vor"]
+quarter_to = ["viertel vor", "dreiviertel"]
 past = ["nach"]
 to = ["vor"]
 am = []

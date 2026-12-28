@@ -7,6 +7,8 @@ use crate::notes::{self, note};
 use crate::workspace::{Draft, DraftFault, DraftState, Kind, Named, OpenDraft, Problem, Reason, Table};
 use std::collections::BTreeSet;
 
+const RANDOM_DRAFTS: u64 = 120;
+
 /// A preview for a step that did `first` before it and `change` in it.
 fn previewed(f: &Fixture, first: impl FnOnce(&mut Edit) -> Result<()>, change: impl FnOnce(&mut Edit) -> Result<()>) -> Draft {
     let step = f.ws.begin_step(Origin::Agent, None, "ordnen").unwrap();
@@ -124,10 +126,10 @@ fn a_due_time_that_is_gone_stands_in_the_way() {
     }
 }
 
-/// "Remind me, and tidy up": the reminder was there before the draft, and is again when that ends without a yes. A time
-/// that has passed meanwhile rings late.
+/// "Remind me, and tidy up": the reminder was there before the draft, and stays when that ends without a yes. A time that
+/// has passed meanwhile rings late.
 #[test]
-fn a_draft_that_is_given_up_gives_the_reminders_back() {
+fn a_draft_that_is_given_up_leaves_the_reminders() {
     let f = on_disk();
     let keller = f.item("Keller", "2027-01-16T18:00");
     let mut ids = Vec::new();
@@ -137,27 +139,34 @@ fn a_draft_that_is_given_up_gives_the_reminders_back() {
         Ok(())
     };
     let draft = previewed(&f, first, |e| note::create(e, None, "neu", "").map(drop));
-    assert_eq!(f.all(), [], "what the step had done is in the draft only");
+    assert_eq!((f.next(&ids[0]), f.next(&ids[1])), (open("2027-01-15T10:00"), open("2027-01-16T17:30")), "they do not wait");
     f.set("2027-01-15T12:00");
     f.change(|e| item::complete(e, &keller));
     let back = f.ws.abort_draft(&draft.id).unwrap();
     let names = |named: &[Named]| named.iter().map(|named| named.name.clone()).collect::<Vec<_>>();
-    assert_eq!((names(&back.back).len(), names(&back.missing)), (2, vec![]));
+    assert_eq!((names(&back.back), names(&back.missing)), (vec![], vec![]), "nothing was away");
     assert_eq!((f.next(&ids[0]), f.next(&ids[1])), (open("2027-01-15T10:00"), HELD));
     assert_eq!(f.rings(&ids[0]), None);
 }
 
+/// The person takes the due time from an item, and with it goes the reminder that the step had set. That is their word,
+/// whatever becomes of the draft.
 #[test]
-fn what_cannot_ring_any_more_does_not_come_back_and_is_named() {
-    let f = on_disk();
-    let (keller, garage) = (f.item("Keller", "2027-01-16T18:00"), f.item("Garage", "2027-01-16T18:00"));
-    let first = |e: &mut Edit| [&keller, &garage].iter().try_for_each(|item| create(e, &before(item, 30)).map(drop));
-    let draft = previewed(&f, first, nothing);
-    f.set_due(&keller, None);
-    let back = f.ws.abort_draft(&draft.id).unwrap();
-    assert_eq!((back.back.len(), back.back[0].name.as_str()), (1, "Garage"));
-    assert_eq!((back.missing.len(), back.missing[0].name.as_str()), (1, "Keller"));
-    assert_eq!(f.all().iter().map(|reminder| reminder.name.as_str()).collect::<Vec<_>>(), ["Garage"]);
+fn what_went_by_hand_does_not_come_back() {
+    for yes in [true, false] {
+        let f = on_disk();
+        let (keller, garage) = (f.item("Keller", "2027-01-16T18:00"), f.item("Garage", "2027-01-16T18:00"));
+        let first = |e: &mut Edit| [&keller, &garage].iter().try_for_each(|item| create(e, &before(item, 30)).map(drop));
+        let draft = previewed(&f, first, nothing);
+        f.set_due(&keller, None);
+        if yes {
+            commit(&f, &draft).unwrap();
+        } else {
+            let back = f.ws.abort_draft(&draft.id).unwrap();
+            assert_eq!((back.back, back.missing), (vec![], vec![]));
+        }
+        assert_eq!(f.all().iter().map(|reminder| reminder.name.as_str()).collect::<Vec<_>>(), ["Garage"]);
+    }
 }
 
 /// The step took the due time off an item, the draft took that back, and the person has put a reminder on it since. The
@@ -269,12 +278,60 @@ fn some(dice: &mut Dice, count: usize, edit: impl Fn(&mut Dice) -> Result<()>) {
     }
 }
 
-/// Alone a draft lands as it was shown. Beside a person who changes the same few things, and a clock that rings, it
-/// lands or is refused, or is given up; whatever comes of it, every reminder fits its item.
+/// A change of the step while it has a draft: that of a reminder at once, the rest in the draft alone.
+fn go_on(f: &Fixture, draft: &Draft, dice: &mut Dice) -> Result<()> {
+    let start = dice.0;
+    if dice.roll(3) > 0 {
+        let from = dice.0;
+        let out = f.ws.try_edit_at_once(&draft.step_id, |e| {
+            dice.0 = from;
+            change(e, dice)
+        });
+        if !matches!(out, Err(Error::Store(crate::workspace::Error::Draft(DraftFault::Needed)))) {
+            // one that the person has deleted since
+            return if matches!(out, Err(Error::Store(crate::workspace::Error::Refused(_)))) { Ok(()) } else { out };
+        }
+    }
+    dice.0 = start;
+    dice.roll(3);
+    f.ws.open_draft(&draft.id).unwrap().try_edit(|e| change(e, dice))
+}
+
+/// The step sets a reminder to what the draft has of it already. In the workspace it is so afterwards, whatever the person
+/// has made of it. Returns whether that was something else.
+fn say_again(f: &Fixture, draft: &Draft, dice: &mut Dice, at: &str) -> bool {
+    let known = f.ws.open_draft(&draft.id).unwrap().try_read(all).unwrap();
+    let Some(id) = dice.pick(&f.all()).map(|there| there.id) else { return false };
+    let Some(content) = known.into_iter().find(|one| one.id == id).map(|one| one.content) else { return false };
+    let (now, tomorrow) = (f.now.load(Ordering::Relaxed), at_time("", "2027-02-20T10:00").when);
+    let past = matches!(&content.when, When::At { date, time, .. } if content.repeat.is_empty() && berlin(&format!("{date}T{time}")) <= now);
+    let wanted = Content { when: if past { tomorrow } else { content.when.clone() }, ..content };
+    let there = f.get(&id).content;
+    match f.ws.try_edit_at_once(&draft.step_id, |e| update(e, &id, |c| *c = wanted.clone())) {
+        Ok(()) => {
+            let after = f.get(&id).content;
+            assert_eq!(after.repeat, wanted.repeat, "{at}");
+            assert!(wanted.title.is_none() || after.title == wanted.title, "{at}: {after:?}");
+            assert!(!matches!(wanted.when, When::At { .. }) || after.when == wanted.when, "{at}: {after:?} instead of {wanted:?}");
+            after != there
+        }
+        Err(Error::Refused(_)) => false,
+        Err(error) => panic!("{at}: {error:?}"),
+    }
+}
+
+/// The rows of the items alone.
+fn items(rows: &[crate::workspace::Row]) -> Vec<crate::workspace::Row> {
+    rows.iter().filter(|row| !row.contains_key("next_at")).cloned().collect()
+}
+
+/// Alone a draft lands as it was shown, and after a no only its reminders are there. Beside a person who changes the same
+/// few things, and a clock that rings, it lands or is refused, or is given up; whatever comes of it, every reminder fits
+/// its item.
 #[test]
 fn random_drafts_leave_every_reminder_in_line() {
-    let (mut alone, mut beside, mut refused, mut back) = (0, 0, 0, 0);
-    for seed in 1..=120 {
+    let (mut alone, mut beside, mut refused, mut left, mut back, mut again) = (0, 0, 0, 0, 0, 0);
+    for seed in 1..=RANDOM_DRAFTS {
         let at = format!("seed {seed}");
         let f = on_disk();
         let mut dice = Dice(seed);
@@ -293,16 +350,47 @@ fn random_drafts_leave_every_reminder_in_line() {
         let start = everything(&f.ws);
         let step = f.ws.begin_step(Origin::Agent, None, "").unwrap();
         some(&mut dice, 4, |dice| f.ws.try_edit(&step, |e| change(e, dice)));
+
+        // given up at once, it was as if there had been none
+        let before = everything(&f.ws);
+        let none = f.ws.begin_draft(&step, None).unwrap();
+        same(&items(&everything(&f.ws)), &items(&start), &at);
+        check(&f.ws, &at);
+        assert_eq!(f.ws.abort_draft(&none.id).unwrap().missing, [], "{at}");
+        same(&everything(&f.ws), &before, &at);
+
         let draft = f.ws.begin_draft(&step, None).unwrap();
-        same(&everything(&f.ws), &start, &at);
-        let open = f.ws.open_draft(&draft.id).unwrap();
-        some(&mut dice, 8, |dice| open.try_edit(|e| change(e, dice)));
-        let shown = open.try_read(random::rows).unwrap();
+        some(&mut dice, 8, |dice| go_on(&f, &draft, dice));
+        same(&items(&everything(&f.ws)), &items(&start), &at);
+        check(&f.ws, &at);
+        for _ in 0..if seed % 3 == 1 { 3 } else { 0 } {
+            f.now.fetch_add(dice.roll(3 * 60) as i64 * 60_000 + 1_000, Ordering::Relaxed);
+            random::ring(&f);
+            some(&mut dice, 3, |dice| f.step(|e| change(e, dice)).1);
+            some(&mut dice, 2, |dice| go_on(&f, &draft, dice));
+            // often it is so already, which tries nothing
+            again += (0..4).filter(|_| say_again(&f, &draft, &mut dice, &at)).count();
+            check(&f.ws, &at);
+        }
+        let shown = f.ws.open_draft(&draft.id).unwrap().try_read(random::rows).unwrap();
         let draft = f.ws.freeze_draft(&draft.id).unwrap();
         if seed % 3 == 0 {
-            commit(&f, &draft).unwrap();
-            same(&everything(&f.ws), &shown, &at);
-            alone += 1;
+            if seed % 2 == 0 {
+                commit(&f, &draft).unwrap();
+                same(&everything(&f.ws), &shown, &at);
+                alone += 1;
+            } else {
+                let stands = everything(&f.ws);
+                f.ws.reject_draft(&draft.id).unwrap();
+                same(&everything(&f.ws), &stands, &at);
+                left += usize::from(stands != start);
+            }
+            check(&f.ws, &at);
+            // a step that changed nothing is not kept
+            if f.ws.step(&step).is_ok() {
+                f.ws.undo(&step).unwrap();
+            }
+            same(&everything(&f.ws), &start, &at);
         } else {
             for _ in 0..3 {
                 f.now.fetch_add(dice.roll(8 * 60) as i64 * 60_000 + 1_000, Ordering::Relaxed);
@@ -326,5 +414,7 @@ fn random_drafts_leave_every_reminder_in_line() {
         check(&f.ws, &at);
         random::ring(&f);
     }
-    assert!(alone > 30 && beside > 15 && refused > 10 && back > 10, "{alone} alone, {beside} beside, {refused} refused, {back} back");
+    let counts = format!("{alone} alone, {beside} beside, {refused} refused, {left} left, {back} back, {again} said again");
+    println!("{counts}");
+    assert!(alone > 15 && beside > 15 && refused > 5 && left > 10 && back > 5 && again > 5, "{counts}");
 }

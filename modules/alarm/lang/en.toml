@@ -1,5 +1,5 @@
 [tools]
-"alarm.set" = "Set an alarm in the clock app. If the user gives an arrival time and a travel or lead time, work out the wake-up time yourself."
+"alarm.set" = "Set an alarm in the clock app. If the user gives an arrival time and a travel or lead time, work out the wake-up time yourself. One that is already set stays and rings as well."
 "alarm.next" = "Say when the next alarm rings."
 "alarm.show" = "Open the alarm list of the clock app."
 "alarm.dismiss" = "Turn off an alarm. The user is asked first."

@@ -263,6 +263,7 @@
 
 ## an alarm that goes from one time to another, de
 > Stell den Wecker von 7 auf 8 um
+< Ein Wecker um 7:00 Uhr, der schon in der Uhr-App steht, klingelt auch
 = alarm 2026-11-11T08:00
 
 ## … with "Uhr", de
@@ -275,7 +276,14 @@
 
 ## … by another word, de
 > Verleg den Wecker auf 8 Uhr
+< Steht dein bisheriger Wecker noch in der Uhr-App, klingelt er auch
 = alarm 2026-11-11T08:00
+
+## a new alarm says nothing of an old one, de
+> Stell den Wecker auf 8 Uhr
+< Der Wecker steht auf morgen um 8:00 Uhr.
+<! bisheriger
+<! klingelt auch
 
 ## … by its time, de
 > Verschiebe meinen Wecker um 7 auf 8
@@ -284,6 +292,7 @@
 ## … en
 @lang en
 > Set the alarm from 7 to 8
+< An alarm at 7:00 that is already in the clock app rings as well
 = alarm 2026-11-11T08:00
 
 ## … with am, en
@@ -301,6 +310,7 @@
 < Für wann soll der Wecker klingeln?
 = alarms 0
 > um 8
+< Ein Wecker um 7:00 Uhr, der schon in der Uhr-App steht, klingelt auch
 = alarm 2026-11-11T08:00
 
 ## an alarm moved by an hour asks for the time, en
@@ -308,3 +318,68 @@
 > Set the alarm at 7 by an hour later
 < What time should the alarm ring?
 = alarms 0
+
+## minutes to the hour with their unit, en
+@lang en
+> Set an alarm for ten minutes to eight
+= alarm 2026-11-11T07:50
+
+## … and in German
+> Weck mich um 5 Minuten nach 7
+= alarm 2026-11-11T07:05
+
+## days from now are no move, en
+@lang en
+> Set an alarm for 10 days from now at 7 am
+< On which date should the alarm ring?
+= alarms 0
+
+## a week from Monday is no move, en
+@lang en
+> Set an alarm for a week from Monday at 7 am
+< On which date should the alarm ring?
+= alarms 0
+
+## three quarters, de
+> Weck mich um dreiviertel 8
+= alarm 2026-11-11T07:45
+
+## three quarters in a word, de
+> Weck mich um dreiviertel acht
+= alarm 2026-11-11T07:45
+
+## an alarm moved by a day asks for the date and keeps the time, de
+> Verschieb den Wecker um 7 um einen Tag
+< An welchem Datum soll der Wecker klingeln?
+= alarms 0
+> morgen
+< Steht dein bisheriger Wecker noch in der Uhr-App, klingelt er auch
+= alarm 2026-11-11T07:00
+
+## … by two days, and by a week, de
+> Verschieb den Wecker um 7 um zwei Tage
+< An welchem Datum
+> Verschieb den Wecker um 7 Uhr um eine Woche
+< An welchem Datum
+= alarms 0
+
+## one time instead of another, de
+> Stell den Wecker auf 8 statt auf 7
+< Steht dein bisheriger Wecker noch in der Uhr-App
+= alarm 2026-11-11T08:00
+
+## one time instead of another, en
+@lang en
+> Set the alarm at 8 instead of 7
+< If your alarm from before is still in the clock app
+= alarm 2026-11-11T08:00
+
+## a sentence that ends early is no move, de
+> Stell einen Wecker für morgen um
+<! bisheriger
+
+## minutes to the hour with "Uhr", de
+> Erinnere mich 10 Minuten vor 8 Uhr an den Bus
+= reminder "Bus" 2026-11-10T19:50
+> Erinnere mich um viertel vor 8 Uhr an den Zug
+= reminder "Zug" 2026-11-10T19:45

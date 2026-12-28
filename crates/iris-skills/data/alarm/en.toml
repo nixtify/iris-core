@@ -44,12 +44,16 @@ leave = '''(?x)
  |^(?:i\ want\ )?(?:(?:the|my|this|next)\ )*alarm(?:\ for)?\ (?:stays|(?:should|must|has\ to|is\ to|to|can)\ (?:stay|remain))\ on$
  |^(?:please\ )?(?:don't|dont|do\ not|never)\ (?:turn|switch|shut|dismiss|stop|cancel|skip|disable|delete|remove)\b.*\balarms?\b.*\bbut\b
 '''
+# the alarm there is should ring at another time
+moves = '^(?:please )?(?:(?:can|could|would) you )?(?:please )?(?:move|change|shift|reschedule|push)\b|\binstead of\b'
 # "not for 7 but for 8"
 not_this_time = '''^(?P<before>.*?)\b(?:not|don't|dont|never) (?P<ruled_out>(?:for|at|to|set|create|make|add|wake)\b.*?)\bbut\b'''
 
 [messages]
 left_alone = "I have not changed your alarms."
 set = "The alarm is set for {when}."
+old_stays = "If your alarm from before is still in the clock app, it rings as well unless you turn it off."
+old_stays_at = "An alarm at {time} that is already in the clock app rings as well unless you turn it off."
 handed_over = "Alarm for {when} sent to the clock app. Android has not confirmed it."
 ask_time = "What time should the alarm ring?"
 ask_day = "Without the online AI I cannot be sure which day you mean. On which date should the alarm ring?"
