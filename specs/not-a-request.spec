@@ -368,3 +368,44 @@
 > Setz Brot auf die Einkaufsliste
 > Ich will heute Pizza statt Brot
 = item "Brot" list=Einkauf open
+
+# ---- "replace" takes one entry for one ----
+
+## Ersetz Milch durch Hafermilch und Käse changes nothing
+> Setz Milch auf die Einkaufsliste
+> Ersetz Milch durch Hafermilch und Käse
+< einen Eintrag
+= item "Milch" list=Einkauf open
+= count item 1
+
+## Ersetz Milch durch Hafermilch und Brot durch Brötchen changes nothing
+> Setz Milch und Brot auf die Einkaufsliste
+> Ersetz Milch durch Hafermilch und Brot durch Brötchen
+= item "Milch" list=Einkauf open
+= item "Brot" list=Einkauf open
+= count item 2
+
+## replace milk with oat milk and cheese changes nothing
+@lang en
+> Put milk on the shopping list
+> Replace milk with oat milk and cheese
+< one entry
+= item "Milk" list=Shopping open
+= count item 1
+
+## Ersetz Milch durch etwas anderes changes nothing
+> Setz Milch auf die Einkaufsliste
+> Ersetz Milch durch etwas anderes
+= item "Milch" list=Einkauf open
+
+## replace milk with something else changes nothing
+@lang en
+> Put milk on the shopping list
+> Replace milk with something else
+= item "Milk" list=Shopping open
+
+## Ersetz Milch durch Hafermilch still replaces
+> Setz Milch auf die Einkaufsliste
+> Ersetz Milch durch Hafermilch
+= item "Hafermilch" list=Einkauf open
+= count item 1

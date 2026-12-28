@@ -70,7 +70,7 @@ begins = '^(?:note|write|jot)(?: down)? (?:(?:the|a|an|some|also|me) )*\p{L}+(?:
 asks = '''(?x)
     ^(?:and\ |but\ |so\ )?(?:
         (?:did|have|has|had)\ \p{L}+\ (?:(?:already|just|not)\ )?(?:\p{L}+ed|bought|got|put|done|written|taken|made|buy|add|delete|remove|tick|check|cross|get)\b
-        |(?:is|are|was|were)\ (?:(?:the|my|our)\ )?\p{L}+\ (?:(?:already|still)\ )?(?:done|bought|on|in|checked|ticked|deleted|gone|there|left)\b
+        |(?:is|are|was|were)\ (?:(?:the|my|our)\ )?\p{L}+\ (?:(?:already|still)\ )?(?:done|bought|on|in|checked|ticked|deleted|gone|there|left|here)\b
         |(?:is|are)\ there\ (?:\p{L}+\ ){1,2}on\b
         |(?:does|has)\ (?:(?:the|my|our)\ )?(?:\p{L}+\ )?list\b
         |do\ (?:i|we|you|they)\ (?:have|need)\b
@@ -131,7 +131,7 @@ trail = ["to", "on", "too"]
 # in front of the entries in "Replace the milk with an oat milk"
 article = ["put", "add", "buy", "get", "write", "the", "a", "an", "some", "my"]
 separators = ["and", "plus"]
-placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry", "a new item", "a thing"]
+placeholder = ["something", "an item", "an entry", "item", "entry", "a new entry", "a new item", "a thing", "something else", "something different", "something new", "nothing"]
 entry_words = ["entry", "entries", "item", "items", "list"]
 but = ["but"]
 # answers to "Which list?" that name none, and are no name for a new one
@@ -172,6 +172,7 @@ no_lists = "You have no list yet."
 "removed.one" = "{items} is off the list."
 "removed.other" = "{items} are off the list."
 nothing_in_common = "Nothing on the {list} list is also on the {other} list."
+swap_one = "I only replace one entry with one. Tell me which. I have not changed anything."
 not_found = "I did not find that on any list."
 ask_which = "Which entry do you mean: {items}?"
 confirm_one = "Should I delete “{item}” from the {list} list?"

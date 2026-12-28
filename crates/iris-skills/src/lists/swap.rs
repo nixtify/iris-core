@@ -29,6 +29,16 @@ pub(super) fn swap(cx: &mut Cx) -> Option<Reply> {
     if new.is_empty() {
         return Some(Reply::failed(cx.msg("not_found", &[])));
     }
+    // "… durch Hafermilch und Käse", "… und Brot durch Brötchen": where the new entry ends is not told
+    let separators = cx.list("separators");
+    if new.iter().any(|i| separators.contains(&cx.utt.tokens[*i].norm)) || new[..new.len() - 1].iter().any(|i| cx.utt.tokens[*i].sep) {
+        return Some(Reply::failed(cx.msg("swap_one", &[])));
+    }
+    // "… durch etwas anderes" names none
+    let said: Vec<&str> = cx.span("new").map(|i| cx.utt.tokens[i].norm.as_str()).collect();
+    if cx.list("placeholder").contains(&said.join(" ")) {
+        return Some(Reply::failed(cx.msg("swap_one", &[])));
+    }
     let title = cx.rewrite(&join(cx.utt, &new));
     // what takes its place may be there already: then only the old one goes
     let there = open(cx).into_iter().find(|e| e.collection == entry.collection && e.id != entry.id && e.title.to_lowercase() == title.to_lowercase());

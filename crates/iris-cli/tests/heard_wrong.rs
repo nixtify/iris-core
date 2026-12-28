@@ -62,10 +62,14 @@ fn a_question_whether_it_is_done_reads_the_list() {
         ("de", "Ist Milch erledigt"),
         ("de", "Ist die Milch erledigt"),
         ("de", "Wer hat Milch gekauft"),
+        ("de", "Haben wir Milch"),
+        ("de", "Hab ich Milch"),
+        ("de", "Ist die Milch im Wagen"),
         ("en", "Did I buy milk"),
         ("en", "Have I bought milk"),
         ("en", "Is the milk done"),
         ("en", "Do we have milk"),
+        ("en", "Is milk here"),
     ];
     for (lang, text) in sentences {
         let (open, reply) = after(lang, "list_check", text);

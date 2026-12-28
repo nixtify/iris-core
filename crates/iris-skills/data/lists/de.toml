@@ -80,6 +80,8 @@ asks = '''(?x)
     ^(?:und\ |aber\ )?(?:
         hab(?:e|en)?\ (?:ich|wir)\ (?:.*\ )?(?:die|den|das|ein\w*|\p{L}{3,})\ (?:.*\ )?(?:ge\p{L}+|\p{L}+t|drauf|erledigt|vergessen)$
         |(?:hast\ du|habt\ ihr)\b.*(?:\b(?:ge\p{L}+|\p{L}+t|drauf)|\bauf\ (?:der|meiner)\ \p{L}*(?:liste|zettel))$
+        |hab(?:e|en)?\ (?:ich|wir)\ (?:(?:noch|denn|eigentlich|überhaupt|genug|die|das|den|der|ein\w*|kein\w*)\ )*\p{L}+(?:\ (?:und|oder)\ (?:(?:die|das|den|ein\w*)\ )?\p{L}+)?(?:\ (?:da|daheim|zuhause|noch))?$
+        |(?:ist|sind|war|waren)\ .*\bim\ (?:einkaufs)?(?:wagen|korb)$
         |hat\ \p{L}+\ .*\b(?:ge\p{L}+|\p{L}+t)$
         |(?:ist|sind|war|waren)\ .*\b(?:erledigt|abgehakt|fertig|gekauft|besorgt|da|drauf|gelöscht|weg)$
         |(?:ist|sind|war|waren)\ .*\bauf\ (?:der|meiner)\ \p{L}*(?:liste|zettel)$
@@ -141,7 +143,7 @@ trail = ["ein", "auf", "noch", "setzen", "rauf", "drauf"]
 # in front of the entries in "Ersetz die Milch durch eine Hafermilch"
 article = ["setze", "setz", "schreibe", "schreib", "füge", "füg", "pack", "packe", "nimm", "kauf", "kaufe", "lieber", "die", "den", "das", "der", "dem", "ein", "eine", "einen", "meine", "meinen"]
 separators = ["und", "sowie", "plus"]
-placeholder = ["nicht vergessen", "danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt"]
+placeholder = ["nicht vergessen", "danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt", "etwas anderes", "was anderes", "irgendwas anderes", "etwas neues", "nichts"]
 entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
 but = ["aber"]
 # answers to "Auf welche Liste?" that name none, and are no name for a new one
@@ -183,6 +185,7 @@ no_lists = "Du hast noch keine Liste."
 "removed.one" = "{items} ist von der Liste gelöscht."
 "removed.other" = "{items} sind von der Liste gelöscht."
 nothing_in_common = "Auf der Liste {list} steht nichts, was auch auf der Liste {other} steht."
+swap_one = "Ich ersetze immer nur einen Eintrag durch einen. Sag mir, durch welchen. Ich habe nichts geändert."
 not_found = "Das habe ich auf keiner Liste gefunden."
 ask_which = "Welchen Eintrag meinst du: {items}?"
 confirm_one = "Soll ich „{item}“ von der Liste {list} löschen?"
