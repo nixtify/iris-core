@@ -21,6 +21,28 @@ fn keeps_everything_across_reopening() {
     assert_eq!((before.1[0].id.as_str(), before.2.unwrap().id), (old.as_str(), running));
 }
 
+/// A file as version 1 wrote it: what is in it stays, and what is new in version 2 is empty.
+#[test]
+fn a_file_of_version_1_is_taken_over() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let old = Connection::open(dir.path().join(FILE)).unwrap();
+        old.execute_batch(include_str!("../schema_v1.sql")).unwrap();
+        old.execute_batch(
+            "INSERT INTO conversation(id, started_at) VALUES ('c', 1);
+             INSERT INTO message(id, conversation_id, seq, at, role, source, text, shown, state) VALUES ('m', 'c', 1, 2, 'user', 'person', 'Hallo', 1, 'complete');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+    let history = History::open(dir.path()).unwrap();
+    let said = history.read(|r| r.message("m")).unwrap().content;
+    assert_eq!((said.text.as_str(), said.answers, said.local, said.marks.len()), ("Hallo", None, false, 0));
+    // what nobody answered is read by no model
+    assert!(history.read(|r| r.told("c", i64::MAX, 9)).unwrap().is_empty());
+    assert_eq!(history.read(|r| r.page(Scope::Everything, false, None, 9)).unwrap().messages.len(), 1);
+}
+
 #[test]
 fn lies_beside_the_workspace_with_the_same_settings() {
     let f = fixture();
@@ -30,14 +52,14 @@ fn lies_beside_the_workspace_with_the_same_settings() {
     let pragma = |name: &str| inner.conn.pragma_query_value(None, name, |r| r.get::<_, i64>(0)).unwrap();
     // full, on, on, in memory
     let settings = ["synchronous", "foreign_keys", "secure_delete", "temp_store", "user_version"].map(pragma);
-    assert_eq!(settings, [2, 1, 1, 2, 1]);
+    assert_eq!(settings, [2, 1, 1, 2, 2]);
     assert_eq!(inner.conn.pragma_query_value(None, "journal_mode", |r| r.get::<_, String>(0)).unwrap(), "wal");
 }
 
 /// With what its last user left in the write-ahead log, too: moving that into the file would be a change.
 #[test]
 fn leaves_a_file_of_an_unknown_version_alone() {
-    for version in [2, -1] {
+    for version in [3, -1] {
         let f = fixture();
         let id = f.begin();
         f.say(&id, "Hallo");
@@ -51,7 +73,7 @@ fn leaves_a_file_of_an_unknown_version_alone() {
         let before = files();
         assert!(!before[1].is_empty());
         match History::open(dir.path()).err() {
-            Some(Error::UnknownVersion { found, known: 1 }) => assert_eq!(found, version),
+            Some(Error::UnknownVersion { found, known: 2 }) => assert_eq!(found, version),
             other => panic!("{other:?}"),
         }
         assert!(files() == before, "version {version}");

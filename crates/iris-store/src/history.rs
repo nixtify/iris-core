@@ -8,6 +8,7 @@ mod error;
 mod forget;
 mod message;
 mod read;
+mod told;
 mod topics;
 mod words;
 mod write;
@@ -28,7 +29,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const FILE: &str = "history.db";
 
 /// One script per version (see [`database::prepare`]).
-const MIGRATIONS: [&str; 1] = [include_str!("history/schema_v1.sql")];
+const MIGRATIONS: [&str; 2] = [include_str!("history/schema_v1.sql"), include_str!("history/schema_v2.sql")];
 
 type Clock = Box<dyn Fn() -> i64 + Send + Sync>;
 

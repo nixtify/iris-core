@@ -7,18 +7,20 @@
 
 use iris_core::{AlarmState, Capability, Classifier, DeviceAction, DeviceResult, Engine, Entry, EntryKind, ExternalEvent, ExternalList, ExternalTask, Host, HostError, Notice, NowPlaying, Prediction, Store};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 uniffi::setup_scaffolding!();
 
 mod agent;
 mod cloud;
+mod history;
 mod nlu;
 mod persona;
 mod understanding;
 mod workspace;
 
 pub use agent::{Http, HttpHeader, HttpRequest, HttpResponse, HttpSink, Interjection};
+pub use history::{History, HistoryError};
 pub use persona::{persona_check, personas, personas_load};
 pub use workspace::{Workspace, WorkspaceError, WorkspaceListener};
 
@@ -308,6 +310,7 @@ pub struct IrisCore {
     brain: Arc<BrainSlot>,
     phone: Arc<dyn Phone>,
     agent: agent::AgentSlot,
+    history: Mutex<Option<Arc<History>>>,
 }
 
 /// Not part of the app's interface: for tests in Rust.
@@ -326,7 +329,7 @@ impl IrisCore {
         let mut engine = iris_skills::engine(Arc::new(Bridge(phone.clone())), Arc::new(Bridge(phone.clone()))).expect("built-in skills are valid");
         let brain = Arc::new(BrainSlot::default());
         engine.set_classifier(Box::new(BrainClassifier(brain.clone())));
-        Arc::new(Self { engine: Mutex::new(engine), brain, phone, agent: agent::AgentSlot::default() })
+        Arc::new(Self { engine: Mutex::new(engine), brain, phone, agent: agent::AgentSlot::default(), history: Mutex::default() })
     }
 
     /// Where the network is: a directory with `brain.onnx`, `meta.txt` and `pieces.tsv`, and the ONNX
@@ -345,6 +348,12 @@ impl IrisCore {
         let _ = workspace.store.end_orphans();
         let now = self.phone.now_ms();
         self.engine.lock().unwrap().set_workspace(workspace.store.clone(), now);
+    }
+
+    /// Where the conversations are kept: a turn of the agent that names its message (`said`) reads from it what was
+    /// said before.
+    pub fn set_history(&self, history: Arc<History>) {
+        *self.history.lock().unwrap_or_else(PoisonError::into_inner) = Some(history);
     }
 
     /// The running conversation began at `at_ms` (milliseconds since 1970): "undo" does not reach back further. For whatever
@@ -410,7 +419,7 @@ impl IrisCore {
     /// One request of the user, with the router's settings (docs/adr/0007). Blocks while the model is asked: call it
     /// off the main thread. `request` is JSON:
     /// `{"turn","text","lang","online","settings":{"mode","model","thinking"},"options":{"deny_data_collection","max_tokens"},
-    /// "memory","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
+    /// "memory","said","history":[{"role","content","informed"}],"privacy":{"contacts","places"},
     /// "persona":{"id","address","dials":{"<id>":<step>}},"began_at"}` (`privacy` only when names are to be hidden from the
     /// model); `began_at` (milliseconds since 1970, can be missing) is when the conversation began: "undo" does not reach
     /// back further. `mode` is `local`, `balanced`, `ai_first`, `mostly_ai` or `only_ai`. `model` is
@@ -420,6 +429,11 @@ impl IrisCore {
     /// `thinking` is `auto`, `off`, `on` (as the model does it by itself) or a level: docs/AI_INTEGRATION.md, "Thinking".
     /// `turn` is any name the app gives this call; its events carry it (`Phone::agent_event`).
     /// A field that `settings`, its `model` or `options` does not know fails the request with `protocol`.
+    ///
+    /// With a history ([`Self::set_history`]) the app sends `said`, the `place` that [`History::apply`] answered for this
+    /// message, in place of `history`: the core reads there what was said before in its conversation, and notes with whom
+    /// it was held. `history_marks` in a result names what the app noted about the answers that were read for this request
+    /// (the budget may send fewer). `provider` in a result is who was asked: it goes into `answered`.
     ///
     /// Answers JSON with `kind`:
     /// - `local`: the local brain answers; the app calls `process`. `offline`: because the model cannot be reached
@@ -463,7 +477,8 @@ impl IrisCore {
     /// anything happens (docs/AI_INTEGRATION.md, "Open confirmations"); so the app sends every sentence here and judges
     /// none itself. A request waits for the turn before it and for a tick.
     pub fn agent_turn(&self, request: String) -> String {
-        self.agent.turn(&self.engine, &self.phone, &request)
+        let history = self.history.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        self.agent.turn(&self.engine, &self.phone, history.as_deref(), &request)
     }
 
     /// The user ticked (`yes`) or dismissed the confirmation `id`. The turn that asked goes on, and the result is like
