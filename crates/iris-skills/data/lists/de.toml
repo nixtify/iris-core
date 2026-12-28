@@ -2,6 +2,11 @@
 intent = "buy"
 re = '^ich muss (?P<rest>.+) kaufen$'
 
+# one entry for another; not when what is to go is on no list
+[[pattern]]
+intent = "swap"
+re = '^(?:(?:kannst|könntest) du )?(?:ersetz\w*|tausch\w*) (?P<old>.+?) (?:durch|gegen|mit) (?P<new>.+)$'
+
 [[pattern]]
 intent = "check_all"
 re = '\bha[ck]\w*\b.*\b(?:alles|alle)\b.*\bab$|\balles?\b.*\babhaken$'
@@ -24,7 +29,7 @@ re = '\b(?:lösch\w*|leer\w*|entfern\w*|räum\w*)\b.*\b(?:alles|alle|komplett)\b
 
 [[pattern]]
 intent = "check"
-re = '\bha[ck]\w*\b.*\bab$|\babhaken$|\bist erledigt$|\bsind erledigt$'
+re = '\bha[ck]\w*\b.*\bab$|^ha[ck]\w*\b.*\bab\b|\babhaken$|\bist erledigt$|\bsind erledigt$'
 
 [[pattern]]
 intent = "remove"
@@ -43,9 +48,13 @@ intent = "guided"
 re = '\b(?:neuen?|erstell\w*)\b.*\beintrag\b'
 
 [[pattern]]
+intent = "swap"
+re = '^(?:(?:setz\w*|schreib\w*|pack\w*|nimm|tu|kauf\w*|lieber) )?(?P<new>\p{L}+(?: \p{L}+)?) (?:statt|anstatt|anstelle von) (?P<old>\p{L}+(?: \p{L}+)?)(?: (?:auf|zu|in) (?:die |meine |der |den )?\p{L}*(?:liste|zettel))?$'
+
+[[pattern]]
 # a whole request to put something on a list: also ends an open question
 intent = "put"
-re = '^(?:setz\w*|füg\w*|schreib\w*|pack\w*|trag\w*|tu|tue|nimm)\b.*\b(?:auf|zu|zur|in) (?:die |meine |der |den |unsere |meinen )?\p{L}*(?:liste|zettel)\b'
+re = '^(?:setz\w*|füg\w*|schreib\w*|notier\w*|pack\w*|trag\w*|tu|tue|nimm)\b.*\b(?:auf|zu|zur|in) (?:die |meine |meiner |der |den |unsere |meinen )?\p{L}*(?:liste|zettel)\b'
 
 [[pattern]]
 intent = "off"
@@ -53,7 +62,7 @@ re = '^.+ (?:von|vom|aus) (?:(?:der|dem|den|meine[rmn]|unsere[rmn]) )?\p{L}*(?:l
 
 [[pattern]]
 intent = "there"
-re = '^(?:(?:die|das|den|der) \p{L}+(?: \p{L}+)?|\p{L}+) auf (?:der|dem|meine[rm]|unsere[rm]) \p{L}*(?:liste|zettel)$'
+re = '^(?:(?:die|das|den|der) \p{L}+(?: \p{L}+)?|\p{L}+) auf (?:der|dem|meine[rm]|unsere[rm]) \p{L}*(?:liste|zettel)(?: ab)?$'
 
 [[pattern]]
 intent = "add"
@@ -64,6 +73,33 @@ intent = "more"
 re = '^(?:ja )?(?:und noch|und|noch|dazu|außerdem) (?P<rest>.+)$'
 
 [expressions]
+# "Notier Milch" and the like: also the beginning of "… und Käse auf die Einkaufsliste"
+begins = '^(?:notier|schreib)\w* (?:(?:mir|noch|auch|bitte|den|die|das|einen?) )*\p{L}+(?: \p{L}+)?$'
+# a question whether something is or was so: nothing changes
+asks = '''(?x)
+    ^(?:und\ |aber\ )?(?:
+        hab(?:e|en)?\ (?:ich|wir)\ (?:.*\ )?(?:die|den|das|ein\w*|\p{L}{3,})\ (?:.*\ )?(?:ge\p{L}+|\p{L}+t|drauf|erledigt|vergessen)$
+        |(?:hast\ du|habt\ ihr)\b.*(?:\b(?:ge\p{L}+|\p{L}+t|drauf)|\bauf\ (?:der|meiner)\ \p{L}*(?:liste|zettel))$
+        |hab(?:e|en)?\ (?:ich|wir)\ (?:(?:noch|denn|eigentlich|überhaupt|genug|die|das|den|der|ein\w*|kein\w*)\ )*\p{L}+(?:\ (?:und|oder)\ (?:(?:die|das|den|ein\w*)\ )?\p{L}+)?(?:\ (?:da|daheim|zuhause|noch|schon))?$
+        |(?:ist|sind|war|waren)\ .*\bim\ (?:einkaufs)?(?:wagen|korb)$
+        |hat\ \p{L}+\ .*\b(?:ge\p{L}+|\p{L}+t)$
+        |(?:ist|sind|war|waren)\ .*\b(?:erledigt|abgehakt|fertig|gekauft|besorgt|da|drauf|gelöscht|weg)$
+        |(?:ist|sind|war|waren)\ .*\bauf\ (?:der|meiner)\ \p{L}*(?:liste|zettel)$
+        |(?:steht|stehen|stand|standen|fehlt|fehlen)\b
+        |(?:soll|sollte|sollen|sollten|muss|müssen|brauche?|brauchen)\ (?:ich|wir)\b
+        |wurden?\b|gibt\ es\b|(?:warum|wieso|weshalb|wer|wie\ ?viele?)\b
+        |wann\ (?:hab\w*|hast|hat|ist|sind|war\w*|wurde\w*|kommt|kommen)\b
+    )
+'''
+# such a sentence asks for something all the same: "Hast du kurz Zeit, setz …", "Warum setzt du nicht …"
+bids = '\b(?:setz|setze|füg|füge|pack|packe|lösch|lösche|streich|streiche|entferne?|hake?|notiere?|nimm|leere?|schreibe?|trag|tue?)\b|^(?:warum|wieso) \p{L}+st du (?:.* )?nicht\b'
+# what says that an entry is done, without its name, in a sentence the network took for that
+is_done = '''(?x)
+    \b(?:abge|abzu|ab)ha[ck]\w*\b|^ha[ck]\w*\b|\bha[ck]\w*\b.*\bab\b|\bcheck$|\bgestrichen\b|\bstreich\w*\b
+    |\b(?:erledigt|fertig|gekauft|eingekauft|besorgt|geholt|mitgebracht|mitgenommen|eingepackt|gepackt|gemacht|geschafft|bekommen|gefunden|da|dabei|drin|durch)$
+    |\b(?:im|in\ dem|in\ meinem)\ (?:einkaufs)?(?:wagen|korb|koffer|rucksack|kühlschrank)\b
+    |^(?:(?:ich|wir|die|den|das|und|jetzt|nun)\ )*(?:hab|habe|haben|ham|hamma)(?:\ (?:ich|wir|die|den|das|und|schon|jetzt|bereits|auch|nun))*$
+'''
 # the request names its list: what follows behind "und" belongs to another one
 whole = '\b\p{L}*(?:liste|zettel)\b'
 # "Setz die Eier nicht auf die Liste", "Ich muss keine Eier kaufen": nothing is added
@@ -104,10 +140,14 @@ list_stop = ["schreiben", "packen", "tun", "eintragen", "hinzufügen", "machen",
 drop = ["hin zu", "hinzufügen", "hinzu", "dazu", "drauf", "vergiss nicht", "zu setzen", "zu schreiben", "kannst du", "könntest du", "ich bräuchte", "ich brauche", "ich brauch", "fehlt", "fehlen"]
 lead = ["ich möchte gerne", "ich möchte", "ich will", "gerne", "gern", "nimm", "hinzufügen", "füge", "füg", "setze", "setz", "schreibe", "schreib", "packe", "pack", "tu", "tue", "trage", "trag", "notiere", "notier", "mir", "ja", "und", "dann", "auch", "noch", "ich muss", "außerdem", "ok", "okay", "also"]
 trail = ["ein", "auf", "noch", "setzen", "rauf", "drauf"]
+# in front of the entries in "Ersetz die Milch durch eine Hafermilch"
+article = ["setze", "setz", "schreibe", "schreib", "füge", "füg", "pack", "packe", "nimm", "kauf", "kaufe", "lieber", "die", "den", "das", "der", "dem", "ein", "eine", "einen", "meine", "meinen"]
 separators = ["und", "sowie", "plus"]
-placeholder = ["nicht vergessen", "danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt"]
+placeholder = ["nicht vergessen", "danke", "dankeschön", "vielen dank", "bitte", "die", "das", "den", "es", "sie", "ihn", "etwas", "was", "irgendwas", "irgendetwas", "eintrag", "einen eintrag", "ein eintrag", "neuen eintrag", "einen neuen eintrag", "punkt", "einen punkt", "etwas anderes", "was anderes", "irgendwas anderes", "etwas neues", "nichts", "das andere", "die andere", "den anderen", "die anderen", "etwas anderem", "ein anderes", "eine andere", "einen anderen"]
 entry_words = ["eintrag", "einträge", "einträgen", "liste", "punkt", "punkte"]
 but = ["aber"]
+# "durch Hafermilch oder Sojamilch" names no one entry
+choice = ["oder"]
 # answers to "Auf welche Liste?" that name none, and are no name for a new one
 not_a_list = ["beide", "beides", "auf beide", "auf beiden", "alle", "auf alle", "auf allen", "die erste", "auf die erste", "die zweite", "auf die zweite", "die letzte", "die andere", "hä", "was", "wie", "danke", "gerne", "hallo"]
 # answers that leave it to Iris
@@ -142,9 +182,12 @@ empty = "Die Liste {list} ist leer."
 no_lists = "Du hast noch keine Liste."
 "checked.one" = "{items} ist abgehakt."
 "checked.other" = "{items} sind abgehakt."
+"still.one" = "{items} steht noch auf der Liste {list}."
+"still.other" = "{items} stehen noch auf der Liste {list}."
 "removed.one" = "{items} ist von der Liste gelöscht."
 "removed.other" = "{items} sind von der Liste gelöscht."
 nothing_in_common = "Auf der Liste {list} steht nichts, was auch auf der Liste {other} steht."
+swap_one = "Ich ersetze immer nur einen Eintrag durch einen. Sag mir, durch welchen. Ich habe nichts geändert."
 not_found = "Das habe ich auf keiner Liste gefunden."
 ask_which = "Welchen Eintrag meinst du: {items}?"
 confirm_one = "Soll ich „{item}“ von der Liste {list} löschen?"

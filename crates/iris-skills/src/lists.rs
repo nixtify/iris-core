@@ -7,6 +7,8 @@
 mod emptying;
 mod names;
 mod similar;
+mod still;
+mod swap;
 mod target;
 
 use crate::{join, strip};
@@ -65,6 +67,8 @@ impl Skill for Lists {
         let state_list = cx.state["list"].as_str().map(str::to_string);
         match intent {
             denied::UNSURE => denied::answered(cx),
+            "add" | "there" | "off" | "put" | "check" | "remove" | "check_all" | "clear" if still::asks(cx) => still::told(cx),
+            "swap" => swap::swap(cx),
             "add" | "there" | "put" | "buy" | "more" if cx.expr("not_added").is_some_and(|re| re.is_match(&cx.utt.norm)) || denied::stays(cx).iter().all(|s| *s) => Some(Reply::done(cx.msg("left_alone", &[]))),
             "add" | "there" | "put" => Some(add(cx, None, false)),
             "add.confirm" => add_confirmed(cx),
@@ -134,7 +138,7 @@ impl Skill for Lists {
     }
 
     fn guess(&self, intent: &str, cx: &mut Cx) -> Option<Reply> {
-        if intent == "remove" { similar::ask(cx) } else { None }
+        if intent == "remove" && !still::asks(cx) { similar::ask(cx) } else { None }
     }
 }
 
@@ -430,6 +434,9 @@ fn mark(cx: &mut Cx, done: bool) -> Option<Reply> {
             return Some(question);
         }
         return refers_to_a_list(cx).then(|| exception(cx, &[]).unwrap_or_else(|| Reply::failed(cx.msg("not_found", &[]))));
+    }
+    if let Some(reply) = if done { still::open_still(cx, &hits) } else { None } {
+        return Some(reply);
     }
     // the same name on two lists: the recent list decides
     if let Some(recent) = cx.recall("list", RECENT_MS).filter(|r| hits.iter().any(|e| e.collection == *r)) {

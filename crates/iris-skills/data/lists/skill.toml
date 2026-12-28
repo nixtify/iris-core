@@ -15,12 +15,15 @@ completes = true
 id = "there"
 interrupts = false
 completes = true
+ends = ["put"]
 
 [[intent]]
 id = "add"
 # its patterns also fit answers to other questions
 interrupts = false
 acts = ["list_add"]
+# "Käse auf die Einkaufsliste": also the end of "Schreib Milch und …"
+ends = ["put"]
 
 [[intent]]
 id = "buy"
@@ -46,6 +49,11 @@ acts = ["list_remove"]
 [[intent]]
 id = "check"
 acts = ["list_check"]
+
+# "Hafermilch statt Milch": also an answer to another question
+[[intent]]
+id = "swap"
+interrupts = false
 
 [[intent]]
 id = "check_all"
