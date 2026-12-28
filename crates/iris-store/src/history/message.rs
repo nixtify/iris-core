@@ -81,7 +81,8 @@ pub struct Content {
     /// nobody knows, which counts as true. A question before an action is a message of its own with its own value.
     pub informed: Option<bool>,
     pub state: Completion,
-    /// For an answer: the place of the message of the person that it answers.
+    /// For an answer: the place of the message of the person that it answers. For a message of the person: the place of
+    /// the question into whose work it was said.
     pub answers: Option<i64>,
     /// The line stays on the phone: no model reads this answer, or what it answers ([`super::Reader::told`]).
     pub local: bool,

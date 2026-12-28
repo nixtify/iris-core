@@ -278,8 +278,10 @@ Without "keep what is said", the app opens `History.in_memory()` instead of a fi
 
 The answer of a turn that ended as `stopped` is kept with `failed`: half a sentence is no answer.
 
-Not yet: a sentence spoken into a running turn (`agent_interject`) has no answer of its own, so a model is not told it
-later although it changed the answer. Also missing: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
+A sentence spoken into a running turn (`agent_interject`) is kept with `asked` and `into`, the place of the turn's
+question. It is read with that question, between it and the answer.
+
+Not yet: beginning a conversation on request, news of changes, and the data of cards is not kept, so an earlier answer comes back as text. Topics follow with package J6a3.
 
 ### What a turn took (`usage`, `iris_agent`, `usage.rs`)
 
