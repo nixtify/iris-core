@@ -11,6 +11,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 uniffi::setup_scaffolding!();
 
+// iris-core checks that a product is for one platform; this library is the phone's
+#[cfg(feature = "product")]
+const _: () = assert!(iris_core::modules::built_only_for(iris_core::modules::Profile::Mobile), "iris-ffi: the product is built for mobile and for nothing else");
+
 mod agent;
 mod cloud;
 mod conversation;

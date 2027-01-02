@@ -58,6 +58,21 @@ jobs:
         run: cargo test --workspace --locked
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # The two products, each for its platform alone (modules/README.md). The desktop one has neither the phone's modules
+      # nor what only the phone's library needs. The agent is tested without the rest of the workspace, whose crates
+      # switch on features of shared dependencies that a desktop does not get.
+      - name: Build profiles
+        run: |
+          cargo check --locked -p iris-ffi --features product
+          cargo clippy --locked -p iris-agent -p iris-store -p iris-skills --features iris-skills/desktop,iris-core/product -- -D warnings
+          cargo test --locked -p iris-agent
+          cargo test --locked -p iris-core --features desktop --test profiles
+          cargo test --locked -p iris-core --features desktop --lib modules::tests
+          cargo test --locked -p iris-skills --features desktop --test profiles
+          desktop="$(cargo tree --locked -e normal --prefix none -p iris-agent -p iris-store -p iris-skills --features iris-skills/desktop)"
+          for crate in dcap-qvl reqwest tokio ort uniffi fancy-regex iris-ffi iris-brain iris-nlu; do
+            if grep -q "^$crate v" <<<"$desktop"; then echo "$crate is in the desktop build"; exit 1; fi
+          done
       # `eval --record` sits behind a feature, so the tests' binary cannot reach a model; its code is still checked
       - name: Clippy (eval recording)
         run: cargo clippy -p iris-cli --all-targets --features record --locked -- -D warnings

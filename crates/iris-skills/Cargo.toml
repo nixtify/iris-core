@@ -5,6 +5,13 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# The platform a build is for, passed on to the engine (iris-core). A skill that only one platform has, with its words in
+# `data/<skill>/`, is compiled for that platform only; with none chosen every skill is in, as every module is.
+mobile = ["iris-core/mobile"]
+desktop = ["iris-core/desktop"]
+server = ["iris-core/server"]
+
 [dependencies]
 iris-core.workspace = true
 iris-store = { path = "../iris-store" }

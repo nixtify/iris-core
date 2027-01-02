@@ -5,7 +5,6 @@
 //! replies, training templates). To teach a skill a language, add a file; to add a skill, add a
 //! type, a directory and one line in [`all`].
 
-mod alarm;
 mod choice;
 mod clock;
 mod convert;
@@ -24,10 +23,15 @@ mod tags;
 mod timer;
 mod workspace;
 
+/// What only a phone has: alarms go through its clock app (`modules/alarm` has the profile `mobile` alone).
+#[cfg(any(feature = "mobile", not(any(feature = "desktop", feature = "server"))))]
+mod alarm;
+
 use iris_core::{Engine, Host, Skill, SkillError, Store, Utterance};
 use iris_store::Workspace;
 use std::sync::Arc;
 
+#[cfg(any(feature = "mobile", not(any(feature = "desktop", feature = "server"))))]
 pub use alarm::Alarm;
 pub use clock::Clock;
 pub use convert::{convert, Convert};
@@ -44,7 +48,11 @@ pub use timer::Timer;
 
 /// Every built-in skill. Those of the core's own notes, lists, tags and drafts have no workspace yet ([`open_workspace`]).
 pub fn all() -> Vec<Box<dyn Skill>> {
-    vec![Box::new(Reminder::default()), Box::new(Lists::default()), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Drafts::default()), Box::new(Timer), Box::new(Alarm), Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]
+    let mut skills: Vec<Box<dyn Skill>> = vec![Box::new(Reminder::default()), Box::new(Lists::default()), Box::new(Notes::default()), Box::new(Tags::default()), Box::new(Drafts::default()), Box::new(Timer)];
+    #[cfg(any(feature = "mobile", not(any(feature = "desktop", feature = "server"))))]
+    skills.push(Box::new(Alarm));
+    skills.extend::<[Box<dyn Skill>; 5]>([Box::new(Clock), Box::new(Device), Box::new(Stopwatch), Box::new(Convert), Box::new(Help)]);
+    skills
 }
 
 /// An engine with all built-in skills registered.
