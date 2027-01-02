@@ -7,7 +7,8 @@ license.workspace = true
 
 [dependencies]
 iris-core.workspace = true
-iris-cloud = { path = "../iris-cloud" }
+# the transport, the plaintext models and the prompts; the encrypted path is the app's own (iris-ffi)
+iris-cloud = { path = "../iris-cloud", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

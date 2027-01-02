@@ -30,11 +30,12 @@ args = [{ name = "litres", kind = "number", min = 0, max = 2 }]
 
 #[test]
 fn the_engine_has_exactly_the_modules_on_disk() {
-    // build.rs compiles every directory in: what is on disk is what the engine knows, nothing listed by hand
-    let disk = load_dir(&repo_modules()).unwrap();
+    // build.rs compiles in every directory that is for the platforms of this build: nothing is listed by hand
+    let mut disk = load_dir(&repo_modules()).unwrap();
+    assert!(disk.len() >= 30, "{} modules", disk.len());
+    disk.retain(|m| built_for().is_empty() || m.profiles.iter().any(|p| built_for().contains(p)));
     let ids = |m: &[Module]| m.iter().map(|m| (m.id.clone(), m.actions.iter().map(|a| a.id.clone()).collect::<Vec<_>>())).collect::<Vec<_>>();
     assert_eq!(ids(all()), ids(&disk));
-    assert!(all().len() >= 30, "{} modules", all().len());
 }
 
 #[test]
@@ -53,7 +54,7 @@ fn a_new_module_directory_is_found_without_touching_another_file() {
     write(&root.join("kettle/lang/de.toml"), "[tools]\n\"kettle.boil\" = \"Den Wasserkocher einschalten.\"\n");
     write(&root.join("kettle/SKILL.md"), "---\nname: kettle\ndescription: Tea and coffee.\n---\nBoil before brewing.\n");
     let found = load_dir(&root).unwrap();
-    assert_eq!(found.len(), all().len() + 1);
+    assert_eq!(found.len(), load_dir(&repo_modules()).unwrap().len() + 1);
     let kettle = found.iter().find(|m| m.id == "kettle").unwrap();
     assert_eq!(kettle.actions[0].id, "kettle.boil");
     assert_eq!(kettle.actions[0].profiles, vec![Profile::Mobile]);
@@ -107,11 +108,13 @@ fn guidance_that_begins_with_a_list_keeps_its_first_dash() {
 
 #[test]
 fn every_module_runs_somewhere_and_phone_hardware_only_on_the_phone() {
-    for m in all() {
+    let disk = load_dir(&repo_modules()).unwrap();
+    let profiles = |id: &str| &disk.iter().find(|m| m.id == id).unwrap().profiles;
+    for m in &disk {
         assert!(!m.profiles.is_empty(), "{}", m.id);
     }
-    assert_eq!(get("flashlight").unwrap().profiles, vec![Profile::Mobile]);
-    assert!(get("timer").unwrap().profiles.contains(&Profile::Server));
+    assert_eq!(*profiles("flashlight"), [Profile::Mobile]);
+    assert!(profiles("timer").contains(&Profile::Server));
 }
 
 #[test]

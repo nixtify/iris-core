@@ -5,22 +5,33 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = ["e2ee"]
+# Venice's encrypted models: attestation (dcap-qvl, which brings an HTTP client and an async runtime of its own that
+# nothing here calls) and the cryptography of the requests. Without it the crate is the transport types, the plaintext
+# models and the prompts, on serde alone.
+e2ee = ["dep:aes-gcm", "dep:aes", "dep:base64", "dep:hex", "dep:hkdf", "dep:k256", "dep:rand_core", "dep:sha2", "dep:sha3", "dep:zeroize", "dep:anyhow", "dep:futures", "dep:dcap-qvl", "dep:url"]
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
-aes-gcm = { version = "0.10", features = ["zeroize"] }
+aes-gcm = { version = "0.10", features = ["zeroize"], optional = true }
 # Enable wiping of expanded AES key schedules as well as our derived key buffer.
-aes = { version = "0.8", features = ["zeroize"] }
-base64 = "0.22"
-hex = "0.4"
-hkdf = "0.12"
-k256 = { version = "0.13", features = ["ecdh", "ecdsa"] }
-rand_core = { version = "0.6", features = ["getrandom"] }
-sha2 = "0.10"
-sha3 = "0.10"
-zeroize = "1"
+aes = { version = "0.8", features = ["zeroize"], optional = true }
+base64 = { version = "0.22", optional = true }
+hex = { version = "0.4", optional = true }
+hkdf = { version = "0.12", optional = true }
+k256 = { version = "0.13", features = ["ecdh", "ecdsa"], optional = true }
+rand_core = { version = "0.6", features = ["getrandom"], optional = true }
+sha2 = { version = "0.10", optional = true }
+sha3 = { version = "0.10", optional = true }
+zeroize = { version = "1", optional = true }
 thiserror = "2"
-anyhow = "1"
-futures = { version = "0.3", features = ["executor"] }
-dcap-qvl = { version = "=0.7.1", default-features = false, features = ["report", "rustcrypto", "default-x509"] }
-url = "2"
+anyhow = { version = "1", optional = true }
+futures = { version = "0.3", features = ["executor"], optional = true }
+dcap-qvl = { version = "=0.7.1", default-features = false, features = ["report", "rustcrypto", "default-x509"], optional = true }
+url = { version = "2", optional = true }
+
+[[test]]
+name = "tdx_verification"
+required-features = ["e2ee"]

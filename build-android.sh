@@ -14,7 +14,8 @@ targets=()
 for abi in $abis; do targets+=(-t "$abi"); done
 # iris-ffi is also a Rust library, for the tests, and cargo leaves LTO out without a word when it builds both kinds at once
 out="$(mktemp -d)"; trap 'rm -rf "$out"' EXIT
-cargo ndk "${targets[@]}" -o "$out" rustc -p iris-ffi --lib --release --crate-type cdylib
+# `product`: the library is built for the phone alone, and the build stops if another platform's modules would be in it
+cargo ndk "${targets[@]}" -o "$out" rustc -p iris-ffi --lib --release --crate-type cdylib --features product
 for abi in $abis; do
   # cargo-ndk also copies the libraries of dependencies (dcap-qvl builds one), which nothing loads: ours has their code inside
   rm -f "$app/jniLibs/$abi"/libdcap_qvl-*.so

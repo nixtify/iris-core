@@ -14,6 +14,24 @@ modules/<id>/
   SKILL.md         optional: guidance for the model, in the Agent Skills format
 ```
 
+## Which modules a build has
+
+`profiles` of `module.toml` decides twice. At build time the features `mobile`, `desktop` and `server` of `iris-core`
+choose the platforms: a module is compiled in when one of its profiles is chosen. With none of the three every module
+is in (`cargo test -p iris-core`). `cargo test --workspace` and `iris-cli` have the phone's modules, because `iris-ffi`
+asks for `mobile`: a module without that profile is tested by the step "Build profiles" in CI. At run time `Host::profile` and the host's
+capabilities decide what is offered (`Registry::available`), as before.
+
+- The phone's library is `iris-ffi`, which asks for `mobile` by default. A desktop host depends on `iris-core` and
+  `iris-skills` with `features = ["desktop"]` and on `iris-agent`; it does not depend on `iris-ffi` outside its tests.
+- An app's own build adds `product` (`build-android.sh` does; a desktop app passes `iris-core/product`): it fails unless
+  exactly one platform is chosen, so a dependency cannot bring another platform's modules in unnoticed, and `iris-ffi`
+  fails unless that platform is the phone. A test build may have several.
+- A skill in Rust that only one platform has is compiled the same way (`iris-skills`, the alarm skill). Do not add a
+  feature per module: a new module needs its `profiles` and nothing else.
+- `iris-cloud` has the feature `e2ee` (default) for Venice's encrypted models. `iris-agent` does without it, so a host
+  that takes only the agent does not build attestation and what it brings.
+
 ## module.toml
 
 ```toml

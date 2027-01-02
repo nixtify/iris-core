@@ -210,6 +210,19 @@ fn skill_doc(text: &str) -> Option<SkillDoc> {
     Some(SkillDoc { name: field("name")?, description: field("description")?, body: body.to_string() })
 }
 
+/// The platforms this build was made for (the features `mobile`, `desktop`, `server`); empty when it was made for none
+/// in particular and has every module. What is offered to one host is still [`crate::actions::Registry::available`].
+pub fn built_for() -> &'static [Profile] {
+    BUILT_FOR
+}
+
+/// This build has the modules of `profile` and of no other platform. An app can assert it at compile time, but only in
+/// its product build, behind a feature of its own: a test build may have several platforms, and there this is false.
+/// `#[cfg(feature = "product")] const _: () = assert!(iris_core::modules::built_only_for(Profile::Desktop));`
+pub const fn built_only_for(profile: Profile) -> bool {
+    BUILT_FOR.len() == 1 && BUILT_FOR[0] as u8 == profile as u8
+}
+
 /// The modules compiled into the engine.
 pub fn all() -> &'static [Module] {
     static ALL: OnceLock<Vec<Module>> = OnceLock::new();

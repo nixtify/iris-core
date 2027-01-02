@@ -15,6 +15,11 @@ path = "src/bindgen.rs"
 required-features = ["cli"]
 
 [features]
+# This boundary is the phone's (`Phone`): it is built with the phone's modules and skills.
+default = ["mobile"]
+mobile = ["iris-core/mobile", "iris-skills/mobile"]
+# The library an app ships (build-android.sh): the build fails if it is not for the phone alone.
+product = ["iris-core/product"]
 cli = ["uniffi/cli"]
 
 [dependencies]

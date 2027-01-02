@@ -9,7 +9,9 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# What the model reads keeps the order of its fields (`ok` first, a day beside its date). Asked for here, so that it does
+# not hang on a dependency that a build may leave out.
+serde_json = { version = "1", features = ["preserve_order"] }
 toml = "0.8"
 regex = "1"
 jiff = { version = "0.2", features = ["serde"] }
